@@ -14,6 +14,45 @@ from sandbox.costs import (
 from sandbox.lifecycle import clear_sandbox_metadata_cache
 
 
+def _stats():
+    stats = MagicMock()
+    stats.cost = Decimal("1.25")
+    stats.cost_by_resource = {"CPU": Decimal("0.50"), "Memory": Decimal("0.75")}
+    stats.duration = timedelta(hours=1)
+    stats.billed_cpu_core_seconds = 100.0
+    stats.billed_memory_gib_seconds = 200.0
+    stats.since = datetime(2026, 11, 26, 9, 0, 0, tzinfo=timezone.utc)
+    stats.until = datetime(2026, 11, 26, 10, 0, 0, tzinfo=timezone.utc)
+    return stats
+
+
+def _sandbox(object_id, exit_code=None):
+    sb = MagicMock()
+    sb.object_id = object_id
+    sb.poll.return_value = exit_code
+    sb._experimental_stats.return_value = _stats()
+    return sb
+
+
+def _one_app_environment():
+    environment = MagicMock()
+    environment.apps.list.return_value = [MagicMock(app_id="ap-1")]
+    return environment
+
+
+def _sdk_sandbox_list(by_app, calls):
+    """Stands in for modal.Sandbox.list at modal 1.7.1's signature. An App-scoped call returns every Sandbox of that App;
+    the deprecated environment-wide call (no app_id) returns only live ones, so finished Sandboxes drop out of it."""
+
+    def sandbox_list(*, app_id=None, tags=None, client=None):
+        calls.append(app_id)
+        if app_id is None:
+            return iter([sb for rows in by_app.values() for sb in rows if sb.poll() is None])
+        return iter(by_app[app_id])
+
+    return sandbox_list
+
+
 class TestSandboxCosts(unittest.TestCase):
     def setUp(self):
         clear_sandbox_cost_cache()
@@ -121,23 +160,26 @@ class TestSandboxCosts(unittest.TestCase):
         self.assertIsNone(entry.cost_usd)
         self.assertEqual(entry.error, "Modal timeout")
 
+    def test_all_apps_costs_include_finished_sandboxes_and_never_use_the_environment_wide_list(self):
+        running = _sandbox("sb-running")
+        finished = _sandbox("sb-finished", exit_code=0)
+        calls = []
+        with patch("sandbox.costs.get_all_clients", return_value={"prof-a": MagicMock()}), \
+                patch("modal.Environment.from_context", return_value=_one_app_environment()), \
+                patch("modal.Sandbox.list", side_effect=_sdk_sandbox_list({"ap-1": [running, finished]}, calls)):
+            res = get_sandbox_costs(profile="all")
+
+        self.assertEqual(set(res.costs), {"sb-running", "sb-finished"})
+        self.assertNotIn(None, calls)
+
+    @patch("modal.Environment.from_context", return_value=_one_app_environment())
     @patch("sandbox.costs.modal.Sandbox.list")
     @patch("sandbox.costs.get_all_clients")
-    def test_get_sandbox_costs_caching_refresh_and_clear(self, mock_all_clients, mock_list):
+    def test_get_sandbox_costs_caching_refresh_and_clear(self, mock_all_clients, mock_list, _mock_env):
         client = MagicMock()
         mock_all_clients.return_value = {"prof-a": client}
 
-        sb = MagicMock()
-        sb.object_id = "sb-cached"
-        stats = MagicMock()
-        stats.cost = Decimal("1.25")
-        stats.cost_by_resource = {"CPU": Decimal("0.50"), "Memory": Decimal("0.75")}
-        stats.duration = timedelta(hours=1)
-        stats.billed_cpu_core_seconds = 100.0
-        stats.billed_memory_gib_seconds = 200.0
-        stats.since = datetime(2026, 11, 26, 9, 0, 0, tzinfo=timezone.utc)
-        stats.until = datetime(2026, 11, 26, 10, 0, 0, tzinfo=timezone.utc)
-        sb._experimental_stats.return_value = stats
+        sb = _sandbox("sb-cached")
         mock_list.return_value = [sb]
 
         res1 = get_sandbox_costs(profile="all", ttl_seconds=60.0)
@@ -161,9 +203,10 @@ class TestSandboxCosts(unittest.TestCase):
         self.assertFalse(res4.costs["sb-cached"].cached)
         self.assertEqual(sb._experimental_stats.call_count, 3)
 
+    @patch("modal.Environment.from_context", return_value=_one_app_environment())
     @patch("sandbox.costs.modal.Sandbox.list")
     @patch("sandbox.costs.get_all_clients")
-    def test_errors_are_not_cached_and_sandbox_ids_filter_applies(self, mock_all_clients, mock_list):
+    def test_errors_are_not_cached_and_sandbox_ids_filter_applies(self, mock_all_clients, mock_list, _mock_env):
         client = MagicMock()
         mock_all_clients.return_value = {"prof-a": client}
 

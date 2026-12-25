@@ -112,6 +112,12 @@ def main() -> int:
 
     args = parser.parse_args()
 
+    # Conflicting actions are refused before anything is listed or terminated, rather than one silently winning.
+    if args.list and (args.terminate or args.keep):
+        parser.error("--list cannot be combined with --terminate or --keep; nothing was terminated")
+    if args.terminate and args.keep:
+        parser.error("--terminate cannot be combined with --keep; nothing was terminated")
+
     if args.check:
         if args.terminate or args.keep:
             parser.error("--check is read-only and cannot be combined with --terminate or --keep")
@@ -154,7 +160,12 @@ def main() -> int:
             profile_label = f" [Profile: {args.profile}]" if args.profile else f" [Active Profile: {queried}]"
             print(f"Active Sandboxes{profile_label} ({len(running_sandboxes)} running / {len(sandboxes)} total):")
             notes = []
-            if args.profile is None and unqueried:
+            if args.profile is None and unqueried is None:
+                notes.append(
+                    "Profiles: the configured profile list could not be read, so other profiles may not be queried. "
+                    "Pass --profile all to list every profile."
+                )
+            elif args.profile is None and unqueried:
                 notes.append(
                     f"Profiles: active profile '{queried}' only; not queried: {', '.join(unqueried)}. "
                     "Pass --profile all to list every profile."
@@ -227,7 +238,11 @@ def main() -> int:
             print(f"  {sb['id']}{name_label}")
         print("\n".join((scope, *warnings)))
 
-    return 0
+    # A failed termination is reported by name and fails the command; the result list above keeps every status.
+    failed = [res for res in results if res["status"] == "error"]
+    for res in failed:
+        print(f"Termination failed for {res['id']}: {res.get('error', 'unknown error')}", file=sys.stderr)
+    return 1 if failed else 0
 
 
 if __name__ == "__main__":

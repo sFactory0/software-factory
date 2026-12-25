@@ -16,14 +16,13 @@ class ModalProbe:
     """Read-only Modal calls, and the Factory Host's record of which working copies a profile still holds."""
 
     def running_sandboxes(self, name: str) -> int:
-        import modal
-
+        from sandbox._sandbox_listing import list_raw_sandboxes
         from sandbox.profiles import get_client_for_profile, load_profiles_config
 
         environment = load_profiles_config().get(name, {}).get("environment")
         client = get_client_for_profile(name)
-        options = {"environment_name": environment} if environment else {}
-        return sum(1 for _ in modal.Sandbox.list(client=client, **options))
+        # The App-scoped listing also returns finished Sandboxes; only one that has not exited is running.
+        return sum(1 for sb in list_raw_sandboxes(client, None, environment) if sb.poll() is None)
 
     def held_claims(self, store: Any, name: str) -> list[str]:
         from sandbox.sign_in_volumes import held_for_profile

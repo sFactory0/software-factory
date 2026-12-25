@@ -12,6 +12,7 @@ from typing import Any, NamedTuple
 
 import modal
 
+from sandbox._sandbox_listing import list_raw_sandboxes
 from sandbox._sandbox_metadata import (  # re-exported: callers import these from sandbox.lifecycle
     _METADATA_CACHE_LOCK,
     _SANDBOX_METADATA_CACHE,
@@ -119,21 +120,6 @@ def _record_failure(lookup_failures: list[dict[str, str]] | None, profile: str, 
         lookup_failures.append({"profile": profile, "step": step, "error": error})
 
 
-def _list_raw_sandboxes(client: modal.Client, app_id: str | None) -> list[modal.Sandbox]:
-    """Lists one App's Sandboxes, finished ones included, or every live App's in the client's Environment.
-
-    The environment-wide Sandbox.list is deprecated (2026-08-10) and filters out finished Sandboxes, so the unscoped
-    listing enumerates the Environment's live Apps and asks the App-scoped Sandbox.list for each, which returns every
-    kind. That holds under the default `sandbox_v2` setting; Apps that Modal reports as stopped are not enumerated.
-    """
-    if app_id:
-        return list(modal.Sandbox.list(app_id=app_id, client=client))
-    raw: list[modal.Sandbox] = []
-    for app in modal.Environment.from_context(client=client).apps.list():
-        raw.extend(modal.Sandbox.list(app_id=app.app_id, client=client))
-    return raw
-
-
 def _query_profile_sandboxes(
     client: modal.Client,
     profile_name: str,
@@ -157,7 +143,7 @@ def _query_profile_sandboxes(
             return []
 
     try:
-        raw_sandboxes = _list_raw_sandboxes(client, app_id)
+        raw_sandboxes = list_raw_sandboxes(client, app_id)
     except Exception as exc:
         logger.warning(
             "Failed listing sandboxes under profile '%s': %s", profile_name, exc
@@ -184,12 +170,26 @@ def get_sandboxes(
     profile: str | None = None,
     lookup_failures: list[dict[str, str]] | None = None,
 ) -> list[dict[str, Any]]:
-    """Fetches and inspects active Modal sandboxes scoped or aggregated across profiles."""
+    """Fetches and inspects active Modal sandboxes scoped or aggregated across profiles.
+
+    An unreadable profile list is named in `lookup_failures` when given, and raises otherwise.
+    """
     if profile == "all":
-        all_clients = get_all_clients()
+        try:
+            all_clients = get_all_clients()
+        except Exception as exc:
+            if lookup_failures is None:
+                raise
+            _record_failure(lookup_failures, "all", "profile list", str(exc))
+            return []
         if lookup_failures is not None:
             # get_all_clients omits a profile whose client cannot be built; name each omitted profile here.
-            for name in load_profiles_config():
+            try:
+                configured = load_profiles_config()
+            except Exception as exc:
+                _record_failure(lookup_failures, "all", "profile list", str(exc))
+                configured = {}
+            for name in configured:
                 if name not in all_clients:
                     error = get_profile_status(name).error or "client could not be built"
                     _record_failure(lookup_failures, name, "client creation", error)
@@ -220,7 +220,13 @@ def get_sandboxes(
                 aggregated.extend(chunk)
         return aggregated
 
-    target_profile = profile or get_active_profile_name()
+    try:
+        target_profile = profile or get_active_profile_name()
+    except Exception as exc:
+        if lookup_failures is None:
+            raise
+        _record_failure(lookup_failures, "default", "active profile lookup", str(exc))
+        return []
     profile_label = target_profile or "default"
     try:
         client = get_client_for_profile(target_profile)
@@ -236,15 +242,20 @@ def get_sandboxes(
         return []
 
 
-def profile_scope(profile: str | None) -> tuple[str, list[str]]:
+def profile_scope(profile: str | None) -> tuple[str, list[str] | None]:
     """The profile a listing with this selection shows, and the configured profiles it leaves out.
 
     A default listing queries only the active profile; `all` queries every configured profile and leaves none out.
+    The leftover list is None when the profile list cannot be read, so the caller never reports that no others exist.
     """
     if profile == "all":
         return "all", []
-    active = profile or get_active_profile_name() or "default"
-    return active, [name for name in load_profiles_config() if name != active]
+    try:
+        active = profile or get_active_profile_name() or "default"
+        return active, [name for name in load_profiles_config() if name != active]
+    except Exception as exc:
+        logger.warning("Profile list could not be read for the listing scope: %s", exc)
+        return profile or "default", None
 
 
 def profile_listing_status(
@@ -361,7 +372,11 @@ def lookup_sandbox(
     handle. Every profile is checked with a read-only poll(); one that cannot be checked is reported, never read as absence.
     """
     named = profile if profile and profile != "all" else None
-    candidates = _lookup_candidates(named or get_active_profile_name())
+    try:
+        candidates = _lookup_candidates(named or get_active_profile_name())
+    except Exception as exc:
+        detail = f"the profile list could not be loaded ({exc}); absence is not proven"
+        return None, named, f"Sandbox {sandbox_id} could not be checked: {detail}."
     probes: list[dict[str, Any]] = []
     for index, candidate in enumerate(candidates):
         probe = _probe_profile(sandbox_id, candidate)

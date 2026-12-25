@@ -172,7 +172,7 @@ python sandboxes/scripts/manage_sandboxes.py --check <sandbox-id>
 python sandboxes/scripts/manage_sandboxes.py --terminate <sandbox-id-or-name>
 ```
 
-`--terminate` and `--keep` act only on sandboxes the listing returns, matched by sandbox ID or instance name. If any target is not in the listing, the command exits `1`, names it, and terminates nothing, so a listed target in the same command is not terminated either. Use `--check` to ask every profile about one ID; `--check` never terminates. See the [CLI reference](docs/guides/cli.md#terminate-listed-sandboxes).
+`--terminate` and `--keep` act only on sandboxes the listing returns, matched by sandbox ID or instance name. If any target is not in the listing, the command exits `1`, names it, and terminates nothing, so a listed target in the same command is not terminated either. A termination that fails exits `1` and names the failed target. `--list` cannot be combined with `--terminate` or `--keep`, and `--terminate` cannot be combined with `--keep`; such a combination exits `2` and terminates nothing. Use `--check` to ask every profile about one ID; `--check` never terminates. See the [CLI reference](docs/guides/cli.md#terminate-listed-sandboxes).
 
 ## Snapshots
 
