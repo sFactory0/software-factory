@@ -23,7 +23,8 @@ export type StoredModalProfilesView = z.infer<typeof StoredModalProfilesViewSche
 
 /**
  * One browser sign-in attempt as `/api/host-config/modal-profiles/login` returns it. The token pair never
- * appears: only the modal.com URL and a fixed status do.
+ * appears: only the modal.com URL, the short confirmation code and a fixed status do. `user_code` defaults to
+ * null, so a response from a Factory Backend that predates the code still parses.
  */
 export const ModalLoginAttemptSchema = z.object({
   id: z.string(),
@@ -34,5 +35,6 @@ export const ModalLoginAttemptSchema = z.object({
   error: z.string().nullable(),
   expires_at: z.string(),
   workspace: z.string().nullable(),
+  user_code: z.string().nullable().default(null),
 });
 export type ModalLoginAttempt = z.infer<typeof ModalLoginAttemptSchema>;

@@ -90,6 +90,12 @@ function LoginBanner({
       <p className="text-sm text-ink">
         {active ? `${action} “${login.name}” · ${status}` : login.error ?? `${action} “${login.name}” did not complete.`}
       </p>
+      {active && login.user_code && (
+        <div className="space-y-1">
+          <p className="text-xs text-muted">Enter this code on modal.com:</p>
+          <code id="modal-login-code" className="inline-block rounded-lg border border-hairline bg-surface-card px-3 py-2 font-mono text-base font-semibold tracking-widest text-ink select-all">{login.user_code}</code>
+        </div>
+      )}
       {active && login.url && (
         <a
           id="modal-login-url"
