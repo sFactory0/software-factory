@@ -7,7 +7,12 @@ description: Report a failure in a factory workflow without leaking a project or
 
 **Instruction contract: 1.** If the failure came from a project workflow, run `modal-sandbox projects status <repo> --dir .` and include the source and `unknown` facts in the report. If it reports incompatible instructions, use the refresh action it prints.
 
-Use this at the end of `create-project`, `run-project`, or `deploy-project`, or whenever a factory command fails where it should have worked. It produces a short, safe report for the operator. It never files an issue on its own.
+Use this at the end of `create-project`, `run-project`, or `deploy-project`, or whenever a factory command fails where it should have worked. It produces a short, safe report for the operator.
+
+Boundary with Agent Feedback:
+
+- `report-bug` is used at the moment a factory workflow fails. It asks the operator. It never files an issue on its own.
+- [`agent-feedback`](../agent-feedback/SKILL.md) files GitHub issues after a change has merged into `main`.
 
 ## What counts
 
@@ -18,11 +23,19 @@ Report a problem that should not have failed:
 - the same workaround was needed more than once;
 - a factory-owned file, package, or message is wrong or stale.
 
-Do not report a normal gate. "Project sandboxes are refused", "awaiting operator approval", a closed sign-up, a declined adoption, or a user choice to stop are expected outcomes, not bugs.
+Do not report a normal gate. These are expected outcomes, not bugs:
+
+- "Project sandboxes are refused";
+- "awaiting operator approval";
+- a closed sign-up;
+- a declined adoption;
+- a user choice to stop.
 
 ## What to include
 
-1. **The failing step.** The exact command, the exit code, and the error text. Remove every secret value and any project-specific name that is not needed to understand the failure. Never paste `.env`, `staging.env`, a token, a password, a private URL, or raw command output that might contain one.
+1. **The failing step.** The exact command, the exit code, and the error text.
+   - Remove every secret value and any project-specific name that is not needed to understand the failure.
+   - Never paste `.env`, `staging.env`, a token, a password, a private URL, or raw command output that might contain one.
 2. **The cause.** What actually happened, separated from what was expected. If the cause is unknown, say so; do not guess.
 3. **The owner.** Exactly one of:
    - **Project** — application code, project tables, migrations, or project-owned glue.
@@ -33,9 +46,11 @@ Do not report a normal gate. "Project sandboxes are refused", "awaiting operator
 
 ## Recurring problems
 
-If the problem is likely to happen again in the factory, ask the operator with [`detailed-questions`](../detailed-questions/SKILL.md), which owns the question channel and format. The question is **Should we modify the codebase?**, recommending yes with the one-sentence change and why it prevents the recurrence.
+If the problem is likely to happen again in the factory, ask the operator with [`detailed-questions`](../detailed-questions/SKILL.md), which owns the question channel and format.
 
-Use no project name, no private detail, and no secret value in the question or the proposed change. If the operator says yes, the change follows the repository's normal issue, branch, and pull-request process. This skill does not open the issue or the pull request.
+- The question is **Should we modify the codebase?**, recommending yes with the one-sentence change and why it prevents the recurrence.
+- Use no project name, no private detail, and no secret value in the question or the proposed change.
+- If the operator says yes, the change follows the repository's normal issue, branch, and pull-request process. This skill does not open the issue or the pull request.
 
 ## Report format
 
