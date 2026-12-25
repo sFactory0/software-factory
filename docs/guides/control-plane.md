@@ -236,6 +236,7 @@ The API retains its existing `/api/apps` routes and `app_id` fields for Factory 
 | `GET` | `/api/project-records/tree` | Basic or scoped | List the Project Store record tree; a sandbox credential sees only its own repository |
 | `GET` | `/api/project-records/bundle` | Scoped only | The sandbox's own repository bundle, decrypted on the Factory Host (ADR 0208); a `repository` naming another repository gets 403; `staging.env` is never included |
 | `POST` | `/api/project-records/import` | Basic | One-time, idempotent import of the old `projects/` and `env/` files, and of the Raw Notes (`raw/`) and the pinned host key (`factory-host/known_hosts`), from the GitHub config repository; conflicts are reported, never overwritten |
+| `POST` | `/api/project-records/retire-env` | Basic | Operator only. Deletes the Project Store's `env/` rows after the Secrets Store holds a record for every one; any unmatched row blocks the whole deletion and nothing is deleted (ADR 0241). |
 | `GET` | `/api/config-records` | Basic only | List a Factory Config Store directory (`raw/` or `factory-host/`) on the Factory Host; sandbox credentials are refused (ADR 0211) |
 | `GET` | `/api/config-records/{path}` | Basic only | Read a Factory Config Store record, such as `factory-host/known_hosts` |
 | `PUT` | `/api/config-records/{path}` | Basic only | Write a Factory Config Store record with compare-and-swap `expected_sha` |
