@@ -15,9 +15,9 @@ PLAN = {
     "version": 1, "owner": "Acme", "repo": "software-factory", "commit": "a" * 40,
     "components": {
         name: {"name": name} for name in (
-            "factory-backend", "automation-worker", "automation-runtime", "dashboard-web",
+            "factory-backend", "dashboard-web",
             "environment-default", "environment-modal", "deployment-backend-api",
-            "deployment-backend-worker", "resources-web", "t3-host", "testing-runner",
+            "deployment-backend-worker", "resources-web", "t3-host",
         )
     },
     "groups": {
