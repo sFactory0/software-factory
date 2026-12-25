@@ -1,5 +1,7 @@
 # Project Environments Live in the Project Store
 
+> **Superseded for `env/` by [ADR 0241](0241-core-secrets-stack-and-secrets-store.md)** (2026-12-25): decisions 1, 2, 4 and 5 move repository environments from the Project Store to the Secrets Store. Until the cutover, this ADR still describes the running behavior.
+
 **Status**: Accepted; implemented on 2026-12-10, with the Factory Host candidate amendment on 2026-12-11. Supersedes decision 2 of [ADR 0180](0180-factory-project-records-live-in-the-host-project-store.md), amends principle 1 of `VISION.md` and reconciles the "one home" rule of [ADR 0153](0153-provisioning-has-one-path-and-staging-credentials-have-one-home.md). Builds on [ADR 0136](0136-staging-credentials-are-delivered-only-to-the-staging-environment.md) and [ADR 0154](0154-staging-credentials-are-encrypted-to-a-key-project-sandboxes-do-not-hold.md). **Amended by**: [ADR 0194](0194-sandbox-access-is-repository-scoped.md) — sandbox access is repository-scoped and raw storage stays private.
 
 ADR 0180 moved a Factory Project's manifest, Comparison Reports and Pending Decisions from the Central Config Store into `factory.db`, but left `env/<repo>/default.env`, `staging.env`, `env.map` and mapped files on GitHub. Every dashboard load, launch and environment read still needed GitHub, and the Projects page could not show a project's environment at all. The Project Store is now the durable private state for the rest of the project, so the environments move with it.
