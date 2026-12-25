@@ -34,11 +34,9 @@
       "WORKSTATION_ISOLATION": "vm",
       "WORKSTATION_KIND": "modal-vm-sandbox",
       "WORKSTATION_LABEL": "Modal VM Sandbox",
-      "WORKSTATION_MANIFEST_DIGEST": "5b756cc87361dbc8",
       "WORKSTATION_MANIFEST_VERSION": "1",
       "WORKSTATION_MEMORY_LIMIT_MIB": "16384",
       "WORKSTATION_MEMORY_REQUEST_MIB": "128",
-      "WORKSTATION_PLAYWRIGHT_IMAGE": "docker.io/youngmahesh/software-factory-playwright:playwright-529d2090cb6f5805f7931a9679dd6d2256f0cbcc852383f68c00a55e4c8636fc",
       "WORKSTATION_SANDBOX_ID": "box-00000000",
       "XFCE_PORT": "6080"
     },
@@ -110,11 +108,9 @@
       "WORKSTATION_ISOLATION": "gvisor",
       "WORKSTATION_KIND": "modal-sandbox",
       "WORKSTATION_LABEL": "Modal gVisor Sandbox",
-      "WORKSTATION_MANIFEST_DIGEST": "5b756cc87361dbc8",
       "WORKSTATION_MANIFEST_VERSION": "1",
       "WORKSTATION_MEMORY_LIMIT_MIB": "16384",
       "WORKSTATION_MEMORY_REQUEST_MIB": "128",
-      "WORKSTATION_PLAYWRIGHT_IMAGE": "docker.io/youngmahesh/software-factory-playwright:playwright-529d2090cb6f5805f7931a9679dd6d2256f0cbcc852383f68c00a55e4c8636fc",
       "WORKSTATION_SANDBOX_ID": "box-00000000"
     },
     "image_args": {
@@ -183,11 +179,9 @@
       "WORKSTATION_ISOLATION": "gvisor",
       "WORKSTATION_KIND": "modal-sandbox",
       "WORKSTATION_LABEL": "Modal gVisor Sandbox",
-      "WORKSTATION_MANIFEST_DIGEST": "5b756cc87361dbc8",
       "WORKSTATION_MANIFEST_VERSION": "1",
       "WORKSTATION_MEMORY_LIMIT_MIB": "16384",
       "WORKSTATION_MEMORY_REQUEST_MIB": "128",
-      "WORKSTATION_PLAYWRIGHT_IMAGE": "docker.io/youngmahesh/software-factory-playwright:playwright-529d2090cb6f5805f7931a9679dd6d2256f0cbcc852383f68c00a55e4c8636fc",
       "WORKSTATION_SANDBOX_ID": "box-00000000"
     },
     "image_args": {
@@ -255,11 +249,9 @@
       "WORKSTATION_ISOLATION": "gvisor",
       "WORKSTATION_KIND": "modal-sandbox",
       "WORKSTATION_LABEL": "Modal gVisor Sandbox",
-      "WORKSTATION_MANIFEST_DIGEST": "5b756cc87361dbc8",
       "WORKSTATION_MANIFEST_VERSION": "1",
       "WORKSTATION_MEMORY_LIMIT_MIB": "16384",
       "WORKSTATION_MEMORY_REQUEST_MIB": "128",
-      "WORKSTATION_PLAYWRIGHT_IMAGE": "docker.io/youngmahesh/software-factory-playwright:playwright-529d2090cb6f5805f7931a9679dd6d2256f0cbcc852383f68c00a55e4c8636fc",
       "WORKSTATION_SANDBOX_ID": "box-00000000"
     },
     "image_args": {
@@ -326,11 +318,9 @@
       "WORKSTATION_ISOLATION": "gvisor",
       "WORKSTATION_KIND": "modal-sandbox",
       "WORKSTATION_LABEL": "Modal gVisor Sandbox",
-      "WORKSTATION_MANIFEST_DIGEST": "5b756cc87361dbc8",
       "WORKSTATION_MANIFEST_VERSION": "1",
       "WORKSTATION_MEMORY_LIMIT_MIB": "16384",
       "WORKSTATION_MEMORY_REQUEST_MIB": "128",
-      "WORKSTATION_PLAYWRIGHT_IMAGE": "docker.io/youngmahesh/software-factory-playwright:playwright-529d2090cb6f5805f7931a9679dd6d2256f0cbcc852383f68c00a55e4c8636fc",
       "WORKSTATION_SANDBOX_ID": "box-00000000"
     },
     "image_args": {
@@ -398,11 +388,9 @@
       "WORKSTATION_ISOLATION": "gvisor",
       "WORKSTATION_KIND": "modal-sandbox",
       "WORKSTATION_LABEL": "Modal gVisor Sandbox",
-      "WORKSTATION_MANIFEST_DIGEST": "5b756cc87361dbc8",
       "WORKSTATION_MANIFEST_VERSION": "1",
       "WORKSTATION_MEMORY_LIMIT_MIB": "16384",
       "WORKSTATION_MEMORY_REQUEST_MIB": "128",
-      "WORKSTATION_PLAYWRIGHT_IMAGE": "docker.io/youngmahesh/software-factory-playwright:playwright-529d2090cb6f5805f7931a9679dd6d2256f0cbcc852383f68c00a55e4c8636fc",
       "WORKSTATION_SANDBOX_ID": "box-00000000"
     },
     "image_args": {
@@ -472,11 +460,9 @@
       "WORKSTATION_ISOLATION": "gvisor",
       "WORKSTATION_KIND": "modal-sandbox",
       "WORKSTATION_LABEL": "Modal gVisor Sandbox",
-      "WORKSTATION_MANIFEST_DIGEST": "5b756cc87361dbc8",
       "WORKSTATION_MANIFEST_VERSION": "1",
       "WORKSTATION_MEMORY_LIMIT_MIB": "16384",
       "WORKSTATION_MEMORY_REQUEST_MIB": "128",
-      "WORKSTATION_PLAYWRIGHT_IMAGE": "docker.io/youngmahesh/software-factory-playwright:playwright-529d2090cb6f5805f7931a9679dd6d2256f0cbcc852383f68c00a55e4c8636fc",
       "WORKSTATION_SANDBOX_ID": "box-00000000"
     },
     "image_args": {
@@ -549,11 +535,9 @@
       "WORKSTATION_ISOLATION": "gvisor",
       "WORKSTATION_KIND": "modal-sandbox",
       "WORKSTATION_LABEL": "Modal gVisor Sandbox",
-      "WORKSTATION_MANIFEST_DIGEST": "5b756cc87361dbc8",
       "WORKSTATION_MANIFEST_VERSION": "1",
       "WORKSTATION_MEMORY_LIMIT_MIB": "16384",
       "WORKSTATION_MEMORY_REQUEST_MIB": "128",
-      "WORKSTATION_PLAYWRIGHT_IMAGE": "docker.io/youngmahesh/software-factory-playwright:playwright-529d2090cb6f5805f7931a9679dd6d2256f0cbcc852383f68c00a55e4c8636fc",
       "WORKSTATION_SANDBOX_ID": "box-00000000"
     },
     "image_args": {
@@ -624,11 +608,9 @@
       "WORKSTATION_ISOLATION": "gvisor",
       "WORKSTATION_KIND": "modal-sandbox",
       "WORKSTATION_LABEL": "Modal gVisor Sandbox",
-      "WORKSTATION_MANIFEST_DIGEST": "5b756cc87361dbc8",
       "WORKSTATION_MANIFEST_VERSION": "1",
       "WORKSTATION_MEMORY_LIMIT_MIB": "16384",
       "WORKSTATION_MEMORY_REQUEST_MIB": "128",
-      "WORKSTATION_PLAYWRIGHT_IMAGE": "docker.io/youngmahesh/software-factory-playwright:playwright-529d2090cb6f5805f7931a9679dd6d2256f0cbcc852383f68c00a55e4c8636fc",
       "WORKSTATION_REPOSITORY": "repo",
       "WORKSTATION_SANDBOX_ID": "repo-00000000"
     },
@@ -767,11 +749,9 @@
       "WORKSTATION_ISOLATION": "gvisor",
       "WORKSTATION_KIND": "modal-sandbox",
       "WORKSTATION_LABEL": "Modal gVisor Sandbox",
-      "WORKSTATION_MANIFEST_DIGEST": "5b756cc87361dbc8",
       "WORKSTATION_MANIFEST_VERSION": "1",
       "WORKSTATION_MEMORY_LIMIT_MIB": "16384",
       "WORKSTATION_MEMORY_REQUEST_MIB": "128",
-      "WORKSTATION_PLAYWRIGHT_IMAGE": "docker.io/youngmahesh/software-factory-playwright:playwright-529d2090cb6f5805f7931a9679dd6d2256f0cbcc852383f68c00a55e4c8636fc",
       "WORKSTATION_SANDBOX_ID": "box-00000000"
     },
     "image_args": {
@@ -838,11 +818,9 @@
       "WORKSTATION_ISOLATION": "gvisor",
       "WORKSTATION_KIND": "modal-sandbox",
       "WORKSTATION_LABEL": "Modal gVisor Sandbox",
-      "WORKSTATION_MANIFEST_DIGEST": "5b756cc87361dbc8",
       "WORKSTATION_MANIFEST_VERSION": "1",
       "WORKSTATION_MEMORY_LIMIT_MIB": "16384",
       "WORKSTATION_MEMORY_REQUEST_MIB": "128",
-      "WORKSTATION_PLAYWRIGHT_IMAGE": "docker.io/youngmahesh/software-factory-playwright:playwright-529d2090cb6f5805f7931a9679dd6d2256f0cbcc852383f68c00a55e4c8636fc",
       "WORKSTATION_SANDBOX_ID": "box-00000000"
     },
     "image_args": {
@@ -911,11 +889,9 @@
       "WORKSTATION_ISOLATION": "vm",
       "WORKSTATION_KIND": "modal-vm-sandbox",
       "WORKSTATION_LABEL": "Modal VM Sandbox",
-      "WORKSTATION_MANIFEST_DIGEST": "5b756cc87361dbc8",
       "WORKSTATION_MANIFEST_VERSION": "1",
       "WORKSTATION_MEMORY_LIMIT_MIB": "16384",
       "WORKSTATION_MEMORY_REQUEST_MIB": "128",
-      "WORKSTATION_PLAYWRIGHT_IMAGE": "docker.io/youngmahesh/software-factory-playwright:playwright-529d2090cb6f5805f7931a9679dd6d2256f0cbcc852383f68c00a55e4c8636fc",
       "WORKSTATION_SANDBOX_ID": "box-00000000"
     },
     "image_args": {
@@ -984,11 +960,9 @@
       "WORKSTATION_ISOLATION": "vm",
       "WORKSTATION_KIND": "modal-vm-sandbox",
       "WORKSTATION_LABEL": "Modal VM Sandbox",
-      "WORKSTATION_MANIFEST_DIGEST": "5b756cc87361dbc8",
       "WORKSTATION_MANIFEST_VERSION": "1",
       "WORKSTATION_MEMORY_LIMIT_MIB": "16384",
       "WORKSTATION_MEMORY_REQUEST_MIB": "128",
-      "WORKSTATION_PLAYWRIGHT_IMAGE": "docker.io/youngmahesh/software-factory-playwright:playwright-529d2090cb6f5805f7931a9679dd6d2256f0cbcc852383f68c00a55e4c8636fc",
       "WORKSTATION_SANDBOX_ID": "box-00000000"
     },
     "image_args": {
@@ -1058,11 +1032,9 @@
       "WORKSTATION_ISOLATION": "vm",
       "WORKSTATION_KIND": "modal-vm-sandbox",
       "WORKSTATION_LABEL": "Modal VM Sandbox",
-      "WORKSTATION_MANIFEST_DIGEST": "5b756cc87361dbc8",
       "WORKSTATION_MANIFEST_VERSION": "1",
       "WORKSTATION_MEMORY_LIMIT_MIB": "16384",
       "WORKSTATION_MEMORY_REQUEST_MIB": "128",
-      "WORKSTATION_PLAYWRIGHT_IMAGE": "docker.io/youngmahesh/software-factory-playwright:playwright-529d2090cb6f5805f7931a9679dd6d2256f0cbcc852383f68c00a55e4c8636fc",
       "WORKSTATION_SANDBOX_ID": "box-00000000",
       "XFCE_PORT": "3000"
     },
@@ -1134,11 +1106,9 @@
       "WORKSTATION_ISOLATION": "vm",
       "WORKSTATION_KIND": "modal-vm-sandbox",
       "WORKSTATION_LABEL": "Modal VM Sandbox",
-      "WORKSTATION_MANIFEST_DIGEST": "5b756cc87361dbc8",
       "WORKSTATION_MANIFEST_VERSION": "1",
       "WORKSTATION_MEMORY_LIMIT_MIB": "16384",
       "WORKSTATION_MEMORY_REQUEST_MIB": "128",
-      "WORKSTATION_PLAYWRIGHT_IMAGE": "docker.io/youngmahesh/software-factory-playwright:playwright-529d2090cb6f5805f7931a9679dd6d2256f0cbcc852383f68c00a55e4c8636fc",
       "WORKSTATION_SANDBOX_ID": "box-00000000",
       "XFCE_PASSWORD": "pw",
       "XFCE_PORT": "6080"
@@ -1210,11 +1180,9 @@
       "WORKSTATION_ISOLATION": "vm",
       "WORKSTATION_KIND": "modal-vm-sandbox",
       "WORKSTATION_LABEL": "Modal VM Sandbox",
-      "WORKSTATION_MANIFEST_DIGEST": "5b756cc87361dbc8",
       "WORKSTATION_MANIFEST_VERSION": "1",
       "WORKSTATION_MEMORY_LIMIT_MIB": "16384",
       "WORKSTATION_MEMORY_REQUEST_MIB": "128",
-      "WORKSTATION_PLAYWRIGHT_IMAGE": "docker.io/youngmahesh/software-factory-playwright:playwright-529d2090cb6f5805f7931a9679dd6d2256f0cbcc852383f68c00a55e4c8636fc",
       "WORKSTATION_SANDBOX_ID": "box-00000000",
       "XFCE_PASSWORD": "pw",
       "XFCE_PORT": "3000"
