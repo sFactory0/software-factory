@@ -24,10 +24,10 @@ SOURCE = "c" * 40
 OWNER = "Acme"
 ENV = {"GH_ORG_NAME": OWNER}
 
-# The dashboard stack as images.yml's `dashboard` job builds it: each component's env var and its package.
+# The dashboard stack the Core Factory and Staging deploys pin: each component's env var and its package.
+# dashboard-web is published for the Installed Local Factory only, so it is no longer a stack image (ADR 0215).
 DASHBOARD_STACK = {
     "factory-backend": ("FACTORY_BACKEND_IMAGE", "software-factory-factory-backend"),
-    "dashboard-web": ("DASHBOARD_WEB_IMAGE", "software-factory-dashboard-web"),
     "t3-host": ("T3_HOST_IMAGE", "software-factory-t3-host"),
 }
 
@@ -36,7 +36,7 @@ def _mini_checkout(root: Path) -> Path:
     for name in (
         "pyproject.toml", "readme.md", "sandboxes/Dockerfile", "sandboxes/sandbox/web.py",
         "dashboard/Dockerfile", "dashboard/package.json", "dashboard/apps/web/page.tsx",
-        "dashboard-deployer/Dockerfile", "dashboard-deployer/package.json",
+        "dashboard-deployer/package.json",
         "deployment-backend/Dockerfile", "deployment-backend/compose.yml", "deployment-backend/upgrade.sh",
         "resource-plane/Dockerfile",
     ):
@@ -157,7 +157,6 @@ def test_a_missing_input_tag_is_reported_and_never_replaced_by_a_sha_tag(tmp_pat
     # A non-selective build left a sha-tagged t3-host for this commit. A fallback to it would hide the missing input tag.
     registry = FakeRegistry({
         _input_reference(root, "factory-backend"),
-        _input_reference(root, "dashboard-web"),
         f"ghcr.io/{OWNER.lower()}/software-factory-t3-host:sha-{COMMIT}",
     })
 

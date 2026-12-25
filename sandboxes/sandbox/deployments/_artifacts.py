@@ -39,6 +39,7 @@ class ComponentSpec:
 _BACKEND_INPUTS = ("pyproject.toml", "readme.md", "sandboxes")
 _DASHBOARD_INPUTS = ("dashboard",)
 _DEPLOYER_INPUTS = ("dashboard-deployer",)
+_DEPLOYER_SOURCE = ComponentSpec("vercel-deployer", "", "source", None, "", None, None, _DEPLOYER_INPUTS)
 _RESOURCE_INPUTS = ("resource-plane",)
 COMPONENTS: tuple[ComponentSpec, ...] = (
     ComponentSpec("factory-backend", "software-factory-factory-backend", "image", "FACTORY_BACKEND_IMAGE",
@@ -47,8 +48,6 @@ COMPONENTS: tuple[ComponentSpec, ...] = (
                   ".", "sandboxes/Dockerfile", "t3-host", _BACKEND_INPUTS),
     ComponentSpec("dashboard-web", "software-factory-dashboard-web", "image", "DASHBOARD_WEB_IMAGE",
                   "dashboard", "dashboard/Dockerfile", "runner", _DASHBOARD_INPUTS),
-    ComponentSpec("deployer-web", "software-factory-deployer-web", "image", "DEPLOYER_WEB_IMAGE",
-                  "dashboard-deployer", "dashboard-deployer/Dockerfile", "runner", _DEPLOYER_INPUTS),
     ComponentSpec("deployment-backend-api", "software-factory-deployment-backend-api", "image",
                   "DEPLOYMENT_BACKEND_API_IMAGE", ".", "deployment-backend/Dockerfile", "api", _BACKEND_INPUTS),
     ComponentSpec("deployment-backend-worker", "software-factory-deployment-backend-worker", "image",
@@ -62,10 +61,10 @@ COMPONENTS: tuple[ComponentSpec, ...] = (
 COMPONENTS_BY_NAME = {item.name: item for item in COMPONENTS}
 ENVIRONMENT_COMPONENTS = ("environment-default", "environment-modal")
 CORE_FACTORY_STACK_COMPONENTS = (
-    "factory-backend", "dashboard-web", "environment-default", "environment-modal",
+    "factory-backend", "environment-default", "environment-modal",
 )
 CORE_DEPLOYMENT_STACK_COMPONENTS = (
-    "deployment-backend-api", "deployment-backend-worker", "deployer-web",
+    "deployment-backend-api", "deployment-backend-worker",
 )
 MARKERS = {
     "factory-backend": "FACTORY_BACKEND_FINGERPRINT",
@@ -164,6 +163,17 @@ def _input_files(root: Path, spec: ComponentSpec) -> list[tuple[str, Path]]:
     return sorted(files.items())
 
 
+def source_fingerprint(root: Path, spec: ComponentSpec) -> str:
+    """Fingerprint of a source-released component's inputs; it builds no image (the Vercel Deployment Dashboard)."""
+    digest = hashlib.sha256()
+    digest.update(f"source-v1\0{spec.name}\n".encode())
+    for rel, path in _input_files(root, spec):
+        mode = "x" if path.stat().st_mode & 0o111 else "-"
+        content = hashlib.sha256(path.read_bytes()).hexdigest()
+        digest.update(f"{rel}\0{mode}\0{content}\n".encode())
+    return digest.hexdigest()
+
+
 def image_fingerprint(root: Path, component: str) -> str:
     spec = COMPONENTS_BY_NAME.get(component)
     if spec is None or spec.kind != "image":
@@ -247,7 +257,7 @@ def artifact_plan(
             ("deployment-backend/compose.yml", "deployment-backend/upgrade.sh"),
         ),
         "vercel-dashboard": components["dashboard-web"]["fingerprint"],
-        "vercel-deployer": components["deployer-web"]["fingerprint"],
+        "vercel-deployer": source_fingerprint(root, _DEPLOYER_SOURCE),
     }
     return {
         "version": 1,

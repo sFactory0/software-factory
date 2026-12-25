@@ -33,3 +33,7 @@ ADR 0201 published the Development Sandbox Environment Image to GHCR and ADR 021
 - `sandboxes/tests/test_ghcr_images.py`, `test_deployment_artifacts.py`, `test_deployment_stack_plans.py`, `test_release_channel.py`, `test_release_deployment.py`, `test_official_deploy_paths.py`, and `test_onboarding.py` cover environment-tag checks and manifest entries on Docker Hub with stack images on GHCR.
 - Live verification launches one Modal, one OpenShell, and one Docker Cloud sandbox from the same published Docker Hub digest.
 - The operator-run manual live probe for future Docker Hub backend changes is documented in [Docker Hub environment image publication](../guides/deployment-backend.md#docker-hub-environment-image-publication).
+
+## Amendment (2026-12-25): deployer-web publication is retired
+
+The deferred question about publishing `deployer-web` is resolved: the image is retired and no longer published ([ADR 0200](0200-dashboards-use-an-authenticated-host-api-and-saved-provider-snapshots.md), 2026-12-25 amendment). The Docker Hub environment-image decisions above are unchanged. The Official Release manifest pins the two Docker Hub environment variants and five GHCR stack images.

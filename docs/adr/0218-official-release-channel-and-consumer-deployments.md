@@ -37,3 +37,7 @@ Self-hosting a Factory Host required a deployment GitHub token and organization 
 - `sandboxes/tests/test_onboarding.py` covers the loopback wizard page, secret-free draft/status APIs, rejection of GitHub credential fields, scrubbed child environments, step progress, failure redaction, and successful recorded installation.
 - `sandboxes/tests/test_resources_deploy.py`, `sandboxes/tests/test_staging_deploy_kind.py`, and `sandboxes/tests/test_docs_deploy.py` cover official-mode source/image resolution without GitHub deployment tokens.
 - Live publication and consumer installation remain operator-run: dispatch `official-release.yml`, observe the anonymous manifest and assets, then run `modal-sandbox onboard` against a clean Factory Host.
+
+## Amendment (2026-12-25): the Official Release manifest lists 7 required images
+
+`REQUIRED_RELEASE_IMAGES` is `factory-backend`, `t3-host`, `resources-web`, `deployment-backend-api`, `deployment-backend-worker`, `environment-default`, and `environment-modal`. The manifest schema is unchanged. Consumer CLIs validate only the required names, so a 9-image manifest published before this amendment still validates. A 7-image manifest must not be published until the consumer validator that accepts it has shipped; the Official Release workflow's manifest check expects the same 7 names. The Consumer Deployment Mode Vercel markers key to the release commit, because no dashboard image is pinned any more.

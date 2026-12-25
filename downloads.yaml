@@ -185,7 +185,7 @@ resources:
     kind: image
     name: Node 20 alpine base
     ref: node:20-alpine
-    used_by: [dashboard-web, deployer-web, resources-web]
+    used_by: [dashboard-web, resources-web]
 
   - id: base-debian
     kind: image

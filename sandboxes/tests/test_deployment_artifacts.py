@@ -35,7 +35,7 @@ def _mini_repo(root: Path) -> Path:
     for name in (
         "pyproject.toml", "readme.md", "sandboxes/Dockerfile", "sandboxes/sandbox/web.py",
         "dashboard/Dockerfile", "dashboard/package.json", "dashboard/apps/web/page.tsx",
-        "dashboard-deployer/Dockerfile", "dashboard-deployer/package.json",
+        "dashboard-deployer/package.json",
         "deployment-backend/Dockerfile", "deployment-backend/compose.yml", "deployment-backend/upgrade.sh",
     ):
         _touch(root, name)
@@ -213,7 +213,7 @@ def test_workflow_has_selective_artifact_resolution_and_skip_gates():
     root = Path(__file__).resolve().parents[2]
     workflow = yaml.safe_load((root / ".github/workflows/images.yml").read_text(encoding="utf-8"))
     assert workflow[True]["workflow_dispatch"]["inputs"]["selective"]["default"] == "false"
-    for job_name in ("dashboard", "deployer", "deployment-backend"):
+    for job_name in ("dashboard", "deployment-backend"):
         steps = workflow["jobs"][job_name]["steps"]
         assert any(step.get("name") == "Resolve artifact reference" for step in steps)
         build = [step for step in steps if step.get("uses", "").startswith("docker/build-push-action")][0]

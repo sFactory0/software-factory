@@ -60,7 +60,7 @@ def _source_archive(files: dict[str, bytes] | None = None) -> tuple[bytes, str]:
 def _manifest_payload(version="v1.2.3", commit=COMMIT_NEW, source_sha="0" * 64, **overrides):
     images = {}
     for component in (
-        "factory-backend", "t3-host", "dashboard-web", "deployer-web",
+        "factory-backend", "t3-host",
         "deployment-backend-api", "deployment-backend-worker", "resources-web",
     ):
         repository = (
@@ -146,7 +146,7 @@ def test_resolve_fetches_latest_anonymously_verifies_every_image_and_pins_digest
 
     assert verified.manifest.commit == COMMIT_NEW
     assert verified.manifest_url == "https://example.com/latest.json"
-    assert len(channel.checked) == 9
+    assert len(channel.checked) == 7
     assert verified.image_vars["FACTORY_BACKEND_IMAGE"] == (
         "ghcr.io/youngmahesh/software-factory-factory-backend@sha256:" + "1" * 64
     )
@@ -167,10 +167,33 @@ def test_missing_or_private_image_digest_fails_closed(tmp_path):
 
 def test_release_requires_every_core_manifest_image(tmp_path):
     payload = _manifest_payload()
-    del payload["images"]["dashboard-web"]
+    del payload["images"]["factory-backend"]
     channel = _channel(tmp_path, {"https://example.com/latest.json": json.dumps(payload).encode()})
     with pytest.raises(ReleaseValidationError, match="missing required images"):
         channel.resolve(verify_images=True)
+
+
+def test_manifest_without_retired_dashboard_images_is_the_required_seven(tmp_path):
+    # ADR 0215 / 0218 amendments: dashboard-web and deployer-web are not required by a consumer any more.
+    payload = _manifest_payload()
+    assert "dashboard-web" not in payload["images"] and "deployer-web" not in payload["images"]
+    channel = _channel(tmp_path, {"https://example.com/latest.json": json.dumps(payload).encode()})
+    assert channel.resolve(verify_images=False).manifest.version == "v1.2.3"
+
+
+def test_legacy_nine_image_manifest_still_validates_for_consumers(tmp_path):
+    # A release published before the 7-image contract still carries the two retired images; it must still resolve.
+    payload = _manifest_payload()
+    payload["images"]["dashboard-web"] = {
+        "repository": "ghcr.io/youngmahesh/software-factory-dashboard-web", "tag": "sha-" + COMMIT_NEW,
+        "digest": "sha256:" + "3" * 64,
+    }
+    payload["images"]["deployer-web"] = {
+        "repository": "ghcr.io/youngmahesh/software-factory-deployer-web", "tag": "sha-" + COMMIT_NEW,
+        "digest": "sha256:" + "4" * 64,
+    }
+    channel = _channel(tmp_path, {"https://example.com/latest.json": json.dumps(payload).encode()})
+    assert channel.resolve(verify_images=False).manifest.version == "v1.2.3"
 
 
 def test_update_selection_refuses_downgrade_and_allows_newer_or_same(tmp_path):
@@ -360,7 +383,7 @@ def test_publisher_builds_an_anonymous_digest_pinned_manifest_for_all_images(tmp
         assert manifest["images"][component]["repository"] == "docker.io/youngmahesh/software-factory-environment"
     assert manifest["images"]["factory-backend"]["repository"] == "ghcr.io/youngmahesh/software-factory-factory-backend"
     heads = [call for call in calls if call[0] == "HEAD"]
-    assert len(heads) == 9
+    assert len(heads) == 7
     assert all(call[2]["headers"]["Authorization"] == "Bearer anonymous-token" for call in heads)
     assert all("Authorization" not in call[2].get("headers", {}) for call in calls if call[0] == "GET")
 

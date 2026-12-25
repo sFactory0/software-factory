@@ -83,3 +83,7 @@ The BFF loop guard gets an exact-origin exemption for `preview-api.<APPS_BASE_DO
 ## Amendment (2026-12-23, #765): Preview alias
 
 The Preview Factory's Vercel alias is `sf-factory-preview.vercel.app`, not `preview.<APPS_BASE_DOMAIN>`. Vercel rejected a custom subdomain under the App Base Domain for this team, and the operator accepted a Vercel-provided domain on Hobby. Where this ADR names `preview.<APPS_BASE_DOMAIN>` as the Preview alias, read the Vercel alias instead. The Preview backend is verified at `preview-api.<APPS_BASE_DOMAIN>` (#773). The job is described in [ADR 0212](0212-staging-factory-deploys-from-the-deployment-dashboard.md).
+
+## Amendment (2026-12-25): the deployer-web image is retired and dashboard-web leaves the release gate
+
+The Official Release manifest is now the 7 required images: five GHCR stack images (`factory-backend`, `t3-host`, `resources-web`, `deployment-backend-api`, `deployment-backend-worker`) and the two Docker Hub environment variants. `deployer-web` is retired: its CI job, `dashboard-deployer/Dockerfile`, Core Deployment Stack gate and manifest entry are removed, and the Deployment Dashboard releases to Vercel from source. `dashboard-web` is still published by CI for the Installed Local Factory ([ADR 0209](0209-installed-local-factory-on-linux.md)), but it is no longer a manifest entry or a Core Factory Stack gate. This supersedes the earlier "9 images" and "dashboard-web for Staging Factory" statements: no Staging compose service consumes that image.

@@ -74,7 +74,7 @@ def test_the_container_images_workflow_builds_the_factory_stack_with_the_environ
     stacks = _triggers(images)["workflow_dispatch"]["inputs"]["stack"]["options"]
     assert "factory" in stacks
     jobs = images["jobs"]
-    for job in ("dashboard", "deployer", "deployment-backend", "environment"):
+    for job in ("dashboard", "deployment-backend", "environment"):
         assert "factory" in jobs[job]["if"], job
     environment = jobs["environment"]
     assert {entry["name"]: entry["layer"] for entry in environment["strategy"]["matrix"]["variant"]} == {
