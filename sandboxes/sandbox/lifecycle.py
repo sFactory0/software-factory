@@ -323,14 +323,14 @@ def _probe_profile(sandbox_id: str, candidate: _Candidate) -> dict[str, Any]:
         sb = modal.Sandbox.from_id(sandbox_id, client=candidate.client)
         sb.poll()
     except modal.exception.NotFoundError:
-        return {**report, "outcome": "not-found"}
+        return {**report, "outcome": "not_found"}
     except Exception as exc:
         return {**report, "outcome": "error", "error": str(exc)}
     return {**report, "outcome": "found", "sandbox": sb}
 
 
 def _describe_probe(probe: dict[str, Any]) -> str:
-    detail = {"found": "found", "not-found": "not found"}.get(probe["outcome"]) or f"error: {probe['error']}"
+    detail = {"found": "found", "not_found": "not found"}.get(probe["outcome"]) or f"error: {probe['error']}"
     return f"{probe['profile']} ({_STATUS_LABELS[probe['status']]}): {detail}"
 
 
@@ -344,7 +344,7 @@ def _unresolved_message(sandbox_id: str, owner: str | None, probes: list[dict[st
         )
     if not probes:
         return f"Sandbox {sandbox_id} could not be checked: no Modal profile client is available."
-    if all(probe["outcome"] == "not-found" and probe["status"] == PROFILE_OK for probe in probes):
+    if all(probe["outcome"] == "not_found" and probe["status"] == PROFILE_OK for probe in probes):
         return f"Sandbox {sandbox_id} not found in any profile: {details}."
     return (
         f"Sandbox {sandbox_id} not found in the profiles that could be checked; absence is not proven: {details}."
@@ -381,26 +381,38 @@ def lookup_sandbox(
     return None, named, _unresolved_message(sandbox_id, owner, probes)
 
 
+def _credential_probe(sandbox_id: str, name: str, creds: dict[str, Any]) -> dict[str, Any]:
+    """Asks one profile, with only its own credentials, whether it holds the sandbox. Never raises."""
+    try:
+        if not (creds.get("token_id") and creds.get("token_secret")):
+            return {"profile": name, "outcome": "inconclusive", "error": "no credentials"}
+        client = modal.Client.from_credentials(creds["token_id"], creds["token_secret"])
+        code = modal.Sandbox.from_id(sandbox_id, client=client).poll()
+    except modal.exception.NotFoundError:
+        return {"profile": name, "outcome": "not_found"}
+    except Exception as exc:
+        return {"profile": name, "outcome": "inconclusive", "error": str(exc)}
+    return {"profile": name, "outcome": "running" if code is None else "exited", "exit_code": code}
+
+
+def _credential_outcomes(sandbox_id: str) -> list[dict[str, Any]]:
+    """One outcome per configured profile. A profile list that cannot be loaded is one inconclusive outcome."""
+    try:
+        profiles = load_profiles_config()
+    except Exception as exc:
+        return [{"profile": None, "outcome": "inconclusive", "error": f"profiles could not be loaded: {exc}"}]
+    if not profiles:
+        return [{"profile": None, "outcome": "inconclusive", "error": "no configured profiles"}]
+    return [_credential_probe(sandbox_id, name, creds) for name, creds in profiles.items()]
+
+
 def probe_sandbox_by_id(sandbox_id: str) -> dict[str, Any]:
     """Read-only per-ID probe: asks each configured profile, with only its own credentials, about one sandbox.
 
-    Never uses Client.from_env(), lists sandboxes or terminates. An empty listing is never absence.
+    Never uses Client.from_env(), lists sandboxes or terminates. An empty listing is never absence, and a profile list
+    that cannot be loaded is inconclusive, never absent.
     """
-    outcomes: list[dict[str, Any]] = []
-    for name, creds in load_profiles_config().items():
-        if not (creds.get("token_id") and creds.get("token_secret")):
-            outcomes.append({"profile": name, "outcome": "inconclusive", "error": "no credentials"})
-            continue
-        try:
-            client = modal.Client.from_credentials(creds["token_id"], creds["token_secret"])
-            code = modal.Sandbox.from_id(sandbox_id, client=client).poll()
-            outcomes.append({"profile": name, "outcome": "running" if code is None else "exited", "exit_code": code})
-        except modal.exception.NotFoundError:
-            outcomes.append({"profile": name, "outcome": "not_found"})
-        except Exception as exc:
-            outcomes.append({"profile": name, "outcome": "inconclusive", "error": str(exc)})
-    if not outcomes:
-        outcomes.append({"profile": None, "outcome": "inconclusive", "error": "no configured profiles"})
+    outcomes = _credential_outcomes(sandbox_id)
     hit = next((o for o in outcomes if o["outcome"] in ("running", "exited")), None)
     absent = all(o["outcome"] == "not_found" for o in outcomes)
     status = "found" if hit else "absent" if absent else "inconclusive"

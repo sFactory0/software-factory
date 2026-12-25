@@ -164,7 +164,15 @@ With no action, or with `--list`, the script lists the sandboxes of the active M
 python sandboxes/scripts/manage_sandboxes.py --check <sandbox-id>
 ```
 
-`--check` is read-only. It asks every configured Modal Profile about the one sandbox ID, using only that profile's credentials, and prints JSON with `found`, `absent` (only when every profile reports the ID not found), or `inconclusive`. An empty container listing is never absence, and the check never terminates a sandbox ([ADR 0238](docs/adr/0238-agents-never-terminate-sandboxes-they-did-not-create.md)). The exit status is `0` for found or absent and `2` for inconclusive. See the [CLI reference](docs/guides/cli.md#sandbox-check-by-id).
+`--check` is read-only. It asks every configured Modal Profile about the one sandbox ID, using only that profile's credentials, and prints JSON with `found`, `absent` (only when every profile reports the ID not found), or `inconclusive`. It never lists sandboxes, so only Modal's not-found answer to the per-ID lookup counts as absence; a profile list that cannot be loaded is inconclusive. The check never terminates a sandbox ([ADR 0238](docs/adr/0238-agents-never-terminate-sandboxes-they-did-not-create.md)). The exit status is `0` for found or absent and `2` for inconclusive. See the [CLI reference](docs/guides/cli.md#sandbox-check-by-id).
+
+## Terminate listed sandboxes
+
+```bash
+python sandboxes/scripts/manage_sandboxes.py --terminate <sandbox-id-or-name>
+```
+
+`--terminate` and `--keep` act only on sandboxes the listing returns, matched by sandbox ID or instance name. If any target is not in the listing, the command exits `1`, names it, and terminates nothing, so a listed target in the same command is not terminated either. Use `--check` to ask every profile about one ID; `--check` never terminates. See the [CLI reference](docs/guides/cli.md#terminate-listed-sandboxes).
 
 ## Snapshots
 

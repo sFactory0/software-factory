@@ -1067,12 +1067,20 @@ With no action, or with `--list`, the script lists the sandboxes of the active M
 python sandboxes/scripts/manage_sandboxes.py --check <sandbox-id>
 ```
 
-`--check` looks up one named sandbox in every configured Modal Profile and prints JSON. It is read-only and never terminates a sandbox ([ADR 0238](../adr/0238-agents-never-terminate-sandboxes-they-did-not-create.md)). It ignores `--profile`, `--app` and `--all-apps`, because it asks every profile. Each profile is asked with only its own credentials through `Sandbox.from_id(...).poll()`; a profile without credentials never falls back to the environment client.
+`--check` looks up one named sandbox in every configured Modal Profile and prints JSON. It is read-only, never lists sandboxes and never terminates a sandbox ([ADR 0238](../adr/0238-agents-never-terminate-sandboxes-they-did-not-create.md)). It ignores `--profile`, `--app` and `--all-apps`, because it asks every profile. Each profile is asked with only its own credentials through `Sandbox.from_id(...).poll()`; a profile without credentials never falls back to the environment client.
 
 | `status` | Meaning |
 | :--- | :--- |
 | `found` | At least one profile returns the sandbox. `owner_profile` names the profile, `creator` is `unresolved`, and each profile entry reports `running` (with `exit_code` `null`) or `exited` (with `exit_code`). |
 | `absent` | Every configured profile reports the ID as not found. |
-| `inconclusive` | Anything else: a profile without credentials, a failing client or request, or no configured profile. An empty container listing is never absence. |
+| `inconclusive` | Anything else: a profile without credentials, a failing client or request, a profile list that cannot be loaded, or no configured profile. Only Modal's not-found answer to the per-ID lookup counts as absence; no listing is used. |
 
 The exit status is `0` for `found` or `absent` and `2` for `inconclusive`. `--check` cannot be combined with `--terminate` or `--keep`.
+
+## Terminate listed sandboxes
+
+```bash
+python sandboxes/scripts/manage_sandboxes.py --terminate <sandbox-id-or-name> [--keep <sandbox-id-or-name> ...] [--dry-run] [--json]
+```
+
+`--terminate` and `--keep` select targets only from the [sandbox listing](#sandbox-listing): sandboxes the listing returns, matched by sandbox ID or instance name, under the scope that `--profile`, `--app` and `--all-apps` select, including the App widening that the scope note reports. Every target is checked against the listing before anything runs. A target the listing does not return refuses the whole command: the command names each unresolved target, terminates nothing, and exits `1`. A listed sandbox that is already stopped resolves and has nothing to terminate. Otherwise the exit status is `0`, as before; read each result's `status` for a failed termination. `--list` takes precedence over `--terminate` and `--keep`, so with `--list` the command lists and terminates nothing. This command cannot terminate a sandbox the listing does not return, and [`--check`](#sandbox-check-by-id) never terminates.

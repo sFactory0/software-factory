@@ -296,7 +296,7 @@ class TestProbeSandboxById(TestCase):
         self.assertIsNone(result["creator"])
 
     def test_not_found_raised_by_the_lookup_itself_is_absent(self):
-        # modal 1.6.4 performs the server lookup inside from_id, so NotFound can surface there.
+        # modal 1.7.1 from_id never asks the server; this case covers a NotFound raised by the lookup call itself.
         with patch("sandbox.lifecycle.load_profiles_config", return_value=PROFILES), \
                 patch("modal.Client.from_credentials", side_effect=lambda token_id, secret: _FakeClient(token_id)), \
                 patch("modal.Sandbox.from_id", side_effect=_not_found()):
