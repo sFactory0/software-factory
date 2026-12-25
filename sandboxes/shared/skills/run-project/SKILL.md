@@ -53,7 +53,7 @@ Decide where a fix belongs before editing anything. Never hand-edit a factory-ow
 | Project Store | `projects/<repo>/features.yml`, `env/<repo>/default.env` (Local Environment), and `env/<repo>/staging.env` (Staging Credentials) | Operator-owned private data on the Factory Host. Read the manifest through the Project API; pull only `default.env` here. Never commit `.env` and never read Staging Credentials. |
 | This skill | Sandbox gates, environment reconciliation, local login, timing, diagnosis and reporting | Edit the files in `sandboxes/shared/skills/run-project/`. |
 
-- The checkout's `.env` is the only local file this skill may write. Keep it untracked and mode `0600`.
+- The checkout's `.env` is the only file in the checkout this skill may write; its logs and temporary overrides go under `/tmp`. Keep `.env` untracked and mode `0600`.
 - A workaround (for example, a temporary Compose override) is reported in section 8, never left as a silent project edit.
 
 ## 1. Resolve Target, Options and Credentials
@@ -151,7 +151,7 @@ Then reconcile local-only defaults without overwriting the pulled values:
 3. When they apply, probe Docker with `docker info >/dev/null 2>&1`:
    - **If Docker is available**: before starting anything, read and follow [local database](local-database.md) to reconcile credentials, start Compose and run migrations.
      - If `POSTGRES_*` values in `.env` conflict with `DATABASE_URL`, stop and ask instead of guessing.
-     - Never edit the checkout's Compose file. Use only the temporary override, record it for section 8, and recommend the factory fix.
+     - Never edit the checkout's Compose file. Change Compose settings only through the temporary override, record it for section 8, and recommend the factory fix.
    - **If Docker is unavailable** (such as a **Standard Sandbox** or a stopped local Docker daemon): warn clearly that local Docker services and migrations were skipped, and proceed to attempt starting the dev server (which in `app-template` starts degraded).
 
 **Done when**: Dependencies are installed and any available local backing services and migrations have finished (or been warned and skipped due to missing Docker).
