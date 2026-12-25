@@ -12,11 +12,11 @@ Agents settle routine engineering choices themselves under [decision authority](
 
 ## Invocation
 
-`$complete-pending-work [count]` takes one optional positive integer, default `1`. On any other argument print `Usage: complete-pending-work [count]` and change nothing. Run one invocation at a time per target repository ([`issue-tracker.md`](../../../docs/agents/issue-tracker.md)). Code changes only through writing-subagent worktrees.
+`$complete-pending-work [count]` takes one optional positive integer, default `1`. On any other argument print `Usage: complete-pending-work [count]` and change nothing. Runs may overlap in one sandbox: each claims its work items before doing anything else, so no two runs take the same item ([work claims](../../../docs/agents/pending-work.md#work-claims)). Code changes only through writing-subagent worktrees.
 
-## 1. Select
+## 1. Select and claim
 
-Take open non-draft PRs targeting `main` and open issues as one list, newest `createdAt` first. Keep only `ready-for-agent` work items, then take the first `count`. That selection is fixed: every selected work item counts toward `count`, even if it proves already fixed or newly blocked, and no older item replaces it. A decision issue and its open origin are one work item; an issue referenced by a selected PR is handled with that PR. An older work item directly linked may be read for context only. See [Selection](../../../docs/agents/pending-work.md#selection).
+Claim with the helper, never by listing items yourself. Resolve the repository with `gh repo view --json nameWithOwner --jq .nameWithOwner`, then run `python3 sandboxes/scripts/pending_work_claims walk --repo <owner/name> --select ready-for-agent --count <count>`. The helper takes the sandbox claim lock and lists open non-draft PRs targeting `main` and open issues, newest `createdAt` first. It skips every item labeled `claimed` without reading anything else, and claims the first `count` free `ready-for-agent` items, plus any open issue a claimed PR names as a whole `#<n>`. It prints JSON with `claimed`, `held` and `failed`. Claimed items take no slot. That selection is fixed once claimed: every claimed work item counts toward `count`, even if it proves already fixed or newly blocked, and no older item replaces it. Do not inspect held items; report their numbers. A decision issue and its open origin are one work item; an issue referenced by a claimed PR is handled with that PR. An older work item directly linked may be read for context only. See [Selection](../../../docs/agents/pending-work.md#selection) and [work claims](../../../docs/agents/pending-work.md#work-claims).
 
 ## 2. Classify
 
@@ -30,7 +30,7 @@ Dispatch only the helper's **PREPARE** portion to each writing child in an isola
 
 ## 4. Review and merge
 
-Run `implement-work`'s **REVIEW/MERGE** portion as the caller coordinator, obtaining independent review and merging sequentially, newest first, through the shared [merge gate](../../../docs/agents/pending-work.md#merge-gate). This caller owns ADR numbers and merges; a writing child cannot run this portion. Leave a PR open and report any unmet gate. Defer feedback until the final merge of the invocation, including repairs, in step 7.
+Run `implement-work`'s **REVIEW/MERGE** portion as the caller coordinator, obtaining independent review and merging sequentially, newest first, through the shared [merge gate](../../../docs/agents/pending-work.md#merge-gate). This caller owns ADR numbers and merges; a writing child cannot run this portion. Run each sync-and-merge command under the merge lock: `python3 sandboxes/scripts/pending_work_claims with-merge-lock -- <command>`. Review runs outside the lock. Leave a PR open and report any unmet gate. Defer feedback until the final merge of the invocation, including repairs, in step 7.
 
 ## 5. Verify live
 
@@ -46,5 +46,6 @@ For every distinct bug found while implementing, testing or verifying, use [`cre
 - **Labels.** Keep each handled work item, and the issue or PR paired with it, labeled `ready-for-agent` or `blocked`, never both. A newly found external prerequisite or reserved decision flips it to `blocked` with its cause label and evidence; independently safe slices still proceed.
 - **Decisions.** Use `create-issue` to publish at most one new pending-question issue for the run holding every new reserved decision as `Status: pending` blocks ([contract](../../../docs/agents/pending-work.md#pending-question-issues)). Supply complete canonical question records, origins, required outcomes, relevant deduplication context, and labels `blocked` and `needs-decision`; apply those labels to each open origin yourself. Maintain existing canonical records in place and never duplicate a recorded question. Neither helper asks new chat questions; decisions and blockers return here for recording and a later decision discussion.
 - **Feedback.** After the final merge, including checklist and batch repairs, complete [`save-changes`](../save-changes/SKILL.md) step 6 once for the coordinated run. No child or individual PR submits a separate batch; submit no empty batch and do not duplicate bug issues.
+- **Claims.** After the final work-item updates, release every claim this run made, complete or not: `python3 sandboxes/scripts/pending_work_claims release-own --repo <owner/name> --issues <n,...> --prs <n,...>`, passing each claimed item and its `linked_issues` from the walk output. Only a claim whose comment names this thread is removed. Report any item the helper keeps or fails to release. A claim left by a crash stays until the operator asks for its release.
 
-Report the selected work items, merged PRs, open items with reasons, closed and updated items, agent choices, live task count and outcomes, rollout identity or none, bug issue URLs, blockers, and the pending-question issue URL or none. Then stop; a run never starts another.
+Report the claimed work items, held items, merged PRs, open items with reasons, closed and updated items, agent choices, live task count and outcomes, rollout identity or none, bug issue URLs, blockers, released claims, and the pending-question issue URL or none. Then stop; a run never starts another.

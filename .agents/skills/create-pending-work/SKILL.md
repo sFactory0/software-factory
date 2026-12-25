@@ -12,11 +12,11 @@ Agents settle routine engineering choices themselves under [decision authority](
 
 ## Invocation
 
-`$create-pending-work [count]` takes one optional positive integer, default `1`. On any other argument print `Usage: create-pending-work [count]` and change nothing. Run one invocation at a time per target repository ([`issue-tracker.md`](../../../docs/agents/issue-tracker.md)). Writes: issue bodies, comments, labels, closes and new decision issues; on PRs only labels and one evidence comment per change.
+`$create-pending-work [count]` takes one optional positive integer, default `1`. On any other argument print `Usage: create-pending-work [count]` and change nothing. Runs may overlap in one sandbox: each claims its work items before doing anything else, so no two runs take the same item ([work claims](../../../docs/agents/pending-work.md#work-claims)). Writes: issue bodies, comments, labels, closes and new decision issues; on PRs only labels and one evidence comment per change.
 
-## 1. Select
+## 1. Select and claim
 
-Take open non-draft PRs targeting `main` and open issues as one list, newest `createdAt` first. Keep work items labeled `blocked` or unlabeled, then take the first `count`. That selection is fixed: every selected work item counts toward `count`, whatever its content, and no older item replaces it. A decision issue and its open origin are one work item. An older work item directly linked from a selected one may be read for context only. See [Selection](../../../docs/agents/pending-work.md#selection).
+Claim with the helper, never by listing items yourself. Resolve the repository with `gh repo view --json nameWithOwner --jq .nameWithOwner`, then run `python3 sandboxes/scripts/pending_work_claims walk --repo <owner/name> --select blocked-or-unlabeled --count <count>`. The helper lists open non-draft PRs targeting `main` and open issues, newest `createdAt` first, skips items labeled `claimed` without reading anything else, and claims the first `count` free items that are labeled `blocked` or unlabeled, plus any open issue a claimed PR names as a whole `#<n>`. It prints JSON with `claimed`, `held` and `failed`. Claimed items take no slot. That selection is fixed once claimed: every claimed work item counts toward `count`, whatever its content, and no older item replaces it. Do not inspect held items; report their numbers. A decision issue and its open origin are one work item. An older work item directly linked from a claimed one may be read for context only. See [Selection](../../../docs/agents/pending-work.md#selection) and [work claims](../../../docs/agents/pending-work.md#work-claims).
 
 ## 2. Classify
 
@@ -41,4 +41,10 @@ Every open PR and issue carries exactly one of `blocked` or `ready-for-agent`, n
 - **`ready-for-agent`** when no unanswered operator decision and no external prerequisite remains, so an agent can safely proceed. Remove `blocked` and `needs-decision`. A live check or Core Factory Stack deployment an agent can run through the Factory Host does not block (Workstation Context `factory_host` available, no missing credential or open decision; [Labels](../../../docs/agents/pending-work.md#labels-and-live-gates)), so reclassify an issue body that calls such a deploy an operator action; keep `needs-live-verification` as a tag.
 - **`blocked`** otherwise, with `needs-decision` while an operator decision is open, and `needs-live-verification` for a live gate that cannot run. Record the missing prerequisite.
 
-Comment each change with its evidence. Report the selected work items, label changes, agent resolutions, questions asked or left open, issues updated or closed, decision issue URL or none, and blockers. Then stop; a later `$complete-pending-work` run implements.
+Comment each change with its evidence.
+
+## 6. Release claims
+
+After the label changes, release every claim this run made: `python3 sandboxes/scripts/pending_work_claims release-own --repo <owner/name> --issues <n,...> --prs <n,...>`, passing each claimed item and its `linked_issues` from the walk output. Only a claim whose comment names this thread is removed. Report any item the helper keeps or fails to release.
+
+Report the claimed work items, held items, label changes, agent resolutions, questions asked or left open, issues updated or closed, decision issue URL or none, blockers, and released claims. Then stop; a later `$complete-pending-work` run implements.

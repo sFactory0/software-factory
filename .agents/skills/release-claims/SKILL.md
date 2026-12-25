@@ -1,0 +1,26 @@
+---
+name: release-claims
+description: Release pending-work claims on the PRs and issues the operator names, or every claim with `all`. Runs only on the operator's explicit request.
+disable-model-invocation: true
+---
+
+# Release Claims
+
+Remove pending-work claims on the PRs and issues the operator names, or on every claimed item with `all`. This skill runs only when the operator invokes it; agents never run it on their own initiative. Claims are otherwise removed only by the thread that made them ([work claims](../../../docs/agents/pending-work.md#work-claims)).
+
+## Invocation
+
+- `$release-claims issues:<n,...> prs:<n,...>` releases the named items whatever their owner. Give at least one list. Each ID is a positive integer and appears once, for example `$release-claims issues:12,37 prs:40`.
+- `$release-claims all` releases each claim whose owner thread has finished. It keeps, and reports, any claim whose owner is still running or waiting, whose status cannot be read, or that has no recorded owner.
+
+Any other argument prints `Usage: release-claims` with these two forms and changes nothing. A bare number, a mixed form such as `all issues:12`, or a repeated key is refused the same way.
+
+## Run
+
+Resolve the repository with `gh repo view --json nameWithOwner --jq .nameWithOwner`. Then run `python3 sandboxes/scripts/pending_work_claims release-named --repo <owner/name> <arguments>`, passing the operator's arguments exactly as typed.
+
+The helper checks every named ID before changing anything. A missing ID, or a wrong type (an `issues:` ID that is a PR, or a `prs:` ID that is an issue), refuses the whole request with nothing changed. Each named claim is then released: its claim comments are deleted first and the `claimed` label is removed last, so an interruption leaves the item held. A named item without the label is reported as not claimed and left alone.
+
+## Report
+
+Report one line per item the helper printed: released, kept with the owner's status, not claimed, or failed. Release nothing else. The helper releases linked items only when they are named, so name both a PR and its issue when you mean both.
