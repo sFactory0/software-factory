@@ -33,11 +33,11 @@ For the options and what each stage does, read `docs/guides/connecting-projects.
    - **Vercel:** verify stops after recording. The operator links the Vercel project once and runs **Disable automatic deployments**, then chooses the commit verify recorded and clicks **Deploy to Vercel** in the Factory Dashboard. The deployment history lives on the Factory Host, not in the sandbox.
 6. **Read deployment evidence.** Run `modal-sandbox projects status <repo>` where the Vercel deployment history is reachable (the Factory Host or the Dashboard): it reports the deployed commit, Vercel state, URL, and, once ready, `/api/health` with the required resource checks. For a Factory Host deploy, the verify report already contains the URL and health result; confirm the recorded features with status.
 7. **Migrations are not automatic on Vercel.** A Vercel deployment does not run the Factory Host `migrate` service. When the project records `database` or `auth`, apply the project's migrations against the staging database on the Factory Host or from a factory-repository Development Sandbox through the Factory Host before expecting `checks.database` to be `ok`. The health failure names this when migrations are missing.
-8. **Report** the hosting target, URL, deployed commit, recorded features, staging sign-up policy, health checks, migration state, and anything you did not verify.
+8. **Report** as [Report the result](#report-the-result) lists.
 
 ## Report the result
 
-Report local gate results, deployment health, the features actually recorded in the Project Store (read them back with `modal-sandbox projects status <repo>`), the deployed commit, skipped stages, any retry receipt, and the next command with where it runs. A live URL without a recorded feature is not a finished deployment.
+Report the hosting target, URL, deployed commit, staging sign-up policy, local gate results, deployment health checks, migration state, the features actually recorded in the Project Store (read them back with `modal-sandbox projects status <repo>`), skipped stages, anything you did not verify, any retry receipt, and the next command with where it runs. A live URL without a recorded feature is not a finished deployment.
 
 ## When it fails
 
@@ -61,7 +61,7 @@ Report local gate results, deployment health, the features actually recorded in 
 - The operator confirms the exact adoption text in the Factory Dashboard or through the guided `adopt-project` skill, so the confirmation is their own, even when they ask you not to stop.
 - A deploy comes from the pushed repository with `--repo`; there is no folder deploy.
 - `projects verify` records the commit it checked and, for a Factory Host deploy, passes that exact commit to `deploy-app --commit`. Never redeploy a different branch head and call it verified.
-- Every question to the operator is numbered and titled, with a recommended answer worded so "yes" accepts it.
+- Ask the operator with [`detailed-questions`](../detailed-questions/SKILL.md), which owns the question channel and format.
 
 ## Report a Problem
 

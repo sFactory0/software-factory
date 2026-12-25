@@ -1,0 +1,5 @@
+interface:
+  display_name: "Run Project"
+  short_description: "Run a Factory Project in this sandbox"
+policy:
+  allow_implicit_invocation: false

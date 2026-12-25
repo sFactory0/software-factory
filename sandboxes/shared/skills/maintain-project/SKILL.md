@@ -21,7 +21,7 @@ Read the status report and keep its sources attached in your notes:
 
 Ask the operator only for a decision the report cannot supply: the target version, whether to take a major-version contract change, or whether to deploy after merge. Never infer approval for a cloud action.
 
-Use plain chat text, never the AskUserQuestion tool (the operator cannot read its dialog in the mobile app).
+Ask with [`detailed-questions`](../detailed-questions/SKILL.md), which owns the question channel and format.
 
 ## 2. Choose the target versions and read their contracts
 

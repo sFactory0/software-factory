@@ -1,0 +1,5 @@
+interface:
+  display_name: "Deploy Core Factory Stack"
+  short_description: "Deploy and verify the Core Factory Stack"
+policy:
+  allow_implicit_invocation: false

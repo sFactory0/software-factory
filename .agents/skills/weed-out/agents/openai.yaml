@@ -1,0 +1,5 @@
+interface:
+  display_name: "Weed Out"
+  short_description: "Plan a cleanup of dead code and stale ADRs"
+policy:
+  allow_implicit_invocation: false

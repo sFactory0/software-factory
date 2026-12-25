@@ -398,10 +398,10 @@ export function developerChecks(repoRoot) {
       id: "docs:agent-skills",
       subsystem: "docs",
       tier: "regular",
-      label: "Agent skill Markdown frontmatter and relative links",
+      label: "Agent skill frontmatter, invocation settings and links, including the shipped skill bundles",
       requires: ["node"],
       steps: [{cwd: repoRoot, argv: [process.execPath, at("scripts", "checks", "agent-skills.mjs"), repoRoot]}],
-      paths: [".agents/skills/"],
+      paths: [".agents/skills/", "sandboxes/shared/skills/", "app-template/skills.json", "app-template/skills-starter/", "docs/agents/"],
     },
     {
       id: "dashboard:test",

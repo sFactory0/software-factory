@@ -1,6 +1,7 @@
 ---
 name: save-changes
-description: Commit and land the current work: sync main, open a PR, and merge it.
+description: "Commit and land the current work: sync main, open a PR, and merge it."
+disable-model-invocation: true
 ---
 
 # Save Changes
@@ -30,9 +31,9 @@ landing it.
    A semantic conflict alone does not require operator judgment. When resolution
    needs a reserved decision, capture the hunks and run `git merge --abort`.
    In a coordinated run, return the conflict and recommendation to the caller
-   without asking a chat question. Standalone, ask each reserved conflict in plain
-   chat text as a [`detailed-questions`](../detailed-questions/SKILL.md) question, and
-   stop dependent work until answered.
+   without asking a chat question. Standalone, ask each reserved conflict with
+   [`detailed-questions`](../detailed-questions/SKILL.md), and stop dependent
+   work until answered.
 
 3. **Verify.** Run `pnpm check --regular --on-demand`, or the complete
    `pnpm check` when the change is broad (shared config, the check runner, or an
@@ -47,9 +48,19 @@ landing it.
    Evidence and Missing evidence. If an open PR already exists, update it;
    create no replacement.
 
-5. **Merge.** When step 3 passed and the required checks pass, run
-   `gh pr merge --merge`; if `main` moved, repeat steps 2–3 once and retry.
-   Otherwise report the gap and leave the PR unmerged.
+5. **Merge.** When step 3 passed and the required checks pass, merge under the
+   merge lock, with the reviewed PR head as `<head-sha>`:
+
+   ```bash
+   python3 sandboxes/scripts/pending_work_claims with-merge-lock -- sh -c \
+     'git fetch origin main && git merge-base --is-ancestor origin/main <head-sha> && gh pr merge <number> --merge --match-head-commit <head-sha>'
+   ```
+
+   This step alone takes the lock, for standalone and coordinated runs: never
+   wrap it in another `with-merge-lock`, because the lock is not re-entrant and
+   the inner call fails as busy. Retry when another run holds the lock. If `main`
+   moved, repeat steps 2–3 once outside the lock and retry. Otherwise report the
+   gap and leave the PR unmerged.
 
 6. **Feedback.** After a confirmed merge into `main`, submit the Agent Feedback
    batch collected during this run once, as the `agent-feedback` skill

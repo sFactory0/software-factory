@@ -66,7 +66,7 @@ The sandbox automatically provisions provider backends:
 
 The `$` picker lists skills from the selected Provider for the thread's current workspace; it does not scan `.agents/skills` itself. In the pinned T3 Code 0.1.15, T3 Code keeps the Provider's skill list for each workspace for five minutes and refreshes it when you type after the snapshot expires.
 
-OpenCode discovers a new worktree's skills lazily. If the picker shows only OpenCode's built-in skills (`OpenCode`, `Report`, and `Browser`) and omits repository skills such as `.agents/skills/plan`, open `$` and type again after the scan finishes; the picker refreshes it. **Restart agent session** reloads the agent's skill list, but not the composer's per-workspace snapshot, so it does not by itself repopulate the `$` picker.
+OpenCode discovers a new worktree's skills lazily. If the picker shows only OpenCode's built-in skills (`OpenCode`, `Report`, and `Browser`) and omits repository skills such as `.agents/skills/align-design`, open `$` and type again after the scan finishes; the picker refreshes it. **Restart agent session** reloads the agent's skill list, but not the composer's per-workspace snapshot, so it does not by itself repopulate the `$` picker.
 
 ### Persistence and connection settings
 

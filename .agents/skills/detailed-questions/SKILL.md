@@ -5,7 +5,7 @@ description: Ask the operator clear decision questions with their origin, a diag
 
 # Detailed Questions
 
-Own the formatting of operator decision questions and interpretation of their answers for callers such as `align-design` and [`create-pending-work`](../create-pending-work/SKILL.md). The caller owns decision authority, task scope, discussion diagram rules, action approval, and recording or implementing answers. This helper does not create authorization or expand the caller's scope. Standalone, apply the shared [decision authority](../../../docs/agents/pending-work.md#decision-authority).
+Own the formatting of operator decision questions and interpretation of their answers for the skills that ask them. The caller owns decision authority, task scope, discussion diagram rules, action approval, and recording or implementing answers. This helper does not create authorization or expand the caller's scope. Standalone, apply the repository's decision-authority rule where it documents one.
 
 Ask only decisions the operator owns; investigate facts the codebase or environment can answer. In each round, ask all questions whose prerequisites are settled, defer dependent questions, and wait for answers before the next round. Question diagrams below are required for each question; any wider discussion diagrams follow the caller's rules.
 

@@ -1,6 +1,6 @@
 # App Template and Python App Scaffolder Integration
 
-**Status**: Accepted (Amends [ADR 0081](0081-monorepo-architecture-for-execution-and-resource-planes.md)); amended 2026-12-20: `app-template/skills.json` explicitly allowlists factory-owned skills (`factorySkills`) beside the upstream lock-backed list, and `detailed-questions` replaces `grilling`.
+**Status**: Accepted (Amends [ADR 0081](0081-monorepo-architecture-for-execution-and-resource-planes.md)); amended 2026-12-20: `app-template/skills.json` explicitly allowlists factory-owned skills (`factorySkills`) beside the upstream lock-backed list, and `detailed-questions` replaces `grilling`; amended 2026-12-25: `pr` is factory-owned.
 
 ## Context
 
@@ -55,3 +55,7 @@ The `--cloud` shorthand is removed. `create-app` requires the explicit `--github
 ## Amendment (2026-12-24): close-modal-sandboxes is not on main
 
 Decision 3's example list (line 28) names `close-modal-sandboxes` as a factory-specific skill. That skill is not present on `main`, so there is nothing to propagate under that name. The allowlist rule of decision 3 is unchanged. [ADR 0238](0238-agents-never-terminate-sandboxes-they-did-not-create.md) records the same reference correction.
+
+## Amendment (2026-12-25): `pr` is factory-owned
+
+`pr` moves from `skills` to `factorySkills` in `app-template/skills.json`, and its `skills-lock.json` entry is removed: the factory maintains it and no longer treats it as an unmodified upstream copy. `.agents/skills/pr/CREDITS.md` keeps the attribution. Scaffolded projects still receive it. Its wording is project-neutral, as is everything else in the bundle, and `docs:agent-skills` checks that the bundle's relative links resolve inside it ([ADR 0243](0243-one-owner-per-agent-skill-rule-and-mechanical-skill-checks.md)).
