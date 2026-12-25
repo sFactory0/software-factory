@@ -39,15 +39,19 @@ flowchart TD
     G -->|Yes| A["8. Accept"]
     G -->|No| F
     F -->|"Release regression with accepted target"| B["Roll back and repeat item 1"]
-    F -->|"Software defect"| I["Repair through implement-work"]
+    F -->|"Software defect after a checklist failure"| I["Repair through implement-work"]
+    F -->|"Software defect with no checklist result"| Q["Repair through implement-work"]
     F -->|"Operator action, exhausted or uncertain"| S
     B -->|"Refused or failed"| S
     B -->|"Restored (ADR 0233)"| I
-    I -->|"Repair merged, attempts and budget remain"| N["9. Redeploy"]
+    I -->|"Checklist repair merged, attempts and budget remain"| N["9. Redeploy"]
     I -->|"Otherwise"| S
+    Q -->|"Repair merged"| T["Stop: record merged PR and SHA in the ledger"]
+    Q -->|"Otherwise"| S
     N -->|"Next attempt"| C
     A --> Z["10. Report and clean up"]
     S --> Z
+    T --> Z
 ```
 
 ## Run declaration
@@ -103,10 +107,11 @@ Never extend the deadline or budget within a run. When either is exhausted, reco
 
 7. **Recover or repair.**
    - **Release regression with an accepted target:** run `modal-sandbox deployment rollback dashboard <candidate-deploy-id>`, then repeat checklist item 1 on the restored deployment. A refused or failed rollback stops the run with recovery required. After a verified restore, diagnose and repair as for a software defect ([ADR 0233](../../../docs/adr/0233-core-factory-stack-acceptance-drives-redeployment-and-rollback.md) decision 7).
-   - **Software defect:** hand settled checklist repairs to [`implement-work`](../implement-work/SKILL.md) under the shared [skill handoffs](../../../docs/agents/pending-work.md#skill-handoffs).
+   - **Software defect after a checklist failure:** hand settled checklist repairs to [`implement-work`](../implement-work/SKILL.md) under the shared [skill handoffs](../../../docs/agents/pending-work.md#skill-handoffs).
      - Only PREPARE runs in isolated writing-subagent worktrees; the coordinator owns independent review and gated sequential merges.
      - Preserve this run's authorization, repair-pass limits, deadline, request budget, and attempt count; return new decisions or blockers to the caller.
      - Then go to step 9 only after the required repair merges.
+   - **Software defect with no checklist result** (a `failed` or `partial` job, or any other defect before the checklist is evaluated): hand the settled repair to [`implement-work`](../implement-work/SKILL.md) under the same handoff and preservation rules. Then stop with an incomplete outcome: record the merged PR and SHA in the ledger and go to step 10. Never go to step 9 from this branch; a redeploy belongs to a new run that declares fresh bounds and pins the repaired `main`.
    - **Operator action or credentials required:** stop with the blocker and the required action. Do not retry.
    - **Attempts or budget exhausted:** stop with an incomplete outcome.
 
@@ -147,7 +152,7 @@ Run the items in order. Each records its result, timestamp, target revision, exp
 ## Failure classification
 
 - **Release regression:** the item passed on the accepted deployment and fails on the candidate, and the component identities differ. Rollback is allowed when an accepted target exists.
-- **Software defect:** the failure does not depend on the candidate change, or no accepted target exists. Repair and redeploy.
+- **Software defect:** the failure does not depend on the candidate change, or no accepted target exists. Repair through step 7. The run stops once the repair merges, except that a checklist failure goes on to step 9. A `failed` or `partial` job with no checklist result never redeploys in the same run.
 - **Operator action or credentials:** any of these:
   - a missing token or authorization;
   - a failed Agent Session start when the preview browser cannot authenticate;
