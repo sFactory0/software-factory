@@ -595,7 +595,7 @@ Claims let parallel runs in one sandbox take disjoint work ([ADR 0237](../adr/02
 - **Release.**
     - A thread releases only claims whose comment names its own thread. It deletes the comment first and the label last, under the claim lock.
     - Nothing else releases a claim: no agent scans for, checks, or prunes another thread's claim.
-    - The operator can release named items, or every claim with `all`. `all` keeps any claim whose owner thread is running or waiting, whose status cannot be read, or that has no recorded owner.
+    - The operator can release named items, or every claim with `all`, whatever their owners. `all` does not check whether an owner thread is still running.
 - **Crashes.** Because the label is written first and removed last, a crash never frees a held item. A stale claim stays until the operator asks for its release.
 - **Merge lock.**
     - Every merge made by [`save-changes`](https://github.com/YoungMahesh/software-factory/blob/main/.agents/skills/save-changes/SKILL.md) step 5 (a typed `save-changes`, a backlog run or an Align Design delivery) runs under a second empty lock file, `pending-work-merge.lock`, so two merges in one sandbox cannot overlap.
