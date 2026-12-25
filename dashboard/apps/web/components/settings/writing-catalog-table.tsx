@@ -60,6 +60,7 @@ export function WritingCatalogTable({
   entrySchema,
   definitions,
   reappeared = [],
+  shadowed = [],
   busy = false,
   canReset,
   onChange,
@@ -73,6 +74,8 @@ export function WritingCatalogTable({
   definitions: Record<string, JsonSchema>;
   /** Built-in IDs the one-time migration brought back (ADR 0235 decision 4); the notice names them above the table. */
   reappeared?: string[];
+  /** Custom IDs that a newly built-in entry now matches; each replaces that entry as an override (ADR 0235 decision 8). */
+  shadowed?: string[];
   busy?: boolean;
   canReset: boolean;
   onChange: (next: WritingCatalogEntry[]) => void;
@@ -151,6 +154,23 @@ export function WritingCatalogTable({
       </div>
 
       <WritingReappearedNotice entries={reappearedEntries} busy={busy} />
+
+      {shadowed.length > 0 && (
+        <div role="status" className="space-y-1.5 rounded-xl border border-warning/40 bg-warning/10 p-3.5">
+          <strong className="text-sm font-semibold text-ink">A custom entry now matches a built-in entry</strong>
+          <p className="text-xs text-muted">
+            The Built-in Default added a Writing Model with the same ID as your custom entry, so your entry now replaces
+            it as an override. Edit it to keep your version, or revert it to restore the built-in entry.
+          </p>
+          <ul className="space-y-0.5 text-xs text-ink">
+            {shadowed.map((id) => (
+              <li key={id}>
+                <span className="font-mono">{id}</span> · {rows.find((row) => row.id === id)?.label ?? id}
+              </li>
+            ))}
+          </ul>
+        </div>
+      )}
 
       <div className="overflow-x-auto rounded-xl border border-hairline">
         <table aria-label="Writing Model catalog" className="w-full min-w-[40rem] text-left text-sm">

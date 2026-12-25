@@ -5,7 +5,7 @@ from typing import Any
 
 from ._core import (
     canonical, custom_record, load_default, migrate_writing_entries, normalize_legacy_writing_model,
-    resolve, section_hash, stored_view, validate_document, without_retired, writing_delta_from,
+    refuse_writing_save, resolve, section_hash, stored_view, validate_document, without_retired, writing_delta_from,
 )
 from ._models import RETIRED_PROMPT_KEYS, RETIRED_SECTIONS, AgentConfigRecord, CustomizedSection, WritingDelta
 
@@ -186,6 +186,15 @@ class AgentConfigStateMixin:
             effective["writing_model"] = normalized
         return effective, statuses
 
+    def get_writing_base_hash(self) -> str:
+        """Hash of the Built-in Default writing catalog. A view sends it back, and a full-catalog save from an older view is refused (ADR 0235 decision 2)."""
+        return section_hash(load_default()["models"]["writing"])
+
+    def get_shadowed_writing_additions(self) -> list[str]:
+        """Stored additions whose IDs a later Built-in Default added; the merge makes each an override (ADR 0235 decision 3)."""
+        built_in = {entry["id"] for entry in load_default()["models"]["writing"]}
+        return [row.id for row in self._current_record().writing_delta.additions if row.id in built_in]
+
     def get_models_reappeared(self) -> list[str]:
         """Built-in models.writing IDs that the one-time migration brought back, until the next models save."""
         with self._tx(read_only=True) as conn:
@@ -219,7 +228,6 @@ class AgentConfigStateMixin:
                     # A retired selection (such as MiMo) stays in writing_model until replaced without blocking unrelated section saves.
                     candidate["writing_model"] = defaults["writing_model"]
             parsed = validate_document(candidate)
-            known = {entry["id"] for entry in parsed["models"]["writing"]}
             # Any save that changes the catalog (a models save, a replace, or an explicit import delta) is a models save.
             saves_models = replace or "models" in sections or writing_delta is not None
             if writing_delta is not None:
@@ -229,16 +237,14 @@ class AgentConfigStateMixin:
                 delta = WritingDelta(**writing_delta_from(parsed["models"]["writing"], defaults["models"]["writing"], pinned))
             else:
                 delta = WritingDelta(**dumped["writing_delta"])
-            if defaults["writing_model"]["selected"] in delta.hidden:
-                raise ValueError("models.writing: the Built-in Default Writing Model cannot be removed")
             # A new selection must name a catalog entry. The saved selection may stay while this save removes its
             # entry: a raw or imported document (replace), or a models save that names no selection. It then falls
             # back with a notice (ADR 0235 decisions 5-6). An explicit unknown selection is still refused.
-            selected = parsed["writing_model"]["selected"]
             saved_selection = (stored.get("writing_model") or {}).get("content", {}).get("selected")
-            carries_saved_selection = replace or ("models" in sections and "writing_model" not in sections)
-            if selected not in known and not (carries_saved_selection and selected == saved_selection):
-                raise ValueError("writing_model.selected: must name a catalog entry")
+            refuse_writing_save(
+                parsed, delta.hidden, defaults["writing_model"]["selected"], saved_selection,
+                carries_saved_selection=replace or ("models" in sections and "writing_model" not in sections),
+            )
             records = {} if replace else dict(stored)
             for name in parsed if replace else sections:
                 record = custom_record(stored_view(name, parsed[name]), stored_view(name, defaults[name]), stored.get(name))

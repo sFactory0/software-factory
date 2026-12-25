@@ -12,7 +12,7 @@ import yaml
 from pydantic import ValidationError
 from shared.yaml_loader import load_yaml_file, load_yaml_text
 
-from ._models import REGISTRY, RETIRED_PROMPT_KEYS, RETIRED_SECTIONS, SECTION_MODELS
+from ._models import REGISTRY, RETIRED_PROMPT_KEYS, RETIRED_SECTIONS, SECTION_MODELS, WritingDelta
 
 DEFAULT_PATH = Path(__file__).resolve().parents[2] / "shared" / "agent-config.yaml"
 _EFFORT_OPTION_IDS = ("reasoningEffort", "effort", "thought_level", "variant")
@@ -197,6 +197,44 @@ def merge_writing(default_entries: list[dict[str, Any]], delta: dict[str, Any]) 
 
 def _has_writing_delta(delta: dict[str, Any]) -> bool:
     return any(delta.get(key) for key in ("overrides", "additions", "hidden"))
+
+
+def raw_view(document: dict[str, Any], writing_delta: dict[str, Any]) -> dict[str, Any]:
+    """The raw YAML view: ``models.writing`` is the stored delta, and the merged catalog stays in the structured table (#716 Q2)."""
+    return {**document, "models": {**document["models"], "writing": writing_delta}}
+
+
+def read_raw_document(parsed: Any, defaults: dict[str, Any]) -> tuple[dict[str, Any], dict[str, Any] | None]:
+    """Read a raw YAML document whose ``models.writing`` is a stored delta or a full catalog (ADR 0235 decision 2).
+
+    Returns the validated document with the merged catalog, and the delta it names; the delta is None for a full catalog,
+    which a save converts against the Built-in Default.
+    """
+    models = parsed.get("models") if isinstance(parsed, dict) else None
+    writing = models.get("writing") if isinstance(models, dict) else None
+    if not isinstance(writing, dict):
+        return validate_document(parsed), None
+    try:
+        delta = WritingDelta.model_validate(writing).model_dump(mode="json")
+    except ValidationError as exc:
+        raise ValueError("\n".join(
+            f"models.writing.{'.'.join(str(part) for part in error['loc'])}: {error['msg']}" for error in exc.errors()
+        )) from None
+    merged = merge_writing(defaults["models"]["writing"], delta)
+    return validate_document({**parsed, "models": {**models, "writing": merged}}), delta
+
+
+def refuse_writing_save(
+    document: dict[str, Any], hidden: list[str], default_selected: str, saved_selection: str | None, *,
+    carries_saved_selection: bool,
+) -> None:
+    """The writing refusals a save applies (ADR 0235 decisions 5 and 6). Validation and save share them, so they agree."""
+    if default_selected in hidden:
+        raise ValueError("models.writing: the Built-in Default Writing Model cannot be removed")
+    known = {entry["id"] for entry in document["models"]["writing"]}
+    selected = document["writing_model"]["selected"]
+    if selected not in known and not (carries_saved_selection and selected == saved_selection):
+        raise ValueError("writing_model.selected: must name a catalog entry")
 
 
 def resolve(
