@@ -1,6 +1,6 @@
 ---
 name: pr
-description: "Use when writing a PR body."
+description: "Use when writing or updating a pull request body, including for an existing PR. Done when the body has the template's Summary, Code logic flow (Before/After diagrams, or No logic-flow change with why), UI screenshots (Desktop and Mobile, or No UI change), Evidence, Missing evidence and Merge Danger sections under the PR evidence policy."
 metadata:
   credits:
     skill: show-me
@@ -63,25 +63,37 @@ Apply this policy to every PR in this repository, including updates to an existi
 
 ### Code logic flow
 
-When code logic changes, include separate **Before** and **After** Mermaid flowcharts in fenced `mermaid` blocks. Focus on the affected control flow, data flow, and decision points, with a short explanation of what changed. For new logic, show the previous behavior or absence of that flow in Before. Diagrams explain code logic; summary sketches and UI/component trees may supplement them.
+When code logic changes:
+
+- Include separate **Before** and **After** Mermaid flowcharts in fenced `mermaid` blocks.
+- Focus on the affected control flow, data flow, and decision points, with a short explanation of what changed.
+- For new logic, show the previous behavior or absence of that flow in Before.
+- Diagrams explain code logic; summary sketches and UI/component trees may supplement them.
 
 When code logic is unchanged, including documentation-only or styling-only PRs, keep the Code logic flow section and state **No logic-flow change**, with an explanation of why.
 
 ### UI screenshots
 
-For changes to user-visible appearance or behavior, embed labeled **Desktop** and **Mobile** screenshots of the final implementation for every materially changed screen or state. This covers styling, copy, and interactions across every UI surface in the repository. Before screenshots are optional when they help explain the change.
+For changes to user-visible appearance or behavior:
+
+- Embed labeled **Desktop** and **Mobile** screenshots of the final implementation for every materially changed screen or state.
+- This covers styling, copy, and interactions across every UI surface in the repository.
+- Before screenshots are optional when they help explain the change.
 
 When a PR has no UI changes, keep the UI screenshots section and state **No UI change**.
 
 ### Missing evidence
 
-Keep a Missing evidence section in every PR. Identify any missing desktop/mobile screenshots, Before/After diagrams, or both, naming the affected screens or states where applicable. Give the reason when known. If nothing is missing, state **None**.
-
-Missing screenshots or diagrams do not block PR readiness or merging; disclose the gap in the PR description.
+- Keep a Missing evidence section in every PR.
+- Identify any missing desktop/mobile screenshots, Before/After diagrams, or both, naming the affected screens or states where applicable.
+- Give the reason when known.
+- If nothing is missing, state **None**.
+- Missing screenshots or diagrams do not block PR readiness or merging; disclose the gap in the PR description.
 
 ## Sections
 
-Skip all preambles and keep prose brief. Use the user's domain language from `GLOSSARY.md`.
+- Skip all preambles and keep prose brief.
+- Use the user's domain language from `GLOSSARY.md`.
 
 ### Summary
 
@@ -198,16 +210,25 @@ function expandSkill(command: string): string {
 
 #### Guidance
 
-Place each visual next to the short text it supports. Keep only the calls, files, props, states, and boundaries needed to answer the user's current question or the options to resolve the current discussion point.
-
-You may use one of these, you may use several, it is unlikely you will use all of them. Use your judgement and don't overwhelm the user.
+- Place each visual next to the short text it supports.
+- Keep only the calls, files, props, states, and boundaries needed to answer the user's current question or the options to resolve the current discussion point.
+- You may use one of these, you may use several, it is unlikely you will use all of them. Use your judgement and don't overwhelm the user.
 
 ### Evidence
 
-Show concrete execution evidence that the change works: exact test commands and results, or observed output. Include before/after results when available. Record UI screenshots and logic diagrams in their dedicated sections according to the PR evidence policy above.
+- Show concrete execution evidence that the change works: exact test commands and results, or observed output.
+- Include before/after results when available.
+- Record UI screenshots and logic diagrams in their dedicated sections according to the PR evidence policy above.
 
 ### Merge Danger
 
-Describe whether it's a one-way or two-way door. You can walk back through two-way doors, but not one-way doors. A PR that is cheap to roll back is lower risk. Changes that involve destructive actions or hard-to-reverse decisions are one-way doors.
+**Door:** describe whether it's a one-way or two-way door.
 
-The blast radius is the potential impact or scope of the changes introduced by this PR. Consider all possibilities. Examples are layout shift, breakages for consumers, mobile responsiveness, etc.
+- You can walk back through two-way doors, but not one-way doors.
+- A PR that is cheap to roll back is lower risk.
+- Changes that involve destructive actions or hard-to-reverse decisions are one-way doors.
+
+**Blast radius:** the potential impact or scope of the changes introduced by this PR.
+
+- Consider all possibilities.
+- Examples are layout shift, breakages for consumers, mobile responsiveness, etc.

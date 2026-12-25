@@ -6,13 +6,49 @@ disable-model-invocation: true
 
 # Deploy Core Factory Stack
 
-This skill runs the deployment and verification loop for the Core Factory Stack. It checks the Core Deployment Stack prerequisite, submits one Core Factory Stack deployment per attempt, evaluates the [Core Factory Stack Acceptance Checklist](../../../GLOSSARY.md), repairs software defects through the normal writing-child, check, review, and merge process, and records an [Accepted Core Factory Stack Deployment](../../../GLOSSARY.md) when the checklist passes. [ADR 0233](../../../docs/adr/0233-core-factory-stack-acceptance-drives-redeployment-and-rollback.md) is the decision record; this file is the procedure.
+This skill runs the deployment and verification loop for the Core Factory Stack:
+
+- checks the Core Deployment Stack prerequisite;
+- submits one Core Factory Stack deployment per attempt;
+- evaluates the [Core Factory Stack Acceptance Checklist](../../../GLOSSARY.md);
+- repairs software defects through the normal writing-subagent, check, review, and merge process;
+- records an [Accepted Core Factory Stack Deployment](../../../GLOSSARY.md) when the checklist passes.
+
+[ADR 0233](../../../docs/adr/0233-core-factory-stack-acceptance-drives-redeployment-and-rollback.md) is the decision record; this file is the procedure.
 
 ## Where it runs
 
 - From the Factory Host, or from a factory-repository Development Sandbox through the Factory Host ([ADR 0220](../../../docs/adr/0220-live-verification-runs-from-factory-repository-sandboxes-through-the-factory-host.md)). Any other sandbox stops with a blocker. Host credentials stay on the host.
 - Invoke it as `$deploy-core-factory-stack [--commit <40-character-sha>]`, or follow it from [complete-live-verification](../complete-live-verification/SKILL.md) with the commit that run pinned. The default commit is the latest remote `main`, pinned once when the run starts.
 - Run one instance at a time per target repository and Factory Host.
+
+## Flow
+
+```mermaid
+flowchart TD
+    D["Run declaration"] --> P["1. Preflight"]
+    P -->|"Blocker"| S["Stop: record blocker, incomplete outcome or recovery required"]
+    P --> R["2. Core Deployment Stack readiness"]
+    R -->|"Fails: checklist failure"| F["7. Recover or repair"]
+    R --> C["3. Submit the job"]
+    C --> W["4. Wait"]
+    W -->|"Deadline or budget reached"| S
+    W -->|"failed or partial"| F
+    W -->|"ready"| E["5. Evaluate the checklist"]
+    E --> G{"6. Every item passes?"}
+    G -->|Yes| A["8. Accept"]
+    G -->|No| F
+    F -->|"Release regression with accepted target"| B["Roll back and repeat item 1"]
+    F -->|"Software defect"| I["Repair through implement-work"]
+    F -->|"Operator action, exhausted or uncertain"| S
+    B -->|"Refused or failed"| S
+    B -->|"Restored (ADR 0233)"| I
+    I -->|"Repair merged, attempts and budget remain"| N["9. Redeploy"]
+    I -->|"Otherwise"| S
+    N -->|"Next attempt"| C
+    A --> Z["10. Report and clean up"]
+    S --> Z
+```
 
 ## Run declaration
 
@@ -28,23 +64,52 @@ Never extend the deadline or budget within a run. When either is exhausted, reco
 
 ## Run ledger and resumption
 
-The ledger is one machine-readable comment per run on the tracking issue the caller names: for Complete Live Verification, the oldest claimed Live Verification Issue with a runnable task; for a direct run, the issue the operator names. If no issue is named, the ledger is the run report, and the report says so. Each attempt row records its number, deploy ID, requested commit, job status, each checklist result with evidence, any rollback result, the budget used, and the time.
-
-Before every submission, read this run's ledger and any earlier one on that issue. Do not submit when this run records five forward attempts or when any attempt has no terminal result. Resume that attempt by its deploy ID instead of submitting a duplicate.
+- The ledger is one machine-readable comment per run on the tracking issue the caller names:
+  - for Complete Live Verification, the oldest claimed Live Verification Issue with a runnable task;
+  - for a direct run, the issue the operator names.
+- If no issue is named, the ledger is the run report, and the report says so.
+- Each attempt row records its number, deploy ID, requested commit, job status, each checklist result with evidence, any rollback result, the budget used, and the time.
+- Before every submission, read this run's ledger and any earlier one on that issue.
+- Do not submit when this run records five forward attempts or when any attempt has no terminal result. Resume that attempt by its deploy ID instead of submitting a duplicate.
 
 ## Steps
 
-1. **Preflight.** Confirm the pinned SHA is a full 40-character commit on origin. Run `modal-sandbox deployment status` and `modal-sandbox reservation status`. A conflicting reservation holder is a blocker: never take it over without the operator.
-2. **Core Deployment Stack readiness** (checklist item 1). When the Core Deployment Stack is not healthy at a commit compatible with the target, run the Core Deployment Stack action for the pinned commit: the Factory Dashboard's **Deploy Core Deployment Stack** button, or its API `POST /api/deployment-stack/deploy` with `{"commit": "<sha>"}` on the Factory Backend. The action upgrades the Deployment Backend and releases the Vercel Deployment Dashboard with its `deployer` fingerprint marker. Refresh build status with `POST /api/deployment-stack/{run_id}/refresh` (`{"action": "build"}`) once the images are built, then refresh deployment status once (`{"action": "deployment"}`) after the Vercel build completes. `modal-sandbox infra deployment-backend upgrade --commit <sha>` is the CLI equivalent: it replaces the Deployment Backend, submits the Vercel Deployment Dashboard (`deployer`), and records its marker, refusing before any replacement if the marker cannot be resolved. It does not verify the release, so run `modal-sandbox infra dashboards --refresh` until the deployer reports verified; the preflight keeps refusing until then. Never submit the `deployer` kind through `POST /api/vercel/dashboards/deploy`: that route accepts no input marker and clears the saved `deployer` marker when it submits the kind. Verify with `modal-sandbox deployment status`. A failure here is a checklist failure, never a reason to skip the item.
-3. **Submit the Core Factory Stack job** for the current attempt. Submit once, through the Deployment Backend API on the Factory Host's loopback listener, over the strict host-key-checked SSH path: `POST http://127.0.0.1:18001/api/dashboard/deploy` with body `{"commit": "<sha>"}` and the host's Deployment Backend Basic credentials read on the host, never printed. Write the returned `deploy_id` into the ledger before waiting. A `409` names the holder or the conflicting job: resume that job instead of resubmitting.
-4. **Wait without polling providers.** Read the job with `GET /api/dashboard/deploy/<deploy_id>`, which reads Factory-owned progress only. When the job is `waiting`, run `modal-sandbox deployment refresh dashboard <deploy_id> --action build` or `--action deployment` once for that checkpoint. Checkpoint refreshes do not consume an attempt. Stop at the deadline or budget.
+1. **Preflight.**
+   - Confirm the pinned SHA is a full 40-character commit on origin.
+   - Run `modal-sandbox deployment status` and `modal-sandbox reservation status`.
+   - A conflicting reservation holder is a blocker: never take it over without the operator.
+
+2. **Core Deployment Stack readiness** (checklist item 1). When the Core Deployment Stack is not healthy at a commit compatible with the target, run the Core Deployment Stack action for the pinned commit:
+   - Use the Factory Dashboard's **Deploy Core Deployment Stack** button, or its API `POST /api/deployment-stack/deploy` with `{"commit": "<sha>"}` on the Factory Backend. The action upgrades the Deployment Backend and releases the Vercel Deployment Dashboard with its `deployer` fingerprint marker.
+   - Refresh build status with `POST /api/deployment-stack/{run_id}/refresh` (`{"action": "build"}`) once the images are built, then refresh deployment status once (`{"action": "deployment"}`) after the Vercel build completes.
+   - `modal-sandbox infra deployment-backend upgrade --commit <sha>` is the CLI equivalent: it replaces the Deployment Backend, submits the Vercel Deployment Dashboard (`deployer`), and records its marker, refusing before any replacement if the marker cannot be resolved. It does not verify the release, so run `modal-sandbox infra dashboards --refresh` until the deployer reports verified; the preflight keeps refusing until then.
+   - Never submit the `deployer` kind through `POST /api/vercel/dashboards/deploy`: that route accepts no input marker and clears the saved `deployer` marker when it submits the kind.
+   - Verify with `modal-sandbox deployment status`.
+   - A failure here is a checklist failure, never a reason to skip the item.
+
+3. **Submit the Core Factory Stack job** for the current attempt.
+   - Submit once, through the Deployment Backend API on the Factory Host's loopback listener, over the strict host-key-checked SSH path: `POST http://127.0.0.1:18001/api/dashboard/deploy` with body `{"commit": "<sha>"}` and the host's Deployment Backend Basic credentials read on the host, never printed.
+   - Write the returned `deploy_id` into the ledger before waiting.
+   - A `409` names the holder or the conflicting job: resume that job instead of resubmitting.
+
+4. **Wait without polling providers.**
+   - Read the job with `GET /api/dashboard/deploy/<deploy_id>`, which reads Factory-owned progress only.
+   - When the job is `waiting`, run `modal-sandbox deployment refresh dashboard <deploy_id> --action build` or `--action deployment` once for that checkpoint. Checkpoint refreshes do not consume an attempt.
+   - Stop at the deadline or budget.
+
 5. **Evaluate the checklist** only when the job is `ready`. A `failed` or `partial` job skips evaluation: classify its error (step 7) and record it.
+
 6. **Decide.** When every item passes, go to step 8. When any item fails, record the failing evidence, classify the failure, and go to step 7.
+
 7. **Recover or repair.**
-   - Release regression with an accepted target: run `modal-sandbox deployment rollback dashboard <candidate-deploy-id>`, then repeat checklist item 1 on the restored deployment. A refused or failed rollback stops the run with recovery required.
-   - Software defect: hand settled checklist repairs to [`implement-work`](../implement-work/SKILL.md) under the shared [skill handoffs](../../../docs/agents/pending-work.md#skill-handoffs). Only PREPARE runs in isolated writing-child worktrees; the caller coordinator owns independent review and gated sequential merges. Preserve this run's authorization, repair-pass limits, deadline, request budget, and attempt count; return new decisions or blockers to the caller. Then go to step 9 only after the required repair merges.
-   - Operator action or credentials required: stop with the blocker and the required action. Do not retry.
-   - Attempts or budget exhausted: stop with an incomplete outcome.
+   - **Release regression with an accepted target:** run `modal-sandbox deployment rollback dashboard <candidate-deploy-id>`, then repeat checklist item 1 on the restored deployment. A refused or failed rollback stops the run with recovery required.
+   - **Software defect:** hand settled checklist repairs to [`implement-work`](../implement-work/SKILL.md) under the shared [skill handoffs](../../../docs/agents/pending-work.md#skill-handoffs).
+     - Only PREPARE runs in isolated writing-subagent worktrees; the coordinator owns independent review and gated sequential merges.
+     - Preserve this run's authorization, repair-pass limits, deadline, request budget, and attempt count; return new decisions or blockers to the caller.
+     - Then go to step 9 only after the required repair merges.
+   - **Operator action or credentials required:** stop with the blocker and the required action. Do not retry.
+   - **Attempts or budget exhausted:** stop with an incomplete outcome.
+
 8. **Accept.** For a passing checklist on a `ready` job, write the evidence JSON to a file and run `modal-sandbox deployment accept dashboard <deploy_id> --evidence <file>`. The file has this shape, and the command refuses any item that is not `passed`:
 
    ```json
@@ -52,15 +117,25 @@ Before every submission, read this run's ledger and any earlier one on that issu
    ```
 
    Record the acceptance in the ledger. Then go to step 10.
+
 9. **Redeploy.** Only when a checklist failure has a merged repair, attempts remain, and the budget remains: pin the repaired latest `main` as the new commit and return to step 3 with the next attempt number. Batch findings never reach this step.
-10. **Report and clean up.** Terminate every verification sandbox this run launched and confirm it is gone ([ADR 0238](../../../docs/adr/0238-agents-never-terminate-sandboxes-they-did-not-create.md)). End any Agent Workflow started for the checklist with `modal-sandbox agent-session end <workflow_id>`. Report the ledger, each attempt's deploy ID and commit, each checklist outcome, each rollback, the accepted deployment or the blocker, the required operator action, and the budget used.
+
+10. **Report and clean up.**
+    - Terminate every verification sandbox this run launched and confirm it is gone ([ADR 0238](../../../docs/adr/0238-agents-never-terminate-sandboxes-they-did-not-create.md)).
+    - End any Agent Workflow started for the checklist with `modal-sandbox agent-session end <workflow_id>`.
+    - Report the ledger, each attempt's deploy ID and commit, each checklist outcome, each rollback, the accepted deployment or the blocker, the required operator action, and the budget used.
 
 ## Core Factory Stack Acceptance Checklist
 
 Run the items in order. Each records its result, timestamp, target revision, expected and observed result, and evidence. An item whose prerequisite failed is `blocked`, not failed.
 
 1. **Deployment readiness.** `modal-sandbox deployment status` reports the Core Deployment Stack healthy at a commit compatible with the target, after step 2 when an upgrade was required.
-2. **Default Modal launch.** Issue a temporary Agent Session with `modal-sandbox agent-session start` and open its one-time `login_url` in the T3 Code shared browser; never ask for or enter `WEB_UI_PASSWORD` ([ADR 0232](../../../docs/adr/0232-agent-sessions-for-autonomous-factory-dashboard-testing.md)). Call `preview_status` first, then open the Factory Dashboard's Sandboxes section and launch a fresh Modal Development Sandbox with the displayed defaults unchanged. The default repository is the seeded `<owner>/software-factory` unless the operator saved another. Pass when the sandbox reaches ready and T3 opens or its pairing URL is issued. Changing a setting to make the launch pass is a failure.
+
+2. **Default Modal launch.**
+   - Issue a temporary Agent Session with `modal-sandbox agent-session start` and open its one-time `login_url` in the T3 Code shared browser; never ask for or enter `WEB_UI_PASSWORD` ([ADR 0232](../../../docs/adr/0232-agent-sessions-for-autonomous-factory-dashboard-testing.md)).
+   - Call `preview_status` first, then open the Factory Dashboard's Sandboxes section and launch a fresh Modal Development Sandbox with the displayed defaults unchanged. The default repository is the seeded `<owner>/software-factory` unless the operator saved another.
+   - Pass when the sandbox reaches ready and T3 opens or its pairing URL is issued. Changing a setting to make the launch pass is a failure.
+
 3. **Sandbox access.** Run these inside the launched sandbox, from its factory checkout, through the SSH command in its launch response:
    - `modal-sandbox workstation --json` reports `access.factory_host` and `access.github`, and `check-sf --context` names `<owner>/software-factory` and the launch commit.
    - GitHub reads succeed: `gh api repos/<owner>/software-factory --jq .full_name` and `git ls-remote origin HEAD`.
@@ -71,14 +146,27 @@ Run the items in order. Each records its result, timestamp, target revision, exp
 
 ## Failure classification
 
-- **Release regression**: the item passed on the accepted deployment and fails on the candidate, and the component identities differ. Rollback is allowed when an accepted target exists.
-- **Software defect**: the failure does not depend on the candidate change, or no accepted target exists. Repair and redeploy.
-- **Operator action or credentials**: a missing token or authorization, a failed Agent Session start when the preview browser cannot authenticate, a host-key mismatch, a reservation conflict, a provider outage that cannot finish within the budget, or any blocker in the [pending-work contract](../../../docs/agents/pending-work.md). Stop and record the blocker, required operator action, and browser tab. When called by Complete Live Verification, return them to that caller without asking a chat question; a direct invocation uses [`detailed-questions`](../detailed-questions/SKILL.md) for any operator-owned decision.
-- When the classification is uncertain, do not roll back on a guess. Record recovery required and stop.
+- **Release regression:** the item passed on the accepted deployment and fails on the candidate, and the component identities differ. Rollback is allowed when an accepted target exists.
+- **Software defect:** the failure does not depend on the candidate change, or no accepted target exists. Repair and redeploy.
+- **Operator action or credentials:** any of these:
+  - a missing token or authorization;
+  - a failed Agent Session start when the preview browser cannot authenticate;
+  - a host-key mismatch;
+  - a reservation conflict;
+  - a provider outage that cannot finish within the budget;
+  - any blocker in the [pending-work contract](../../../docs/agents/pending-work.md).
+
+  Stop and record the blocker, required operator action, and browser tab. When called by Complete Live Verification, return them to that caller without asking a chat question; a direct invocation uses [`detailed-questions`](../detailed-questions/SKILL.md) for any operator decision.
+- **Uncertain classification:** do not roll back on a guess. Record recovery required and stop.
 
 ## Caller contract
 
-Complete Live Verification follows this procedure at most once per run, for a runnable task that needs a deployment ([ADR 0242](../../../docs/adr/0242-complete-live-verification-deploys-and-verifies.md)). After each checklist-triggered deployment, whether the checklist passed or failed, the caller runs the eligible tasks of its Pending Work Verification Batch against the revision actually deployed and updates bug records. The only repairs are this skill's checklist repairs (step 7); the caller fixes no failed task. A dependent task waits for its passing prerequisite. A failed batch task never submits a deployment, and the batch never extends this skill's attempt limit. A direct invocation runs no batch and stops after acceptance or a blocker.
+- Complete Live Verification follows this procedure at most once per run, for a runnable task that needs a deployment ([ADR 0242](../../../docs/adr/0242-complete-live-verification-deploys-and-verifies.md)).
+- After each checklist-triggered deployment, whether the checklist passed or failed, the caller runs the eligible tasks of its Pending Work Verification Batch against the revision actually deployed and updates bug records.
+- The only repairs are this skill's checklist repairs (step 7); the caller fixes no failed task.
+- A dependent task waits for its passing prerequisite.
+- A failed batch task never submits a deployment, and the batch never extends this skill's attempt limit.
+- A direct invocation runs no batch and stops after acceptance or a blocker.
 
 ## Evidence
 
