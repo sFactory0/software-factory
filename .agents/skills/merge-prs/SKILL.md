@@ -23,8 +23,6 @@ Classify every conflict:
 
 With no conflicts or only mechanical ones, push the merge commit and run `gh pr merge --merge` once required checks pass. Report the PR URL and merge commit.
 
-With any semantic conflict, merge nothing further. Ask the operator one numbered question per conflict (principle 9), naming the files, both sides' intent, the candidate resolutions, and your recommended answer.
-
-Use plain chat text, never the AskUserQuestion tool (the operator cannot read its dialog in the mobile app).
+With any semantic conflict, merge nothing further. Ask the operator one question per conflict (principle 9), formatted by [`detailed-questions`](../detailed-questions/SKILL.md), that names the conflicting files, both sides' intent, and the candidate resolutions.
 
 **Done when** every open PR targeting `main` is either merged or blocked on an operator answer.
