@@ -5,9 +5,20 @@ description: File GitHub issues for factory problems and improvement proposals a
 
 # Agent Feedback
 
-**Instruction contract: 1.** This skill files Agent Feedback as GitHub issues through the Agent Feedback API, telling operators what cost you time or blocked your work and what to change in the factory.
+**Instruction contract: 1.** This skill files Agent Feedback as GitHub issues through the Agent Feedback API. Tell operators:
 
-Run it after a change you made has merged into `main`; the `save-changes` skill runs it as step 6. The API creates one GitHub issue per report on the factory repository and returns each issue URL. There is no inbox or local report store.
+- what cost you time or blocked your work;
+- what to change in the factory.
+
+Run it after a change you made has merged into `main`; the `save-changes` skill runs it as step 6.
+
+- The API creates one GitHub issue per report on the factory repository and returns each issue URL.
+- There is no inbox or local report store.
+
+Boundary with bug reports:
+
+- `agent-feedback` files GitHub issues after a change has merged into `main`.
+- [`report-bug`](../report-bug/SKILL.md) is used at the moment a factory workflow fails; it asks the operator and never files an issue.
 
 ## When to file
 
@@ -35,7 +46,9 @@ File an **improvement proposal** (`"type": "improvement_proposal"`) for one conc
 
 ## Fields
 
-Send every key. Use `null` for an unknown nullable field. An unknown key fails the whole batch with 422. Each report becomes one GitHub issue.
+- Send every key. Use `null` for an unknown nullable field.
+- An unknown key fails the whole batch with 422.
+- Each report becomes one GitHub issue.
 
 | Report field | Value |
 | --- | --- |
@@ -97,7 +110,8 @@ One problem report with provenance:
 
 ## Submit
 
-Needs `FACTORY_API_URL` and `FACTORY_API_TOKEN`. Never print them or run with `set -x`. Shell variables do not carry over between commands, so set `BATCH_FILE` to the draft's path in the same command:
+- Needs `FACTORY_API_URL` and `FACTORY_API_TOKEN`. Never print them or run with `set -x`.
+- Shell variables do not carry over between commands, so set `BATCH_FILE` to the draft's path in the same command:
 
 ```bash
 BATCH_FILE=/path/to/draft.json
@@ -105,7 +119,10 @@ RESPONSE_FILE=$(mktemp)
 STATUS=$(curl --silent --show-error --output "$RESPONSE_FILE" --write-out '%{http_code}' -X POST "$FACTORY_API_URL/api/agent-feedback/submissions" -H "Authorization: Bearer $FACTORY_API_TOKEN" -H "Content-Type: application/json" --data-binary @"$BATCH_FILE")
 ```
 
-Read `STATUS` first. On 200, read the created issues below. Otherwise follow Retries and other statuses; `000` means no response came back (a network error).
+Read `STATUS` first:
+
+- On 200, read the created issues below.
+- Otherwise follow [Retries and other statuses](#retries-and-other-statuses). `000` means no response came back (a network error).
 
 ## Created issues
 
@@ -121,7 +138,8 @@ Show each issue URL in the final response. To list them:
 jq -r '.accepted[] | "\(.issue_number) \(.issue_url)"' "$RESPONSE_FILE"
 ```
 
-Do not submit an empty batch. There are no retry receipts: sending the same report again creates another GitHub issue.
+- Do not submit an empty batch.
+- There are no retry receipts: sending the same report again creates another GitHub issue.
 
 ## Retries and other statuses
 
@@ -133,7 +151,11 @@ Do not submit an empty batch. There are no retry receipts: sending the same repo
 
 ## Failure
 
-If `FACTORY_API_URL` or `FACTORY_API_TOKEN` is unset, or the submission still fails after the rules above, do not claim success. Write `Agent feedback not submitted: <reason>` in the final response, with the batch file path and any issue URLs already created, so an operator can finish it. A failed submission never undoes a merge.
+If `FACTORY_API_URL` or `FACTORY_API_TOKEN` is unset, or the submission still fails after the rules above:
+
+- Do not claim success.
+- Write `Agent feedback not submitted: <reason>` in the final response, with the batch file path and any issue URLs already created, so an operator can finish it.
+- A failed submission never undoes a merge.
 
 ## Never
 

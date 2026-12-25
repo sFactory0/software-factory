@@ -5,9 +5,16 @@ description: Upgrade a Factory Project's Factory Features or repair payload drif
 
 # Maintain or Upgrade a Factory Project
 
-Use this skill for a version upgrade, a dependency refresh, or payload drift. Use `modify-project` for product behavior, `adopt-project` for a repository that is not registered yet, and `deploy-project` when the result should be hosted.
+Use this skill for a version upgrade, a dependency refresh, or payload drift. Use instead:
 
-**Instruction contract: 1.** At entry run `modal-sandbox projects status <repo> --dir .`. If it reports the instructions are incompatible, stop and use the refresh action it prints. The report names the source of every fact and prints `unknown` rather than guessing. Do not upgrade or repair anything from memory when the report says a fact is unknown; resolve that source first.
+- `modify-project` for product behavior;
+- `adopt-project` for a repository that is not registered yet;
+- `deploy-project` when the result should be hosted.
+
+**Instruction contract: 1.** At entry run `modal-sandbox projects status <repo> --dir .`. If it reports the instructions are incompatible, stop and use the refresh action it prints.
+
+- The report names the source of every fact and prints `unknown` rather than guessing.
+- Do not upgrade or repair anything from memory when the report says a fact is unknown; resolve that source first.
 
 ## 1. Establish the starting state
 
@@ -19,19 +26,26 @@ Read the status report and keep its sources attached in your notes:
 - **Default branch** comes from GitHub. Your local branch is not the deployed branch.
 - **Deployed app** comes from the Hosted App's `/api/health`.
 
-Ask the operator only for a decision the report cannot supply: the target version, whether to take a major-version contract change, or whether to deploy after merge. Never infer approval for a cloud action.
+Ask the operator only for a decision the report cannot supply:
 
-Ask with [`detailed-questions`](../detailed-questions/SKILL.md), which owns the question channel and format.
+- the target version;
+- whether to take a major-version contract change;
+- whether to deploy after merge.
+
+Never infer approval for a cloud action. Ask with [`detailed-questions`](../detailed-questions/SKILL.md), which owns the question channel and format.
 
 ## 2. Choose the target versions and read their contracts
 
-The registry in `app-template/features.json` names each feature's current `version`, its `requires` list, and its `payload` list. A feature version is a release tag and a tarball URL, not a semver range.
+- The registry in `app-template/features.json` names each feature's current `version`, its `requires` list, and its `payload` list.
+- A feature version is a release tag and a tarball URL, not a semver range.
 
 For every feature being upgraded:
 
 1. Read its package README under `app-template/packages/<name>/README.md`.
 2. Read the matching versioned glue reference under [`adopt-project/templates/`](../adopt-project/templates/) when one exists. A reference folder names the package version it covers.
-3. Read the registry's `payloadIntroducedIn` entries when present. They say which payload files an older installed version does not ship; sync uses the installed version's list, so a missing newer file is not drift.
+3. Read the registry's `payloadIntroducedIn` entries when present.
+   - They say which payload files an older installed version does not ship.
+   - Sync uses the installed version's list, so a missing newer file is not drift.
 4. Record the contract changes the upgrade needs in project-owned glue or migrations, and the features that depend on the one being upgraded.
 
 If the target is a major version, present the contract change and its effect on project-owned glue before editing. If the operator did not name a target, recommend the registry version and say what changes.
@@ -40,7 +54,8 @@ If the target is a major version, present the contract change and its effect on 
 
 Create a branch from the current checkout without disturbing unrelated changes. For each selected package:
 
-1. Change only its `@repo/<alias>` dependency line to the tarball URL the registry's `distribution` and feature `version` compute. Do not guess the URL, add a registry token, or edit `node_modules`.
+1. Change only its `@repo/<alias>` dependency line to the tarball URL the registry's `distribution` and feature `version` compute.
+   - Do not guess the URL, add a registry token, or edit `node_modules`.
 2. Run the project's package manager install (`pnpm install`, or the manager the lockfile names). Commit the lockfile with the dependency change.
 3. If a shared dependency now resolves twice, align the project's range or workspace override, then install again.
 
@@ -52,15 +67,21 @@ After install, run:
 modal-sandbox projects sync <repo> --dir . --check
 ```
 
-Review every listed path. Then run the same command without `--check`. The command copies only the payload files the **installed** package version ships. It stops before writing when an existing file differs and is not the factory's; move the project's own content into its own file and retry. Do not pass `--overwrite` without the operator's explicit agreement, and never edit a file that starts with the `Factory-owned` header.
+Review every listed path. Then run the same command without `--check`.
 
-If sync reports a file the installed package does not ship, the dependency and `node_modules` disagree: install again before continuing.
+- The command copies only the payload files the **installed** package version ships.
+- It stops before writing when an existing file differs and is not the factory's; move the project's own content into its own file and retry.
+- Do not pass `--overwrite` without the operator's explicit agreement.
+- Never edit a file that starts with the `Factory-owned` header.
+- If sync reports a file the installed package does not ship, the dependency and `node_modules` disagree: install again before continuing.
 
 ## 5. Update project-owned glue and migrations
 
-Apply the contract changes from step 2 to the project's own files. Keep the project's schema, pages and domain code. Run the factory migrations through the project's existing `db:migrate` script; never edit a migration that ships inside a package. If the project keeps its own migrations, add them in the project's folder and explain the ordering.
-
-Update the Factory Project section of `AGENTS.md` when the feature versions or Factory-Owned file list changed. The section is generated by `create-app`; edit only between its `factory-project` markers.
+- Apply the contract changes from step 2 to the project's own files.
+- Keep the project's schema, pages and domain code.
+- Run the factory migrations through the project's existing `db:migrate` script; never edit a migration that ships inside a package.
+- If the project keeps its own migrations, add them in the project's folder and explain the ordering.
+- Update the Factory Project section of `AGENTS.md` when the feature versions or Factory-Owned file list changed. The section is generated by `create-app`; edit only between its `factory-project` markers.
 
 ## 6. Check the result
 
@@ -83,7 +104,11 @@ Open one pull request with:
 - the checks run, and any skipped;
 - the contract references read.
 
-After the operator merges, run `modal-sandbox projects verify <repo> <feature...>` where deploy credentials are available, or give the exact command to the operator. Verification records the installed version (or, for `mobile` and `agent-skills`, the recorded or registry version with its presence markers checked) and the merged commit in the Project Store; a pushed branch or a successful local build does not.
+After the operator merges, run `modal-sandbox projects verify <repo> <feature...>` where deploy credentials are available, or give the exact command to the operator.
+
+- Verification records the installed version and the merged commit in the Project Store.
+- For `mobile` and `agent-skills`, it records the recorded or registry version with its presence markers checked.
+- A pushed branch or a successful local build records nothing.
 
 ## Report the result
 
