@@ -208,14 +208,14 @@ Report the selected work items separately from the distinct pending task count a
 
 ## Work claims
 
-Claims let parallel runs in one sandbox take disjoint work ([ADR 0237](../adr/0237-pending-work-counts-bound-the-queue-and-labels-are-the-handoff.md), work-claims amendment). The helper is `sandboxes/scripts/pending_work_claims`, and [`release-claims`](../../.agents/skills/release-claims/SKILL.md) is the operator's release request.
+Claims let parallel runs in one sandbox take disjoint work ([ADR 0237](../adr/0237-pending-work-counts-bound-the-queue-and-labels-are-the-handoff.md), work-claims amendment). The helper is `sandboxes/scripts/pending_work_claims`, and [`release-claims`](https://github.com/YoungMahesh/software-factory/blob/main/.agents/skills/release-claims/SKILL.md) is the operator's release request.
 
 - **Record.** A claim is the `claimed` label on a PR or issue, plus one claim comment that names the holding T3 thread and the claim time. The label is the held state. The comment names the holder.
 - **Claim.** A run claims under the sandbox claim lock, an exclusive `flock` on an empty file in `~/.config/software-factory/`. Selection reads labels only: a labeled item is held and is not inspected further. A claim writes the label first and the comment second, and a failed step undoes its own writes. A PR claims the open issues its title or body names as a whole `#<n>`, and a group is claimed all or nothing.
 - **Release.** A thread releases only claims whose comment names its own thread. It deletes the comment first and the label last, under the claim lock. Nothing else releases a claim: no agent scans for, checks, or prunes another thread's claim. The operator can release named items, or every claim with `all`. `all` keeps any claim whose owner thread is running or waiting, whose status cannot be read, or that has no recorded owner.
 - **Crashes.** Because the label is written first and removed last, a crash never frees a held item. A stale claim stays until the operator asks for its release.
 - **Merge lock.** Sync-and-merge runs under a second empty lock file, `pending-work-merge.lock`, so two runs cannot merge concurrently. Review runs outside it.
-- **Rollouts.** Not claimed. The Factory Host's target lock and reservations already serialize deployments ([deploy-core-factory-stack](../../.agents/skills/deploy-core-factory-stack/SKILL.md)).
+- **Rollouts.** Not claimed. The Factory Host's target lock and reservations already serialize deployments ([deploy-core-factory-stack](https://github.com/YoungMahesh/software-factory/blob/main/.agents/skills/deploy-core-factory-stack/SKILL.md)).
 
 ## Merge gate
 

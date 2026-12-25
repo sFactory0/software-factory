@@ -70,4 +70,4 @@ Operator decisions (2026-12-25, Align Design): invocations may overlap in one sa
 3. **Only the holder or the operator releases.** The owning thread releases its own claim. An explicit operator request releases named items or every claim. No agent scans for or checks another thread's claim.
 4. **Atomic check inside one sandbox.** An exclusive file lock around each claim and release makes check-and-claim atomic. The lock files hold no data.
 
-Details live in [work claims](../agents/pending-work.md#work-claims) and [`release-claims`](../../.agents/skills/release-claims/SKILL.md).
+Details live in [work claims](../agents/pending-work.md#work-claims) and [`release-claims`](https://github.com/YoungMahesh/software-factory/blob/main/.agents/skills/release-claims/SKILL.md).
