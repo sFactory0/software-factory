@@ -22,6 +22,7 @@ The subsystems (Sandbox Engine, Factory Dashboard, Deployment Backend, Deploymen
 ## Verify
 
 - Before you finalize, run `pnpm check` (ADR 0187): it selects the checks and test files your branch and working-tree changes reach, prints why each was selected, and widens uncertain impact instead of skipping. Use `pnpm check --all` for the complete run when the change is broad or the runner or shared configuration changed. `pnpm check <subsystem>` runs one subsystem in full; `pnpm check --list` shows each check, its tier and what the change selects.
+- A long `pnpm check` runs as a direct background command, or records its exit status in the same shell (`pnpm check ...; echo "EXIT=$?"`). Avoid `( ... ) &` wrappers for checks: the wrapper can report completion while the check still runs, and its log may end without an `EXIT=` line.
 - Final message: name each on-demand check that ran with its result and time, and copy the run's `On-demand tests:` line. When none ran, say `On-demand tests: none (0s).` If selection widened to a subsystem or every check, say why.
 - `pytest -n 0 sandboxes/tests/test_standards.py`: a focused serial Python run. Root `pytest` covers the sandbox Python suite only.
 - `python -m sandbox.docgen --check`: generated blocks match their registries. Change the registry, then run `python -m sandbox.docgen`.
