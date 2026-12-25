@@ -35,6 +35,8 @@ flowchart LR
     App --> Resources
 ```
 
+The Core Secrets Stack (`secrets-stack/`) keeps each repository's env files, prompts and scripts outside the Core Factory Stack: a Vercel-hosted Secrets Dashboard, a host-side Secrets Store API and its own SQLite file. See [secrets-stack/README.md](secrets-stack/README.md) and [ADR 0241](docs/adr/0241-core-secrets-stack-and-secrets-store.md).
+
 ## Install on your computer
 
 Install a **Local Factory** on a Linux x64 computer with one command. It needs **Docker Engine with Compose v2** and internet; you need no Node, Python, Git, or `.env`:

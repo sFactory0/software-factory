@@ -168,6 +168,7 @@ export const PREREQUISITES = Object.freeze({
   "dashboard-dependencies": "Factory Dashboard dependencies (`pnpm install` at the repository root)",
   "dashboard-deployer-dependencies": "Deployment Dashboard dependencies (`pnpm install` at the repository root)",
   "resource-plane-dependencies": "Resource Plane dependencies (`pnpm install` at the repository root)",
+  "secrets-dashboard-dependencies": "Secrets Dashboard dependencies (`pnpm install` at the repository root)",
 });
 
 /**
@@ -461,6 +462,36 @@ export function developerChecks(repoRoot) {
       requires: ["pnpm", "dashboard-deployer-dependencies"],
       steps: [{cwd: repoRoot, argv: ["pnpm", "--dir", "dashboard-deployer", "build"]}],
       paths: ["dashboard-deployer/"],
+    },
+    {
+      id: "secrets-dashboard:test",
+      subsystem: "secrets-stack",
+      tier: "regular",
+      group: "secrets-stack",
+      label: "Secrets Dashboard tests (Basic login, route handlers and page rendering)",
+      requires: ["pnpm", "secrets-dashboard-dependencies"],
+      steps: [{cwd: repoRoot, argv: ["pnpm", "--dir", "secrets-stack/dashboard", "test"]}],
+      paths: ["secrets-stack/dashboard/"],
+    },
+    {
+      id: "secrets-dashboard:typecheck",
+      subsystem: "secrets-stack",
+      tier: "regular",
+      group: "secrets-stack",
+      label: "Secrets Dashboard typecheck",
+      requires: ["pnpm", "secrets-dashboard-dependencies"],
+      steps: [{cwd: repoRoot, argv: ["pnpm", "--dir", "secrets-stack/dashboard", "typecheck"]}],
+      paths: ["secrets-stack/dashboard/"],
+    },
+    {
+      id: "secrets-dashboard:build",
+      subsystem: "secrets-stack",
+      tier: "ondemand",
+      group: "secrets-stack",
+      label: "Secrets Dashboard production build",
+      requires: ["pnpm", "secrets-dashboard-dependencies"],
+      steps: [{cwd: repoRoot, argv: ["pnpm", "--dir", "secrets-stack/dashboard", "build"]}],
+      paths: ["secrets-stack/dashboard/"],
     },
     {
       id: "secrets-store-api:test",

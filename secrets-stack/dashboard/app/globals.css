@@ -1,0 +1,118 @@
+:root {
+  --background: #fbfbfa;
+  --foreground: #1d1f22;
+  --muted: #5f6670;
+  --border: #d9dde3;
+  --accent: #1f5fbf;
+  --danger: #a1262f;
+  --surface: #ffffff;
+}
+
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) {
+    --background: #15171a;
+    --foreground: #e8eaee;
+    --muted: #9aa3ad;
+    --border: #2e333a;
+    --accent: #7aa9ff;
+    --danger: #ff8a90;
+    --surface: #1c2025;
+  }
+}
+
+:root[data-theme="dark"] {
+  --background: #15171a;
+  --foreground: #e8eaee;
+  --muted: #9aa3ad;
+  --border: #2e333a;
+  --accent: #7aa9ff;
+  --danger: #ff8a90;
+  --surface: #1c2025;
+}
+
+body {
+  margin: 0;
+  background: var(--background);
+  color: var(--foreground);
+  font-family: system-ui, -apple-system, "Segoe UI", sans-serif;
+  line-height: 1.5;
+}
+
+header.site {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 12px 16px;
+  border-bottom: 1px solid var(--border);
+}
+
+header.site nav a {
+  margin-left: 16px;
+  color: var(--accent);
+}
+
+main {
+  max-width: 960px;
+  margin: 0 auto;
+  padding: 16px;
+}
+
+h1 { font-size: 1.6rem; }
+h3 { margin: 0 0 4px; font-size: 1.05rem; }
+
+.meta, .kind { color: var(--muted); font-size: 0.9rem; }
+.error { color: var(--danger); }
+.notice { color: var(--accent); }
+.mask { color: var(--muted); letter-spacing: 2px; }
+.revealed { word-break: break-all; }
+
+.record, .new-record, .key {
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  padding: 12px;
+  margin: 12px 0;
+}
+
+.variables { list-style: none; padding: 0; margin: 8px 0; }
+.variables li { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; padding: 4px 0; }
+
+form { display: grid; gap: 8px; margin-top: 8px; }
+.inline-form { display: flex; flex-wrap: wrap; align-items: flex-end; gap: 8px; }
+label { display: grid; gap: 4px; font-size: 0.9rem; }
+label.check { display: flex; align-items: center; gap: 8px; }
+input, textarea, select {
+  font: inherit;
+  padding: 6px 8px;
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  background: var(--background);
+  color: var(--foreground);
+  max-width: 100%;
+}
+textarea { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; width: 100%; box-sizing: border-box; }
+
+button {
+  font: inherit;
+  padding: 6px 12px;
+  border-radius: 6px;
+  border: 1px solid var(--accent);
+  background: var(--accent);
+  color: #fff;
+  cursor: pointer;
+  justify-self: start;
+}
+button:disabled { opacity: 0.5; cursor: not-allowed; }
+button.secondary { background: transparent; color: var(--accent); }
+button.danger { background: transparent; color: var(--danger); border-color: var(--danger); }
+.row { display: flex; align-items: center; gap: 8px; }
+
+ul.repositories { list-style: none; padding: 0; }
+ul.repositories li { padding: 8px 0; border-bottom: 1px solid var(--border); }
+
+@media (max-width: 480px) {
+  main { padding: 12px; }
+  header.site nav a { margin-left: 12px; }
+}
