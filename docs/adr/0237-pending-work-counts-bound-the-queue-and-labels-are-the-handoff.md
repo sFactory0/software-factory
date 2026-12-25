@@ -60,3 +60,14 @@ This amendment extends decision 4's implementation entry points and clarifies th
 ## Amendment: deploy-only waits do not block (2026-12-24)
 
 Operator decisions (2026-12-24): a wait for a Core Factory Stack deployment is not an external blocker when the Factory Host is reachable from a factory-repository Development Sandbox ([ADR 0220](0220-live-verification-runs-from-factory-repository-sandboxes-through-the-factory-host.md)). `create-pending-work` labels such an item `ready-for-agent` with `needs-live-verification`, and the label is the permission for the rollout `complete-pending-work` runs through `deploy-core-factory-stack`. The five-task threshold of ADR 0230 and ADR 0233 (checklist failures alone authorize redeploys, attempt limits, budgets, rollback) are unchanged, so a larger `count` is still how the operator asks for a rollout. Triage never deploys. Missing Host access, credentials, or an open operator decision still keep the item `blocked`, and destructive steps keep confirmation at deletion time.
+
+## Amendment: work claims (2026-12-25)
+
+Operator decisions (2026-12-25, Align Design): invocations may overlap in one sandbox, and each takes disjoint work through claims. This withdraws the "one invocation at a time per target repository" rule and amends decision 1 for claim-time selection only.
+
+1. **Claim-time selection.** A run takes the newest `count` free work items. A claimed item is excluded before the first `count` is taken and takes no slot. Once claimed, the selection is fixed: an item that later proves fixed, duplicate or blocked still counts, and no older item replaces it.
+2. **Claim record.** A claim is the `claimed` label plus a claim comment that names the holding thread. The label is the held state. It never changes `blocked` or `ready-for-agent`, so every open item keeps exactly one of those states.
+3. **Only the holder or the operator releases.** The owning thread releases its own claim. An explicit operator request releases named items or every claim. No agent scans for or checks another thread's claim.
+4. **Atomic check inside one sandbox.** An exclusive file lock around each claim and release makes check-and-claim atomic. The lock files hold no data.
+
+Details live in [work claims](../agents/pending-work.md#work-claims) and [`release-claims`](https://github.com/YoungMahesh/software-factory/blob/main/.agents/skills/release-claims/SKILL.md).
