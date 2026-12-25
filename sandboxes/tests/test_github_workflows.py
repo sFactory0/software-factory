@@ -7,15 +7,13 @@ from pathlib import Path
 
 import yaml
 
+from sandbox import stack_images
 from sandbox.release_channel import REQUIRED_RELEASE_IMAGES
 
 WORKFLOWS = Path(__file__).resolve().parents[2] / ".github" / "workflows"
 # ADR 0215 and ADR 0221 amendments (2026-12-25): the Official Release manifest carries exactly these seven components.
-OFFICIAL_RELEASE_IMAGES = frozenset({
-    "factory-backend", "t3-host",
-    "deployment-backend-api", "deployment-backend-worker", "resources-web",
-    "environment-default", "environment-modal",
-})
+# The stack image table declares the set; the pinned literal in test_stack_image_characterization.py guards its contents.
+OFFICIAL_RELEASE_IMAGES = frozenset(stack_images.OFFICIAL_RELEASE_IMAGES)
 
 
 def _triggers(path: Path) -> dict:

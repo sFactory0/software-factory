@@ -8,13 +8,27 @@ image module and are imported lazily.
 from __future__ import annotations
 
 import argparse
-from dataclasses import dataclass
 import hashlib
 import json
 from pathlib import Path
 import subprocess
 import sys
 from typing import Any
+
+if __package__ in (None, ""):  # images.yml runs this file as a script: put the sandboxes/ root on the path first
+    sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
+
+from sandbox.stack_images import (  # noqa: E402 - imported after the script path is set above
+    COMPONENTS,
+    COMPONENTS_BY_NAME,
+    CORE_DEPLOYMENT_GROUPS,
+    CORE_DEPLOYMENT_IMAGES,
+    CORE_FACTORY_GROUPS,
+    CORE_FACTORY_IMAGES,
+    DEPLOYER_SOURCE,
+    ENVIRONMENT_COMPONENTS,
+    ComponentSpec,
+)
 
 _SKIP_PARTS = frozenset({
     ".git", "__pycache__", ".pytest_cache", ".mypy_cache", ".ruff_cache", "node_modules",
@@ -23,59 +37,12 @@ _SKIP_PARTS = frozenset({
 _SKIP_SUFFIXES = (".pyc", ".pyo")
 
 
-@dataclass(frozen=True)
-class ComponentSpec:
-    name: str
-    package: str
-    kind: str
-    env_var: str | None
-    context: str
-    dockerfile: str | None
-    target: str | None
-    inputs: tuple[str, ...]
-    layers: tuple[str, ...] = ()
-
-
-_BACKEND_INPUTS = ("pyproject.toml", "readme.md", "sandboxes")
-_DASHBOARD_INPUTS = ("dashboard",)
-_DEPLOYER_INPUTS = ("dashboard-deployer",)
-_DEPLOYER_SOURCE = ComponentSpec("vercel-deployer", "", "source", None, "", None, None, _DEPLOYER_INPUTS)
-_RESOURCE_INPUTS = ("resource-plane",)
-COMPONENTS: tuple[ComponentSpec, ...] = (
-    ComponentSpec("factory-backend", "software-factory-factory-backend", "image", "FACTORY_BACKEND_IMAGE",
-                  ".", "sandboxes/Dockerfile", "api", _BACKEND_INPUTS),
-    ComponentSpec("t3-host", "software-factory-t3-host", "image", "T3_HOST_IMAGE",
-                  ".", "sandboxes/Dockerfile", "t3-host", _BACKEND_INPUTS),
-    ComponentSpec("dashboard-web", "software-factory-dashboard-web", "image", "DASHBOARD_WEB_IMAGE",
-                  "dashboard", "dashboard/Dockerfile", "runner", _DASHBOARD_INPUTS),
-    ComponentSpec("deployment-backend-api", "software-factory-deployment-backend-api", "image",
-                  "DEPLOYMENT_BACKEND_API_IMAGE", ".", "deployment-backend/Dockerfile", "api", _BACKEND_INPUTS),
-    ComponentSpec("deployment-backend-worker", "software-factory-deployment-backend-worker", "image",
-                  "DEPLOYMENT_BACKEND_WORKER_IMAGE", ".", "deployment-backend/Dockerfile", "worker", _BACKEND_INPUTS),
-    ComponentSpec("resources-web", "software-factory-resources-web", "image", "RESOURCES_WEB_IMAGE",
-                  "resource-plane", "resource-plane/Dockerfile", "runner", _RESOURCE_INPUTS),
-    ComponentSpec("environment-default", "software-factory-environment", "environment", None, ".", None, None, ()),
-    ComponentSpec("environment-modal", "software-factory-environment", "environment", None, ".", None, None, ()),
-)
-
-COMPONENTS_BY_NAME = {item.name: item for item in COMPONENTS}
-ENVIRONMENT_COMPONENTS = ("environment-default", "environment-modal")
-CORE_FACTORY_STACK_COMPONENTS = (
-    "factory-backend", "environment-default", "environment-modal",
-)
-CORE_DEPLOYMENT_STACK_COMPONENTS = (
-    "deployment-backend-api", "deployment-backend-worker",
-)
 MARKERS = {
     "factory-backend": "FACTORY_BACKEND_FINGERPRINT",
     "deployment-backend": "DEPLOYMENT_BACKEND_FINGERPRINT",
     "vercel-dashboard": "FACTORY_DASHBOARD_VERCEL_FINGERPRINT",
     "vercel-deployer": "FACTORY_DEPLOYER_VERCEL_FINGERPRINT",
 }
-
-
-CORE_FACTORY_STACK_GROUPS = ("factory-backend", "vercel-dashboard")
-CORE_DEPLOYMENT_STACK_GROUPS = ("deployment-backend", "vercel-deployer")
 
 
 def stack_plan(plan: dict[str, Any], components: tuple[str, ...], groups: tuple[str, ...]) -> dict[str, Any]:
@@ -94,11 +61,11 @@ def stack_plan(plan: dict[str, Any], components: tuple[str, ...], groups: tuple[
 
 
 def core_factory_plan(plan: dict[str, Any]) -> dict[str, Any]:
-    return stack_plan(plan, CORE_FACTORY_STACK_COMPONENTS, CORE_FACTORY_STACK_GROUPS)
+    return stack_plan(plan, CORE_FACTORY_IMAGES, CORE_FACTORY_GROUPS)
 
 
 def core_deployment_plan(plan: dict[str, Any]) -> dict[str, Any]:
-    return stack_plan(plan, CORE_DEPLOYMENT_STACK_COMPONENTS, CORE_DEPLOYMENT_STACK_GROUPS)
+    return stack_plan(plan, CORE_DEPLOYMENT_IMAGES, CORE_DEPLOYMENT_GROUPS)
 
 
 def _git_head(root: Path) -> str | None:
@@ -257,7 +224,7 @@ def artifact_plan(
             ("deployment-backend/compose.yml", "deployment-backend/upgrade.sh"),
         ),
         "vercel-dashboard": components["dashboard-web"]["fingerprint"],
-        "vercel-deployer": source_fingerprint(root, _DEPLOYER_SOURCE),
+        "vercel-deployer": source_fingerprint(root, DEPLOYER_SOURCE),
     }
     return {
         "version": 1,

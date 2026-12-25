@@ -15,6 +15,8 @@ from urllib.parse import quote
 
 import httpx
 
+from sandbox.stack_images import COMPONENTS_BY_NAME
+
 from ._plan import ENVIRONMENT_COMPONENTS, IMAGE_ENV_VARS
 from ._models import OfficialReleaseManifest, format_validation_error
 from pydantic import ValidationError
@@ -109,8 +111,7 @@ def build_manifest(
                 repository = env_repository
                 tag = env_tags[0 if component == "environment-default" else 1]
             else:
-                package = "resources-web" if component == "resources-web" else component
-                repository = f"ghcr.io/{owner_lower}/software-factory-{package}"
+                repository = f"ghcr.io/{owner_lower}/{COMPONENTS_BY_NAME[component].package}"
                 tag = f"sha-{commit}"
             digest = _anonymous_manifest_digest(client, repository, tag)
             images[component] = {"repository": repository, "tag": tag, "digest": digest}

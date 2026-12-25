@@ -6,9 +6,9 @@ checksummed source archive without a GitHub token, organization name, private re
 GitHub App for deployment.
 """
 
+from sandbox.stack_images import CORE_DEPLOYMENT_IMAGES, CORE_FACTORY_IMAGES
+
 from ._channel import (
-    CORE_DEPLOYMENT_IMAGES,
-    CORE_FACTORY_IMAGES,
     DEFAULT_MANIFEST_URL,
     OFFICIAL_OWNER,
     OFFICIAL_REPO,

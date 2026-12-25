@@ -6,11 +6,9 @@ from collections.abc import Mapping
 from pathlib import Path
 from typing import Any
 
-from ._channel import (
-    CORE_DEPLOYMENT_IMAGES,
-    CORE_FACTORY_IMAGES,
-    OfficialReleaseChannel,
-)
+from sandbox.stack_images import CORE_DEPLOYMENT_IMAGES, CORE_FACTORY_IMAGES
+
+from ._channel import OfficialReleaseChannel
 from ._plan import (
     IMAGE_ENV_VARS,
     official_deployment_plan,
