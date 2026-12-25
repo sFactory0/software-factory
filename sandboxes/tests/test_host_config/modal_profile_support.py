@@ -53,20 +53,23 @@ class FakeLoginFlow:
 
     URL = "https://modal.com/token-flow/tf-test"
 
-    def __init__(self, token=None, error=None, ignore_stop=False):
+    def __init__(self, token=None, error=None, ignore_stop=False, code=None):
         self.token = token
         self.error = error
         self.ignore_stop = ignore_stop
+        self.code = code
         self.published = threading.Event()
         self.release = threading.Event()
         self.finished = threading.Event()
         self.calls = []
 
-    def run(self, publish_url, stop, timeout):
+    def run(self, publish_url, stop, timeout, publish_code=None):
         self.calls.append(timeout)
         try:
             if self.error is not None:
                 raise self.error
+            if self.code is not None and publish_code is not None:
+                publish_code(self.code)
             publish_url(self.URL)
             self.published.set()
             while not self.release.wait(0.01):

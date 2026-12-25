@@ -41,14 +41,15 @@ def _one_app_environment():
 
 
 def _sdk_sandbox_list(by_app, calls):
-    """Stands in for modal.Sandbox.list at modal 1.7.1's signature. An App-scoped call returns every Sandbox of that App;
-    the deprecated environment-wide call (no app_id) returns only live ones, so finished Sandboxes drop out of it."""
+    """Stands in for modal.Sandbox.list at modal 1.7.1's signature. Both calls return only live Sandboxes: the live
+    App-scoped listing omits stopped ones (issue #865 live retest), and the deprecated environment-wide call (no
+    app_id) sets include_finished=False, so stopped Sandboxes drop out of both."""
 
     def sandbox_list(*, app_id=None, tags=None, client=None):
         calls.append(app_id)
         if app_id is None:
             return iter([sb for rows in by_app.values() for sb in rows if sb.poll() is None])
-        return iter(by_app[app_id])
+        return iter([sb for sb in by_app[app_id] if sb.poll() is None])
 
     return sandbox_list
 
@@ -160,16 +161,16 @@ class TestSandboxCosts(unittest.TestCase):
         self.assertIsNone(entry.cost_usd)
         self.assertEqual(entry.error, "Modal timeout")
 
-    def test_all_apps_costs_include_finished_sandboxes_and_never_use_the_environment_wide_list(self):
+    def test_all_apps_costs_exclude_stopped_sandboxes_and_never_use_the_environment_wide_list(self):
         running = _sandbox("sb-running")
-        finished = _sandbox("sb-finished", exit_code=0)
+        stopped = _sandbox("sb-stopped", exit_code=0)
         calls = []
         with patch("sandbox.costs.get_all_clients", return_value={"prof-a": MagicMock()}), \
                 patch("modal.Environment.from_context", return_value=_one_app_environment()), \
-                patch("modal.Sandbox.list", side_effect=_sdk_sandbox_list({"ap-1": [running, finished]}, calls)):
+                patch("modal.Sandbox.list", side_effect=_sdk_sandbox_list({"ap-1": [running, stopped]}, calls)):
             res = get_sandbox_costs(profile="all")
 
-        self.assertEqual(set(res.costs), {"sb-running", "sb-finished"})
+        self.assertEqual(set(res.costs), {"sb-running"})
         self.assertNotIn(None, calls)
 
     @patch("modal.Environment.from_context", return_value=_one_app_environment())

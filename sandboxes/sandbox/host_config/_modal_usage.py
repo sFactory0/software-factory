@@ -21,7 +21,7 @@ class ModalProbe:
 
         environment = load_profiles_config().get(name, {}).get("environment")
         client = get_client_for_profile(name)
-        # The App-scoped listing also returns finished Sandboxes; only one that has not exited is running.
+        # The App-scoped listing omits stopped Sandboxes; this count still counts only one that has not exited.
         return sum(1 for sb in list_raw_sandboxes(client, None, environment) if sb.poll() is None)
 
     def held_claims(self, store: Any, name: str) -> list[str]:

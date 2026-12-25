@@ -410,6 +410,23 @@ describe("@dashboard/types Zod contracts", () => {
     expect(ModalLoginAttemptSchema.safeParse({ ...attempt, status: "odd" }).success).toBe(false);
   });
 
+  it("reads the Modal sign-in code as a string, or as null when the attempt carries none", () => {
+    const base = {
+      id: "attempt-1",
+      name: "work",
+      mode: "add",
+      status: "waiting",
+      url: "https://modal.com/token-flow/tf-test",
+      error: null,
+      expires_at: "2026-12-08T11:00:00Z",
+      workspace: null,
+    };
+    expect(ModalLoginAttemptSchema.parse({ ...base, user_code: "ABCD-1234" }).user_code).toBe("ABCD-1234");
+    expect(ModalLoginAttemptSchema.parse({ ...base, user_code: null }).user_code).toBeNull();
+    expect(ModalLoginAttemptSchema.parse(base).user_code).toBeNull();
+    expect(ModalLoginAttemptSchema.safeParse({ ...base, user_code: 1234 }).success).toBe(false);
+  });
+
   it("parses the Local Factory tool report and refuses an unknown status", () => {
     const report = ToolsReportSchema.parse({
       available: true,

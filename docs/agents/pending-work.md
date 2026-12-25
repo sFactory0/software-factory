@@ -609,6 +609,7 @@ Claims let parallel runs in one sandbox take disjoint work ([ADR 0237](../adr/02
 
 - `implement-work` owns delivery through merging for Complete Pending Work, an authorized Align Design implementation, and checklist repairs during live verification.
 - The coordinator performs that procedure's review and merge portion; writing subagents only prepare PRs.
+- The coordinator edits no code, branch or PR itself, so even a one-line review fix goes to a writing child's PREPARE.
 - Create Pending Work never merges.
 
 **Merging:**
@@ -616,7 +617,7 @@ Claims let parallel runs in one sandbox take disjoint work ([ADR 0237](../adr/02
 - Merge one at a time, newest by `createdAt` first unless a [resolved conflict](#conflict-check) sets another order.
 - Follow [`save-changes`](https://github.com/YoungMahesh/software-factory/blob/main/.agents/skills/save-changes/SKILL.md) step 5, which runs `gh pr merge --merge` under the [merge lock](#work-claims).
 - Merge only once the coordinator has reviewed the actual diff against its agreed scope and ADRs, required checks pass, unresolved review findings are addressed, and no pending operator decision affects the change.
-- Repeat the sync-and-retry rule once when `main` moved, and reassess affected evidence after changes.
+- When `main` moved, a writing child repeats the sync-and-retry rule once as its PREPARE, outside the merge lock. The coordinator re-reviews that result before it retries the merge; it never syncs, resolves conflicts or commits the merge itself. Reassess affected evidence after changes.
 
 **Sync conflicts:**
 

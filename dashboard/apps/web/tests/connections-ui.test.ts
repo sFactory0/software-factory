@@ -88,6 +88,7 @@ const login = (patch: Partial<ModalLoginAttempt> = {}): ModalLoginAttempt => ({
   error: null,
   expires_at: "2026-12-08T11:00:00Z",
   workspace: null,
+  user_code: null,
   ...patch,
 });
 
@@ -140,6 +141,30 @@ describe("Connections section", () => {
     expect(control(html, "modal-login-cancel")).not.toBe("");
     expect(control(html, "modal-profile-connect")).toContain('disabled=""');
     expect(control(html, "modal-profile-work-reconnect")).toContain('disabled=""');
+  });
+
+  it("shows the Modal sign-in code beside the link, so the operator can match it on modal.com", () => {
+    const html = render(
+      SettingsPage,
+      connected(),
+      modal({ login: login({ user_code: "ABCD-1234" }), defaultName: "work", profiles: [profile("work", { default: true })] }),
+    );
+    expect(html).toContain("Enter this code on modal.com:");
+    expect(html).toMatch(/<code[^>]*id="modal-login-code"[^>]*>ABCD-1234<\/code>/);
+    expect(html.match(/<code[^>]*id="modal-login-code"[^>]*>/)?.[0]).toContain("font-mono");
+    expect(control(html, "modal-login-url")).toContain('href="https://modal.com/token-flow/tf-test"');
+    expect(control(html, "modal-login-cancel")).not.toBe("");
+  });
+
+  it("omits the code when the attempt carries none", () => {
+    const html = render(
+      SettingsPage,
+      connected(),
+      modal({ login: login({ user_code: null }), defaultName: "work", profiles: [profile("work", { default: true })] }),
+    );
+    expect(html).not.toContain("Enter this code");
+    expect(html).not.toContain('id="modal-login-code"');
+    expect(control(html, "modal-login-url")).not.toBe("");
   });
 
   it("shows a failed sign-in with its fixed error and a dismiss action", () => {

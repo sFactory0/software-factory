@@ -12,7 +12,7 @@ The operator wants to connect a Modal Workspace from **Factory Settings → Conn
 4. **A failed, cancelled, or expired attempt changes nothing.** The previous profile remains in place. Cancellation fences a late Token Flow result: the worker checks the attempt under its lock before, and holds the lock through, the store write, so a cancelled attempt cannot leave hidden credentials behind.
 5. **Reconnect replaces only the token.** The profile name, environment, default flag, and import provenance stay as they are. Adding still refuses a duplicate name; reconnect still refuses an unknown profile.
 6. **Manual token entry remains under Advanced.** Pasting a token ID and secret still works for recovery, service credentials, and an SDK whose Token Flow is unavailable. The existing `MODAL_TOKENS` import and `.env` fallback are unchanged.
-7. **No response or log carries a token.** The attempt response has the flow URL, status, fixed error text, and (on success) the workspace username. The token pair exists only in the worker's local variables until the verified store write.
+7. **No response or log carries a token.** The attempt response has the flow URL, status, fixed error text, and (on success) the workspace username. *Clarification (2026-12-25):* it also has `user_code`, the short confirmation code that Modal's CLI prints for the same confirmation step. The code is not a credential, and the token pair stays excluded. The token pair exists only in the worker's local variables until the verified store write.
 
 ## Rejected
 

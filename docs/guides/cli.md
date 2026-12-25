@@ -1059,7 +1059,7 @@ modal-sandbox infra caddy restore --profile staging --prune --bootstrap
 python sandboxes/scripts/manage_sandboxes.py --list [--profile NAME|all] [--all-apps] [--json]
 ```
 
-With no action, or with `--list`, the script lists the sandboxes of the active Modal Profile, scoped to the `software-factory` App. A default listing prints a `Profiles:` line naming each configured profile it leaves out. `--profile NAME` lists one profile, and `--profile all` lists every configured profile. `--all-apps` lists every live App in the environment: each App is listed with its own App-scoped call, so finished sandboxes are included under both scopes. Sandboxes under an App that Modal reports as stopped are not enumerated. `--json` prints a bare list of rows, and listing failures go to stderr. A profile list that cannot be read is a named listing failure, never an empty listing.
+With no action, or with `--list`, the script lists the sandboxes of the active Modal Profile, scoped to the `software-factory` App. A default listing prints a `Profiles:` line naming each configured profile it leaves out. `--profile NAME` lists one profile, and `--profile all` lists every configured profile. `--all-apps` lists every live App in the environment: each App is listed with its own App-scoped call, so stopped sandboxes are excluded under both scopes. Sandboxes under an App that Modal reports as stopped are not enumerated. `--json` prints a bare list of rows, and listing failures go to stderr. A profile list that cannot be read is a named listing failure, never an empty listing.
 
 ## Sandbox check by ID
 
