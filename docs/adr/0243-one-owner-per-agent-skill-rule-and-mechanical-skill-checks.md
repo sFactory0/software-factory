@@ -12,7 +12,7 @@ Skill rules were copied between files and drifted apart. Some skills told the ag
 4. **One merge lock holder.** `save-changes` step 5 takes the merge lock for every merge.
 5. **`plan` and `merge-prs` are retired.** `align-design` is the planning path; `implement-work` and the merge gate are the delivery path. A directly typed `save-changes` stays an operator shortcut that merges without independent review.
 6. **Ownership of copied skills.** `codebase-design`, `domain-modeling`, `grill-with-docs` and the generated `modal` skill stay unmodified. `pr` is factory-owned.
-7. **Authoring standard for owned skills.** Bullets over paragraphs; a Mermaid diagram only where a flow branches, with the diagram showing the path and the list holding the rules; standard software-engineering terms ([VISION](../../VISION.md) principle 13).
+7. **Authoring standard for owned skills.** Bullets over paragraphs; a Mermaid diagram only where a flow branches, with the diagram showing the path and the list holding the rules; standard software-engineering terms ([VISION](https://github.com/YoungMahesh/software-factory/blob/main/VISION.md) principle 13).
 
 ## Limits
 
