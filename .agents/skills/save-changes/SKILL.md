@@ -49,11 +49,11 @@ landing it.
    create no replacement.
 
 5. **Merge.** When step 3 passed and the required checks pass, merge under the
-   merge lock, with the reviewed PR head as `<head-sha>`:
+   merge lock, with the verified PR head as `<head-sha>`:
 
    ```bash
    python3 sandboxes/scripts/pending_work_claims with-merge-lock -- sh -c \
-     'git fetch origin main && git merge-base --is-ancestor origin/main <head-sha> && gh pr merge <number> --merge --match-head-commit <head-sha>'
+     'git fetch origin && git merge-base --is-ancestor origin/main <head-sha> && gh pr merge <number> --merge --match-head-commit <head-sha>'
    ```
 
    This step alone takes the lock, for standalone and coordinated runs: never
