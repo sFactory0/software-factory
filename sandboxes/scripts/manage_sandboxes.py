@@ -64,6 +64,21 @@ def _scope_note(
     return scope, warnings
 
 
+def _refuse_unresolved(unresolved: list[str], scope: str, warnings: list[str], as_json: bool) -> int:
+    """Refuses a --terminate or --keep request that names a sandbox the listing does not return. Terminates nothing."""
+    message = (
+        f"Not terminated: no listed sandbox matches {', '.join(unresolved)}. Nothing was terminated. "
+        "Use --check <sandbox-id> for a read-only per-ID check across profiles, or widen the listing with "
+        "--profile all or --all-apps."
+    )
+    if as_json:
+        print(json.dumps({"action": "unresolved", "unresolved": unresolved, "message": message}, indent=2))
+    else:
+        print(message, file=sys.stderr)
+        print("\n".join((scope, *warnings)), file=sys.stderr)
+    return 1
+
+
 def main() -> int:
     parser = argparse.ArgumentParser(
         description="List, inspect, and terminate Modal sandboxes by ID or instance name across profiles."
@@ -151,6 +166,11 @@ def main() -> int:
                 prof_str = f" ({sb['profile']})" if sb.get("profile") else ""
                 print(f"  {sb['id']}{name_str}{prof_str}: {status}")
         return 0
+
+    listed = {s["id"] for s in sandboxes} | {s["name"] for s in sandboxes if s["name"]}
+    unresolved = [t for t in dict.fromkeys([*(args.terminate or []), *(args.keep or [])]) if t not in listed]
+    if unresolved:
+        return _refuse_unresolved(unresolved, scope, warnings, args.json)
 
     to_terminate: list[dict[str, Any]] = []
     to_keep: list[dict[str, Any]] = []
