@@ -416,6 +416,27 @@ def test_triage_labels_use_the_canonical_gate_vocabulary():
     assert not stale, f"stale label or retired skill names: {stale}"
 
 
+def test_question_tool_is_named_only_in_the_allowlisted_contracts():
+    """Restated channel rules drift from their owner, so only the owner and the never-ask caller may name the tool.
+
+    The sandbox copies under sandboxes/shared/skills are a reserved follow-up and are deliberately not scanned.
+    """
+    owner = ".agents/skills/detailed-questions/SKILL.md"
+    allowlist = {owner, ".agents/skills/complete-pending-work/SKILL.md"}
+    scanned = [
+        *(ROOT / ".agents/skills").rglob("*.md"),
+        *(ROOT / "docs/agents").glob("*.md"),
+    ]
+    naming_the_tool = {
+        path.relative_to(ROOT).as_posix() for path in scanned if "AskUserQuestion" in path.read_text()
+    }
+    stray = sorted(naming_the_tool - allowlist)
+    assert not stray, f"AskUserQuestion restated outside the allowlist; reference detailed-questions instead: {stray}"
+    assert owner in naming_the_tool, "detailed-questions no longer states the plain-chat channel rule"
+    missing = sorted(path for path in allowlist if not (ROOT / path).is_file())
+    assert not missing, f"allowlisted files are missing: {missing}"
+
+
 def test_control_plane_api_routes_match_openapi():
     openapi_routes = {
         (method.upper(), path)

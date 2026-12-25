@@ -30,10 +30,9 @@ landing it.
    A semantic conflict alone does not require operator judgment. When resolution
    needs a reserved decision, capture the hunks and run `git merge --abort`.
    In a coordinated run, return the conflict and recommendation to the caller
-   without asking a chat question. Standalone, use
-   [`detailed-questions`](../detailed-questions/SKILL.md) for each reserved conflict
-   Use plain chat text, never the AskUserQuestion tool (the operator cannot read its dialog in the mobile app).
-   and stop dependent work until answered.
+   without asking a chat question. Standalone, ask each reserved conflict in plain
+   chat text as a [`detailed-questions`](../detailed-questions/SKILL.md) question, and
+   stop dependent work until answered.
 
 3. **Verify.** Run `pnpm check --regular --on-demand`, or the complete
    `pnpm check` when the change is broad (shared config, the check runner, or an

@@ -28,7 +28,7 @@ Persist new routine choices under [decision reconciliation](../../../docs/agents
 
 Ask every answerable reserved decision in one [`detailed-questions`](../detailed-questions/SKILL.md) round, separating questions with `---`. The helper owns question formatting and answer interpretation, including `Yes`; this caller owns decision authority, scope, and any action authorization. Look up every fact you can find yourself. Never turn an external blocker or a credential that cannot be supplied in chat into a question. Partial or ambiguous replies leave their questions open.
 
-Use plain chat text, never the AskUserQuestion tool (the operator cannot read its dialog in the mobile app).
+Channel and question format follow [`detailed-questions`](../detailed-questions/SKILL.md).
 
 ## 4. Record
 
