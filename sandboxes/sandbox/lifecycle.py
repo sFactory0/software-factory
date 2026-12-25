@@ -119,6 +119,21 @@ def _record_failure(lookup_failures: list[dict[str, str]] | None, profile: str, 
         lookup_failures.append({"profile": profile, "step": step, "error": error})
 
 
+def _list_raw_sandboxes(client: modal.Client, app_id: str | None) -> list[modal.Sandbox]:
+    """Lists one App's Sandboxes, finished ones included, or every live App's in the client's Environment.
+
+    The environment-wide Sandbox.list is deprecated (2026-08-10) and filters out finished Sandboxes, so the unscoped
+    listing enumerates the Environment's live Apps and asks the App-scoped Sandbox.list for each, which returns every
+    kind. That holds under the default `sandbox_v2` setting; Apps that Modal reports as stopped are not enumerated.
+    """
+    if app_id:
+        return list(modal.Sandbox.list(app_id=app_id, client=client))
+    raw: list[modal.Sandbox] = []
+    for app in modal.Environment.from_context(client=client).apps.list():
+        raw.extend(modal.Sandbox.list(app_id=app.app_id, client=client))
+    return raw
+
+
 def _query_profile_sandboxes(
     client: modal.Client,
     profile_name: str,
@@ -142,12 +157,7 @@ def _query_profile_sandboxes(
             return []
 
     try:
-        sb_generator = (
-            modal.Sandbox.list(app_id=app_id, client=client)
-            if app_id
-            else modal.Sandbox.list(client=client)
-        )
-        raw_sandboxes = list(sb_generator)
+        raw_sandboxes = _list_raw_sandboxes(client, app_id)
     except Exception as exc:
         logger.warning(
             "Failed listing sandboxes under profile '%s': %s", profile_name, exc
@@ -184,6 +194,12 @@ def get_sandboxes(
                     error = get_profile_status(name).error or "client could not be built"
                     _record_failure(lookup_failures, name, "client creation", error)
         if not all_clients:
+            if lookup_failures is not None:
+                # get_all_clients logs the environment client's failure and returns nothing; ask again to name it.
+                _, error = _client_or_error("default")
+                _record_failure(
+                    lookup_failures, "default", "client creation", error or "no Modal client could be built"
+                )
             return []
 
         def _query_one(item: tuple[str, modal.Client]) -> list[dict[str, Any]]:
@@ -218,6 +234,17 @@ def get_sandboxes(
         logger.error("Failed to query sandboxes for profile '%s': %s", profile_label, exc)
         _record_failure(lookup_failures, profile_label, "sandbox query", str(exc))
         return []
+
+
+def profile_scope(profile: str | None) -> tuple[str, list[str]]:
+    """The profile a listing with this selection shows, and the configured profiles it leaves out.
+
+    A default listing queries only the active profile; `all` queries every configured profile and leaves none out.
+    """
+    if profile == "all":
+        return "all", []
+    active = profile or get_active_profile_name() or "default"
+    return active, [name for name in load_profiles_config() if name != active]
 
 
 def profile_listing_status(

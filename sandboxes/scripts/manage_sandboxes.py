@@ -21,6 +21,7 @@ if str(_REPO_ROOT) not in sys.path:
 from sandbox.lifecycle import (
     get_sandboxes,
     probe_sandbox_by_id,
+    profile_scope,
     resolve_instance_name,
     terminate_sandbox,
     terminate_sandboxes,
@@ -67,7 +68,11 @@ def main() -> int:
     parser = argparse.ArgumentParser(
         description="List, inspect, and terminate Modal sandboxes by ID or instance name across profiles."
     )
-    parser.add_argument("--profile", default=None, help="Modal workspace profile (default: all)")
+    parser.add_argument(
+        "--profile",
+        default=None,
+        help="Modal workspace profile (default: the active profile; 'all' lists every configured profile)",
+    )
     parser.add_argument("--app", default="software-factory", help="Modal App name (default: software-factory)")
     parser.add_argument("--all-apps", action="store_true", help="Scan environment-wide without scoping to an App")
     parser.add_argument("--list", action="store_true", help="List all active sandboxes")
@@ -130,9 +135,16 @@ def main() -> int:
         if args.json:
             print(json.dumps(sandboxes, indent=2))
         else:
-            profile_label = f" [Profile: {args.profile}]" if args.profile else " [All Profiles]"
+            queried, unqueried = profile_scope(args.profile)
+            profile_label = f" [Profile: {args.profile}]" if args.profile else f" [Active Profile: {queried}]"
             print(f"Active Sandboxes{profile_label} ({len(running_sandboxes)} running / {len(sandboxes)} total):")
-            print("\n".join((scope, *warnings)))
+            notes = []
+            if args.profile is None and unqueried:
+                notes.append(
+                    f"Profiles: active profile '{queried}' only; not queried: {', '.join(unqueried)}. "
+                    "Pass --profile all to list every profile."
+                )
+            print("\n".join((*notes, scope, *warnings)))
             for sb in sandboxes:
                 status = "RUNNING" if sb["running"] else f"STOPPED (exit {sb['exit_code']})"
                 name_str = f" [{sb['name']}]" if sb.get("name") else ""
