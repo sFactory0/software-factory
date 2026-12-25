@@ -99,6 +99,15 @@ def run_migration(
 
 
 def main(argv: list[str], **deps: Any) -> int:
+    from sandbox import secrets_store
+
+    if secrets_store.enabled():
+        print("The Staging Key migration is retired: the Secrets Store holds staging.env under its own key (ADR 0241).")
+        return 1
+    return _run_main(argv, **deps)
+
+
+def _run_main(argv: list[str], **deps: Any) -> int:
     args = create_parser().parse_args(argv)
     environ = deps.pop("environ", os.environ)
     if inside_sandbox(environ):
