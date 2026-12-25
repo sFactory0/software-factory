@@ -12,6 +12,19 @@ OWNER = "acme"
 REPO = "acme/software-factory"
 
 
+def _age_legacy(*identities):
+    """A test decryptor: opens with whichever legacy identity seals the file."""
+    def decrypt(name: str, ciphertext: bytes) -> bytes | None:
+        for identity in identities:
+            try:
+                return _crypto.decrypt(ciphertext, identity)
+            except Exception:  # noqa: BLE001 - the next legacy identity may open it
+                continue
+        return None
+
+    return decrypt
+
+
 def _legacy(identity, path: str, text: str) -> LegacyFile:
     return LegacyFile(path=path, ciphertext=_crypto.encrypt(text.encode("utf-8"), _crypto.recipient_of(identity)))
 
@@ -33,7 +46,7 @@ def test_legacy_files_import_under_their_own_key_with_kinds_from_their_names(sto
         keyring,
         files,
         owner=OWNER,
-        legacy_identities=(default_key, staging_key),
+        decrypt_legacy=_age_legacy(default_key, staging_key),
         actor="operator",
     )
 
@@ -53,12 +66,12 @@ def test_rerunning_the_import_is_idempotent_and_differing_values_are_conflicts(s
     keyring.install(active)
     legacy_key = _crypto.generate_identity()
     first = [_legacy(legacy_key, "env/software-factory/default.env", "A=1\n")]
-    import_legacy_files(store, keyring, first, owner=OWNER, legacy_identities=(legacy_key,), actor="operator")
+    import_legacy_files(store, keyring, first, owner=OWNER, decrypt_legacy=_age_legacy(legacy_key), actor="operator")
 
-    again = import_legacy_files(store, keyring, first, owner=OWNER, legacy_identities=(legacy_key,), actor="operator")
+    again = import_legacy_files(store, keyring, first, owner=OWNER, decrypt_legacy=_age_legacy(legacy_key), actor="operator")
     changed = [_legacy(legacy_key, "env/software-factory/default.env", "A=999\n")]
     differing = import_legacy_files(
-        store, keyring, changed, owner=OWNER, legacy_identities=(legacy_key,), actor="operator"
+        store, keyring, changed, owner=OWNER, decrypt_legacy=_age_legacy(legacy_key), actor="operator"
     )
 
     assert (again.imported, again.unchanged) == (0, 1)
@@ -72,7 +85,7 @@ def test_a_file_no_legacy_key_opens_is_a_conflict_and_nothing_is_written(store, 
     unopenable = [_legacy(stranger, "env/software-factory/default.env", "A=1\n")]
 
     report = import_legacy_files(
-        store, keyring, unopenable, owner=OWNER, legacy_identities=(_crypto.generate_identity(),), actor="operator"
+        store, keyring, unopenable, owner=OWNER, decrypt_legacy=_age_legacy(_crypto.generate_identity()), actor="operator"
     )
 
     assert report.imported == 0
@@ -88,7 +101,7 @@ def test_a_legacy_path_outside_env_is_a_conflict(store, keyring) -> None:
         keyring,
         [_legacy(key, "projects/software-factory/features.yml", "x: 1\n")],
         owner=OWNER,
-        legacy_identities=(key,),
+        decrypt_legacy=_age_legacy(key),
         actor="operator",
     )
 

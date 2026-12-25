@@ -9,10 +9,8 @@ is never overwritten.
 
 from __future__ import annotations
 
-from collections.abc import Iterable, Sequence
+from collections.abc import Callable, Iterable
 from dataclasses import dataclass, field
-
-from pyrage import x25519
 
 from secrets_store_api import _crypto
 from secrets_store_api._keyring import KeyRing
@@ -41,6 +39,10 @@ def kind_for_legacy_name(name: str) -> str:
     return "file"
 
 
+def name_of(path: str) -> str:
+    return path.rsplit("/", 1)[-1]
+
+
 def legacy_target(path: str, owner: str) -> tuple[str, str, str]:
     """Map `env/<repo>/<file>` to (repository id, kind, record name)."""
     parts = path.split("/")
@@ -51,13 +53,10 @@ def legacy_target(path: str, owner: str) -> tuple[str, str, str]:
     return repository, kind_for_legacy_name(name), name
 
 
-def _open_any(ciphertext: bytes, identities: Sequence[x25519.Identity]) -> bytes | None:
-    for identity in identities:
-        try:
-            return _crypto.decrypt(ciphertext, identity)
-        except Exception:  # noqa: BLE001 - try the next legacy identity; the caller reports a total failure
-            continue
-    return None
+# A legacy decryptor opens one Project Store file: it receives the file's name and its stored bytes, and
+# returns the plain text, or None when no legacy key opens it. The factory stores SOPS documents, so the
+# command-line migration supplies a SOPS-backed decryptor; tests supply an age-backed one.
+LegacyDecrypt = Callable[[str, bytes], bytes | None]
 
 
 def import_legacy_files(
@@ -66,7 +65,7 @@ def import_legacy_files(
     files: Iterable[LegacyFile],
     *,
     owner: str,
-    legacy_identities: Sequence[x25519.Identity],
+    decrypt_legacy: LegacyDecrypt,
     actor: str,
 ) -> ImportReport:
     report = ImportReport()
@@ -77,7 +76,7 @@ def import_legacy_files(
         except InvalidName as exc:
             report.conflicts.append(str(exc))
             continue
-        plaintext = _open_any(legacy.ciphertext, legacy_identities)
+        plaintext = decrypt_legacy(name_of(legacy.path), legacy.ciphertext)
         if plaintext is None:
             report.conflicts.append(f"{legacy.path} does not decrypt with a legacy key; nothing written.")
             continue

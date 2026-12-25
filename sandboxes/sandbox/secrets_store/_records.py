@@ -14,6 +14,7 @@ import pyrage
 from pyrage import x25519
 
 from sandbox import secrets_store
+from sandbox.env_store import store_repository_id
 from sandbox.secrets_store import _bundle
 from sandbox.secrets_store._client import SecretsStoreClient, SecretsStoreError
 
@@ -88,3 +89,36 @@ def read_env_record(repository: str, name: str) -> dict[str, Any] | None:
         "sha": f"store-revision-{revision}",
         "content": base64.b64encode(text.encode("utf-8")).decode("ascii"),
     }
+
+
+def retire_env_records(paths: list[str], *, store_read, store_delete) -> dict[str, Any]:
+    """Deletes the Project Store's env rows only when the Secrets Store holds a record for each one (ADR 0241).
+
+    A row with no Secrets Store record is named and nothing is deleted, so a partial migration cannot lose data.
+    """
+    client = _client()
+    try:
+        recorded: dict[str, set[tuple[str, str]]] = {}
+        missing: list[str] = []
+        for path in paths:
+            parts = path.split("/")
+            if len(parts) != 3:
+                missing.append(path)
+                continue
+            repository = store_repository_id(parts[1])
+            if repository not in recorded:
+                try:
+                    recorded[repository] = {(entry["kind"], entry["name"]) for entry in client.records(repository)}
+                except SecretsStoreError as exc:
+                    raise RecordError(502, str(exc)) from None
+            if (_bundle.kind_for_name(parts[2]), parts[2]) not in recorded[repository]:
+                missing.append(path)
+    finally:
+        client.close()
+    if missing:
+        raise RecordError(409, "No Secrets Store record for: " + ", ".join(missing) + ". Nothing was deleted.")
+    for path in paths:
+        stored = store_read(path)
+        if stored is not None:
+            store_delete(path, stored.sha, "Retire env record after migration to the Secrets Store (ADR 0241)")
+    return {"retired": len(paths)}
