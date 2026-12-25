@@ -109,7 +109,7 @@ A writing subagent may read and execute **this PREPARE portion only** as its ass
 
 - Merge sequentially, newest PR `createdAt` first, through the shared [merge gate](../../../docs/agents/pending-work.md#merge-gate), following [`save-changes`](../save-changes/SKILL.md) step 5.
 - Required checks, review and ADR alignment must pass and no pending decision may affect the change.
-- Apply the gate's bounded sync-and-retry rule when `main` moves.
+- When `main` moves, a writing child applies the gate's bounded sync-and-retry rule as its PREPARE; the coordinator re-reviews that result and only then merges.
 - Record head and merge SHAs.
 - Leave an unmergeable PR open with the concrete gap; do not ask for another approval after the authorized merge gate passes.
 - Merge is delivery evidence, not issue closure or a passed live check. Preserve every required live check: an explicitly pre-merge live check remains binding, while a post-merge live check leaves acceptance work open.
