@@ -9,8 +9,7 @@ import re
 
 CLAIM_LABEL = "claimed"
 READY_LABEL = "ready-for-agent"
-BLOCKED_LABEL = "blocked"
-SELECTIONS = (READY_LABEL, "blocked-or-unlabeled")
+SELECTIONS = (READY_LABEL, "open")
 THREAD_ID = re.compile(r"[A-Za-z0-9-]{1,100}")
 CLAIM_MARKER = re.compile(r"<!-- pending-work:claim thread=([A-Za-z0-9-]{1,100}) claimed_at=(\S+) -->")
 LINKED_ISSUE = re.compile(r"(?<![\w/&])#(\d+)(?!\d)")

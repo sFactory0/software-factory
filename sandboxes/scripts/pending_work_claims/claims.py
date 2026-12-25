@@ -14,7 +14,6 @@ from typing import Any
 from .github import GhClient, check_named
 from .locks import LOCK_POLL_SECONDS, LOCK_WAIT_SECONDS, exclusive_lock
 from .model import (
-    BLOCKED_LABEL,
     CLAIM_LABEL,
     READY_LABEL,
     SELECTIONS,
@@ -134,9 +133,7 @@ def _eligible(item: Item, select: str) -> bool:
         return False
     if item.kind == "pr" and (item.is_draft or item.base != "main"):
         return False
-    if select == READY_LABEL:
-        return READY_LABEL in item.labels
-    return BLOCKED_LABEL in item.labels or not item.labels & {BLOCKED_LABEL, READY_LABEL}
+    return select != READY_LABEL or READY_LABEL in item.labels
 
 
 def _summary(item: Item, linked: list[Item]) -> dict[str, Any]:
