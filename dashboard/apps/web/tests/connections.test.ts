@@ -31,6 +31,7 @@ const attempt = (patch: Partial<ModalLoginAttempt> = {}): ModalLoginAttempt => (
   error: null,
   expires_at: "2026-12-08T11:00:00Z",
   workspace: null,
+  user_code: null,
   ...patch,
 });
 

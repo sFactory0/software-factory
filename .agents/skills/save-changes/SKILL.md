@@ -37,7 +37,7 @@ flowchart TD
     G -->|"Step 3 and required checks pass"| H["5. Merge"]
     G -->|"Otherwise"| I["PR stays open and unmerged"]
     H -->|"Lock held: retry"| H
-    H -->|"main moved: once"| B
+    H -->|"main moved: once, coordinated: child PREPARE then re-review"| B
     H -->|"Other gap"| I
     H -->|"Merged into main"| J["6. Feedback"]
 ```
@@ -78,7 +78,7 @@ flowchart TD
 
    - This step alone takes the lock, for standalone and coordinated runs: never wrap it in another `with-merge-lock`, because the lock is not re-entrant and the inner call fails as busy.
    - Retry when another run holds the lock.
-   - If `main` moved, repeat steps 2–3 once outside the lock and retry.
+   - If `main` moved, repeat steps 2–3 once outside the lock and retry. In a coordinated run, a writing child does that repeat as its PREPARE, and the coordinator re-reviews the result before it retries this step.
    - Otherwise report the gap and leave the PR unmerged.
 
 6. **Feedback.**
