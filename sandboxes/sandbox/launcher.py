@@ -18,7 +18,7 @@ import base64
 import modal
 
 from sandbox.env_store import (
-    VaultBundle, parse_env_text, resolve_sandbox_bundle, serialize_env_dict,
+    VaultBundle, parse_env_text, resolve_sandbox_bundle, sandbox_env_flags, serialize_env_dict,
 )
 from sandbox import host_config
 from sandbox.github_app._modal import bind_modal_access, guard_modal_access, issue_modal_access
@@ -280,6 +280,7 @@ class SandboxLauncher:
                     )
                 if vault_bundle:
                     if vault_bundle.encoded_bundle: env["VAULT_ENV_BUNDLE_B64"] = vault_bundle.encoded_bundle
+                    env.update(sandbox_env_flags())
                     if vault_bundle.dotenv_b64: env["VAULT_DOTENV_B64"] = vault_bundle.dotenv_b64
                     if vault_bundle.git_author_name: env["TARGET_GIT_AUTHOR_NAME"] = vault_bundle.git_author_name
                     if vault_bundle.git_author_email:

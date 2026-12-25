@@ -34,6 +34,12 @@ def enabled(environ: Mapping[str, str] | None = None) -> bool:
     return (env.get("SECRETS_STORE_ENABLED") or "").strip().lower() in _TRUE
 
 
+def writes_enabled(environ: Mapping[str, str] | None = None) -> bool:
+    """A sandbox's flag: its CLI sends env files as plain text to the Factory Backend (ADR 0241)."""
+    env = os.environ if environ is None else environ
+    return (env.get("SECRETS_STORE_WRITES") or "").strip().lower() in _TRUE
+
+
 @dataclass(frozen=True)
 class StoreSettings:
     url: str
@@ -79,6 +85,12 @@ class SecretsStoreClient:
         if response.status_code != 200:
             raise SecretsStoreError(f"The Secrets Store answered {response.status_code} for the bundle.", response.status_code)
         return response.json()
+
+    def records(self, repository: str) -> list[dict[str, Any]]:
+        response = self._send("GET", f"{self._path(repository)}/records")
+        if response.status_code != 200:
+            raise SecretsStoreError(f"The Secrets Store answered {response.status_code} for the records.", response.status_code)
+        return list(response.json().get("records", []))
 
     def recipient(self) -> str | None:
         response = self._send("GET", "/health")

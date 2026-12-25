@@ -335,6 +335,18 @@ def create_app(settings: Settings | None = None) -> FastAPI:
             )
         return {"revision": revision}
 
+    @app.get("/internal/repositories/{owner}/{repo}/records")
+    def record_metadata(owner: str, repo: str, request: Request) -> dict[str, Any]:
+        """Kinds, names and revisions only, for the Factory Backend's compare-and-swap. No value."""
+        bundle_caller(request, settings)
+        repository = repository_id(owner, repo)
+        return {
+            "repository": repository,
+            "records": [
+                {"kind": meta.kind, "name": meta.name, "revision": meta.revision} for meta in store.list_records(repository)
+            ],
+        }
+
     @app.get("/internal/repositories/{owner}/{repo}/bundle")
     def launch_bundle(owner: str, repo: str, request: Request) -> dict[str, Any]:
         caller = bundle_caller(request, settings)

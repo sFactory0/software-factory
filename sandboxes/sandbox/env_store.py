@@ -187,6 +187,16 @@ def _store_repository(repo_name: str, org_name: str | None) -> str:
     return f"{resolve_gh_org(org_name)}/{bare_repo}"
 
 
+def sandbox_env_flags() -> dict[str, str]:
+    """What the launch gives a sandbox's CLI: plain-text env writes when the Secrets Store is enabled (ADR 0241)."""
+    return {"SECRETS_STORE_WRITES": "1"} if secrets_store.enabled() else {}
+
+
+def store_repository_id(repo_name: str, org_name: str | None = None) -> str:
+    """Public: the `owner/repo` identity the Secrets Store keys a repository by (ADR 0241)."""
+    return _store_repository(repo_name, org_name)
+
+
 def _store_bundle(repo_name: str, org_name: str | None) -> dict[str, Any] | None:
     """This repository's records from the Secrets Store, or None when it holds none (ADR 0241)."""
     from sandbox import secrets_store

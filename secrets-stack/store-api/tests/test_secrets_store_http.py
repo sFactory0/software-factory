@@ -271,3 +271,20 @@ def test_sandbox_ciphertext_intake_needs_the_bearer_token_a_revision_and_base64(
     assert client.put(intake, json={"ciphertext_b64": ciphertext, "expected_revision": None}, headers=bundle_headers).status_code == 200
     stale = client.put(intake, json={"ciphertext_b64": ciphertext, "expected_revision": 5}, headers=bundle_headers)
     assert stale.status_code == 409 and stale.json()["current_revision"] == 1
+
+
+def test_record_metadata_lists_kinds_names_and_revisions_for_the_factory_backend(client, operator_headers, bundle_headers) -> None:
+    activated = _activate_key(client, operator_headers)
+    from secrets_store_api import _crypto
+
+    client.put(
+        "/internal/repositories/acme/app/records/env/default.env",
+        json={"ciphertext_b64": base64.b64encode(_crypto.encrypt(b"A=1\n", activated["recipient"])).decode("ascii")},
+        headers=bundle_headers,
+    )
+
+    listing = client.get("/internal/repositories/acme/app/records", headers=bundle_headers).json()
+
+    assert listing == {"repository": "acme/app", "records": [{"kind": "env", "name": "default.env", "revision": 1}]}
+    assert "A=1" not in client.get("/internal/repositories/acme/app/records", headers=bundle_headers).text
+    assert client.get("/internal/repositories/acme/app/records").status_code == 401
