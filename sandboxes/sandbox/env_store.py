@@ -187,6 +187,11 @@ def _store_repository(repo_name: str, org_name: str | None) -> str:
     return f"{resolve_gh_org(org_name)}/{bare_repo}"
 
 
+def store_repository_id(repo_name: str, org_name: str | None = None) -> str:
+    """Public: the `owner/repo` identity the Secrets Store keys a repository by (ADR 0241)."""
+    return _store_repository(repo_name, org_name)
+
+
 def _store_bundle(repo_name: str, org_name: str | None) -> dict[str, Any] | None:
     """This repository's records from the Secrets Store, or None when it holds none (ADR 0241)."""
     from sandbox import secrets_store

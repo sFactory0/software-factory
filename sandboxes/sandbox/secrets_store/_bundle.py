@@ -15,6 +15,15 @@ from sandbox.staging_env import is_staging_env_name
 DEFAULT_MAP = "default.env=.env\n"
 
 
+def kind_for_name(name: str) -> str:
+    """The record kind of a file name: the env map, an env file, or a mapped file (as the importer names them)."""
+    if name == "env.map":
+        return "map"
+    if name.endswith(".env"):
+        return "env"
+    return "file"
+
+
 def is_empty(store_bundle: dict[str, Any]) -> bool:
     return not any(store_bundle.get(kind) for kind in ("env", "map", "file"))
 

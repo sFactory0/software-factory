@@ -17,6 +17,7 @@ from datetime import datetime, timezone
 import base64
 import modal
 
+from sandbox import secrets_store
 from sandbox.env_store import (
     VaultBundle, parse_env_text, resolve_sandbox_bundle, serialize_env_dict,
 )
@@ -280,6 +281,7 @@ class SandboxLauncher:
                     )
                 if vault_bundle:
                     if vault_bundle.encoded_bundle: env["VAULT_ENV_BUNDLE_B64"] = vault_bundle.encoded_bundle
+                    if secrets_store.enabled(): env["SECRETS_STORE_WRITES"] = "1"
                     if vault_bundle.dotenv_b64: env["VAULT_DOTENV_B64"] = vault_bundle.dotenv_b64
                     if vault_bundle.git_author_name: env["TARGET_GIT_AUTHOR_NAME"] = vault_bundle.git_author_name
                     if vault_bundle.git_author_email:
