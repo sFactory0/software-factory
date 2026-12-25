@@ -71,3 +71,13 @@ Operator decisions (2026-12-25, Align Design): invocations may overlap in one sa
 4. **Atomic check inside one sandbox.** An exclusive file lock around each claim and release makes check-and-claim atomic. The lock files hold no data.
 
 Details live in [work claims](../agents/pending-work.md#work-claims) and [`release-claims`](https://github.com/YoungMahesh/software-factory/blob/main/.agents/skills/release-claims/SKILL.md).
+
+## Amendment: conflict check (2026-12-25)
+
+Operator decisions (2026-12-25, Align Design): a ready item can conflict with another ready item, and many are labeled ready at creation without any triage. This amends decisions 1, 3 and 4.
+
+1. **Create Pending Work selects every state.** `count` takes the newest free `blocked`, unlabeled and `ready-for-agent` items, and the run compares the selected items with each other. The operator chose this over a separate scan of all ready items, accepting that ready items use `count` slots and that a small `count` can reselect them without reaching older blocked ones.
+2. **Complete Pending Work checks against every open ready item** before implementing its claimed items. It may claim and maintain a conflicting item outside the selection, without implementing it.
+3. **Conflicts never stop a run.** Routine ones are settled under ADR 0236. Each one that needs the operator gets its own decision issue, its affected items become `blocked`, and unaffected work continues.
+
+The [conflict check](../agents/pending-work.md#conflict-check) owns the definition and procedure.

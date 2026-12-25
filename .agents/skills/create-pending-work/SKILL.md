@@ -1,12 +1,12 @@
 ---
 name: create-pending-work
-description: Triage the newest blocked work items, record operator decisions, and mark each unblocked item ready-for-agent.
+description: Triage the newest work items, resolve conflicts among them, record operator decisions, and mark each unblocked item ready-for-agent.
 disable-model-invocation: true
 ---
 
 # Create Pending Work
 
-Triage the newest `count` blocked work items (PRs and issues) in one repository and unblock them so [`complete-pending-work`](../complete-pending-work/SKILL.md) can implement them. This skill records decisions and labels (triage); it never implements code, changes repository files or branches, or merges. Follow the delegation rules in [`AGENTS.md`](../../../AGENTS.md): classify with read-only subagents, name ADRs and an exit criterion in every brief, start no nested subagents, and keep orchestrator context to metadata, triage reports, questions and answers. Every rule below is detailed in the shared [pending-work contract](../../../docs/agents/pending-work.md).
+Triage the newest `count` work items (PRs and issues), whether `blocked`, unlabeled or `ready-for-agent`, in one repository and unblock them so [`complete-pending-work`](../complete-pending-work/SKILL.md) can implement them. This skill records decisions and labels (triage); it never implements code, changes repository files or branches, or merges. Follow the delegation rules in [`AGENTS.md`](../../../AGENTS.md): classify with read-only subagents, name ADRs and an exit criterion in every brief, start no nested subagents, and keep orchestrator context to metadata, triage reports, questions and answers. Every rule below is detailed in the shared [pending-work contract](../../../docs/agents/pending-work.md).
 
 Agents settle routine engineering choices themselves under [decision authority](../../../docs/agents/pending-work.md#decision-authority) and record rationale in the issue. Never ask the operator a routine question; only reserved decisions become questions.
 
@@ -16,13 +16,15 @@ Agents settle routine engineering choices themselves under [decision authority](
 
 ## 1. Select and claim
 
-Claim with the helper, never by listing items yourself. Resolve the repository with `gh repo view --json nameWithOwner --jq .nameWithOwner`, then run `python3 sandboxes/scripts/pending_work_claims walk --repo <owner/name> --select blocked-or-unlabeled --count <count>`. The helper lists open non-draft PRs targeting `main` and open issues, newest `createdAt` first, skips items labeled `claimed` without reading anything else, and claims the first `count` free items that are labeled `blocked` or unlabeled, plus any open issue a claimed PR names as a whole `#<n>`. It prints JSON with `claimed`, `held` and `failed`. Claimed items take no slot. That selection is fixed once claimed: every claimed work item counts toward `count`, whatever its content, and no older item replaces it. Do not inspect held items; report their numbers. A decision issue and its open origin are one work item. An older work item directly linked from a claimed one may be read for context only. See [Selection](../../../docs/agents/pending-work.md#selection) and [work claims](../../../docs/agents/pending-work.md#work-claims).
+Claim with the helper, never by listing items yourself. Resolve the repository with `gh repo view --json nameWithOwner --jq .nameWithOwner`, then run `python3 sandboxes/scripts/pending_work_claims walk --repo <owner/name> --select open --count <count>`. The helper lists open non-draft PRs targeting `main` and open issues, newest `createdAt` first, skips items labeled `claimed` without reading anything else, and claims the first `count` free items whatever their state label, plus any open issue a claimed PR names as a whole `#<n>`. It prints JSON with `claimed`, `held` and `failed`. Claimed items take no slot. That selection is fixed once claimed: every claimed work item counts toward `count`, whatever its content, and no older item replaces it. Do not inspect held items; report their numbers. A decision issue and its open origin are one work item. An older work item directly linked from a claimed one may be read for context only. See [Selection](../../../docs/agents/pending-work.md#selection) and [work claims](../../../docs/agents/pending-work.md#work-claims).
 
 ## 2. Classify
 
 For each selected work item, a read-only child applies the shared [classification brief](../../../docs/agents/pending-work.md#classification-brief) and returns a triage report: pending blocks, routine choices, reserved operator decisions, external blockers, live gates, and whether it is already fixed or outdated. Reconcile existing pending blocks first; settle routine ones in place as `Status: resolved-by-agent` with rationale and evidence. Close a selected issue verified fully fixed or outdated per [issue maintenance](../../../docs/agents/pending-work.md#issue-maintenance).
 
 Persist new routine choices under [decision reconciliation](../../../docs/agents/pending-work.md#recorded-answers-pending-questions-and-routing). For PR-origin choices, reuse a linked normal issue, or use [`create-issue`](../create-issue/SKILL.md) for the ordinary work record when none exists. This records agent rationale and remaining outcomes, not an operator answer or decision issue; update existing records yourself.
+
+Then run the [conflict check](../../../docs/agents/pending-work.md#conflict-check) across the selected items. Settle routine conflicts; add each one that needs the operator to the question round.
 
 ## 3. Ask
 
@@ -38,7 +40,7 @@ Record each clear answer per the [answer-recording contract](../../../docs/agent
 
 Every open PR and issue carries exactly one of `blocked` or `ready-for-agent`, never both. Relabel each selected work item, the issue or PR it is paired with, and the direct origin of each decision answered or resolved in this run even if older than the selection ([Labels](../../../docs/agents/pending-work.md#labels-and-live-gates)):
 
-- **`ready-for-agent`** when no unanswered operator decision and no external prerequisite remains, so an agent can safely proceed. Remove `blocked` and `needs-decision`. A live check or Core Factory Stack deployment an agent can run through the Factory Host does not block (Workstation Context `factory_host` available, no missing credential or open decision; [Labels](../../../docs/agents/pending-work.md#labels-and-live-gates)), so reclassify an issue body that calls such a deploy an operator action; keep `needs-live-verification` as a tag.
+- **`ready-for-agent`** when no unanswered operator decision, unresolved conflict or external prerequisite remains, so an agent can safely proceed. Remove `blocked` and `needs-decision`. A live check or Core Factory Stack deployment an agent can run through the Factory Host does not block (Workstation Context `factory_host` available, no missing credential or open decision; [Labels](../../../docs/agents/pending-work.md#labels-and-live-gates)), so reclassify an issue body that calls such a deploy an operator action; keep `needs-live-verification` as a tag.
 - **`blocked`** otherwise, with `needs-decision` while an operator decision is open, and `needs-live-verification` for a live gate that cannot run. Record the missing prerequisite.
 
 Comment each change with its evidence.

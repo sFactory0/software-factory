@@ -172,6 +172,22 @@ def test_walk_claims_newest_free_items_and_skips_held_items_without_reading_them
         assert [body for _, body in gh.comments_by_number[number]] == [claim_comment("t-me", CLAIMED_AT)]
 
 
+def test_open_selection_takes_the_newest_items_whatever_their_state_label(tmp_path):
+    gh = FakeGitHub(
+        [
+            make_item(1, labels=("blocked",), minutes=1),
+            make_item(2, labels=(), minutes=2),
+            make_item(3, minutes=3),
+            make_item(4, labels=("blocked", CLAIM_LABEL), minutes=4),
+        ]
+    )
+
+    result = run_walk(gh, tmp_path, select="open", count=2)
+
+    assert [row["number"] for row in result["claimed"]] == [3, 2]
+    assert result["held"] == [4]
+
+
 def test_claim_labels_before_commenting_and_undoes_the_label_when_the_comment_fails(tmp_path):
     gh = FakeGitHub([make_item(10, minutes=5)], failing_comments=frozenset({10}))
 
