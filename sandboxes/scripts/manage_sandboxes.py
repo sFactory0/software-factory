@@ -45,11 +45,11 @@ def _scope_note(
 ) -> tuple[str, list[str]]:
     """Describes which Apps a listing covers, and any listing step that failed and hid sandboxes."""
     if all_apps:
-        scope = "Scope: all Apps in this environment (--all-apps); sandboxes under every App are included."
+        scope = "Scope: all Apps in this environment (--all-apps); stopped sandboxes and stopped Apps are not listed."
     elif widened:
         scope = (
             f"Scope: all Apps in this environment, widened because the --terminate/--keep targets are not under "
-            f"App '{app}'; sandboxes under every App are included."
+            f"App '{app}'; stopped sandboxes and stopped Apps are not listed."
         )
     else:
         scope = (

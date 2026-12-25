@@ -158,7 +158,7 @@ See [setup](docs/getting-started/prerequisites.md), [quickstart](docs/getting-st
 python sandboxes/scripts/manage_sandboxes.py --list
 ```
 
-With no action, or with `--list`, the script lists the sandboxes of the active Modal Profile under the `software-factory` App. A default listing prints a `Profiles:` line naming each configured profile it leaves out. Pass `--profile all` to list every configured profile, and `--all-apps` to list every live App in the environment. Finished sandboxes are included. See the [CLI reference](docs/guides/cli.md#sandbox-listing).
+With no action, or with `--list`, the script lists the sandboxes of the active Modal Profile under the `software-factory` App. A default listing prints a `Profiles:` line naming each configured profile it leaves out. Pass `--profile all` to list every configured profile, and `--all-apps` to list every live App in the environment. Stopped sandboxes and stopped Apps are excluded from `--all-apps` listings. See the [CLI reference](docs/guides/cli.md#sandbox-listing).
 
 ## Check a sandbox by ID
 
