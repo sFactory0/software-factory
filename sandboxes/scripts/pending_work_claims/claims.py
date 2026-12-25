@@ -18,6 +18,7 @@ from .model import (
     READY_LABEL,
     SELECTIONS,
     USAGE,
+    VERIFICATION_LABEL,
     GhError,
     Item,
     UsageError,
@@ -31,18 +32,26 @@ def walk(
     *,
     thread_id: str,
     select: str,
-    count: int,
+    count: int | None = None,
     claimed_at: datetime,
     lock_path: Path,
     dry_run: bool = False,
     wait_seconds: float = LOCK_WAIT_SECONDS,
     poll_seconds: float = LOCK_POLL_SECONDS,
 ) -> dict[str, Any]:
-    """Claim the newest `count` free work items. Claimed items take no slot; held items are reported only."""
+    """Claim the newest `count` (default 1) free work items. Claimed items take no slot; held items are reported only.
+
+    Selecting Live Verification Issues claims every free one, so it takes no `count`.
+    """
     if select not in SELECTIONS:
         raise UsageError(f"--select must be one of {', '.join(SELECTIONS)}")
-    if count < 1:
-        raise UsageError("--count must be a positive integer")
+    if select == VERIFICATION_LABEL:
+        if count is not None:
+            raise UsageError(f"--select {VERIFICATION_LABEL} claims every free item; it takes no --count")
+    else:
+        count = 1 if count is None else count
+        if count < 1:
+            raise UsageError("--count must be a positive integer")
     lock = nullcontext() if dry_run else exclusive_lock(lock_path, wait_seconds=wait_seconds, poll_seconds=poll_seconds)
     with lock:
         items = gh.open_items()
@@ -133,6 +142,9 @@ def _eligible(item: Item, select: str) -> bool:
         return False
     if item.kind == "pr" and (item.is_draft or item.base != "main"):
         return False
+    verification = item.kind == "issue" and VERIFICATION_LABEL in item.labels
+    if verification or select == VERIFICATION_LABEL:
+        return verification and select == VERIFICATION_LABEL
     return select != READY_LABEL or READY_LABEL in item.labels
 
 

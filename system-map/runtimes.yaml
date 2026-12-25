@@ -77,7 +77,7 @@ entries:
     summary: "The apex Factory Dashboard as a Vercel project that is not connected to GitHub and is released through the Vercel CLI at a pinned commit."
     code: ["dashboard/apps/web/vercel.json", "sandboxes/sandbox/dashboards_vercel_cli.py"]
     docs: ["docs/guides/vercel-dashboards.md", "dashboard/README.md"]
-    adrs: ["0111", "0112", "0131", "0156", "0169", "0185", "0196", "0199", "0200", "0203", "0211", "0215", "0218", "0220", "0221", "0225", "0226", "0233", "0241"]
+    adrs: ["0111", "0112", "0131", "0156", "0169", "0185", "0196", "0199", "0200", "0203", "0211", "0215", "0218", "0220", "0221", "0225", "0226", "0233", "0241", "0242"]
     terms: ["Factory Dashboard"]
     related: ["run-factory-backend", "run-deployment-dashboard-vercel"]
 
@@ -87,7 +87,7 @@ entries:
     summary: "The Deployment Dashboard as a Vercel project on the deploy subdomain, not connected to GitHub and released through the Vercel CLI at a pinned commit."
     code: ["dashboard-deployer/vercel.json", "sandboxes/sandbox/dashboards_vercel_cli.py"]
     docs: ["docs/guides/vercel-dashboards.md", "dashboard-deployer/README.md"]
-    adrs: ["0111", "0112", "0131", "0156", "0169", "0185", "0196", "0199", "0200", "0203", "0211", "0215", "0218", "0220", "0221", "0225", "0226", "0233", "0241"]
+    adrs: ["0111", "0112", "0131", "0156", "0169", "0185", "0196", "0199", "0200", "0203", "0211", "0215", "0218", "0220", "0221", "0225", "0226", "0233", "0241", "0242"]
     terms: ["Deployment Dashboard"]
     related: ["run-deployment-backend", "run-factory-dashboard-vercel"]
 
@@ -197,7 +197,7 @@ entries:
     summary: "The Factory Backend and host-wide background work on the Factory Host that serve the host API/CLI routes and the Vercel-hosted Factory Dashboard; no Factory Dashboard web fallback runs on the host."
     code: ["dashboard/docker-compose.stack.yml", "sandboxes/sandbox/server.py"]
     docs: ["docs/guides/cli.md"]
-    adrs: ["0111", "0112", "0131", "0156", "0169", "0184", "0185", "0188", "0199", "0200", "0203", "0211", "0212", "0215", "0218", "0220", "0221", "0225", "0226", "0233", "0241"]
+    adrs: ["0111", "0112", "0131", "0156", "0169", "0184", "0185", "0188", "0199", "0200", "0203", "0211", "0212", "0215", "0218", "0220", "0221", "0225", "0226", "0233", "0241", "0242"]
     terms: ["Production Factory"]
     related: ["run-factory-backend", "run-factory-dashboard-vercel", "run-staging-factory"]
   - id: run-staging-factory

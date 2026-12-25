@@ -1,0 +1,55 @@
+# Live Verification Is a Separate Operator-Invoked Skill
+
+**Status**: Accepted (operator design confirmation through Align Design, 2026-12-25); implemented in the skills, the shared contract and the claim helper. Amends [ADR 0230](0230-complete-pending-work-batches-live-verification.md), [ADR 0233](0233-core-factory-stack-acceptance-drives-redeployment-and-rollback.md), [ADR 0237](0237-pending-work-counts-bound-the-queue-and-labels-are-the-handoff.md), [ADR 0199](0199-manual-external-data-refresh-and-direct-bulk-transfers.md), [ADR 0228](0228-blocked-issues-carry-a-blocked-label.md) and [ADR 0222](0222-agent-feedback-api-files-github-issues.md).
+
+## Context
+
+`complete-pending-work` deployed and verified only when its selected items held five or more pending live tasks, so merged work waited open and unverified, and a delivery run could turn into a long deployment run the operator had not asked for. Items whose only remaining work was a live check were reselected and took `count` slots.
+
+## Decision
+
+1. **Delivery and verification are two skills.** `complete-pending-work` implements, checks and merges. It never deploys or verifies live. `complete-live-verification` deploys and verifies, takes no arguments, and runs only when the operator invokes it.
+2. **Pending checks move to a Live Verification Issue.** It carries `only-live-verification` beside its state label and holds one record per task for post-merge checks of merged code. Only `complete-pending-work` creates one, at most one per run. An item moves its checks only when nothing else is left; the run then closes it, after re-pointing any dependency on it to the verification issue. Destructive or operator operations, unmerged work and pre-merge gates stay on ordinary work items. A merge alone never passes a check.
+3. **The `needs-live-verification` label is retired.** A live gate is a record in a body. Older ADRs keep the label as history.
+4. **No task minimum.** One runnable check is enough to deploy. The run claims every free Live Verification Issue, ready or blocked.
+5. **The verification run writes no fix.** It files a `ready-for-agent` bug issue for a failed check and marks the task blocked by it; `complete-pending-work` fixes it. The one exception is unchanged: `deploy-core-factory-stack` may repair a Core Factory Stack Acceptance Checklist failure and redeploy within ADR 0233's budgets and attempt limits.
+6. **The queue skills ignore Live Verification Issues.** They never select, claim, conflict-check or implement one, and a PR naming one does not link it. A decision issue that originates from one is a work item of its own.
+
+ADR 0230's bounds now apply to `complete-live-verification`: one pinned rollout per invocation of only the required targets, reused healthy deployments, a declared deadline and request budget, no retry of an unchanged failure, truthful component provenance and the T3 Code shared browser.
+
+The [pending-work contract](../agents/pending-work.md#live-verification) owns the task schema and procedure.
+
+```mermaid
+flowchart TD
+    A[complete-pending-work] --> B[Implement, check, merge]
+    B --> C[Create one only-live-verification issue]
+    C --> D[Close originals with nothing else left]
+    C --> E[Operator runs complete-live-verification]
+    E --> F[Deploy pinned main and run pending checks]
+    F -->|All pass| G[Close verification issue]
+    F -->|Blocked| H[Task stays in the issue with its blocker]
+    F -->|Fail| I[File ready bug issue and block the task on it]
+    I --> A
+```
+
+## What this replaces
+
+- **ADR 0230:** the phase inside Complete Pending Work, the five-task threshold, keeping an original open until its live check passes, and the repair pass for batch findings.
+- **ADR 0233:** the caller of the deployment skill is `complete-live-verification`; decision 5's repair pass is limited to checklist repairs.
+- **ADR 0237:** decision 4's "verifies", decision 5 and the deploy-only amendment. A pending post-merge check does not block, and invoking the verification skill, not a label, permits the rollout.
+- **ADR 0199:** `complete-live-verification` and `deploy-core-factory-stack` hold the invocation-scoped status-call exception; `complete-pending-work` no longer does.
+
+## Routine choices
+
+Recorded under [ADR 0236](0236-routine-engineering-decisions-belong-to-agents.md):
+
+- A separate `walk --select only-live-verification` claims every free issue and refuses `--count`; the other selections skip the label, so the helper, not each skill, enforces the exclusion.
+- A task is identified by check, environment and expected result. A task already pending in an open issue is linked, so a fixed bug's retest runs where the task already is and older issues are never edited by the delivery run. The verification run keeps a task pending when a linked issue ties it to a merge outside its pin.
+- A failed task's bug is named in the record, not as a native dependency, which would block the whole issue while other tasks can run.
+- Finished tasks move to `Completed / outdated`; task numbers never change.
+- A checklist failure that was repaired and then passed needs no bug issue; the deployment ledger and PR record it.
+
+## Trade-offs
+
+- Merged work is unverified until the operator runs the skill. The open Live Verification Issues show what is waiting.
+- A closed original no longer shows its acceptance state; its closing comment links the issue that does.

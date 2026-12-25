@@ -305,8 +305,11 @@ A tracked provisioning attempt to create or relaunch a Builder Workspace. Reconn
 **Live Verification Task**:
 One independently verifiable requirement that must be checked against a live environment before work is accepted. An issue may contain several tasks, and several issues may share one task.
 
+**Live Verification Issue**:
+A GitHub issue labeled `only-live-verification` that holds Live Verification Tasks for merged code. Complete Pending Work creates it; Complete Live Verification, which only the operator invokes, runs its tasks and closes it once all pass.
+
 **Pending Work Verification Batch**:
-The Live Verification Tasks that one Complete Pending Work live-verification phase selects, including retests of bug fixes. Complete Pending Work runs its eligible tasks after each checklist-triggered Core Factory Stack deployment, dependent tasks wait for their passing prerequisites, and no batch failure authorizes another deployment.
+The Live Verification Tasks that one Complete Live Verification run selects, including retests of bug fixes. The run executes its eligible tasks against the deployed revision, dependent tasks wait for their passing prerequisites, and no batch failure authorizes another deployment.
 _Avoid_: pending verification list
 
 **Developer Check**:

@@ -393,12 +393,13 @@ def test_resource_plane_agent_docs_match_root_shared_templates():
 
 def test_triage_labels_use_the_canonical_gate_vocabulary():
     triage = (ROOT / "docs/agents/triage-labels.md").read_text()
-    for label in ("blocked", "needs-decision", "needs-live-verification", "ready-for-agent"):
+    for label in ("blocked", "needs-decision", "only-live-verification", "ready-for-agent"):
         assert f"`{label}`" in triage, f"triage-labels.md does not name `{label}`"
     for relative in (
         "docs/agents/pending-work.md",
         ".agents/skills/create-pending-work/SKILL.md",
         ".agents/skills/complete-pending-work/SKILL.md",
+        ".agents/skills/complete-live-verification/SKILL.md",
     ):
         assert "`blocked`" in (ROOT / relative).read_text(), f"{relative} does not name `blocked`"
     assert not (ROOT / ".agents/skills/next-issue").exists(), "next-issue was retired"
@@ -411,7 +412,7 @@ def test_triage_labels_use_the_canonical_gate_vocabulary():
     stale = [
         str(path.relative_to(ROOT))
         for path in agent_docs
-        if "needs-info" in path.read_text() or "next-issue" in path.read_text()
+        if any(retired in path.read_text() for retired in ("needs-info", "next-issue", "needs-live-verification"))
     ]
     assert not stale, f"stale label or retired skill names: {stale}"
 

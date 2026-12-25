@@ -1,6 +1,6 @@
 ---
 name: deploy-core-factory-stack
-description: Deploy the Core Factory Stack at a pinned main commit, verify its Core Factory Stack Acceptance Checklist, repair checklist failures, and redeploy within a bounded attempt budget until the checklist passes or an operator action is required. Use directly or from complete-pending-work.
+description: Deploy the Core Factory Stack at a pinned main commit, verify its Core Factory Stack Acceptance Checklist, repair checklist failures, and redeploy within a bounded attempt budget until the checklist passes or an operator action is required. Use directly or from complete-live-verification.
 disable-model-invocation: true
 ---
 
@@ -11,7 +11,7 @@ This skill runs the deployment and verification loop for the Core Factory Stack.
 ## Where it runs
 
 - From the Factory Host, or from a factory-repository Development Sandbox through the Factory Host ([ADR 0220](../../../docs/adr/0220-live-verification-runs-from-factory-repository-sandboxes-through-the-factory-host.md)). Any other sandbox stops with a blocker. Host credentials stay on the host.
-- Invoke it as `$deploy-core-factory-stack [--commit <40-character-sha>]`, or let [complete-pending-work](../complete-pending-work/SKILL.md) call it at its five-task threshold with the commit it pinned. The default commit is the latest remote `main`, pinned once when the run starts.
+- Invoke it as `$deploy-core-factory-stack [--commit <40-character-sha>]`, or let [complete-live-verification](../complete-live-verification/SKILL.md) call it with the commit it pinned. The default commit is the latest remote `main`, pinned once when the run starts.
 - Run one instance at a time per target repository and Factory Host.
 
 ## Run declaration
@@ -22,15 +22,15 @@ Before the first submission, record these in the run ledger:
 2. The attempt limit: one initial forward rollout plus at most four repair-driven redeployments, five forward rollouts in total.
 3. The elapsed-time deadline: eight hours from the declaration, or a shorter caller deadline.
 4. The provider-request budget: 300 calls to GitHub, Vercel, Modal, and Factory Host endpoints, or a smaller caller budget. Count every call, including reads.
-5. The target repository, the Factory Host, and, when a caller supplies one, the Pending Work Verification Batch identity.
+5. The target repository, the Factory Host, and, when a caller supplies one, its Pending Work Verification Batch (the Live Verification Issues and tasks).
 
 Never extend the deadline or budget within a run. When either is exhausted, record the checkpoint and stop with an incomplete outcome.
 
 ## Run ledger and resumption
 
-The ledger is one machine-readable comment on the tracking issue the caller names: for Complete Pending Work, the issue whose pending task drives the run; for a direct run, the issue the operator names. If no issue is named, the ledger is the run report, and the report says so. Each attempt row records its number, deploy ID, requested commit, job status, each checklist result with evidence, any rollback result, the budget used, and the time.
+The ledger is one machine-readable comment per run on the tracking issue the caller names: for Complete Live Verification, the oldest claimed Live Verification Issue with a runnable task; for a direct run, the issue the operator names. If no issue is named, the ledger is the run report, and the report says so. Each attempt row records its number, deploy ID, requested commit, job status, each checklist result with evidence, any rollback result, the budget used, and the time.
 
-Before every submission, read the ledger. Do not submit when five forward attempts are recorded or when an attempt has no terminal result. Resume that attempt by its deploy ID instead of submitting a duplicate.
+Before every submission, read this run's ledger and any earlier one on that issue. Do not submit when this run records five forward attempts or when any attempt has no terminal result. Resume that attempt by its deploy ID instead of submitting a duplicate.
 
 ## Steps
 
@@ -73,12 +73,12 @@ Run the items in order. Each records its result, timestamp, target revision, exp
 
 - **Release regression**: the item passed on the accepted deployment and fails on the candidate, and the component identities differ. Rollback is allowed when an accepted target exists.
 - **Software defect**: the failure does not depend on the candidate change, or no accepted target exists. Repair and redeploy.
-- **Operator action or credentials**: a missing token or authorization, a failed Agent Session start when the preview browser cannot authenticate, a host-key mismatch, a reservation conflict, a provider outage that cannot finish within the budget, or any blocker in the [pending-work contract](../../../docs/agents/pending-work.md). Stop and record the blocker, required operator action, and browser tab. When called by Complete Pending Work, return them to that caller without asking a chat question; a direct invocation uses [`detailed-questions`](../detailed-questions/SKILL.md) for any operator-owned decision.
+- **Operator action or credentials**: a missing token or authorization, a failed Agent Session start when the preview browser cannot authenticate, a host-key mismatch, a reservation conflict, a provider outage that cannot finish within the budget, or any blocker in the [pending-work contract](../../../docs/agents/pending-work.md). Stop and record the blocker, required operator action, and browser tab. When called by Complete Live Verification, return them to that caller without asking a chat question; a direct invocation uses [`detailed-questions`](../detailed-questions/SKILL.md) for any operator-owned decision.
 - When the classification is uncertain, do not roll back on a guess. Record recovery required and stop.
 
 ## Caller contract
 
-Complete Pending Work calls this skill only at its five-task threshold ([ADR 0230](../../../docs/adr/0230-complete-pending-work-batches-live-verification.md)). After each checklist-triggered deployment, whether the checklist passed or failed, the caller runs the eligible tasks of its Pending Work Verification Batch against the revision actually deployed, updates bug records, and performs one bounded repair pass whose settled fixes merge through its merge gate. A dependent task waits for its passing prerequisite. A failed batch task never submits a deployment, and the batch never extends this skill's attempt limit. A direct invocation runs no batch and stops after acceptance or a blocker.
+Complete Live Verification calls this skill at most once per run, for a runnable task that needs a deployment ([ADR 0242](../../../docs/adr/0242-complete-live-verification-deploys-and-verifies.md)). After each checklist-triggered deployment, whether the checklist passed or failed, the caller runs the eligible tasks of its Pending Work Verification Batch against the revision actually deployed and updates bug records. The only repairs are this skill's checklist repairs (step 7); the caller fixes no failed task. A dependent task waits for its passing prerequisite. A failed batch task never submits a deployment, and the batch never extends this skill's attempt limit. A direct invocation runs no batch and stops after acceptance or a blocker.
 
 ## Evidence
 

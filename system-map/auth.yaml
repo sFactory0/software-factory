@@ -7,7 +7,7 @@ entries:
     summary: "The shared HTTP Basic login from WEB_UI_USERNAME and WEB_UI_PASSWORD, checked by Next.js middleware in the Factory Dashboard, Deployment Dashboard and Resources Dashboard and by the Factory Backend and Deployment Backend; the Factory Installer generates the Local Factory pair once and reuses it. The dashboards' public PWA files and the one-time Agent Session login route are the only browser paths exempt from Basic Auth."
     code: [dashboard/apps/web/middleware.ts, dashboard/apps/web/lib/auth.ts, dashboard/apps/web/lib/control-plane.ts, dashboard-deployer/middleware.ts, dashboard-deployer/lib/auth.ts, resource-plane/apps/web/middleware.ts, resource-plane/apps/web/lib/auth-middleware.ts, sandboxes/sandbox/_auth.py, sandboxes/sandbox/deployment_host/_server.py]
     docs: [docs/guides/control-plane.md, docs/guides/local-factory.md, docs/reference/environment.md, dashboard/README.md, dashboard-deployer/README.md, resource-plane/README.md]
-    adrs: ["0046", "0060", "0103", "0107", "0111", "0112", "0131", "0156", "0169", "0185", "0199", "0200", "0203", "0209", "0211", "0213", "0215", "0218", "0220", "0221", "0225", "0226", "0233", "0241"]
+    adrs: ["0046", "0060", "0103", "0107", "0111", "0112", "0131", "0156", "0169", "0185", "0199", "0200", "0203", "0209", "0211", "0213", "0215", "0218", "0220", "0221", "0225", "0226", "0233", "0241", "0242"]
     terms: [Factory Dashboard, Deployment Dashboard, Resources Dashboard, Factory Backend, Deployment Backend]
     related: [auth-agent-session, auth-host-direct-transfer-grant, auth-sandbox-project-record-credential, auth-credentials-transfer]
 
@@ -17,7 +17,7 @@ entries:
     summary: "A 30-minute, revocable dashboard credential issued through the Factory Host SSH connection for an authorized factory-repository agent workflow, with a one-time login code, automatic renewal capped at the workflow deadline (at most eight hours), normal dashboard permissions, and unchanged password re-entry and operator-confirmation checks."
     code: ["sandboxes/sandbox/agent_sessions/", "sandboxes/sandbox/_auth.py", "dashboard/apps/web/lib/agent-session.ts", "dashboard/apps/web/lib/control-plane.ts", "dashboard/apps/web/app/api/agent-session/login/route.ts"]
     docs: ["docs/guides/cli.md", "docs/guides/ai-tooling.md", "docs/guides/control-plane.md", "docs/adr/0232-agent-sessions-for-autonomous-factory-dashboard-testing.md"]
-    adrs: ["0111", "0112", "0131", "0156", "0169", "0185", "0199", "0200", "0203", "0208", "0211", "0215", "0216", "0218", "0219", "0220", "0221", "0225", "0226", "0232", "0233", "0241"]
+    adrs: ["0111", "0112", "0131", "0156", "0169", "0185", "0199", "0200", "0203", "0208", "0211", "0215", "0216", "0218", "0219", "0220", "0221", "0225", "0226", "0232", "0233", "0241", "0242"]
     terms: ["Agent Session", "Agent Workflow", "Factory Host Connection", "Factory Dashboard"]
     related: ["auth-dashboard-login", "auth-factory-host-ssh-key", "auth-host-direct-transfer-grant", "modal-sandbox-cli", "agent-session-routes"]
 
@@ -38,7 +38,7 @@ entries:
     summary: "The agent-feedback action of the Development Sandbox Factory API credential: minted at every launch and snapshot resume, with or without a Target Repository, and accepted only by the Agent Feedback API submission route that creates GitHub issues."
     code: [sandboxes/sandbox/sandbox_credentials/, sandboxes/sandbox/_auth.py, sandboxes/sandbox/agent_feedback/]
     docs: [docs/reference/environment.md, docs/guides/control-plane.md, docs/adr/0222-agent-feedback-api-files-github-issues.md]
-    adrs: ["0194", "0208", "0216", "0219", "0220", "0222", "0226", "0241"]
+    adrs: ["0194", "0208", "0216", "0219", "0220", "0222", "0226", "0241", "0242"]
     terms: [Development Sandbox, "Agent Feedback API"]
     related: [auth-sandbox-project-record-credential]
 
@@ -48,7 +48,7 @@ entries:
     summary: "A stateless HMAC grant, valid for at most five minutes and bound to one method and one bulk path, that the dashboard BFF mints for a browser and the Factory Host API accepts only on its allowlisted bulk routes."
     code: [sandboxes/sandbox/host_api/_grants.py, sandboxes/sandbox/host_api/_routes.py, sandboxes/sandbox/_auth.py, dashboard/apps/web/lib/host-direct.ts]
     docs: [docs/guides/control-plane.md, dashboard/README.md]
-    adrs: ["0111", "0112", "0131", "0156", "0169", "0185", "0199", "0200", "0203", "0211", "0215", "0218", "0220", "0221", "0225", "0226", "0233", "0241"]
+    adrs: ["0111", "0112", "0131", "0156", "0169", "0185", "0199", "0200", "0203", "0211", "0215", "0218", "0220", "0221", "0225", "0226", "0233", "0241", "0242"]
     terms: [Direct-transfer grant, Host API origin]
     related: [auth-dashboard-login]
 

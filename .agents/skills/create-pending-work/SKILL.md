@@ -6,7 +6,7 @@ disable-model-invocation: true
 
 # Create Pending Work
 
-Triage the newest `count` work items (PRs and issues), whether `blocked`, unlabeled or `ready-for-agent`, in one repository and unblock them so [`complete-pending-work`](../complete-pending-work/SKILL.md) can implement them. This skill records decisions and labels (triage); it never implements code, changes repository files or branches, or merges. Follow the delegation rules in [`AGENTS.md`](../../../AGENTS.md): classify with read-only subagents, name ADRs and an exit criterion in every brief, start no nested subagents, and keep orchestrator context to metadata, triage reports, questions and answers. Every rule below is detailed in the shared [pending-work contract](../../../docs/agents/pending-work.md).
+Triage the newest `count` work items (PRs and issues), whether `blocked`, unlabeled or `ready-for-agent`, in one repository ([Live Verification Issues](../../../docs/agents/pending-work.md#live-verification-issues) are not work items; the claim helper skips them) and unblock them so [`complete-pending-work`](../complete-pending-work/SKILL.md) can implement them. This skill records decisions and labels (triage); it never implements code, changes repository files or branches, or merges. Follow the delegation rules in [`AGENTS.md`](../../../AGENTS.md): classify with read-only subagents, name ADRs and an exit criterion in every brief, start no nested subagents, and keep orchestrator context to metadata, triage reports, questions and answers. Every rule below is detailed in the shared [pending-work contract](../../../docs/agents/pending-work.md).
 
 Agents settle routine engineering choices themselves under [decision authority](../../../docs/agents/pending-work.md#decision-authority) and record rationale in the issue. Never ask the operator a routine question; only reserved decisions become questions.
 
@@ -40,8 +40,8 @@ Record each clear answer per the [answer-recording contract](../../../docs/agent
 
 Every open PR and issue carries exactly one of `blocked` or `ready-for-agent`, never both. Relabel each selected work item, the issue or PR it is paired with, and the direct origin of each decision answered or resolved in this run even if older than the selection ([Labels](../../../docs/agents/pending-work.md#labels-and-live-gates)):
 
-- **`ready-for-agent`** when no unanswered operator decision, unresolved conflict or external prerequisite remains, so an agent can safely proceed. Remove `blocked` and `needs-decision`. A live check or Core Factory Stack deployment an agent can run through the Factory Host does not block (Workstation Context `factory_host` available, no missing credential or open decision; [Labels](../../../docs/agents/pending-work.md#labels-and-live-gates)), so reclassify an issue body that calls such a deploy an operator action; keep `needs-live-verification` as a tag.
-- **`blocked`** otherwise, with `needs-decision` while an operator decision is open, and `needs-live-verification` for a live gate that cannot run. Record the missing prerequisite.
+- **`ready-for-agent`** when no unanswered operator decision, unresolved conflict or external prerequisite remains, so an agent can safely proceed. Remove `blocked` and `needs-decision`. A pending post-merge live check does not block, and a Core Factory Stack deployment through the Factory Host is not an operator action, so reclassify an issue body that says it is ([Labels](../../../docs/agents/pending-work.md#labels-and-live-gates)).
+- **`blocked`** otherwise, with `needs-decision` while an operator decision is open. Record the missing prerequisite, including a live gate that cannot run and stays on the item.
 
 Comment each change with its evidence.
 
