@@ -7,6 +7,8 @@ bearer token. Key material leaves only through the generate route, with a no-sto
 
 from __future__ import annotations
 
+import base64
+import binascii
 from dataclasses import asdict
 import time
 from typing import Any
@@ -53,6 +55,12 @@ class RevealBody(BaseModel):
 
 class RecipientBody(BaseModel):
     recipient: str = Field(min_length=1, max_length=200)
+
+
+class CiphertextBody(BaseModel):
+    ciphertext_b64: str = Field(min_length=1, max_length=2 * MAX_RECORD_BYTES)
+    expected_revision: int | None = None
+    actor: str = Field(default="factory-backend", min_length=1, max_length=120)
 
 
 class VariableBody(BaseModel):
@@ -123,7 +131,9 @@ def create_app(settings: Settings | None = None) -> FastAPI:
 
     @app.get("/health")
     def health() -> dict[str, Any]:
-        return {"status": "ok", "active_key": keyring.active}
+        # The recipient is public: the Factory Backend encrypts sandbox-written env files to it.
+        recipient = keyring.recipient if keyring.active else None
+        return {"status": "ok", "active_key": keyring.active, "recipient": recipient}
 
     @app.get("/api/repositories")
     def list_repositories(_: str = Depends(operator)) -> dict[str, Any]:
@@ -296,6 +306,34 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         document = _archive.backup_document(store, keyring, actor=actor)
         headers = {**NO_STORE, "Content-Disposition": 'attachment; filename="secrets-store-backup.txt"'}
         return PlainTextResponse(document, headers=headers)
+
+    @app.put("/internal/repositories/{owner}/{repo}/records/{kind}/{name}")
+    def intake_ciphertext(owner: str, repo: str, kind: str, name: str, body: CiphertextBody, request: Request) -> dict[str, Any]:
+        """Stores age ciphertext a sandbox encrypted to the active recipient. It is refused unless it opens with the active key."""
+        bundle_caller(request, settings)
+        repository = repository_id(owner, repo)
+        record_kind(kind)
+        try:
+            ciphertext = base64.b64decode(body.ciphertext_b64, validate=True)
+        except (binascii.Error, ValueError):
+            raise HTTPException(status_code=400, detail="The ciphertext is not base64.") from None
+        if len(ciphertext) > MAX_RECORD_BYTES * 2:
+            raise HTTPException(status_code=413, detail="The ciphertext is too large.")
+        with keyring.lock:
+            try:
+                decrypt(ciphertext, keyring.identity)
+            except Exception:
+                raise HTTPException(status_code=422, detail="The ciphertext does not open with the active key.") from None
+            revision = store.write_ciphertext(
+                repository,
+                kind,
+                name,
+                ciphertext,
+                expected_revision=body.expected_revision,
+                actor=body.actor,
+                action="sandbox write",
+            )
+        return {"revision": revision}
 
     @app.get("/internal/repositories/{owner}/{repo}/bundle")
     def launch_bundle(owner: str, repo: str, request: Request) -> dict[str, Any]:
