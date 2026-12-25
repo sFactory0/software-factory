@@ -9,7 +9,7 @@ description: Show a Factory Project's deployed website as desktop and mobile scr
 
 Use this skill when the operator asks to see what a Factory Project's website looks like now. It captures the deployed site in two read-only screenshots and shows them in the conversation. It does not start a Local Environment, deploy, sign in, or change the project. A capture reflects the last deployment, not uncommitted work.
 
-When a gate below blocks the capture, stop and ask one question in the `detailed-questions` format. Use plain chat text, never the AskUserQuestion tool (the operator cannot read its dialog in the mobile app).
+When a gate below blocks the capture, stop and ask one question with [`detailed-questions`](../detailed-questions/SKILL.md), which owns the question channel and format.
 
 ## 1. Resolve the project and the website
 

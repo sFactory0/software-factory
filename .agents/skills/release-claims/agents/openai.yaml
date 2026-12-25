@@ -1,0 +1,5 @@
+interface:
+  display_name: "Release Claims"
+  short_description: "Release pending-work claims on request"
+policy:
+  allow_implicit_invocation: false

@@ -33,24 +33,7 @@ Do not report a normal gate. "Project sandboxes are refused", "awaiting operator
 
 ## Recurring problems
 
-If the problem is likely to happen again in the factory, ask in plain chat text in the `detailed-questions` format (never the AskUserQuestion tool), with its origin, Mermaid diagram, recommended answer, and both consequence sections. For example:
-
-> **Origin:** <the failing step and why the same problem will recur, with its file or rule citation>
->
-> ```mermaid
-> flowchart TD
->   A[Workflow] --> B[Failure]
->   B -.-> C[Modify codebase]
->   B -.-> D[Leave unchanged]
-> ```
->
-> ❓ **Q1 — Should we modify the codebase?** I recommend yes: <one-sentence change>, because <why it prevents the recurrence>. Shall we?
->
-> ➡️ **Recommended answer:** Yes.
->
-> **If the recommended answer is accepted:** <the factory or skill change and what it prevents>.
->
-> **If the alternative is accepted:** <the recurrence remains and its cost>.
+If the problem is likely to happen again in the factory, ask the operator with [`detailed-questions`](../detailed-questions/SKILL.md), which owns the question channel and format. The question is **Should we modify the codebase?**, recommending yes with the one-sentence change and why it prevents the recurrence.
 
 Use no project name, no private detail, and no secret value in the question or the proposed change. If the operator says yes, the change follows the repository's normal issue, branch, and pull-request process. This skill does not open the issue or the pull request.
 

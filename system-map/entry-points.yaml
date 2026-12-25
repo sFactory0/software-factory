@@ -159,7 +159,7 @@ entries:
     summary: "Root `pnpm check` command: affected checks and test files by default, the complete run (`--all`), tier filters (`--regular`, `--on-demand`), or the checks of the subsystems it names in full."
     code: ["scripts/check.mjs", "scripts/checks"]
     docs: ["readme.md", "AGENTS.md"]
-    adrs: ["0183", "0187", "0225", "0226"]
+    adrs: ["0183", "0187", "0225", "0226", "0243"]
     terms: ["Developer Check"]
     commands: ["pnpm check", "pnpm check --all", "pnpm check --regular", "pnpm check --on-demand"]
 

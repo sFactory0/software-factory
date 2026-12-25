@@ -281,7 +281,19 @@ test("root rendered policy docs are shared and owned by the docs subsystem", () 
     assert.ok(SUBSYSTEM_ROOTS.docs.includes(file), `${file} must be a docs subsystem root`);
     assert.ok(docsBuild.paths.includes(file), `${file} must be a declared docs:build path`);
   }
-  assert.deepEqual(byId.get("docs:agent-skills").paths, [".agents/skills/"], "agent-skills stays scoped to .agents/skills/");
+  assert.ok(!SHARED_ROOT_DOCS.some((file) => byId.get("docs:agent-skills").paths.includes(file)), "agent-skills does not claim root docs");
+});
+
+test("the agent-skills check selects on every input it reads", () => {
+  const {paths} = byId.get("docs:agent-skills");
+  assert.deepEqual(paths, [
+    ".agents/skills/",
+    "sandboxes/shared/skills/",
+    "app-template/skills.json",
+    "app-template/skills-starter/",
+    "docs/agents/",
+  ]);
+  for (const input of paths) assert.ok(fs.existsSync(path.join(repoRoot, input)), `${input} is declared but missing`);
 });
 
 test("system-map is docs-owned, keeps its contract test regular, and is not claimed by docs build or agent-skills", () => {

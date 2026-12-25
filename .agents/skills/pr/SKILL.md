@@ -69,7 +69,7 @@ When code logic is unchanged, including documentation-only or styling-only PRs, 
 
 ### UI screenshots
 
-For changes to user-visible appearance or behavior, embed labeled **Desktop** and **Mobile** screenshots of the final implementation for every materially changed screen or state. This covers styling, copy, and interactions across all repository UI surfaces, including the Factory Dashboard, Deployment Dashboard, Resources Dashboard, and App Template. Before screenshots are optional when they help explain the change.
+For changes to user-visible appearance or behavior, embed labeled **Desktop** and **Mobile** screenshots of the final implementation for every materially changed screen or state. This covers styling, copy, and interactions across every UI surface in the repository. Before screenshots are optional when they help explain the change.
 
 When a PR has no UI changes, keep the UI screenshots section and state **No UI change**.
 

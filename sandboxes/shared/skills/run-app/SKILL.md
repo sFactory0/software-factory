@@ -7,7 +7,7 @@ description: Prepare and preview the web app in the current checkout, including 
 
 **Instruction contract: 1.** When the repository name is known, run `modal-sandbox projects status <repo> --dir .` before starting. If it reports incompatible instructions, use the refresh action it prints; if it reports a fact as unknown, do not guess it.
 
-Use this skill when the application is already checked out in the current workspace, including a Builder Workspace or a freshly scaffolded app. Use `run-project` when you need to prepare a separate registered Factory Project checkout. The current directory stays the source of truth; do not clone over it or discard its changes.
+Use this skill when the application is already checked out in the current workspace, including a Builder Workspace or a freshly scaffolded app. To prepare a separate registered Factory Project checkout instead, read and follow [`run-project`](../run-project/SKILL.md). The current directory stays the source of truth; do not clone over it or discard its changes.
 
 ## Start the Local Environment
 

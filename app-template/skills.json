@@ -4,11 +4,11 @@
   "skills": [
     "codebase-design",
     "domain-modeling",
-    "grill-with-docs",
-    "pr"
+    "grill-with-docs"
   ],
   "factorySkills": [
-    "detailed-questions"
+    "detailed-questions",
+    "pr"
   ],
   "agentDocs": [
     "domain.md",

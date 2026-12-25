@@ -418,14 +418,14 @@ def test_triage_labels_use_the_canonical_gate_vocabulary():
 
 
 def test_question_tool_is_named_only_in_the_allowlisted_contracts():
-    """Restated channel rules drift from their owner, so only the owner and the never-ask caller may name the tool.
-
-    The sandbox copies under sandboxes/shared/skills are a reserved follow-up and are deliberately not scanned.
-    """
+    """Restated channel rules drift from their owner, so only the owner, its sandbox copy and the never-ask caller
+    may name the tool."""
     owner = ".agents/skills/detailed-questions/SKILL.md"
-    allowlist = {owner, ".agents/skills/complete-pending-work/SKILL.md"}
+    mirror = "sandboxes/shared/skills/detailed-questions/SKILL.md"
+    allowlist = {owner, mirror, ".agents/skills/complete-pending-work/SKILL.md"}
     scanned = [
         *(ROOT / ".agents/skills").rglob("*.md"),
+        *(ROOT / "sandboxes/shared/skills").rglob("*.md"),
         *(ROOT / "docs/agents").glob("*.md"),
     ]
     naming_the_tool = {
@@ -436,6 +436,17 @@ def test_question_tool_is_named_only_in_the_allowlisted_contracts():
     assert owner in naming_the_tool, "detailed-questions no longer states the plain-chat channel rule"
     missing = sorted(path for path in allowlist if not (ROOT / path).is_file())
     assert not missing, f"allowlisted files are missing: {missing}"
+
+
+def test_sandbox_detailed_questions_is_the_owner_skill_plus_the_contract_line():
+    """Sandboxes install only sandboxes/shared/skills, so the owner is mirrored there (ADR 0243)."""
+    owner = (ROOT / ".agents/skills/detailed-questions/SKILL.md").read_bytes()
+    mirror = (ROOT / "sandboxes/shared/skills/detailed-questions/SKILL.md").read_bytes()
+    marker = b"**Instruction contract: 1.**\n\n"
+    assert mirror.count(marker) == 1, "the sandbox copy must state the instruction contract once"
+    assert mirror.replace(marker, b"") == owner, (
+        "sandboxes/shared/skills/detailed-questions drifted: copy the owner and keep the contract line"
+    )
 
 
 def test_control_plane_api_routes_match_openapi():

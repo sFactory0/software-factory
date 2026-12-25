@@ -8,15 +8,15 @@ The issue and PR workflows use three canonical labels. This file maps those work
 | `needs-decision`          | `needs-decision`          | An operator decision or missing answer blocks progress until it is recorded                                                  |
 | `ready-for-agent`         | `ready-for-agent`         | Settled and unblocked: an agent can safely implement, repair, or verify it now                                               |
 
-Every open PR and issue carries exactly one of `blocked` or `ready-for-agent`, never both. Whoever opens one applies the label; an unlabeled item is new and is triaged by `create-pending-work`. `create-pending-work` handles `blocked`, unlabeled and `ready-for-agent` items and flips each to `ready-for-agent` once nothing blocks an agent; `complete-pending-work` handles `ready-for-agent` items, and flips one to `blocked` when it finds a decision or external prerequisite. `ready-for-agent` on a PR does not mean ready to merge; checks, review, and ADR alignment still gate the merge.
+Every open PR and issue carries exactly one of `blocked` or `ready-for-agent`, never both. Whoever opens one applies the label; an unlabeled item is new and awaits triage. `ready-for-agent` on a PR does not mean ready to merge; checks, review, and ADR alignment still gate the merge.
 
-`claimed` is a process marker, not a role in the table above. A run that selects an item claims it, and removes the claim when it releases it. It sits beside `blocked` or `ready-for-agent` and never changes them. Only the thread that made a claim, or an explicit operator request, removes it ([work claims](pending-work.md#work-claims)).
+`claimed` is a process marker, not a role in the table above. A run that selects an item claims it, and removes the claim when it releases it. It sits beside `blocked` or `ready-for-agent` and never changes them. Only the run that made a claim, or an explicit operator request, removes it.
 
-`needs-decision` is a cause label: an operator decision is open. An open origin of a pending block carries `blocked` and `needs-decision` and links to the decision issue holding the question. A live gate has no label; it is a record in the body.
+`needs-decision` is a cause label: an operator decision is open. An item waiting on a recorded question carries `blocked` and `needs-decision` and links to the issue holding that question. A live gate has no label; it is a record in the body.
 
-`only-live-verification` marks a Live Verification Issue: pending post-merge checks of merged code. It sits beside `blocked` or `ready-for-agent`. `create-pending-work` and `complete-pending-work` skip these issues; `complete-live-verification`, which only the operator invokes, handles them ([live verification](pending-work.md#live-verification)).
+`only-live-verification` marks an issue that holds only pending post-merge checks of merged code. It sits beside `blocked` or `ready-for-agent`. Ordinary implementation work skips these issues; only a live verification run that the operator starts handles them.
 
-The body of the issue or PR is the source of truth: pending questions, the gate record, blocker links, and the checklist explain a label. Apply and clear labels by the shared pending-work contract, section "Labels and live gates" (`docs/agents/pending-work.md`), and `docs/adr/0237-pending-work-counts-bound-the-queue-and-labels-are-the-handoff.md`. Record each change in a comment with its evidence.
+The body of the issue or PR is the source of truth: pending questions, the gate record, blocker links, and the checklist explain a label. Record each label change in a comment with its evidence. Where the repository keeps a shared work contract for these labels, that contract owns the rules for applying and clearing them.
 
 When a workflow mentions a role (e.g. "apply the AFK-ready triage label"), use the corresponding label string from this table.
 

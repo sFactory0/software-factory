@@ -68,7 +68,7 @@ print('auth' if manifest and 'auth' in manifest.features else 'no-auth')
 "
 ```
 
-- **If unconnected**: stop before cloning and ask in the numbered format:
+- **If unconnected**: stop before cloning and ask with [`detailed-questions`](../detailed-questions/SKILL.md):
   `Q1 — Register <owner>/<repo> as a Factory Project? I recommend yes: the repository stays outside the factory until it is adopted. Shall we run adopt-project now?`
   - If the operator accepts, follow [`adopt-project`](../adopt-project/SKILL.md), honoring its operator-approval and PR/merge gates. Continue to step 3 only when no adoption changes are needed before running.
   - If the operator declines, stop without cloning or modifying anything.
@@ -104,7 +104,7 @@ Then reconcile local-only defaults without overwriting the pulled values:
 1. Append a key from `<target>/.env.example` only when it is absent from `.env`, its example value is non-empty, and its name is not secret-like (`SECRET`, `TOKEN`, `PASSWORD`, `PRIVATE`, `CREDENTIAL`, `SALT`, `API_KEY`, `ACCESS_KEY`, or a standalone `KEY`). This fills `NEXT_PUBLIC_APP_URL`, `SIGNUP_ALLOWLIST`, ports and similar local defaults; it never copies a placeholder secret. Do this with Python, preserve existing lines exactly, and keep the file mode `0600`.
 2. If the selected port differs from `3000` and `NEXT_PUBLIC_APP_URL` is the generated `http://localhost:3000`, update only that local URL in `.env` to `http://localhost:<port>`. Preserve non-local URLs and every other value.
 3. If the project has auth and `--no-login` was not passed, run `local-dev-login --prepare-env "<target>/.env"`. It fetches the Factory Test User from the Factory Host and appends its email to `SIGNUP_ALLOWLIST` in `.env` when absent (case-insensitive), keeping every other line and mode `0600`. It prints no password. Run it before starting the server, because the app process reads `.env` only at startup. A project on auth 1.2.0 or later provisions through the ensure capability and does not need the entry; it keeps the sign-up fallback working until that release. Exit `4` means login is skipped and the reason is printed: record it, skip section 7, and continue. If the helper is absent, record that login was not possible and do not install it.
-3. Never write a secret into a tracked file. If an example key is missing from `.env` and is secret-like, leave it for the store or the app's documented development fallback.
+4. Never write a secret into a tracked file. If an example key is missing from `.env` and is secret-like, leave it for the store or the app's documented development fallback.
 
 **Done when**: `<target>` has its local `.env` ready, it contains no **Staging Credentials**, missing safe defaults are filled, and, when login applies, the Factory Test User's email is allowed to sign up locally or login is recorded as skipped.
 

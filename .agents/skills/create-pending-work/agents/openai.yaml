@@ -1,0 +1,5 @@
+interface:
+  display_name: "Create Pending Work"
+  short_description: "Triage work items and record decisions"
+policy:
+  allow_implicit_invocation: false

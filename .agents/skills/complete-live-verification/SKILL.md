@@ -24,7 +24,7 @@ A read-only child per claimed issue classifies every task as runnable, blocked o
 
 ## 3. Deploy
 
-Declare the deadline and request budget, pin the latest remote `main` once, and when a runnable task needs a deployment, invoke [`deploy-core-factory-stack`](../deploy-core-factory-stack/SKILL.md) with that commit for at most one coordinated rollout. Deploy only what the tasks require and reuse healthy matching deployments.
+Declare the deadline and request budget, pin the latest remote `main` once, and when a runnable task needs a deployment, read and follow [`deploy-core-factory-stack`](../deploy-core-factory-stack/SKILL.md) with that commit for at most one coordinated rollout. Deploy only what the tasks require and reuse healthy matching deployments.
 
 ## 4. Verify
 
@@ -38,6 +38,6 @@ Run each runnable task against its live environment and record its result, actua
 
 ## 6. Update, release, report
 
-[Close or rewrite](../../../docs/agents/pending-work.md#running-live-verification) each claimed issue and relabel it. After any checklist repair merge, complete [`save-changes`](../save-changes/SKILL.md) step 6 once. Then release every claim this run made: `python3 sandboxes/scripts/pending_work_claims release-own --repo <owner/name> --issues <n,...>`.
+[Close or rewrite](../../../docs/agents/pending-work.md#running-live-verification) each claimed issue and relabel it. After any checklist repair merge, follow [`save-changes`](../save-changes/SKILL.md) step 6 once. Then release every claim this run made: `python3 sandboxes/scripts/pending_work_claims release-own --repo <owner/name> --issues <n,...>`.
 
 Report the claimed and held issues; passed, failed, blocked and deferred tasks; the pinned commit, deployments and budget used, or none; actual component commits; bug and decision issue URLs; closed and rewritten issues; blockers with required operator actions; and released claims. Then stop; a run never starts another.

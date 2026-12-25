@@ -1,0 +1,5 @@
+interface:
+  display_name: "Complete Pending Work"
+  short_description: "Implement and merge ready work items"
+policy:
+  allow_implicit_invocation: false
