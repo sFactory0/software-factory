@@ -111,3 +111,13 @@ def test_an_import_refuses_to_run_before_the_store_key_is_active(tmp_path: Path,
 
     with pytest.raises(SystemExit):
         main(["--factory-db", str(db), "--organization", "acme", "--legacy-key-file", str(legacy_file)])
+
+
+def test_a_plain_text_env_map_is_kept_as_written_and_no_other_plain_file_is_accepted(tmp_path: Path) -> None:
+    key = _crypto.generate_identity()
+    from secrets_store_api._migrate_cli import sops_decryptor
+
+    decrypt = sops_decryptor([str(key)])
+
+    assert decrypt("env.map", b"default.env=.env\n") == b"default.env=.env\n"
+    assert decrypt("default.env", b"TOKEN=plain-not-a-sops-document\n") is None
