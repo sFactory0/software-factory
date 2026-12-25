@@ -47,7 +47,7 @@ const checkpoint = (
   workflow_run_url: "https://github.com/acme/repo/actions/runs/42",
   workflow_dispatched_at: "2026-12-20T09:00:00Z",
   workflow_ref: "main",
-  artifact_components: ["deployment-backend-api", "deployer-web"],
+  artifact_components: ["deployment-backend-api", "deployment-backend-worker"],
   artifact_references: [],
   deployment_ids: {},
   deployment_commits: {},
@@ -352,7 +352,7 @@ describe("Deployment Stack panel", () => {
     expect(markup).toContain("1234567890abcdef1234567890abcdef12345678");
     expect(markup).toContain("#42");
     expect(markup).toContain("in_progress");
-    expect(markup).toContain("deployment-backend-api, deployer-web");
+    expect(markup).toContain("deployment-backend-api, deployment-backend-worker");
     expect(markup).toContain("Refresh build status");
     expect(control(markup, DEPLOYMENT_STACK_REFRESH_BUTTON_ID)).not.toContain('disabled=""');
     click(tree, DEPLOYMENT_STACK_REFRESH_BUTTON_ID);

@@ -26,12 +26,14 @@ def test_build_stack_images_lowercases_owner_and_pins_commit_tag():
     imgs = build_stack_images("dashboard", COMMIT, owner="YoungMahesh")
     assert imgs == {
         "FACTORY_BACKEND_IMAGE": f"ghcr.io/youngmahesh/software-factory-factory-backend:sha-{COMMIT}",
-        "DASHBOARD_WEB_IMAGE": f"ghcr.io/youngmahesh/software-factory-dashboard-web:sha-{COMMIT}",
         "T3_HOST_IMAGE": f"ghcr.io/youngmahesh/software-factory-t3-host:sha-{COMMIT}",
     }
-    assert build_stack_images("deployer", COMMIT, owner="sFactory0") == {
-        "DEPLOYER_WEB_IMAGE": f"ghcr.io/sfactory0/software-factory-deployer-web:sha-{COMMIT}",
+    assert build_stack_images("deployment-backend", COMMIT, owner="sFactory0") == {
+        "DEPLOYMENT_BACKEND_API_IMAGE": f"ghcr.io/sfactory0/software-factory-deployment-backend-api:sha-{COMMIT}",
+        "DEPLOYMENT_BACKEND_WORKER_IMAGE": f"ghcr.io/sfactory0/software-factory-deployment-backend-worker:sha-{COMMIT}",
     }
+    with pytest.raises(ValueError, match="Unsupported GHCR image stack: deployer"):
+        build_stack_images("deployer", COMMIT, owner="sFactory0")
     assert build_stack_images("resource-plane", COMMIT, owner="sFactory0") == {
         "RESOURCES_WEB_IMAGE": f"ghcr.io/sfactory0/software-factory-resources-web:sha-{COMMIT}",
     }
@@ -76,14 +78,14 @@ def test_ensure_stack_images_fast_path_skips_workflow_dispatch_when_manifests_pr
     logs = []
     with httpx.Client(transport=httpx.MockTransport(handler)) as client:
         imgs = ensure_stack_images(
-            "deployer",
+            "resource-plane",
             COMMIT,
             gh_token="ghp_tok",
             owner="YoungMahesh",
             log=logs.append,
             http_client=client,
         )
-    assert imgs["DEPLOYER_WEB_IMAGE"].endswith(f":sha-{COMMIT}")
+    assert imgs["RESOURCES_WEB_IMAGE"].endswith(f":sha-{COMMIT}")
     assert dispatches == []
     assert any("Prebuilt GHCR images verified" in line for line in logs)
 
@@ -150,8 +152,6 @@ def test_ensure_stack_images_dispatches_workflow_when_missing_and_waits_for_comp
         for service in compose["services"].values()
     }
     required_image_vars.add("T3_HOST_IMAGE")
-    # The 9-image Official Release/CI contract keeps dashboard-web for Staging and Local Factory.
-    required_image_vars.add("DASHBOARD_WEB_IMAGE")
     assert set(imgs) == required_image_vars
 
 
@@ -178,7 +178,7 @@ def test_ensure_stack_images_fails_on_failed_workflow():
     with httpx.Client(transport=httpx.MockTransport(handler)) as client:
         with pytest.raises(RuntimeError, match="failure"):
             ensure_stack_images(
-                "deployer",
+                "resource-plane",
                 COMMIT,
                 gh_token="ghp_tok",
                 owner="YoungMahesh",
@@ -210,7 +210,7 @@ def test_cli_image_wait_remains_bounded_by_its_timeout():
     with httpx.Client(transport=httpx.MockTransport(handler)) as client:
         with pytest.raises(TimeoutError, match="Timed out after 5s"):
             ensure_stack_images(
-                "deployer", COMMIT, gh_token="ghp_tok", owner="YoungMahesh",
+                "resource-plane", COMMIT, gh_token="ghp_tok", owner="YoungMahesh",
                 http_client=client, timeout_secs=5, poll_interval=2.0,
                 clock_fn=lambda: now["t"], sleep_fn=sleep,
             )
@@ -237,14 +237,14 @@ def test_ensure_stack_images_prefers_ghcr_token_for_registry_manifest_checks():
 
     with httpx.Client(transport=httpx.MockTransport(handler)) as client:
         imgs = ensure_stack_images(
-            "deployer",
+            "resource-plane",
             COMMIT,
             gh_token="ghp_actions_only",
             env={"GHCR_TOKEN": "ghp_packages_read"},
             owner="sFactory0",
             http_client=client,
         )
-    assert imgs["DEPLOYER_WEB_IMAGE"].endswith(f":sha-{COMMIT}")
+    assert imgs["RESOURCES_WEB_IMAGE"].endswith(f":sha-{COMMIT}")
     expected_basic = "Basic " + base64.b64encode(b"x-access-token:ghp_packages_read").decode("ascii")
     assert seen_token_auth == [expected_basic]
 
@@ -319,7 +319,8 @@ def test_factory_images_dispatch_nothing_when_every_image_and_environment_tag_is
         )
     assert dispatches == []
     assert imgs == build_stack_images("factory", COMMIT, owner="sFactory0")
-    assert {"DEPLOYER_WEB_IMAGE", "DEPLOYMENT_BACKEND_API_IMAGE", "DEPLOYMENT_BACKEND_WORKER_IMAGE"} <= set(imgs)
+    assert {"DEPLOYMENT_BACKEND_API_IMAGE", "DEPLOYMENT_BACKEND_WORKER_IMAGE", "T3_HOST_IMAGE"} <= set(imgs)
+    assert not {"DEPLOYER_WEB_IMAGE", "DASHBOARD_WEB_IMAGE"} & set(imgs)
     assert any("verified" in line for line in logs)
 
 

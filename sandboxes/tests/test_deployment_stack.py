@@ -229,9 +229,9 @@ def test_waiting_build_run_refreshes_once_and_continues_host_and_vercel(tmp_path
 
     checkpoint = WaitingCheckpoint.create(
         wait_kind="build", kind="deployer", stack="core-deployment", commit=COMMIT,
-        plan={"components": {"deployer-web": {"reference": "ghcr.io/acme/software-factory-deployer-web:input-abc"}}},
+        plan={"components": {"deployment-backend-worker": {"reference": "ghcr.io/acme/software-factory-deployment-backend-worker:input-abc"}}},
         workflow_file="images.yml", workflow_dispatched_at="2026-12-20T00:00:00Z",
-        artifact_components=["deployer-web"],
+        artifact_components=["deployment-backend-worker"],
     )
     calls = []
 
