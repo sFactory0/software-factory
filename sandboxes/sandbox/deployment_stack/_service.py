@@ -143,7 +143,7 @@ def _default_vercel_release(
         cp = _vercel_checkpoint(data, commit=commit, previous=checkpoint, error=message, refreshed_at=now)
         log(f"Vercel Deployment Dashboard: {state or 'waiting'}")
         return {"status": "waiting", "checkpoint": cp, "error": message}
-    result = service.deploy(commit, kinds=["deployer"], input_fingerprints=input_fingerprints)
+    result = service.deploy(commit, kinds=["deployer"], input_fingerprints=input_fingerprints, clear_absent=True)
     data = result.get("data") if isinstance(result, dict) and isinstance(result.get("data"), dict) else None
     if data is None:
         status = service.status()
