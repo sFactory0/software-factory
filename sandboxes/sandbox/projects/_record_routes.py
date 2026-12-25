@@ -15,6 +15,7 @@ from sandbox.config_store import (
     ConfigStoreError,
     ConfigStoreHTTPError,
 )
+from sandbox import secrets_store
 from sandbox.env_store import (
     fetch_vault_env_bundle,
     fetch_vault_git_identity,
@@ -186,7 +187,7 @@ def read_project_bundle(request: Request, repository: str | None = Query(default
     """
     own = _own_repository(request, repository)
     host_key = resolve_age_key()
-    if host_key is None:
+    if host_key is None and not secrets_store.enabled():
         raise HTTPException(
             status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
             detail="The Factory Host holds no configuration-store age key.",

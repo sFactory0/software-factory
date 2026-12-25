@@ -21,6 +21,7 @@ import tempfile
 from typing import Any
 import warnings
 
+from sandbox import secrets_store
 from sandbox.config_store import DEFAULT_CONFIG_REPO
 from sandbox.env_map import (
     env_map_without_staging,
@@ -179,6 +180,37 @@ def decrypt_sops_payload(ciphertext: str, age_private_key: str | None = None, ta
         if tmp_path.is_file():
             tmp_path.unlink()
 
+def _store_repository(repo_name: str, org_name: str | None) -> str:
+    """The `owner/repo` identity the Secrets Store keys by; the factory's one organization owns it (ADR 0219)."""
+    clean_repo = repo_name.strip().rstrip("/")
+    bare_repo = clean_repo.split("/", 1)[1] if "/" in clean_repo else clean_repo
+    return f"{resolve_gh_org(org_name)}/{bare_repo}"
+
+
+def _store_bundle(repo_name: str, org_name: str | None) -> dict[str, Any] | None:
+    """This repository's records from the Secrets Store, or None when it holds none (ADR 0241)."""
+    from sandbox import secrets_store
+    from sandbox.secrets_store import _bundle
+
+    client = secrets_store.open_client()
+    try:
+        bundle = client.bundle(_store_repository(repo_name, org_name))
+    finally:
+        client.close()
+    return None if _bundle.is_empty(bundle) else bundle
+
+
+def _store_file_text(repo_name: str, org_name: str | None, target_filename: str) -> str | None:
+    bundle = _store_bundle(repo_name, org_name)
+    if bundle is None:
+        return None
+    for kind in ("env", "file"):
+        text = (bundle.get(kind) or {}).get(target_filename)
+        if text is not None:
+            return text
+    return None
+
+
 def fetch_vault_env_raw(
     repo_name: str,
     org_name: str | None = None,
@@ -193,6 +225,8 @@ def fetch_vault_env_raw(
     """
     if is_staging_env_name(target_filename):
         raise ValueError("staging.env holds Staging Credentials and is not delivered; pull it explicitly by name.")
+    if secrets_store.enabled():
+        return _store_file_text(repo_name, org_name, target_filename)
     clean_repo = repo_name.strip().rstrip("/")
     bare_repo = clean_repo.split("/", 1)[1] if "/" in clean_repo else clean_repo
     resolved_org = resolve_gh_org(org_name)
@@ -251,6 +285,11 @@ def fetch_vault_env_bundle(
     if _reads_factory_api_bundle(age_key):
         bundle = _factory_api_bundle(repo_name)
         return None if bundle is None else {key: bundle[key] for key in ("env_map_content", "mappings", "files")}
+    if secrets_store.enabled():
+        from sandbox.secrets_store import _bundle
+
+        store_bundle = _store_bundle(repo_name, org_name)
+        return None if store_bundle is None else _bundle.launch_files(store_bundle)
     clean_repo = repo_name.strip().rstrip("/")
     bare_repo = clean_repo.split("/", 1)[1] if "/" in clean_repo else clean_repo
     resolved_org = resolve_gh_org(org_name)
@@ -293,6 +332,11 @@ def fetch_vault_git_identity(
     """
     if _reads_factory_api_bundle(age_key):
         return (_factory_api_bundle(repo_name) or {}).get("git_identity") or None
+    if secrets_store.enabled():
+        from sandbox.secrets_store import _bundle
+
+        store_bundle = _store_bundle(repo_name, org_name)
+        return None if store_bundle is None else _bundle.git_identity(store_bundle)
     return fetch_vault_env(repo_name=repo_name, org_name=org_name, gh_token=gh_token, age_key=age_key, env_repo_name=env_repo_name, target_filename="git.env")
 
 
