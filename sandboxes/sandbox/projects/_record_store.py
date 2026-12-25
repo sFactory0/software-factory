@@ -13,7 +13,9 @@ from __future__ import annotations
 import os
 from typing import TYPE_CHECKING
 
+from sandbox import secrets_store
 from sandbox.factory_db import FactoryDatabase
+from sandbox.secrets_store import _records as secrets_store_records
 from sandbox.factory_records import FactoryRecordStore, ImportReport
 
 if TYPE_CHECKING:
@@ -56,6 +58,28 @@ class ProjectRecordStore(FactoryRecordStore):
 
     def __init__(self, database: FactoryDatabase | str | os.PathLike[str]):
         super().__init__(database, PROJECT_ROOTS)
+
+    def read(self, path: str):
+        if secrets_store.enabled() and secrets_store_records.is_env_record_path(path):
+            return secrets_store_records.stored_read(path)
+        return super().read(path)
+
+    def write(self, path: str, content: bytes, message: str, *, expected_sha: str | None = None):
+        if secrets_store.enabled() and secrets_store_records.is_env_record_path(path):
+            return secrets_store_records.stored_write(path, content)
+        return super().write(path, content, message, expected_sha=expected_sha)
+
+    def delete(self, path: str, expected_sha: str, message: str) -> None:
+        if secrets_store.enabled() and secrets_store_records.is_env_record_path(path):
+            secrets_store_records.stored_delete(path)
+        super().delete(path, expected_sha, message)
+
+    def read_legacy(self, path: str):
+        """The Project Store's own row, for the retirement that removes it (ADR 0241)."""
+        return FactoryRecordStore.read(self, path)
+
+    def delete_legacy(self, path: str, expected_sha: str, message: str) -> None:
+        FactoryRecordStore.delete(self, path, expected_sha, message)
 
     def import_from(self, config: CentralConfigStore) -> ImportReport:
         """Copy the old config-store records and environments once, never overwriting a host record that differs."""

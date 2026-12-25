@@ -14,6 +14,7 @@ import pyrage
 from pyrage import x25519
 
 from sandbox import secrets_store
+from sandbox.config_store import StoredFile
 from sandbox.env_store import store_repository_id
 from sandbox.secrets_store import _bundle
 from sandbox.secrets_store._client import SecretsStoreClient, SecretsStoreError
@@ -28,6 +29,36 @@ class RecordError(Exception):
         super().__init__(detail)
         self.status = status
         self.detail = detail
+
+
+def is_env_record_path(path: str) -> bool:
+    """`env/<repo>/<file>` is held by the Secrets Store once it is enabled (ADR 0241)."""
+    parts = path.split("/")
+    return len(parts) == 3 and parts[0] == "env" and bool(parts[1]) and bool(parts[2])
+
+
+def _split(path: str) -> tuple[str, str]:
+    _, repo_name, name = path.split("/")
+    return store_repository_id(repo_name), name
+
+
+def stored_read(path: str) -> StoredFile | None:
+    repository, name = _split(path)
+    found = read_env_record(repository, name)
+    if found is None:
+        return None
+    return StoredFile(path=path, content=base64.b64decode(found["content"]), sha=found["sha"])
+
+
+def stored_write(path: str, content: bytes) -> StoredFile:
+    repository, name = _split(path)
+    result = write_env_record(repository, name, content, actor="factory-route")
+    return StoredFile(path=path, content=content, sha=result["sha"])
+
+
+def stored_delete(path: str) -> None:
+    del path
+    raise RecordError(409, "Env files are removed in the Secrets Dashboard.")
 
 
 def is_sops_document(content: bytes) -> bool:
