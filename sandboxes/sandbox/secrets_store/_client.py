@@ -124,3 +124,14 @@ class SecretsStoreClient:
 
 def open_client(environ: Mapping[str, str] | None = None) -> SecretsStoreClient:
     return SecretsStoreClient(settings_from_env(environ))
+
+
+def store_recipient() -> str | None:
+    """The Store's public recipient, which sandboxes' CLIs encrypt to (ADR 0241). None while no key is active."""
+    client = open_client()
+    try:
+        return client.recipient()
+    except SecretsStoreError:
+        return None
+    finally:
+        client.close()

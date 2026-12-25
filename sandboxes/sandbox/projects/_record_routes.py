@@ -18,7 +18,6 @@ from sandbox.config_store import (
 from sandbox import secrets_store
 from sandbox.secrets_store import _records as secrets_store_records
 from sandbox.env_store import (
-    store_repository_id,
     fetch_vault_env_bundle,
     fetch_vault_git_identity,
     resolve_age_key,
@@ -99,6 +98,8 @@ def _operator_only(request: Request) -> None:
 
 
 def _error(exc: Exception) -> HTTPException:
+    if isinstance(exc, secrets_store_records.RecordError):
+        return HTTPException(status_code=exc.status, detail=exc.detail)
     if isinstance(exc, ConfigStoreHTTPError):
         return HTTPException(
             status_code=status.HTTP_409_CONFLICT, detail="Project record changed."
@@ -211,31 +212,9 @@ def read_project_bundle(request: Request, repository: str | None = Query(default
     return _bundle_payload(bundle, identity)
 
 
-def _env_record(path: str) -> tuple[str, str] | None:
-    """(repository name, file name) for `env/<repo>/<file>`, the paths the Secrets Store holds (ADR 0241)."""
-    parts = PurePosixPath(path).parts
-    if len(parts) == 3 and parts[0] == "env":
-        return parts[1], parts[2]
-    return None
-
-
-def _store_error(exc: Exception) -> HTTPException:
-    status_code = getattr(exc, "status", status.HTTP_502_BAD_GATEWAY)
-    return HTTPException(status_code=status_code, detail=getattr(exc, "detail", str(exc)))
-
-
 @router.get("/api/project-records/{path:path}")
 def read_record(request: Request, path: str) -> dict:
     _record_parts(request, path)
-    env_record = _env_record(path)
-    if env_record is not None and secrets_store.enabled():
-        try:
-            stored_env = secrets_store_records.read_env_record(store_repository_id(env_record[0]), env_record[1])
-        except secrets_store_records.RecordError as exc:
-            raise _store_error(exc) from None
-        if stored_env is None:
-            raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Project record was not found.")
-        return stored_env
     try:
         stored = _store().read(path)
     except Exception as exc:  # noqa: BLE001 - map every store failure to one API error
@@ -262,21 +241,13 @@ def write_record(request: Request, path: str, payload: RecordWritePayload) -> di
             status_code=status.HTTP_400_BAD_REQUEST,
             detail="Record content is not valid base64.",
         ) from None
-    env_record = _env_record(path)
-    if env_record is not None and secrets_store.enabled():
-        try:
-            return secrets_store_records.write_env_record(
-                store_repository_id(env_record[0]), env_record[1], content, actor="factory-route"
-            )
-        except secrets_store_records.RecordError as exc:
-            raise _store_error(exc) from None
     try:
         stored = _store().write(
             path, content, "Write Project record", expected_sha=payload.expected_sha
         )
     except Exception as exc:  # noqa: BLE001 - map every store failure to one API error
         raise _error(exc) from None
-    return {"path": stored.path, "sha": stored.sha, "size": stored.size}
+    return {"path": stored.path, "sha": stored.sha, "size": len(content)}
 
 
 @router.delete(
@@ -284,11 +255,6 @@ def write_record(request: Request, path: str, payload: RecordWritePayload) -> di
 )
 def delete_record(request: Request, path: str, payload: RecordDeletePayload) -> None:
     _record_parts(request, path)
-    if _env_record(path) is not None and secrets_store.enabled():
-        raise HTTPException(
-            status_code=status.HTTP_409_CONFLICT,
-            detail="Env files are removed in the Secrets Dashboard.",
-        )
     try:
         _store().delete(path, payload.expected_sha, "Delete Project record")
     except Exception as exc:  # noqa: BLE001 - map every store failure to one API error
@@ -309,9 +275,11 @@ def retire_env_records(request: Request) -> dict:
         if entry.get("type") == "blob" and str(entry.get("path", "")).startswith("env/")
     ]
     try:
-        return secrets_store_records.retire_env_records(paths, store_read=store.read, store_delete=store.delete)
+        return secrets_store_records.retire_env_records(
+            paths, store_read=store.read_legacy, store_delete=store.delete_legacy
+        )
     except secrets_store_records.RecordError as exc:
-        raise _store_error(exc) from None
+        raise _error(exc) from None
 
 
 @router.post("/api/project-records/import")

@@ -26,6 +26,13 @@ def _display_names(repo: str, name: str, store: Any) -> list[str]:
         from sandbox.staging_env import read_staging_env
 
         return sorted(read_staging_env(store, repo).values)
+    from sandbox import secrets_store
+
+    if secrets_store.enabled():
+        # The Secrets Store holds plain text: names only leave this function (ADR 0241).
+        from sandbox.secrets_store._envtext import parse as parse_text
+
+        return sorted(parse_text(ciphertext))
     key = resolve_age_key()
     plaintext = decrypt_sops_payload(
         ciphertext, age_private_key=key, target_filename=name
