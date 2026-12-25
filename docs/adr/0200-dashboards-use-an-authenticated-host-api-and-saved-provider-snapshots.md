@@ -1,5 +1,7 @@
 # The Dashboards Use an Authenticated Host API and Saved Provider Snapshots
 
+> **Amended by [ADR 0241](0241-core-secrets-stack-and-secrets-store.md)** (2026-12-25): the host API origin adds a `/secrets-api/*` route to the Secrets Store API. Its backup download uses a scoped grant, as the other bulk paths do.
+
 **Status**: Accepted and implemented 2026-12-13; live cutover verified 2026-12-13; decision 7 amended by [ADR 0203](0203-vercel-dashboards-deploy-through-the-vercel-cli.md); amended 2026-12-16 so each Vercel dashboard is released by its own stack; **amended 2026-12-20**: the Factory Host dashboard web fallbacks are retired and `modal-sandbox infra deployer` is refused, and deployment jobs/runs persist durable waiting checkpoints advanced only by explicit Refresh. The release submission used Vercel CLI source upload because the connected Vercel account had no GitHub Login Connection; see Live verification. Amends [ADR 0199](0199-manual-external-data-refresh-and-direct-bulk-transfers.md)'s implementation gaps and [ADR 0111](0111-factory-host-backend-and-sqlite-state.md)'s dashboard serving assumption.
 
 ## Context

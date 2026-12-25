@@ -1,5 +1,7 @@
 # Staging Credentials Are Encrypted to a Key Project Sandboxes Do Not Hold
 
+> **Amended by [ADR 0241](0241-core-secrets-stack-and-secrets-store.md)** (2026-12-25): `staging.env` is encrypted under the Secrets Store key, and the separate Staging Key retires. Project sandboxes still hold no key.
+
 **Status**: Accepted and implemented; rolled out 2026-12-05 (tracking issue #296, design question #302). Extends [ADR 0136](0136-staging-credentials-are-delivered-only-to-the-staging-environment.md) and [ADR 0153](0153-provisioning-has-one-path-and-staging-credentials-have-one-home.md), whose decision 7 supplies the delivery rule reused here. Builds on [ADR 0093](0093-central-config-store-and-dashboard-scratchpad.md). Applies [ADR 0148](0148-factory-facts-are-declared-once-in-tables.md) (principle 12 of `VISION.md`) and realizes principle 6 and principle 11. **Amended by**: [ADR 0182](0182-project-environments-live-in-the-project-store.md) — `staging.env` now lives in the Project Store; the Staging Key rule is unchanged.
 
 **Amended by**: [ADR 0208](0208-project-sandboxes-hold-no-age-key.md), decision 1 (project sandboxes hold no age private key).
