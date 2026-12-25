@@ -217,6 +217,9 @@ class AgentConfigStateMixin:
             stored = dumped["sections"]
             effective, _ = resolve(defaults, stored, dumped["writing_delta"])
             candidate = dict(defaults if replace else effective)
+            if replace and "models" not in sections:
+                # A replace that omits models keeps the stored catalog: its writing delta, Builder record and notice (ADR 0235 decision 1).
+                candidate["models"] = effective["models"]
             candidate.update(sections)
             if not replace and "writing_model" not in sections:
                 candidate["writing_model"] = normalize_legacy_writing_model(
@@ -228,8 +231,9 @@ class AgentConfigStateMixin:
                     # A retired selection (such as MiMo) stays in writing_model until replaced without blocking unrelated section saves.
                     candidate["writing_model"] = defaults["writing_model"]
             parsed = validate_document(candidate)
-            # Any save that changes the catalog (a models save, a replace, or an explicit import delta) is a models save.
-            saves_models = replace or "models" in sections or writing_delta is not None
+            # Any save that changes the catalog (a models save or an explicit import delta) is a models save. A replace that
+            # omits models keeps the stored catalog, so it is not one.
+            saves_models = "models" in sections or writing_delta is not None
             if writing_delta is not None:
                 delta = WritingDelta(**writing_delta)
             elif saves_models:
@@ -245,8 +249,15 @@ class AgentConfigStateMixin:
                 parsed, delta.hidden, defaults["writing_model"]["selected"], saved_selection,
                 carries_saved_selection=replace or ("models" in sections and "writing_model" not in sections),
             )
+            # A replace that omits models keeps the stored models record as saved, so its default hash and saved time stay
+            # and no default-changed flag clears silently (ADR 0155 decision 3).
+            keeps_models = "models" not in sections
             records = {} if replace else dict(stored)
+            if replace and keeps_models and "models" in stored:
+                records["models"] = stored["models"]
             for name in parsed if replace else sections:
+                if keeps_models and name == "models":
+                    continue
                 record = custom_record(stored_view(name, parsed[name]), stored_view(name, defaults[name]), stored.get(name))
                 if record is None:
                     records.pop(name, None)

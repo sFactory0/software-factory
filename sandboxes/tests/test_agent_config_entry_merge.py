@@ -437,3 +437,60 @@ def test_a_pinned_override_stays_an_override_across_a_full_save(tmp_path, monkey
     assert [row.id for row in stored.writing_delta.overrides] == ["codex-luna"]
     assert stored.writing_delta.additions == []
     assert store.get_agent_config()[0]["models"] == effective["models"]
+
+
+# --- A replace that omits models keeps the stored catalog (#919) -----------------------------------------------------
+
+def _customize_catalog(store) -> None:
+    """An override of claude-haiku, an addition, codex-luna and opencode-go-deepseek hidden, and a Builder label."""
+    builder = load_default()["models"]["builder"]
+    store.save_agent_config({"models": {"builder": [{**builder[0], "label": "Mine"}, *builder[1:]], "writing": _legacy_copy()}})
+
+
+def test_a_replace_that_omits_models_keeps_the_stored_override_addition_and_hides(tmp_path):
+    store = FactoryStateStore(db_path=tmp_path / "factory.db")
+    _customize_catalog(store)
+    before = store.get_writing_delta()
+    assert [row["id"] for row in before["overrides"]] == ["claude-haiku"]
+    assert [row["id"] for row in before["additions"]] == ["custom"]
+    assert before["hidden"] == ["codex-luna", "opencode-go-deepseek"]
+
+    store.save_agent_config({"prompts": {"issue_improvement_prompt": "Operator prompt"}}, replace=True)
+
+    assert store.get_writing_delta() == before
+    effective = store.get_agent_config()[0]["models"]["writing"]
+    assert [row["id"] for row in effective] == ["antigravity-helium", "claude-haiku", "custom"]
+    assert effective[1]["label"] == "Mine"
+
+
+def test_a_replace_that_omits_models_keeps_the_builder_record_unchanged(tmp_path):
+    store = FactoryStateStore(db_path=tmp_path / "factory.db")
+    _customize_catalog(store)
+    before = _stored(store).sections["models"]
+
+    store.save_agent_config({"prompts": {"issue_improvement_prompt": "Operator prompt"}}, replace=True)
+
+    assert _stored(store).sections["models"] == before
+    assert store.get_agent_config()[0]["models"]["builder"][0]["label"] == "Mine"
+
+
+def test_a_replace_that_omits_models_keeps_the_reappeared_notice(tmp_path):
+    store = FactoryStateStore(db_path=tmp_path / "factory.db")
+    _legacy_full_copy(store, _legacy_copy())
+    store.get_agent_config()
+    assert store.get_models_reappeared() == REAPPEARED
+
+    store.save_agent_config({"prompts": {"issue_improvement_prompt": "Operator prompt"}}, replace=True)
+
+    assert store.get_models_reappeared() == REAPPEARED
+
+
+def test_naming_models_in_a_replace_still_applies_the_catalog(tmp_path):
+    store = FactoryStateStore(db_path=tmp_path / "factory.db")
+    _customize_catalog(store)
+    models = load_default()["models"]
+
+    store.save_agent_config({"models": {"builder": models["builder"], "writing": _without("codex-luna")}}, replace=True)
+
+    assert store.get_writing_delta() == {"overrides": [], "additions": [], "hidden": ["codex-luna"]}
+    assert store.get_agent_config()[0]["models"]["builder"] == models["builder"]

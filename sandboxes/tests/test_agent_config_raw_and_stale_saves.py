@@ -9,6 +9,7 @@ from fastapi.testclient import TestClient
 
 from sandbox.agent_config import _routes, _state
 from sandbox.agent_config._core import load_default, section_hash
+from sandbox.agent_config._models import AgentConfigRecord, CustomizedSection
 from sandbox.apps._store import FactoryStateStore
 
 pytestmark = pytest.mark.slow_sandbox
@@ -306,3 +307,78 @@ def test_the_base_hash_is_the_hash_of_the_built_in_writing_catalog_and_moves_on_
     after = client.get("/api/agent-config").json()["writing_base_hash"]
     assert after == section_hash(_state.load_default()["models"]["writing"])
     assert after != before
+
+
+# --- A replace that omits models keeps the stored catalog (#919) -----------------------------------------------------
+
+def test_a_replace_that_omits_models_keeps_the_stored_catalog_and_applies_the_named_prompts(tmp_path, monkeypatch):
+    store = FactoryStateStore(db_path=tmp_path / "factory.db")
+    _customized(store)
+    client = _client(monkeypatch, store)
+    before = client.get("/api/agent-config").json()
+    delta = store.get_writing_delta()
+
+    saved = client.put("/api/agent-config", json={"sections": {"prompts": PROMPT}, "replace": True})
+
+    assert saved.status_code == 200
+    assert store.get_writing_delta() == delta
+    assert saved.json()["document"]["models"] == before["document"]["models"]
+    assert saved.json()["document"]["prompts"] == PROMPT
+
+
+def test_a_replace_that_omits_models_still_resets_the_other_unnamed_sections(tmp_path, monkeypatch):
+    store = FactoryStateStore(db_path=tmp_path / "factory.db")
+    store.save_agent_config({"prompts": {"issue_improvement_prompt": "Stored prompt"}})
+    _customized(store)
+    client = _client(monkeypatch, store)
+
+    saved = client.put("/api/agent-config", json={
+        "sections": {"writing_model": {"selected": "antigravity-helium"}}, "replace": True,
+    })
+
+    assert saved.status_code == 200
+    assert saved.json()["document"]["prompts"] == load_default()["prompts"]
+
+
+def _stored_models(store) -> CustomizedSection:
+    with store._tx(read_only=True) as conn:
+        return store._db_get_singleton(conn, "agent_config", AgentConfigRecord).sections["models"]
+
+
+def test_a_replace_that_omits_models_keeps_the_stored_models_record_exactly_as_saved(tmp_path):
+    store = FactoryStateStore(db_path=tmp_path / "factory.db")
+    builder = load_default()["models"]["builder"]
+    # A Builder record saved before the schema gained a field: the replace keeps it as saved, without re-deriving its hash.
+    older = {key: value for key, value in builder[0].items() if key != "default_thought_level"}
+    record = CustomizedSection(content={"builder": [older, *builder[1:]]}, default_hash="old", saved_at="2026-01-01T00:00:00Z")
+    with store._tx() as conn:
+        store._db_put_singleton(conn, "agent_config", AgentConfigRecord(
+            migrated=True, entry_deltas_migrated=True, sections={"models": record},
+        ))
+    before = _stored_models(store)
+
+    store.save_agent_config({"prompts": PROMPT}, replace=True)
+
+    assert _stored_models(store) == before
+
+
+def test_a_replace_that_names_models_still_needs_the_base_hash_and_applies_the_catalog(tmp_path, monkeypatch):
+    store = FactoryStateStore(db_path=tmp_path / "factory.db")
+    client = _client(monkeypatch, store)
+    view = _view(client)
+    models = {
+        "builder": view["document"]["models"]["builder"],
+        "writing": [row for row in view["document"]["models"]["writing"] if row["id"] != "codex-luna"],
+    }
+
+    refused = client.put("/api/agent-config", json={"sections": {"models": models}, "replace": True})
+
+    assert refused.status_code == 428
+    assert store.get_writing_delta() == {"overrides": [], "additions": [], "hidden": []}
+
+    saved = client.put("/api/agent-config", json={
+        "sections": {"models": models}, "replace": True, "base_writing_hash": view["base"],
+    })
+
+    assert saved.status_code == 200
+    assert store.get_writing_delta() == {"overrides": [], "additions": [], "hidden": ["codex-luna"]}
