@@ -39,6 +39,18 @@ class Stub:
         return self.waits.pop(0)
 
 
+class StubWithoutCodeField(Stub):
+    """An SDK whose TokenFlowCreate response has no ``code`` attribute at all."""
+
+    async def TokenFlowCreate(self, request):
+        self.create_calls.append(request)
+        return SimpleNamespace(
+            web_url="https://modal.com/token-flow/tf-test",
+            token_flow_id="tf-test",
+            wait_secret="wait-secret",
+        )
+
+
 def install(monkeypatch, stub):
     seen_servers = []
 
@@ -107,6 +119,29 @@ def test_an_absent_code_is_not_published(monkeypatch):
 
     assert urls == ["https://modal.com/token-flow/tf-test"]
     assert codes == []
+
+
+def test_an_sdk_without_the_code_field_still_publishes_the_url(monkeypatch):
+    stub = StubWithoutCodeField(
+        [
+            SimpleNamespace(
+                timeout=False,
+                token_id="ak-test",
+                token_secret="as-test",
+                workspace_username="acme",
+            )
+        ]
+    )
+    install(monkeypatch, stub)
+    urls, codes = [], []
+
+    token = ModalTokenFlow().run(
+        urls.append, lambda: False, 60, publish_code=codes.append
+    )
+
+    assert urls == ["https://modal.com/token-flow/tf-test"]
+    assert codes == []
+    assert (token.token_id, token.token_secret) == ("ak-test", "as-test")
 
 
 def test_an_empty_completion_is_an_error_not_an_empty_token(monkeypatch):

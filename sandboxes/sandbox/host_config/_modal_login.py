@@ -95,7 +95,7 @@ class ModalTokenFlow:
             )
             # The confirmation code is not a credential: Modal's CLI prints it for the same confirmation step. It is
             # published first, because the attempt turns "waiting" (and start() returns) only when the URL is published.
-            if publish_code is not None and created.code:
+            if publish_code is not None and getattr(created, "code", ""):
                 publish_code(created.code)
             publish_url(created.web_url)
             while not stop():
