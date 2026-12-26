@@ -18,14 +18,30 @@ def _field(item, name: str):
 
 def live_backend_commit(job) -> str | None:
     """The Factory Backend commit a finished job left running, or None when its record does not name one."""
+    if job.recovery_outcome in {"restored", "failed"}:
+        return job.previous_commit  # an operator verified that the earlier revision is the one running
     if job.dashboard_only:
-        return job.commit  # never replaces the backend; its backend-verify confirms the record's commit
+        # A dashboard-only run keeps the backend it verified and records that commit as previous_commit; legacy
+        # records have no previous_commit here, so they name their record commit.
+        return job.previous_commit or job.commit
     outcomes = [item for item in (job.component_outcomes or []) if _field(item, "component") == "factory-backend"]
     if not outcomes:
         return None
     if _field(outcomes[-1], "action") == "unchanged":
         return job.previous_commit  # an unchanged backend keeps running the commit it was already on
     return job.commit
+
+
+def _leaves_backend_running(job) -> bool:
+    """Ready and partial jobs leave their backend running. A failed job does when it verified that backend and no
+    rollback replaced it. A rolled-back candidate runs the accepted commit, and a rollback-waiting candidate's
+    checkpoint names that accepted commit rather than its own."""
+    if job.status in LIVE_STATUSES:
+        return True
+    if job.status != "failed" or not job.backend_verified or job.recovery_outcome == "rolled_back":
+        return False
+    checkpoint = job.waiting_checkpoint
+    return checkpoint is None or _field(checkpoint, "commit") == job.commit
 
 
 def recorded_deployment(store, deploy_id: str):
@@ -36,7 +52,7 @@ def recorded_deployment(store, deploy_id: str):
             break
         earlier.append(job)
     for job in reversed(earlier):
-        if job.status in LIVE_STATUSES:
+        if _leaves_backend_running(job):
             return job.deploy_id, live_backend_commit(job)
     return None
 

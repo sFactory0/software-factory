@@ -52,7 +52,18 @@ def test_verified_backend_cannot_be_rolled_back_by_dashboard_recovery(monkeypatc
     runtime.stop_backend.assert_not_called()
 
 
-VALUES = {"APPS_BASE_DOMAIN": "apps.example.com", "WEB_UI_USERNAME": "user", "WEB_UI_PASSWORD": "password"}
+def test_interrupted_dashboard_only_build_clears_once_its_live_backend_is_recorded(monkeypatch):
+    runtime = Mock()
+    runtime.version.return_value = {"commit": OLD}
+    monkeypatch.setattr(_recovery, "DeploymentRuntime", lambda log: runtime)
+    monkeypatch.setattr(_recovery, "_wait_dashboard", lambda values, commit, **kwargs: ({}, {}))
+    # A dashboard-only retry records the live commit it verified as previous_commit before its release starts.
+    interrupted = record(dashboard_only=True, status="building")
+    assert _recovery._recover_dashboard(interrupted, {}, "failed") == "failed"
+    runtime.verify_backend.assert_not_called()
+
+
+VALUES ={"APPS_BASE_DOMAIN": "apps.example.com", "WEB_UI_USERNAME": "user", "WEB_UI_PASSWORD": "password"}
 
 
 def test_dashboard_state_reads_host_api_version_without_host_fallback_health(monkeypatch):

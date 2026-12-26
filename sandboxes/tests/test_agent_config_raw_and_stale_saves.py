@@ -74,7 +74,7 @@ def test_a_raw_delta_round_trips_without_changing_the_stored_state(tmp_path, mon
     before = client.get("/api/agent-config").json()
     stored_before = store.get_writing_delta()
 
-    saved = client.put("/api/agent-config", json={"yaml": before["yaml"]})
+    saved = client.put("/api/agent-config", json={"yaml": before["yaml"], "base_writing_hash": before["writing_base_hash"]})
 
     assert saved.status_code == 200
     assert store.get_writing_delta() == stored_before
@@ -219,17 +219,71 @@ def test_a_save_that_leaves_the_catalog_alone_is_not_refused_from_a_stale_view(t
     assert store.get_writing_delta()["hidden"] == []
 
 
+@pytest.mark.parametrize("other_session", ["hide", "addition"])
+@pytest.mark.parametrize("channel", ["sections", "yaml"])
+def test_a_full_catalog_save_stale_by_another_sessions_hide_or_addition_is_refused_and_stores_nothing(
+    tmp_path, monkeypatch, channel, other_session
+):
+    """The base covers the stored delta, so a hide (restored by the save) or an addition (deleted by it) saved elsewhere is kept (#937)."""
+    store = FactoryStateStore(db_path=tmp_path / "factory.db")
+    client = _client(monkeypatch, store)
+    stale = _view(client)
+    built_in = load_default()["models"]["writing"]
+    if other_session == "hide":
+        _save_writing(store, [row for row in built_in if row["id"] != "codex-luna"])
+    else:
+        _save_writing(store, [*built_in, {**_entry("codex-luna"), "id": "custom", "model": "custom-model"}])
+    stored_before = store.get_writing_delta()
+
+    if channel == "sections":
+        payload = {"sections": {"models": stale["document"]["models"]}, "base_writing_hash": stale["base"]}
+    else:
+        payload = {"yaml": pyyaml.safe_dump(stale["document"], sort_keys=False), "base_writing_hash": stale["base"]}
+    refused = client.put("/api/agent-config", json=payload)
+
+    assert refused.status_code == 409
+    assert store.get_writing_delta() == stored_before
+
+
+def test_a_stale_delta_form_yaml_save_is_refused_and_validate_reports_the_same_refusal(tmp_path, monkeypatch):
+    store = FactoryStateStore(db_path=tmp_path / "factory.db")
+    client = _client(monkeypatch, store)
+    stale = client.get("/api/agent-config").json()
+    _save_writing(store, [row for row in load_default()["models"]["writing"] if row["id"] != "codex-luna"])
+    payload = {"yaml": stale["yaml"], "base_writing_hash": stale["writing_base_hash"]}
+
+    refused = client.put("/api/agent-config", json=payload)
+
+    # The stale delta would restore the hide another session saved, so it is refused and nothing is stored (#937).
+    assert refused.status_code == 409
+    assert store.get_writing_delta()["hidden"] == ["codex-luna"]
+    assert client.post("/api/agent-config/validate", json=payload).json() == _models_refusal(refused.json()["detail"])
+
+
+def test_a_delta_form_yaml_save_that_names_no_base_is_refused_as_precondition_required(tmp_path, monkeypatch):
+    store = FactoryStateStore(db_path=tmp_path / "factory.db")
+    client = _client(monkeypatch, store)
+    _customized(store)
+    stored_before = store.get_writing_delta()
+
+    refused = client.put("/api/agent-config", json={"yaml": client.get("/api/agent-config").json()["yaml"]})
+
+    assert refused.status_code == 428
+    assert store.get_writing_delta() == stored_before
+
+
 # --- S4: validate refuses exactly what save refuses ---------------------------------------------------------------
 
 def test_validate_refuses_an_unknown_selection_exactly_when_save_refuses_it(tmp_path, monkeypatch):
     store = FactoryStateStore(db_path=tmp_path / "factory.db")
     client = _client(monkeypatch, store)
-    raw = pyyaml.safe_load(client.get("/api/agent-config").json()["yaml"])
+    view = client.get("/api/agent-config").json()
+    raw = pyyaml.safe_load(view["yaml"])
     raw["writing_model"] = {"selected": "retired-model"}
     text = pyyaml.safe_dump(raw, sort_keys=False)
 
-    validated = client.post("/api/agent-config/validate", json={"yaml": text}).json()
-    saved = client.put("/api/agent-config", json={"yaml": text})
+    validated = client.post("/api/agent-config/validate", json={"yaml": text, "base_writing_hash": view["writing_base_hash"]}).json()
+    saved = client.put("/api/agent-config", json={"yaml": text, "base_writing_hash": view["writing_base_hash"]})
 
     assert validated["valid"] is False
     assert validated["errors"][0]["path"] == "writing_model.selected"
@@ -243,12 +297,14 @@ def test_validate_accepts_a_saved_selection_that_falls_back_exactly_when_save_ac
     _deploy(monkeypatch, lambda changed: changed["models"].__setitem__(
         "writing", [row for row in changed["models"]["writing"] if row["id"] != "opencode-go-deepseek"]))
     client = _client(monkeypatch, store)
-    raw = pyyaml.safe_load(client.get("/api/agent-config").json()["yaml"])
+    view = client.get("/api/agent-config").json()
+    raw = pyyaml.safe_load(view["yaml"])
     raw["writing_model"] = {"selected": "opencode-go-deepseek", "effort": "high"}
     text = pyyaml.safe_dump(raw, sort_keys=False)
+    base = view["writing_base_hash"]
 
-    assert client.post("/api/agent-config/validate", json={"yaml": text}).json() == {"valid": True, "errors": []}
-    saved = client.put("/api/agent-config", json={"yaml": text})
+    assert client.post("/api/agent-config/validate", json={"yaml": text, "base_writing_hash": base}).json() == {"valid": True, "errors": []}
+    saved = client.put("/api/agent-config", json={"yaml": text, "base_writing_hash": base})
 
     assert saved.status_code == 200
     assert saved.json()["document"]["writing_model"]["selected"] == "antigravity-helium"
@@ -258,17 +314,46 @@ def test_validate_accepts_a_saved_selection_that_falls_back_exactly_when_save_ac
 def test_validate_refuses_a_raw_delta_that_hides_the_built_in_default_exactly_when_save_refuses_it(tmp_path, monkeypatch):
     store = FactoryStateStore(db_path=tmp_path / "factory.db")
     client = _client(monkeypatch, store)
-    raw = pyyaml.safe_load(client.get("/api/agent-config").json()["yaml"])
+    view = client.get("/api/agent-config").json()
+    raw = pyyaml.safe_load(view["yaml"])
     raw["models"]["writing"]["hidden"] = ["antigravity-helium"]
     text = pyyaml.safe_dump(raw, sort_keys=False)
+    base = view["writing_base_hash"]
 
-    validated = client.post("/api/agent-config/validate", json={"yaml": text}).json()
-    saved = client.put("/api/agent-config", json={"yaml": text})
+    validated = client.post("/api/agent-config/validate", json={"yaml": text, "base_writing_hash": base}).json()
+    saved = client.put("/api/agent-config", json={"yaml": text, "base_writing_hash": base})
 
     assert validated["valid"] is False
     assert "cannot be removed" in validated["errors"][0]["message"]
     assert saved.status_code == 400
     assert store.get_writing_delta()["hidden"] == []
+
+
+def _models_refusal(message: str) -> dict:
+    """The validation result for a Writing Model catalog refusal, as validate reports it (#936)."""
+    return {"valid": False, "errors": [{"section": "models", "path": "models.writing", "message": message}]}
+
+
+def test_validate_refuses_a_full_catalog_without_or_with_a_stale_base_exactly_when_save_refuses_it(tmp_path, monkeypatch):
+    store = FactoryStateStore(db_path=tmp_path / "factory.db")
+    client = _client(monkeypatch, store)
+    view = _view(client)
+    text = pyyaml.safe_dump(view["document"], sort_keys=False)
+
+    assert client.post("/api/agent-config/validate", json={"yaml": text, "base_writing_hash": view["base"]}).json() == {
+        "valid": True, "errors": [],
+    }
+    no_base = client.post("/api/agent-config/validate", json={"yaml": text}).json()
+    no_base_save = client.put("/api/agent-config", json={"yaml": text})
+    assert no_base_save.status_code == 428
+    assert no_base == _models_refusal(no_base_save.json()["detail"])
+
+    _save_writing(store, [row for row in load_default()["models"]["writing"] if row["id"] != "codex-luna"])
+    stale = client.post("/api/agent-config/validate", json={"yaml": text, "base_writing_hash": view["base"]}).json()
+    stale_save = client.put("/api/agent-config", json={"yaml": text, "base_writing_hash": view["base"]})
+    assert stale_save.status_code == 409
+    assert stale == _models_refusal(stale_save.json()["detail"])
+    assert store.get_writing_delta()["hidden"] == ["codex-luna"]
 
 
 # --- S2: a stored addition that a new built-in entry matches is reported until the table saves it -----------------
@@ -296,17 +381,26 @@ def test_an_addition_that_a_new_built_in_entry_matches_is_reported_until_the_tab
     assert delta["additions"] == []
 
 
-def test_the_base_hash_is_the_hash_of_the_built_in_writing_catalog_and_moves_on_deploy(tmp_path, monkeypatch):
+def test_the_base_hash_covers_the_built_in_catalog_and_the_stored_delta_and_moves_on_either(tmp_path, monkeypatch):
     store = FactoryStateStore(db_path=tmp_path / "factory.db")
     client = _client(monkeypatch, store)
+    empty = {"overrides": [], "additions": [], "hidden": []}
     before = client.get("/api/agent-config").json()["writing_base_hash"]
-    assert before == section_hash(load_default()["models"]["writing"])
+    assert before == section_hash({"built_in": load_default()["models"]["writing"], "delta": empty})
+
+    # A save that leaves the catalog alone keeps the base, so a stale view can still save other sections.
+    store.save_agent_config({"prompts": PROMPT})
+    assert client.get("/api/agent-config").json()["writing_base_hash"] == before
+
+    _customized(store)
+    after_delta = client.get("/api/agent-config").json()["writing_base_hash"]
+    assert after_delta != before
+    assert after_delta == section_hash({"built_in": load_default()["models"]["writing"], "delta": store.get_writing_delta()})
 
     _deploy(monkeypatch, lambda changed: changed["models"]["writing"].append(_newcomer()))
-
-    after = client.get("/api/agent-config").json()["writing_base_hash"]
-    assert after == section_hash(_state.load_default()["models"]["writing"])
-    assert after != before
+    after_deploy = client.get("/api/agent-config").json()["writing_base_hash"]
+    assert after_deploy not in {before, after_delta}
+    assert after_deploy == section_hash({"built_in": _state.load_default()["models"]["writing"], "delta": store.get_writing_delta()})
 
 
 # --- A replace that omits models keeps the stored catalog (#919) -----------------------------------------------------
