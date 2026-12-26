@@ -70,8 +70,11 @@ def _sandbox_list(client=None, app_id=None):
     return []
 
 
-def _patched_modal(list_side_effect=_sandbox_list, client_errors=None):
-    """Patches the profile source and Modal clients; returns the patches to enter together."""
+def _patched_modal(list_side_effect=_sandbox_list, client_errors=None, profile_list_error=None):
+    """Patches the profile source and Modal clients; returns the patches to enter together.
+
+    `profile_list_error` makes every read of the profile list raise that error, as an unreadable configuration does.
+    """
     def from_credentials(token_id, token_secret):
         if client_errors and token_id in client_errors:
             raise RuntimeError(client_errors[token_id])
@@ -80,9 +83,10 @@ def _patched_modal(list_side_effect=_sandbox_list, client_errors=None):
     # The unscoped (all-Apps) listing enumerates the Environment's live Apps first; one App stands in for them all.
     environment = MagicMock()
     environment.apps.list.return_value = [MagicMock(app_id="ap-1")]
+    profile_source = {"side_effect": profile_list_error} if profile_list_error else {"return_value": PROFILES}
     return [
-        patch("sandbox.profiles.load_profiles_config", return_value=PROFILES),
-        patch("sandbox._profile_listing.load_profiles_config", return_value=PROFILES),
+        patch("sandbox.profiles.load_profiles_config", **profile_source),
+        patch("sandbox._profile_listing.load_profiles_config", **profile_source),
         patch("modal.Client.from_credentials", side_effect=from_credentials),
         patch("modal.Environment.from_context", return_value=environment),
         patch("modal.Sandbox.list", side_effect=list_side_effect),
@@ -140,3 +144,33 @@ def test_profile_status_is_reported_only_for_profile_all(client):
 
     assert response.status_code == 400
     assert "profile=all" in response.json()["detail"]
+
+
+def test_unreadable_profile_list_is_one_named_all_error_and_the_response_is_200(client):
+    """Both reads of the profile list raise: the listing answers 200 with one `all` entry that names the error once."""
+    response = _get(
+        client,
+        "/api/sandboxes?profile=all&include_profile_status=true",
+        _patched_modal(profile_list_error=RuntimeError("profile list unreadable")),
+    )
+
+    assert response.status_code == 200
+    assert response.json() == {
+        "sandboxes": [],
+        "profiles": [{"profile": "all", "status": "error", "error": "profile list unreadable", "rows": 0}],
+    }
+
+
+def test_profile_list_unreadable_at_the_status_read_is_named_once(client):
+    """beta's client cannot be built and its status read then fails: the `all` entry names the failure once."""
+    patches = _patched_modal(client_errors={"ak-beta": "bad token"}) + [
+        patch("sandbox._profile_listing.get_profile_status", side_effect=RuntimeError("profile list unreadable")),
+    ]
+    response = _get(client, "/api/sandboxes?profile=all&include_profile_status=true", patches)
+
+    assert response.status_code == 200
+    body = response.json()
+    assert [entry for entry in body["profiles"] if entry["profile"] == "all"] == [
+        {"profile": "all", "status": "error", "error": "profile list unreadable", "rows": 0},
+    ]
+    assert [row["id"] for row in body["sandboxes"]] == ["sb-alpha"]
