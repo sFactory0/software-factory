@@ -15,7 +15,8 @@ FROM python:3.12-slim AS backend-base
 ENV PYTHONDONTWRITEBYTECODE=1 \
     PYTHONUNBUFFERED=1 \
     PYTHONPATH=/app/sandboxes \
-    AGY_CLI_DISABLE_AUTO_UPDATE=1
+    AGY_CLI_DISABLE_AUTO_UPDATE=1 \
+    OPENCODE_DISABLE_AUTOUPDATE=1
 
 RUN apt-get update && apt-get install -y --no-install-recommends \
     curl \

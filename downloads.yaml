@@ -104,11 +104,13 @@ resources:
     used_by: [sandbox-image, openshell-image, factory-backend, t3-host]
     notes: >-
       The npm package that the official OpenCode installer (opencode.ai/v2/install)
-      downloads, pinned to the exact version the installer resolves (the
-      `latest` dist-tag). The sandbox image and the Factory Backend image verify
-      its sha512 from the npm metadata before extracting package/bin/opencode.
-      Neither image runs the installer script, which fetched this package
-      without a checksum.
+      selects on glibc x64 hosts with AVX2, at the exact version it resolves (the
+      `latest` dist-tag). On other CPUs or libc the installer picks a -baseline or
+      -musl package, which this entry does not cover. The digest is pinned in the
+      Image Manifest (versions.opencode_sha512), taken from the npm metadata. The
+      sandbox image and the Factory Backend image check it before extracting
+      package/bin/opencode. Neither image runs the installer script, which fetched
+      this package without a checksum.
 
   - id: openshell-cli
     kind: archive

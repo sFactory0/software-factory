@@ -366,6 +366,9 @@ layers:
 
   - id: t3_opencode
     rank: 20
+    env:
+      # The pinned binary must stay the one a sandbox runs, so OpenCode must not replace it at runtime.
+      OPENCODE_DISABLE_AUTOUPDATE: "1"
     install:
       # OpenCode CLI (the OpenCode Writing Model, ADR 0115): the npm package the official installer downloads, verified by sha512 first.
       - kind: template

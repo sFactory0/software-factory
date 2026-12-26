@@ -62,3 +62,10 @@ def test_backend_image_fetches_the_manifest_opencode_package_and_verifies_before
 def test_host_sops_tool_pins_the_same_linux_x64_digest_as_the_images():
     match = re.search(r'"linux-x64": "([0-9a-f]{64})"', HOST_SOPS_MODULE.read_text(encoding="utf-8"))
     assert match is not None and match.group(1) == SOPS_SHA256
+
+
+def test_both_images_disable_opencode_self_update_so_the_pinned_binary_keeps_running():
+    from shared.image._dockerfile import dockerfile
+
+    assert "    OPENCODE_DISABLE_AUTOUPDATE=1" in _backend_base_stage()
+    assert "ENV OPENCODE_DISABLE_AUTOUPDATE=1" in dockerfile().splitlines()
