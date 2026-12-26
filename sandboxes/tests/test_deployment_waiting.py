@@ -82,6 +82,54 @@ def test_waiting_guards_only_same_kind_and_allows_supersede(store):
     assert replacement.deploy_id != waiting.deploy_id
 
 
+SWAPPED_EVIDENCE = [
+    {"backend_verified": True},
+    {"component_outcomes": [{"component": "factory-backend", "action": "unchanged", "status": "passed"}]},
+]
+
+
+def _swapped_waiting_job(store, evidence):
+    """A waiting deployment whose Factory Backend step already ran, so its backend stays running."""
+    waiting = _job(store)
+    store.update(
+        "dashboard", waiting.deploy_id, status="waiting",
+        waiting_checkpoint=checkpoint(
+            wait_kind="deployment", plan={}, workflow_file=None, workflow_dispatched_at=None,
+            artifact_components=[], backend_verified=True, host_verified=True,
+        ),
+        **evidence,
+    )
+    return waiting
+
+
+@pytest.mark.parametrize("evidence", SWAPPED_EVIDENCE, ids=["verified-backend", "factory-backend-step"])
+def test_supersede_refuses_a_waiting_job_whose_backend_step_already_ran(store, evidence):
+    waiting = _swapped_waiting_job(store, evidence)
+
+    with pytest.raises(RuntimeError, match="Refresh build status or Refresh deployment status"):
+        store.enqueue("dashboard", commit=COMMIT, supersede=True)
+
+    kept = store.get("dashboard", waiting.deploy_id)
+    assert kept.status == "waiting" and kept.commit == COMMIT
+    assert kept.waiting_checkpoint["commit"] == COMMIT
+    assert kept.error is None
+
+
+def test_supersede_route_answers_409_for_a_swapped_waiting_job(store, monkeypatch):
+    waiting = _swapped_waiting_job(store, {"backend_verified": True})
+    monkeypatch.setattr(_server, "_store", lambda: store)
+    monkeypatch.setenv("WEB_UI_USERNAME", "operator")
+    monkeypatch.setenv("WEB_UI_PASSWORD", "secret")
+
+    response = TestClient(_server.app).post(
+        "/api/dashboard/deploy", auth=("operator", "secret"), json={"commit": COMMIT, "supersede": True},
+    )
+
+    assert response.status_code == 409
+    assert "Refresh deployment status" in response.json()["detail"]
+    assert store.get("dashboard", waiting.deploy_id).status == "waiting"
+
+
 def test_waiting_is_excluded_from_restart_recovery_and_worker_does_not_claim_it(store, monkeypatch):
     job = _job(store)
     store.update("dashboard", job.deploy_id, status="waiting", waiting_checkpoint=checkpoint())

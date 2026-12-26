@@ -123,8 +123,8 @@ export function GeneralSettingsSection() {
             setLocalSpecWritingEffort(writingEffortVal);
             drafts?.setSpecWritingEffort(writingEffortVal);
           }
-          drafts?.syncOrchestrationServer(spec.document);
-          drafts?.syncOrchestrationYamlServer(spec.yaml);
+          drafts?.syncOrchestrationServer(spec.document, [], spec.writing_base_hash ?? null);
+          drafts?.syncOrchestrationYamlServer(spec.yaml, spec.writing_base_hash ?? null);
         })
         .catch(() => {
           // Keep existing settings view when offline or unmounted in unit tests.
@@ -204,8 +204,8 @@ export function GeneralSettingsSection() {
           setLocalSpecWritingEffort(nextWritingEffort);
           drafts?.setSpecWritingEffort(nextWritingEffort);
         }
-        drafts?.syncOrchestrationServer(nextSpec.document, ["writing_model"]);
-        drafts?.syncOrchestrationYamlServer(nextSpec.yaml);
+        drafts?.syncOrchestrationServer(nextSpec.document, ["writing_model"], nextSpec.writing_base_hash ?? null);
+        drafts?.syncOrchestrationYamlServer(nextSpec.yaml, nextSpec.writing_base_hash ?? null);
       }
       if (defaultRepoDirty) {
         const outcome = await settings.save({
