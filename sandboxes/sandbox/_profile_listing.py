@@ -130,6 +130,10 @@ def _query_profile_sandboxes(
         try:
             app = modal.App.lookup(target_app, client=client)
             app_id = app.app_id
+        except modal.exception.NotFoundError as exc:
+            # A profile without this App holds no Sandboxes in this scope: it was read, and it is empty.
+            logger.debug("App '%s' not found for profile '%s': %s", target_app, profile_name, exc)
+            return []
         except Exception as exc:
             logger.debug("App '%s' not found for profile '%s': %s", target_app, profile_name, exc)
             _record_failure(lookup_failures, profile_name, f"App '{target_app}' lookup", str(exc))

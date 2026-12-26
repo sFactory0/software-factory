@@ -10,6 +10,7 @@ import os
 from contextlib import ExitStack
 from unittest.mock import MagicMock, patch
 
+import modal
 import pytest
 from fastapi.testclient import TestClient
 
@@ -140,3 +141,31 @@ def test_profile_status_is_reported_only_for_profile_all(client):
 
     assert response.status_code == 400
     assert "profile=all" in response.json()["detail"]
+
+
+def _app_lookup_failing_for_beta(error):
+    """Every profile's App lookup finds App ap-1, except beta's, which raises `error`."""
+    def lookup(name, client=None):
+        if client.token_id == "ak-beta":
+            raise error
+        return MagicMock(app_id="ap-1")
+
+    return lookup
+
+
+@pytest.mark.parametrize(("error", "beta"), [
+    (
+        modal.exception.NotFoundError("App 'software-factory' not found"),
+        {"profile": "beta", "status": "ok", "error": None, "rows": 0},
+    ),
+    (RuntimeError("auth rejected"), {"profile": "beta", "status": "error", "error": "auth rejected", "rows": 0}),
+], ids=["app-not-found", "other-lookup-failure"])
+def test_app_lookup_answer_decides_whether_a_profile_reads_ok_or_error(client, error, beta):
+    """A NotFound App lookup is an empty profile, as in cost lookups; any other lookup failure reads as error."""
+    patches = _patched_modal() + [patch("modal.App.lookup", side_effect=_app_lookup_failing_for_beta(error))]
+    url = "/api/sandboxes?profile=all&include_profile_status=true&app_name=software-factory"
+
+    body = _get(client, url, patches).json()
+
+    assert next(entry for entry in body["profiles"] if entry["profile"] == "beta") == beta
+    assert [row["id"] for row in body["sandboxes"]] == ["sb-alpha"]
