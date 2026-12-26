@@ -10,7 +10,9 @@ import re
 CLAIM_LABEL = "claimed"
 READY_LABEL = "ready-for-agent"
 VERIFICATION_LABEL = "only-live-verification"  # marks a Live Verification Issue
-SELECTIONS = (READY_LABEL, "open", VERIFICATION_LABEL)
+OPERATOR_LABEL = "needs-operator"  # an item or check waiting on an operator action
+SELECTIONS = (READY_LABEL, "open", VERIFICATION_LABEL, OPERATOR_LABEL)
+CLAIM_ALL_SELECTIONS = (VERIFICATION_LABEL, OPERATOR_LABEL)  # claim every free match; they take no count
 ORDERINGS = ("newest", "oldest")
 THREAD_ID = re.compile(r"[A-Za-z0-9-]{1,100}")
 CLAIM_MARKER = re.compile(r"<!-- pending-work:claim thread=([A-Za-z0-9-]{1,100}) claimed_at=(\S+) -->")

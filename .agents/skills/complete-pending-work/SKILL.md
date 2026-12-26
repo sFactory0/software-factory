@@ -1,12 +1,12 @@
 ---
 name: complete-pending-work
-description: Implement, repair and merge the oldest ready-for-agent PRs and issues, handle bugs under the shared gate, move pending live checks into one verification issue, and record new operator decisions.
+description: Implement, repair and merge the oldest ready-for-agent PRs and issues, handle bugs under the shared gate, move pending live checks into one verification issue, relabel unblocked items, and record new operator decisions and actions.
 disable-model-invocation: true
 ---
 
 # Complete Pending Work
 
-Implement the oldest `count` free `ready-for-agent` work items (PRs and issues) in FIFO order in one repository, including the decisions [`create-pending-work`](../create-pending-work/SKILL.md) recorded. It implements, checks and merges; it never deploys or verifies live.
+Implement the oldest `count` free `ready-for-agent` work items (PRs and issues) in FIFO order in one repository, including the decisions [`create-pending-work`](../create-pending-work/SKILL.md) recorded. It implements, checks and merges; it never deploys, verifies live or runs an [operator action](../../../docs/agents/pending-work.md#operator-actions).
 
 The shared [pending-work contract](../../../docs/agents/pending-work.md) holds the rules; this file holds the invocation, the steps and this skill's own limits.
 
@@ -19,7 +19,7 @@ The shared [pending-work contract](../../../docs/agents/pending-work.md) holds t
   - Name ADRs and an exit criterion in every brief.
   - Subagents start no nested subagents.
 - Settle routine engineering choices yourself under [decision authority](../../../docs/agents/pending-work.md#decision-authority) and implement them in this run.
-- Never ask the operator a question, in chat or with the AskUserQuestion tool or any other question tool; record only operator decisions, in step 7.
+- Never ask the operator a question, in chat or with the AskUserQuestion tool or any other question tool; record new operator decisions and actions, in step 7.
 
 ## Invocation
 
@@ -58,10 +58,10 @@ What the helper claims and why the selection is then fixed: [Selection](../../..
 
 ## 2. Classify
 
-1. A read-only subagent per selected work item applies the shared [classification brief](../../../docs/agents/pending-work.md#classification-brief) against `main`. It returns a triage report: settled work with evidence, routine choices, operator decisions, defects classified for the [bug-filing gate](../../../docs/agents/pending-work.md#bugs-found-during-the-run), and external blockers. Never ask a [settled decision](../../../docs/agents/pending-work.md#recorded-answers-pending-questions-and-routing) again.
+1. A read-only subagent per selected work item applies the shared [classification brief](../../../docs/agents/pending-work.md#classification-brief) against `main`. It returns a triage report: the parts an agent can start, settled work with evidence, routine choices, operator decisions and actions, defects classified for the [bug-filing gate](../../../docs/agents/pending-work.md#bugs-found-during-the-run), and external blockers. Never ask a [settled decision](../../../docs/agents/pending-work.md#recorded-answers-pending-questions-and-routing) again.
 2. Run the [conflict check](../../../docs/agents/pending-work.md#conflict-check): claimed items against each other and every other open `ready-for-agent` item.
 3. Settle routine conflicts.
-4. For each conflict that needs the operator, do not ask: publish its own decision issue with `create-issue`, label the affected items `blocked` and `needs-decision`, and leave them out of steps 3–4. Continue with every unaffected item.
+4. For each conflict that needs the operator, do not ask: publish its own decision issue with `create-issue`, label the affected items per the [conflict check](../../../docs/agents/pending-work.md#conflict-check), and leave the conflicting work out of steps 3–4. Continue with every unaffected item.
 
 ## 3. Implement
 
@@ -93,16 +93,19 @@ Apply the shared [bug-filing gate](../../../docs/agents/pending-work.md#bugs-fou
 
 ## 6. Move live checks
 
-Never deploy or verify live: that is [`complete-live-verification`](../complete-live-verification/SKILL.md), which only the operator invokes. Move the pending post-merge live checks of merged code from every selected item, including any selected bug issue fixed in this run, with nothing else left, following [Live Verification Issues](../../../docs/agents/pending-work.md#live-verification-issues) and [moving checks](../../../docs/agents/pending-work.md#moving-checks).
+Never deploy or verify live: that is [`complete-live-verification`](../complete-live-verification/SKILL.md), which only the operator invokes. Move all pending post-merge live checks of merged code, including blocked ones and ones that need an operator action, from every selected item with nothing else left, including any selected bug issue fixed in this run, and close it, following [Live Verification Issues](../../../docs/agents/pending-work.md#live-verification-issues) and [moving checks](../../../docs/agents/pending-work.md#moving-checks).
 
 ## 7. Update, record, report
 
 - **Work items.** Comment completed work. Close a work item or keep it open, and tick checklists, per [issue maintenance](../../../docs/agents/pending-work.md#issue-maintenance).
-- **Labels.** Label each handled work item, and the issue or PR paired with it, per [Labels](../../../docs/agents/pending-work.md#labels-and-live-gates): `ready-for-agent` or `blocked`, never both.
+- **Labels.** Label each handled work item, and the issue or PR paired with it, per [Labels](../../../docs/agents/pending-work.md#labels-and-live-gates): `ready-for-agent` or `blocked`, never both, plus its cause labels. An item with nothing left that an agent can start becomes `blocked`.
+- **Unblocked items.** After merging, relabel the open items the merges [directly unblocked](../../../docs/agents/pending-work.md#selection), even outside the selection.
+- **Actions.** Record each new [operator action](../../../docs/agents/pending-work.md#operator-actions) on its item.
 - **Decisions.** Apart from the per-conflict issues of step 2, use `create-issue` to publish at most one new [pending decision issue](../../../docs/agents/pending-work.md#pending-question-issues) for the run, holding every other new operator decision as `Status: pending` blocks, and apply `blocked` and `needs-decision` to each open origin yourself.
 - **Feedback.** After the final merge, including repairs, follow [`save-changes`](../save-changes/SKILL.md) step 6 once for the coordinated run. No subagent or individual PR submits a separate batch; submit no empty batch and do not duplicate bug issues.
 - **Claims.** After the final work-item updates, release every claim this run made, including conflict-check claims, complete or not:
   - `python3 sandboxes/scripts/pending_work_claims release-own --repo <owner/name> --issues <n,...> --prs <n,...>`, passing each claimed item and its `linked_issues` from the walk output.
+  - Include any item claimed to relabel it.
   - Report any item the helper keeps or fails to release. Ownership and crash rules: [work claims](../../../docs/agents/pending-work.md#work-claims).
 
 **Report:**
@@ -111,6 +114,7 @@ Never deploy or verify live: that is [`complete-live-verification`](../complete-
 - merged PRs, and open items with reasons;
 - updated items;
 - agent choices;
+- recorded operator actions and relabeled unblocked items;
 - the [progress report](../../../docs/agents/pending-work.md#progress-report): pre-existing work items closed; follow-up issues filed by kind (bug, decision, Live Verification) with URLs or none; net issue change attributable to the run (closed minus opened); current open counts by state (ready, blocked, needs-decision, live verification) from read-only label counts only;
 - the Live Verification Issue URL or none, with the tasks moved or linked;
 - blockers and released claims.

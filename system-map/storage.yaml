@@ -14,7 +14,7 @@ entries:
       - "docs/architecture/overview.md"
       - "docs/guides/control-plane.md"
       - "docs/architecture/secrets.md"
-    adrs: ["0111", "0112", "0130", "0131", "0145", "0156", "0169", "0172", "0173", "0175", "0185", "0199", "0200", "0203", "0211", "0215", "0217", "0219", "0218", "0220", "0221", "0225", "0226", "0233", "0241", "0242"]
+    adrs: ["0111", "0112", "0130", "0131", "0145", "0156", "0169", "0172", "0173", "0175", "0185", "0199", "0200", "0203", "0211", "0215", "0217", "0219", "0218", "0220", "0221", "0225", "0226", "0233", "0241", "0242", "0244"]
     terms: ["Factory State Store", "Production Factory", "Preview Factory", "Local Factory", "Connection", "Sandbox Termination Evidence"]
     related: ["store-project-store", "store-deployment-backend-db"]
 
@@ -130,7 +130,7 @@ entries:
     docs:
       - "docs/guides/deployment-backend.md"
       - "deployment-backend/README.md"
-    adrs: ["0111", "0112", "0185", "0199", "0200", "0203", "0211", "0215", "0218", "0220", "0221", "0131", "0156", "0169", "0225", "0226", "0233", "0241", "0242"]
+    adrs: ["0111", "0112", "0185", "0199", "0200", "0203", "0211", "0215", "0218", "0220", "0221", "0131", "0156", "0169", "0225", "0226", "0233", "0241", "0242", "0244"]
     terms: ["Deployment Backend", "Factory Host", "Waiting Checkpoint"]
     related: ["store-deployment-config-snapshots", "store-commit-comparison", "store-factory-reservations"]
 
@@ -157,7 +157,7 @@ entries:
     docs:
       - "docs/guides/deployment-backend.md"
       - "deployment-backend/README.md"
-    adrs: ["0111", "0112", "0131", "0156", "0169", "0185", "0199", "0200", "0203", "0211", "0215", "0218", "0220", "0221", "0225", "0226", "0233", "0241", "0242"]
+    adrs: ["0111", "0112", "0131", "0156", "0169", "0185", "0199", "0200", "0203", "0211", "0215", "0218", "0220", "0221", "0225", "0226", "0233", "0241", "0242", "0244"]
     terms: ["Commit Comparison"]
     related: ["store-deployment-backend-db"]
 

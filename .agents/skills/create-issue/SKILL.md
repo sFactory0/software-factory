@@ -83,8 +83,8 @@ Only Complete Pending Work requests these. Use the marker and task records of [L
 
 - Derive labels from the body and [triage policy](../../../docs/agents/triage-labels.md).
 - Create with exactly one of `ready-for-agent` or `blocked`.
-- Add `needs-decision` for pending operator decisions, and `only-live-verification` only on a Live Verification Issue.
-- A pending post-merge live check does not block; missing access or another external prerequisite does.
+- Choose the state and add `needs-decision` or `needs-operator` per [Labels](../../../docs/agents/pending-work.md#labels-and-live-gates), and `only-live-verification` only on a Live Verification Issue.
+- Record each [operator action](../../../docs/agents/pending-work.md#operator-actions) in the body.
 - For each live check, record the check, environment/revision, expected result, clearing evidence, blocker and required action in the body.
 - Never infer completion from labels or a merge.
 - Create a missing canonical label (`gh label create`) before publishing.

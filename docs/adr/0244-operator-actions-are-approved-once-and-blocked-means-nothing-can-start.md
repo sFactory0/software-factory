@@ -1,0 +1,56 @@
+# Operator Actions Are Approved Once, and Blocked Means Nothing Can Start
+
+**Status**: Accepted (operator design confirmation through Align Design, 2026-12-26); implemented in the pending-work skills, the shared contract, the triage labels and the claim helper. Amends [ADR 0237](0237-pending-work-counts-bound-the-queue-and-labels-are-the-handoff.md), [ADR 0242](0242-complete-live-verification-deploys-and-verifies.md), [ADR 0233](0233-core-factory-stack-acceptance-drives-redeployment-and-rollback.md) and [ADR 0199](0199-manual-external-data-refresh-and-direct-bulk-transfers.md), and the meaning of `blocked` in [ADR 0228](0228-blocked-issues-carry-a-blocked-label.md). [ADR 0238](0238-agents-never-terminate-sandboxes-they-did-not-create.md) is unchanged.
+
+## Context
+
+Items piled up as `blocked` because one label covered every gate, so work an agent could start was hidden, and a PR waiting on a prerequisite blocked the linked issue that held the prerequisite. Nothing collected the steps that only the operator can authorize or perform, so they waited inside issue bodies.
+
+## Decision
+
+1. **`blocked` means no agent can start any part of the item.** An item with a startable part is `ready-for-agent`, and its gates stay recorded in the body. A linked PR and issue are blocked only when no agent can start any part of either. A live check that a PR needs before it is safe to merge still gates that merge.
+2. **Operator action** is a step that needs the operator's approval or own hands before agent work or acceptance can proceed. It is distinct from an operator decision, which chooses between outcomes. Items and checks waiting on one carry the cause label `needs-operator`, beside either state label, and record the action. `needs-decision` likewise sits beside either state label.
+3. **The queue skills record, and never run, actions.** `create-pending-work` applies these rules and records each action. `complete-pending-work` moves every post-merge check, including blocked ones and ones that need an action, to the Live Verification Issue and closes the original once everything else is done; operations that change live state stay on ordinary items. It relabels the open items its merges directly unblock, and labels a handled item `blocked` when nothing is left that an agent can start.
+4. **`complete-live-verification` handles actions first.** It also claims the items labeled `needs-operator`, classifies every check and action, and asks every approval in one session at the start. It runs the approved actions, then deploys and verifies. It stays operator-invoked, takes no arguments and allows at most one coordinated rollout.
+5. **The approval at the start of the run replaces confirmation at deletion time.** There is no second confirmation. This replaces the rule in ADR 0237's deploy-only amendment that destructive steps keep confirmation at deletion time, and the deletion-time confirmation recorded for the purge on [#788](https://github.com/sFactory0/software-factory/issues/788). Just before an irreversible action the run rechecks the target and preconditions read-only and skips the action on a mismatch.
+6. **Deployment bugs are fixed and redeployed in the run, and transient failures are resubmitted.** A defect that makes an approved deployment or its acceptance checklist fail is fixed through `implement-work` and redeployed within ADR 0233's attempt and time budgets, even when it produced no checklist result. Every other failed check still becomes a bug issue.
+    - A deployment that failed for a transient cause may also be resubmitted unchanged, without new approval, within ADR 0233's attempt, deadline and request budgets. Never when the cause is unknown, a deployment is still running or its outcome is uncertain, or an operator action or credential is required; reservation, lock and checkpoint rules still apply. A direct invocation of the deployment skill is unchanged.
+    - An approved action's deployment uses the commit its approval showed, which may differ from the run's pin. A repair redeployment pins latest `main` with the fix.
+    - All of these belong to the run's one coordinated rollout.
+7. **A live check that can never run becomes a pending operator decision:** waive it or build a way to run it.
+8. **Approval in chat is a stopgap.** [VISION](https://github.com/YoungMahesh/software-factory/blob/main/VISION.md) principle 11 puts operator approvals in the Factory Dashboard or a guided skill. The session moves to the Dashboard once it can take approvals.
+
+The [pending-work contract](../agents/pending-work.md#operator-actions) owns the action record, the [labels](../agents/pending-work.md#labels-and-live-gates) and the [approval and execution rules](../agents/pending-work.md#approval-session-and-action-execution).
+
+```mermaid
+flowchart TD
+    I[Work item] --> S{Can an agent start any part?}
+    S -->|Yes| R[ready-for-agent]
+    S -->|No| B[blocked]
+    R --> G[needs-operator when a step waits on the operator]
+    B --> G
+    G --> V[Operator runs complete-live-verification]
+    V --> Q[One approval session]
+    Q -->|Approved| X[Recheck if irreversible, run, verify]
+    Q -->|Declined or unanswered| K[Stays recorded, other work continues]
+    X --> D[Deploy once and run checks]
+    D -->|Transient failure| D
+    D -->|Deployment bug| F[Fix, merge, redeploy]
+    F --> D
+    D -->|Other failure| BUG[Bug issue for complete-pending-work]
+```
+
+## Routine choices
+
+Recorded under [ADR 0236](0236-routine-engineering-decisions-belong-to-agents.md):
+
+- `walk --select needs-operator` claims every free match and refuses `--count`, like the Live Verification selection. It takes PRs before issues so a labeled linked issue is claimed in its PR's group.
+- The action record names its status `Action state`, so it cannot be read as a decision block's `Status`. A declined or failed action stays `pending`, so its label stays and a later run asks again.
+- The invocation still authorizes the run's own rollout, as under ADR 0242; approvals cover recorded actions.
+- An action that depends on the rollout runs after it.
+
+## Trade-offs
+
+- One session keeps the run unattended after the start, but the operator approves before the run reaches the action. The read-only recheck, not a second confirmation, guards irreversible steps.
+- A `ready-for-agent` item can carry open gates, so its labels alone no longer say it can be completed; the body and cause labels do.
+- The deployed commit can move during a run to include deployment bug fixes, which may bring in other merged changes.

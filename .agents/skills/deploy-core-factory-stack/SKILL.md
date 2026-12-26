@@ -19,7 +19,7 @@ This skill runs the deployment and verification loop for the Core Factory Stack:
 ## Where it runs
 
 - From the Factory Host, or from a factory-repository Development Sandbox through the Factory Host ([ADR 0220](../../../docs/adr/0220-live-verification-runs-from-factory-repository-sandboxes-through-the-factory-host.md)). Any other sandbox stops with a blocker. Host credentials stay on the host.
-- Invoke it as `$deploy-core-factory-stack [--commit <40-character-sha>]`, or follow it from [complete-live-verification](../complete-live-verification/SKILL.md) with the commit that run pinned. The default commit is the latest remote `main`, pinned once when the run starts.
+- Invoke it as `$deploy-core-factory-stack [--commit <40-character-sha>]`, or follow it from [complete-live-verification](../complete-live-verification/SKILL.md) with the commit its [rollout rules](../../../docs/agents/pending-work.md#running-live-verification) give. The default commit is the latest remote `main`, pinned once when the run starts.
 - Run one instance at a time per target repository and Factory Host.
 
 ## Flow
@@ -41,14 +41,17 @@ flowchart TD
     F -->|"Release regression with accepted target"| B["Roll back and repeat item 1"]
     F -->|"Software defect after a checklist failure"| I["Repair through implement-work"]
     F -->|"Software defect with no checklist result"| Q["Repair through implement-work"]
+    Q -->|"Repair merged, Complete Live Verification caller, attempts and budget remain"| N
+    F -->|"Transient failure, Complete Live Verification caller, attempts and budget remain"| N
     F -->|"Operator action, exhausted or uncertain"| S
     B -->|"Refused or failed"| S
     B -->|"Restored (ADR 0233)"| I
-    I -->|"Checklist repair merged, attempts and budget remain"| N["9. Redeploy"]
+    I -->|"Checklist repair merged, attempts and budget remain"| N["9. Redeploy or resubmit"]
     I -->|"Otherwise"| S
-    Q -->|"Repair merged"| T["Stop: record merged PR and SHA in the ledger"]
+    Q -->|"Repair merged, direct invocation"| T["Stop: record merged PR and SHA in the ledger"]
     Q -->|"Otherwise"| S
     N -->|"Next attempt"| C
+    N -->|"Transient Core Deployment Stack failure"| R
     A --> Z["10. Report and clean up"]
     S --> Z
     T --> Z
@@ -59,7 +62,7 @@ flowchart TD
 Before the first submission, record these in the run ledger:
 
 1. The pinned full commit SHA and the time it was pinned.
-2. The attempt limit: one initial forward rollout plus at most four repair-driven redeployments, five forward rollouts in total.
+2. The attempt limit: one initial forward rollout plus at most four repair redeployments or transient resubmissions, five forward rollouts in total.
 3. The elapsed-time deadline: eight hours from the declaration, or a shorter caller deadline.
 4. The provider-request budget: 300 calls to GitHub, Vercel, Modal, and Factory Host endpoints, or a smaller caller budget. Count every call, including reads.
 5. The target repository, the Factory Host, and, when a caller supplies one, its Pending Work Verification Batch (the Live Verification Issues and tasks).
@@ -69,7 +72,7 @@ Never extend the deadline or budget within a run. When either is exhausted, reco
 ## Run ledger and resumption
 
 - The ledger is one machine-readable comment per run on the tracking issue the caller names:
-  - for Complete Live Verification, the oldest claimed Live Verification Issue with a runnable task;
+  - for Complete Live Verification, the oldest claimed Live Verification Issue with a runnable task, or else the oldest claimed item with one;
   - for a direct run, the issue the operator names.
 - If no issue is named, the ledger is the run report, and the report says so.
 - Each attempt row records its number, deploy ID, requested commit, job status, each checklist result with evidence, any rollback result, the budget used, and the time.
@@ -111,7 +114,10 @@ Never extend the deadline or budget within a run. When either is exhausted, reco
      - Only PREPARE runs in isolated writing-subagent worktrees; the coordinator owns independent review and gated sequential merges.
      - Preserve this run's authorization, repair-pass limits, deadline, request budget, and attempt count; return new decisions or blockers to the caller.
      - Then go to step 9 only after the required repair merges.
-   - **Software defect with no checklist result** (a `failed` or `partial` job, or any other defect before the checklist is evaluated): hand the settled repair to [`implement-work`](../implement-work/SKILL.md) under the same handoff and preservation rules. Then stop with an incomplete outcome: record the merged PR and SHA in the ledger and go to step 10. Never go to step 9 from this branch; a redeploy belongs to a new run that declares fresh bounds and pins the repaired `main`.
+   - **Software defect with no checklist result** (a `failed` or `partial` job, or any other defect before the checklist is evaluated): hand the settled repair to [`implement-work`](../implement-work/SKILL.md) under the same handoff and preservation rules.
+     - Direct invocation: stop with an incomplete outcome, record the merged PR and SHA in the ledger and go to step 10. Never go to step 9 from this branch; a redeploy belongs to a new run that declares fresh bounds and pins the repaired `main`.
+     - Complete Live Verification caller only: once the repair merges, go to step 9 within this run's attempts, deadline and budgets ([ADR 0244](../../../docs/adr/0244-operator-actions-are-approved-once-and-blocked-means-nothing-can-start.md)).
+   - **Transient failure, Complete Live Verification caller only:** go to step 9 and resubmit the failed deployment unchanged, without new approval ([ADR 0244](../../../docs/adr/0244-operator-actions-are-approved-once-and-blocked-means-nothing-can-start.md)).
    - **Operator action or credentials required:** stop with the blocker and the required action. Do not retry.
    - **Attempts or budget exhausted:** stop with an incomplete outcome.
 
@@ -123,7 +129,9 @@ Never extend the deadline or budget within a run. When either is exhausted, reco
 
    Record the acceptance in the ledger. Then go to step 10.
 
-9. **Redeploy.** Only when a checklist failure has a merged repair, attempts remain, and the budget remains: pin the repaired latest `main` as the new commit and return to step 3 with the next attempt number. Batch findings never reach this step.
+9. **Redeploy or resubmit.** Only when step 7 allows it, attempts remain, and the budget remains. Batch findings never reach this step.
+   - After a merged repair, pin the repaired latest `main` as the new commit and return to step 3 with the next attempt number.
+   - After a transient failure, keep the commit, take the next attempt number and repeat the failed submission (step 2 or 3). Reservation, lock and checkpoint rules still apply: resume a saved checkpoint instead of resubmitting.
 
 10. **Report and clean up.**
     - Terminate every verification sandbox this run launched and confirm it is gone ([ADR 0238](../../../docs/adr/0238-agents-never-terminate-sandboxes-they-did-not-create.md)).
@@ -152,7 +160,8 @@ Run the items in order. Each records its result, timestamp, target revision, exp
 ## Failure classification
 
 - **Release regression:** the item passed on the accepted deployment and fails on the candidate, and the component identities differ. Rollback is allowed when an accepted target exists.
-- **Software defect:** the failure does not depend on the candidate change, or no accepted target exists. Repair through step 7. The run stops once the repair merges, except that a checklist failure goes on to step 9. A `failed` or `partial` job with no checklist result never redeploys in the same run.
+- **Software defect:** the failure does not depend on the candidate change, or no accepted target exists. Repair through step 7. The run stops once the repair merges, except that a checklist failure goes on to step 9. A `failed` or `partial` job with no checklist result redeploys in the same run only for a Complete Live Verification caller.
+- **Transient failure:** a deployment failed for a known cause that can clear without a change, such as a network timeout or a provider 5xx. It is not transient when the cause is unknown, a deployment is still running or its outcome is uncertain, or an operator action or credential is required.
 - **Operator action or credentials:** any of these:
   - a missing token or authorization;
   - a failed Agent Session start when the preview browser cannot authenticate;
@@ -166,9 +175,10 @@ Run the items in order. Each records its result, timestamp, target revision, exp
 
 ## Caller contract
 
-- Complete Live Verification follows this procedure at most once per run, for a runnable task that needs a deployment ([ADR 0242](../../../docs/adr/0242-complete-live-verification-deploys-and-verifies.md)).
-- After each checklist-triggered deployment, whether the checklist passed or failed, the caller runs the eligible tasks of its Pending Work Verification Batch against the revision actually deployed and updates bug records.
-- The only repairs are this skill's checklist repairs (step 7); the caller fixes no failed task.
+- Complete Live Verification follows this procedure at most once per run, for a runnable task or an approved operator action that needs a deployment ([ADR 0242](../../../docs/adr/0242-complete-live-verification-deploys-and-verifies.md)).
+- After each deployment that reaches the checklist, whether it passed or failed, the caller runs the eligible tasks of its Pending Work Verification Batch against the revision actually deployed and updates bug records.
+- The only repairs are [deployment bug fixes](../../../docs/agents/pending-work.md#approval-session-and-action-execution) (step 7); the caller fixes no other failed task.
+- For this caller, a deployment bug redeploys within ADR 0233's attempt and time budgets even when it produced no checklist result, and a transient failure is resubmitted (step 7). A deployment an approved action performs counts as the run's rollout, and its redeployments and resubmissions count against the same budgets.
 - A dependent task waits for its passing prerequisite.
 - A failed batch task never submits a deployment, and the batch never extends this skill's attempt limit.
 - A direct invocation runs no batch and stops after acceptance or a blocker.

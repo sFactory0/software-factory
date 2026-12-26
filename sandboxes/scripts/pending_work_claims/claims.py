@@ -14,7 +14,9 @@ from typing import Any
 from .github import GhClient, check_named
 from .locks import LOCK_POLL_SECONDS, LOCK_WAIT_SECONDS, exclusive_lock
 from .model import (
+    CLAIM_ALL_SELECTIONS,
     CLAIM_LABEL,
+    OPERATOR_LABEL,
     ORDERINGS,
     READY_LABEL,
     SELECTIONS,
@@ -43,15 +45,16 @@ def walk(
 ) -> dict[str, Any]:
     """Claim the `order`-first `count` (default 1) free work items. Claimed items take no slot; held items are reported only.
 
-    `order` is `newest` (default) or `oldest`. Selecting Live Verification Issues claims every free one, so it takes no `count`.
+    `order` is `newest` (default) or `oldest`. Selecting Live Verification Issues, or the other items labeled
+    `needs-operator`, claims every free one, so it takes no `count`.
     """
     if select not in SELECTIONS:
         raise UsageError(f"--select must be one of {', '.join(SELECTIONS)}")
     if order not in ORDERINGS:
         raise UsageError(f"--order must be one of {', '.join(ORDERINGS)}")
-    if select == VERIFICATION_LABEL:
+    if select in CLAIM_ALL_SELECTIONS:
         if count is not None:
-            raise UsageError(f"--select {VERIFICATION_LABEL} claims every free item; it takes no --count")
+            raise UsageError(f"--select {select} claims every free item; it takes no --count")
     else:
         count = 1 if count is None else count
         if count < 1:
@@ -65,6 +68,8 @@ def walk(
             key=lambda row: row.created_at,
             reverse=order == "newest",
         )
+        if select == OPERATOR_LABEL:
+            eligible.sort(key=lambda row: row.kind != "pr")  # PRs first, so a labeled linked issue joins its PR's group
         held = [item.number for item in eligible if item.has_claim()]
         claimed: list[dict[str, Any]] = []
         failed: list[dict[str, Any]] = []
@@ -75,6 +80,8 @@ def walk(
             if item.has_claim() or item.number in taken:
                 continue
             members = group_members(item, by_number.get)
+            if count is None:  # claiming every match: this run's own earlier claim of a shared issue holds nothing back
+                members = [member for member in members if member.number not in taken]
             if any(member.has_claim() or member.number in taken for member in members):
                 held.append(item.number)
                 continue
@@ -161,6 +168,8 @@ def _eligible(item: Item, select: str) -> bool:
     verification = item.kind == "issue" and VERIFICATION_LABEL in item.labels
     if verification or select == VERIFICATION_LABEL:
         return verification and select == VERIFICATION_LABEL
+    if select == OPERATOR_LABEL:
+        return OPERATOR_LABEL in item.labels
     return select != READY_LABEL or READY_LABEL in item.labels
 
 
