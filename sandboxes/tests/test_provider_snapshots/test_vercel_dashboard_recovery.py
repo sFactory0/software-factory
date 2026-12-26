@@ -42,6 +42,8 @@ def test_a_failure_after_the_first_upload_reuses_it_and_requires_recovery(tmp_pa
     assert sorted(harness.api.env_sets) == [
         ("prj-dashboard", "FACTORY_INSTANCE_ROLE", "live"),
         ("prj-dashboard", "NEXT_PUBLIC_DASHBOARD_COMMIT", COMMIT),
+        ("prj-deployer", "FACTORY_DEPLOYER_VERCEL_FINGERPRINT", ""),
+        ("prj-deployer", "FACTORY_DEPLOYER_VERCEL_FINGERPRINT", ""),
         ("prj-deployer", "FACTORY_INSTANCE_ROLE", "live"),
         ("prj-deployer", "FACTORY_INSTANCE_ROLE", "live"),
         ("prj-deployer", "NEXT_PUBLIC_DASHBOARD_COMMIT", COMMIT),
@@ -64,6 +66,7 @@ def test_retry_reuses_a_recorded_checkpoint_and_submits_only_the_missing_project
     assert harness.api.env_sets == [
         ("prj-deployer", "FACTORY_INSTANCE_ROLE", "live"),
         ("prj-deployer", "NEXT_PUBLIC_DASHBOARD_COMMIT", COMMIT),
+        ("prj-deployer", "FACTORY_DEPLOYER_VERCEL_FINGERPRINT", ""),
     ]
     assert saved["data"]["deployment_commits"] == {"dashboard": COMMIT, "deployer": COMMIT}
     assert set(saved["data"]["deployments"]) == {"dashboard", "deployer"}
