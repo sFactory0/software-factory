@@ -26,8 +26,10 @@ When called by [`implement-work`](../implement-work/SKILL.md):
 ```mermaid
 flowchart TD
     A["1. Commit"] -->|"Nothing to commit and nothing ahead of main"| Z["Report nothing to save, stop"]
+    A -->|"Identity preflight or commit fails"| Y["Report the blocker, stop"]
     A --> B["2. Sync"]
     B -->|"Needs an operator decision"| C["git merge --abort"]
+    B -->|"Identity preflight or merge commit fails"| Y
     C -->|"Coordinated run"| D["Return to the caller"]
     C -->|"Standalone"| E["Ask and wait for the answer"]
     E --> B
@@ -46,24 +48,30 @@ flowchart TD
 
 1. **Commit.**
    - Branch off `main` or a detached HEAD if needed.
-   - Stage only this run's files — never secrets, `.env`, state databases, or build output — and commit with a conventional message.
+   - Stage only this run's files — never secrets, `.env`, state databases, or build output.
    - Nothing to commit and nothing ahead of `main`: report "nothing to save" and stop.
+   - Identity preflight before every commit this skill makes (this step, step 2's merge commit and step 3's fix commit): run `git var GIT_AUTHOR_IDENT >/dev/null`. If it fails, report exactly this message and stop: `Git identity not set: save Git name and email in Factory Settings > Workspace > Host Defaults, then relaunch.` Do not continue to any later step.
+   - Commit with a conventional message, using plain `git commit`. Never add `-c` or `GIT_*` overrides, and never invent an identity (ADR 0066 decision 3).
+   - A failed commit stops the procedure. Step 4 runs only after a commit succeeded and the branch is ahead of `main`. Chain any later command to the commit with `&&`, never a newline or `;`.
 
 2. **Sync.**
+   - Run the identity preflight from step 1 first: a merge that is not a fast-forward creates a commit.
    - Run `git fetch origin && git merge origin/main`.
    - Resolve only mechanical conflicts and compatible routine semantic choices under shared [decision authority](../../../docs/agents/pending-work.md#decision-authority), honoring accepted ADRs and recorded decisions.
    - Regenerate generated files, record rationale and evidence for routine choices, and conclude the merge. A semantic conflict alone does not require operator judgment.
+   - A failed merge commit stops the procedure, as a failed commit does in step 1.
    - When resolution needs an operator decision, capture the hunks and run `git merge --abort`.
    - In a coordinated run, return the conflict and recommendation to the caller without asking a chat question.
    - Standalone, ask each operator-decision conflict with [`detailed-questions`](../detailed-questions/SKILL.md), and stop dependent work until answered.
 
 3. **Verify.**
    - Run `pnpm check --regular --on-demand`, or the complete `pnpm check` when the change is broad (shared config, the check runner, or an uncertain impact).
-   - Fix a failure this change caused, commit the fix, and re-run.
+   - Fix a failure this change caused, commit the fix (identity preflight from step 1 first), and re-run.
    - A failed or incomplete run (missing prerequisite or skipped test) still opens the PR but never merges.
    - Report the on-demand time line the run prints, or `On-demand tests: none (0s).`
 
 4. **PR.**
+   - Run this step only after a commit succeeded and the branch is ahead of `main`: a failed commit or identity stop pushes nothing.
    - Push the branch and write the body with the `pr` skill.
    - Run `gh pr create --base main --label ready-for-agent --body-file <path>` (`blocked` instead when an external prerequisite prevents progress).
    - Record the verdict in Evidence and Missing evidence.
