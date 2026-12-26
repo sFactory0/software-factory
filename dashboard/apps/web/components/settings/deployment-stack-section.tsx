@@ -210,6 +210,14 @@ export function deploymentStackState(status: DeploymentStackStatus | null, loadi
   return status.latest_run?.status ?? "idle";
 }
 
+/**
+ * A waiting run whose Factory Host stack is verified, on the run or its checkpoint: only Vercel remains, and the
+ * Factory Backend refuses an explicit supersede of it (ADR 0215), so the panel offers none.
+ */
+export function waitingRunHostVerified(run: DeploymentStackRun | null | undefined): boolean {
+  return run?.status === "waiting" && (run.host_verified || run.waiting_checkpoint?.host_verified === true);
+}
+
 export interface DeploymentStackPanelProps {
   status: DeploymentStackStatus | null;
   loading: boolean;
@@ -247,6 +255,7 @@ export function DeploymentStackPanel({
   const activeRun = status?.active_run?.status === "running" ? status.active_run : null;
   const activeRunning = activeRun !== null;
   const blockedReasons = status?.blocked_reasons ?? [];
+  const verifiedWait = waitingRunHostVerified(status?.latest_run);
   const deployDisabled =
     !status ||
     loading ||
@@ -254,6 +263,7 @@ export function DeploymentStackPanel({
     !status.configured ||
     activeRunning ||
     blockedReasons.length > 0 ||
+    verifiedWait ||
     action !== null ||
     confirming;
   const retryRun = status?.latest_run?.status === "partial" ? status.latest_run : null;
@@ -389,7 +399,9 @@ export function DeploymentStackPanel({
         {waitingRun && (
           <p className="text-xs text-muted">
             {refreshLabel} queries only the waiting {waitingKind === "build" ? "image build" : "Deployment Dashboard"} scope once.
-            A new Core Deployment Stack deploy supersedes this waiting run.
+            {verifiedWait
+              ? " The Factory Host stack is already verified, so a new deploy waits until this run finishes."
+              : " A new Core Deployment Stack deploy supersedes this waiting run."}
           </p>
         )}
 
@@ -448,13 +460,13 @@ export function DeploymentStackPanel({
               This upgrades the Deployment Backend and Deployment Dashboard (Vercel) at one
               pinned commit of main, and updates deployment workers/images. The latest main commit is pinned
               when you confirm.
-              {waitingRun ? " This explicitly supersedes the waiting run." : ""}
+              {waitingRun && !verifiedWait ? " This explicitly supersedes the waiting run." : ""}
             </p>
             <div className="flex flex-col sm:flex-row gap-2">
               <button
                 id={DEPLOYMENT_STACK_CONFIRM_BUTTON_ID}
                 type="button"
-                disabled={action !== null}
+                disabled={action !== null || verifiedWait}
                 onClick={onConfirmDeploy}
                 className={primaryButton}
               >
@@ -578,7 +590,7 @@ export function DeploymentStackSection() {
   }
 
   async function confirmDeploy() {
-    if (action) return;
+    if (action || waitingRunHostVerified(status?.latest_run)) return;
     setAction("deploy");
     setActionError("");
     setNotice("");
