@@ -2,7 +2,7 @@
 
 import io
 import json
-from contextlib import redirect_stderr, redirect_stdout
+from contextlib import ExitStack, redirect_stderr, redirect_stdout
 from unittest import TestCase, main
 from unittest.mock import MagicMock, patch
 
@@ -120,6 +120,8 @@ class TestManageSandboxes(TestCase):
 
     @patch("modal.Sandbox.from_id")
     def test_terminate_sandboxes_live(self, mock_from_id):
+        self.enterContext(_fixed_profiles())
+        self.enterContext(patch("modal.Client.from_credentials", side_effect=_fake_client))
         mock_sb = MagicMock()
         mock_sb.poll.return_value = 137
         mock_from_id.return_value = mock_sb
@@ -133,6 +135,8 @@ class TestManageSandboxes(TestCase):
     @patch("modal.App.lookup")
     @patch("modal.Sandbox.list")
     def test_get_sandboxes_running_and_stopped(self, mock_list, mock_app_lookup):
+        self.enterContext(_fixed_profiles())
+        self.enterContext(patch("modal.Client.from_credentials", side_effect=_fake_client))
         mock_app = MagicMock()
         mock_app.app_id = "ap-123"
         mock_app_lookup.return_value = mock_app
@@ -228,14 +232,29 @@ class TestManageSandboxes(TestCase):
 
 
 PROFILES = {
-    "alpha": {"token_id": "ak-alpha", "token_secret": "as-alpha"},
+    "alpha": {"token_id": "ak-alpha", "token_secret": "as-alpha", "active": True},
     "beta": {"token_id": "ak-beta", "token_secret": "as-beta"},
 }
+PROFILES_LINE = "Profiles: active profile 'alpha' only; not queried: beta. Pass --profile all to list every profile."
+
+
+def _fixed_profiles():
+    """Patches load_profiles_config where the listing and lookup code reads it: sandbox.profiles, plus the two modules
+    that import it by name. alpha is the active Modal Profile and beta is another."""
+    stack = ExitStack()
+    for namespace in ("sandbox.profiles", "sandbox._profile_listing", "sandbox._sandbox_lookup"):
+        stack.enter_context(patch(f"{namespace}.load_profiles_config", return_value=PROFILES))
+    return stack
 
 
 class _FakeClient:
     def __init__(self, token_id):
         self.token_id = token_id
+
+
+def _fake_client(token_id, token_secret):
+    """Stands in for modal.Client.from_credentials, so a lookup under a fixed profile builds no real client."""
+    return _FakeClient(token_id)
 
 
 def _not_found():
@@ -401,7 +420,6 @@ def _run_listing_with_failed_app_lookup(argv):
     """Runs the real listing query with every App lookup failing; returns (stdout, stderr)."""
     out, err = io.StringIO(), io.StringIO()
     with patch("sys.argv", ["manage_sandboxes.py", *argv]), \
-            patch("sandbox._profile_listing.get_active_profile_name", return_value="alpha"), \
             patch("sandbox._profile_listing.get_client_for_profile", return_value=MagicMock()), \
             patch("modal.App.lookup", side_effect=RuntimeError("App not found")), \
             redirect_stdout(out), redirect_stderr(err):
@@ -410,16 +428,21 @@ def _run_listing_with_failed_app_lookup(argv):
 
 
 class TestListingScope(TestCase):
+    def setUp(self):
+        self.enterContext(_fixed_profiles())
+
     def test_default_text_listing_names_the_app_and_excludes_other_apps(self):
         out, err = _run_cli(["--list"], [_sb("sb-a")])
         self.assertIn("Scope: App 'software-factory' only; sandboxes under other Apps are excluded.", out)
         self.assertIn("--all-apps to list every App", out)
+        self.assertIn(PROFILES_LINE, out.splitlines())
         self.assertEqual(err, "")
 
     def test_all_apps_text_listing_names_the_environment_wide_scope(self):
         out, _ = _run_cli(["--list", "--all-apps"], [_sb("sb-a")])
         self.assertIn("Scope: all Apps in this environment (--all-apps)", out)
         self.assertNotIn("excluded", out)
+        self.assertIn(PROFILES_LINE, out.splitlines())
 
     def test_terminate_fallback_that_widens_to_all_apps_says_so(self):
         out, _ = _run_cli(
@@ -427,11 +450,13 @@ class TestListingScope(TestCase):
             terminated=[{"id": "sb-other", "status": "terminated"}],
         )
         self.assertIn("widened because the --terminate/--keep targets are not under App 'software-factory'", out)
+        self.assertIn(PROFILES_LINE, out.splitlines())
 
     def test_failed_app_lookup_is_named_in_the_text_listing(self):
         out, err = _run_listing_with_failed_app_lookup(["--list"])
         self.assertIn("Warning: App 'software-factory' lookup failed for profile 'alpha' (App not found)", out)
         self.assertIn("its sandboxes are missing from this listing", out)
+        self.assertIn(PROFILES_LINE, out.splitlines())
         self.assertEqual(err, "")
 
     def test_json_listing_stays_a_bare_list_and_is_quiet_without_a_failure(self):
