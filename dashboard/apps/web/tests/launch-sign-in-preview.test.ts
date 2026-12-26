@@ -120,14 +120,16 @@ describe("launch Sign-in selector", () => {
       onRefresh: () => undefined,
     }));
   const selecting = (accountIds: string[]): LaunchSignInChoice => ({ mode: "accounts", accountIds });
+  /** The Provider rows of a form, in order, each by its legend. */
+  const legendsOf = (html: string) => [...html.matchAll(/<legend[^>]*>([^<]+)<\/legend>/g)].map(([, label]) => label);
+  const EVERY_PROVIDER = ["Codex Sign-in", "Claude Sign-in", "Antigravity Sign-in", "OpenCode Sign-in"];
 
-  it("starts every Provider on Automatic, naming the account it would lease", () => {
+  it("starts every Provider with a saved Sign-in on Automatic, naming the account it would lease", () => {
     const html = render(loaded({ codex: [eligibility({ id: "s-free", name: "Work", account_id: "a-work", account_name: "Work" })], claude: [] }));
     const codex = controlOf(html, "launch-sign-in-codex");
     expect(codex).toMatch(/<input(?=[^>]*type="radio")(?=[^>]*value="automatic")(?=[^>]*checked="")/);
     expect(codex).toContain("Automatic (Work)");
     expect(codex).not.toContain('type="checkbox"');
-    expect(controlOf(html, "launch-sign-in-claude")).toContain("Automatic (no account is eligible now)");
   });
 
   it("lists accounts in account order with their state, and disables one that cannot be leased", () => {
@@ -183,14 +185,41 @@ describe("launch Sign-in selector", () => {
     expect(controlOf(html, "launch-sign-in-claude")).not.toContain('role="alert"');
   });
 
-  it("says a Provider with no saved account leaves it to manual sign-in, and shows loading and failure states", () => {
-    const empty = render(loaded({ claude: [] }));
-    expect(empty).toContain("No Claude account is saved. Automatic leaves this Provider for manual sign-in.");
+  it("has no row for a Provider with no saved Sign-in, and no section once no row remains", () => {
+    const html = render(loaded({
+      codex: [eligibility({ id: "s-free", account_id: "a-work", account_name: "Work" })],
+      claude: [],
+      antigravity: [],
+      opencode: [],
+    }));
+    expect(legendsOf(html)).toEqual(["Codex Sign-in"]);
+    expect(html).not.toContain("No Claude account is saved");
+    expect(render(loaded({ codex: [], claude: [], antigravity: [], opencode: [] }))).toBe("");
+  });
 
+  it("keeps a row for each saved Sign-in, even one that cannot be leased, so its reason stays visible", () => {
+    const html = render(
+      loaded({
+        codex: [eligibility({ id: "s-old", account_id: "a-old", account_name: "Old", eligible: false, reason: "removal_pending" })],
+        claude: [eligibility({ id: "s-new", account_id: "a-new", account_name: "New", eligible: false, reason: "not_ready", state: "unsigned" })],
+        antigravity: [eligibility({ id: "s-busy", account_id: "a-busy", account_name: "Busy", eligible: false, reason: "all_in_use" })],
+        opencode: [],
+      }),
+      { codex: selecting([]), claude: selecting([]), antigravity: selecting([]) },
+    );
+    expect(legendsOf(html)).toEqual(["Codex Sign-in", "Claude Sign-in", "Antigravity Sign-in"]);
+    expect(accountRows(html, "launch-sign-in-codex")).toEqual([{ text: "Old Being removed", disabled: true }]);
+    expect(accountRows(html, "launch-sign-in-claude")).toEqual([{ text: "New Not signed in", disabled: true }]);
+    expect(accountRows(html, "launch-sign-in-antigravity")).toEqual([{ text: "Busy In use by a running sandbox or run", disabled: true }]);
+  });
+
+  it("keeps every row while the read is pending or has failed, and shows that state", () => {
     const loading = render(emptySignInEligibility);
+    expect(legendsOf(loading)).toEqual(EVERY_PROVIDER);
     expect(loading).toContain("Checking Sign-ins…");
 
     const failed = render({ loading: false, error: "Factory Host unreachable", byProvider: {} });
+    expect(legendsOf(failed)).toEqual(EVERY_PROVIDER);
     expect(failed).toContain('role="alert"');
     expect(failed).toContain("Factory Host unreachable");
     expect(failed).toContain("Sign-ins unavailable");
