@@ -1,9 +1,10 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import {
   mergeOrchestrationServer,
+  mergeOrchestrationYamlServer,
   type OrchestrationDraftState,
 } from "@/components/settings/settings-drafts";
-import { saveAgentConfigSections, saveAgentConfigYaml } from "@/lib/agent-config";
+import { saveAgentConfigSections, saveAgentConfigYaml, validateAgentConfigYaml } from "@/lib/agent-config";
 
 type Doc = Record<string, Record<string, unknown>>;
 
@@ -74,6 +75,29 @@ describe("Orchestration drafts keep the built-in catalog base they were made aga
   });
 });
 
+describe("The raw YAML draft keeps the base its text was read with (ADR 0235 decision 2)", () => {
+  it("a clean raw draft follows the server's text and takes the base it was read with", () => {
+    const next = mergeOrchestrationYamlServer({ draft: "stored", baseline: "stored", writingBase: "H0" }, "stored-new", "H1");
+
+    expect(next).toEqual({ draft: "stored-new", baseline: "stored-new", writingBase: "H1" });
+  });
+
+  it("a dirty raw draft keeps its text and its own base while the models base follows the server", () => {
+    // The clean models draft moves to H1 under a server sync; the dirty raw text must still be checked against H0.
+    const models = mergeOrchestrationServer(loaded("H0"), AFTER, [], "H1");
+    const raw = mergeOrchestrationYamlServer({ draft: "edited", baseline: "stored", writingBase: "H0" }, "stored-new", "H1");
+
+    expect(models.writingBase).toBe("H1");
+    expect(raw).toEqual({ draft: "edited", baseline: "stored-new", writingBase: "H0" });
+  });
+
+  it("a forced raw sync after a save takes the server's text and base even when the draft was dirty", () => {
+    const next = mergeOrchestrationYamlServer({ draft: "edited", baseline: "stored", writingBase: "H0" }, "saved", "H1", true);
+
+    expect(next).toEqual({ draft: "saved", baseline: "saved", writingBase: "H1" });
+  });
+});
+
 describe("Orchestration saves send the built-in catalog base", () => {
   function capture(): { calls: { url: string; body: Record<string, unknown> }[] } {
     const calls: { url: string; body: Record<string, unknown> }[] = [];
@@ -106,6 +130,16 @@ describe("Orchestration saves send the built-in catalog base", () => {
 
     await saveAgentConfigYaml("models: {}", "H0");
 
+    expect(calls[0]?.body.base_writing_hash).toBe("H0");
+    expect(calls[0]?.body.yaml).toBe("models: {}");
+  });
+
+  it("a raw YAML validation sends the base it was edited against, as a save does", async () => {
+    const { calls } = capture();
+
+    await validateAgentConfigYaml("models: {}", "H0");
+
+    expect(calls[0]?.url).toBe("/api/agent-config/validate");
     expect(calls[0]?.body.base_writing_hash).toBe("H0");
     expect(calls[0]?.body.yaml).toBe("models: {}");
   });

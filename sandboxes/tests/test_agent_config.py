@@ -229,12 +229,15 @@ def test_noop_save_follows_default_and_hash_drift_is_reported(tmp_path, monkeypa
 
 
 def test_schema_and_validate_routes_are_registry_derived(tmp_path, monkeypatch):
-    monkeypatch.setattr(_routes, "_store", lambda: FactoryStateStore(db_path=tmp_path / "factory.db"))
+    store = FactoryStateStore(db_path=tmp_path / "factory.db")
+    monkeypatch.setattr(_routes, "_store", lambda: store)
     schema = {section["name"]: section for section in get_schema()["sections"]}
     assert list(schema) == list(load_default())
     assert "selected" in schema["writing_model"]["schema"]["properties"]
     assert "description" in schema["writing_model"]["schema"]["properties"]["selected"]
-    assert validate_agent_config(YamlDocument(yaml=yaml_text(load_default()))) == {"valid": True, "errors": []}
+    # A full catalog validates only with the base its editor loaded, as a save requires (ADR 0235 decision 6).
+    base = store.get_writing_base_hash()
+    assert validate_agent_config(YamlDocument(yaml=yaml_text(load_default()), base_writing_hash=base)) == {"valid": True, "errors": []}
 
 
 def test_invalid_multi_section_save_leaves_all_sections_unchanged(tmp_path):
