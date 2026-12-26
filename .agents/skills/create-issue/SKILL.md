@@ -54,9 +54,9 @@ Publish caller-supplied work or decision content under [skill handoffs](../../..
 
 ### Bug issues
 
-- Include expected and observed behavior, reproduction steps, evidence, origin links, and fix PR plus merged SHA or remaining repair scope/blocker.
+- Include expected and observed behavior, reproduction steps or evidence, origin links, and fix status: fix PR plus merged SHA, remaining repair scope or blocker.
 - A live finding retains its exact observed deployed revision/component identity and explicit pending retest, including environment, steps, expected result and required revision/component. A merged fix does not satisfy that retest.
-- For Complete Pending Work findings, follow [bugs found during the run](../../../docs/agents/pending-work.md#bugs-found-during-the-run): file each distinct bug once, including bugs already repaired, and do not also submit it through Agent Feedback.
+- For Complete Pending Work and Complete Live Verification findings, follow [Bugs found during the run](../../../docs/agents/pending-work.md#bugs-found-during-the-run) for whether to publish; publish one ordinary individual bug issue per accepted defect, never batch bugs into one issue, and do not also submit it through Agent Feedback.
 
 ### Live Verification Issues
 

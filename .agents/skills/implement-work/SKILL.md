@@ -90,7 +90,7 @@ A writing subagent may read and execute **this PREPARE portion only** as its ass
    - Push and create/update the PR only within the caller's authorization; a commit-only brief stops at its requested artifact.
 4. Reference issues with `Refs #<n>`, never automatic closing keywords.
    - Apply the state label from [triage policy](../../../docs/agents/triage-labels.md), disclosing blockers in the PR.
-   - Return branch, commit/head SHA, PR URL when present, evidence, routine choices, bugs, new decisions, blockers and remaining live checks.
+   - Return branch, commit/head SHA, PR URL when present, evidence, routine choices, defects classified for the caller's [bug-filing gate](../../../docs/agents/pending-work.md#bugs-found-during-the-run), new decisions, blockers and remaining live checks.
    - Do not claim acceptance from an offline pass.
 
 ## REVIEW — caller coordinator
@@ -122,7 +122,7 @@ Feedback:
 - Keep findings with the caller's run, including any later bounded repair pass.
 - Follow [`save-changes`](../save-changes/SKILL.md) step 6 **exactly once after that run's final confirmed merge, including repair merges**. Preparations and intermediate merges never submit feedback.
 - Submit no empty batch and do not blindly resend a possibly partial submission.
-- Complete Pending Work and Complete Live Verification publish their ordinary bugs through the target repository path, so exclude those from Agent Feedback; retain the established path for other feedback.
+- Complete Pending Work and Complete Live Verification publish bugs accepted by the shared [bug-filing gate](../../../docs/agents/pending-work.md#bugs-found-during-the-run) through the target repository path, so exclude those from Agent Feedback; retain the established path for other feedback.
 - Report submission failures without undoing a merge.
 
 Return the common handoff result:
@@ -131,6 +131,6 @@ Return the common handoff result:
 - check and review verdicts;
 - each on-demand check's result/time and the exact `On-demand tests:` line;
 - routine choices with rationale/evidence;
-- bugs, blockers, new decisions, and remaining live checks.
+- defects classified for the caller's [bug-filing gate](../../../docs/agents/pending-work.md#bugs-found-during-the-run), blockers, new decisions, and remaining live checks.
 
 State absent artifacts as none. Report any selection widening or missing evidence. The caller completes its own reporting and authorized issue maintenance; no result automatically starts deployment, another run, or unrelated work.

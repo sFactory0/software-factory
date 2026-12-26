@@ -11,6 +11,7 @@ CLAIM_LABEL = "claimed"
 READY_LABEL = "ready-for-agent"
 VERIFICATION_LABEL = "only-live-verification"  # marks a Live Verification Issue
 SELECTIONS = (READY_LABEL, "open", VERIFICATION_LABEL)
+ORDERINGS = ("newest", "oldest")
 THREAD_ID = re.compile(r"[A-Za-z0-9-]{1,100}")
 CLAIM_MARKER = re.compile(r"<!-- pending-work:claim thread=([A-Za-z0-9-]{1,100}) claimed_at=(\S+) -->")
 LINKED_ISSUE = re.compile(r"(?<![\w/&])#(\d+)(?!\d)")

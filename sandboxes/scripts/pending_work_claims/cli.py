@@ -13,7 +13,7 @@ import sys
 from .claims import claim_named, walk
 from .github import GhClient
 from .locks import DEFAULT_LOCK_DIR, LOCK_FILES, run_with_merge_lock
-from .model import SELECTIONS, THREAD_ID, ClaimError, UsageError, parse_number_list
+from .model import ORDERINGS, SELECTIONS, THREAD_ID, ClaimError, UsageError, parse_number_list
 from .releases import release_named, release_own
 
 
@@ -23,7 +23,8 @@ def build_parser() -> argparse.ArgumentParser:
     walk_parser = commands.add_parser("walk", help="claim free work items")
     walk_parser.add_argument("--repo", required=True)
     walk_parser.add_argument("--select", required=True, choices=SELECTIONS)
-    walk_parser.add_argument("--count", type=int, help="newest items to claim (default 1)")
+    walk_parser.add_argument("--count", type=int, help="items to claim (default 1)")
+    walk_parser.add_argument("--order", choices=ORDERINGS, default="newest", help="selection order (default newest)")
     walk_parser.add_argument("--dry-run", action="store_true", help="report what would be claimed; write nothing")
     for name, help_text in (("claim", "claim named items"), ("release-own", "release this thread's claims")):
         named_parser = commands.add_parser(name, help=help_text)
@@ -67,6 +68,7 @@ def main(
                 thread_id=thread_id,
                 select=args.select,
                 count=args.count,
+                order=args.order,
                 claimed_at=claimed_at,
                 lock_path=lock_path,
                 dry_run=args.dry_run,
