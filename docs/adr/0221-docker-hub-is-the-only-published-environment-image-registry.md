@@ -37,3 +37,7 @@ ADR 0201 published the Development Sandbox Environment Image to GHCR and ADR 021
 ## Amendment (2026-12-25): deployer-web publication is retired
 
 The deferred question about publishing `deployer-web` is resolved: the image is retired and no longer published ([ADR 0200](0200-dashboards-use-an-authenticated-host-api-and-saved-provider-snapshots.md), 2026-12-25 amendment). The Docker Hub environment-image decisions above are unchanged. The Official Release manifest pins the two Docker Hub environment variants and five GHCR stack images.
+
+## Amendment (2026-12-26): GHCR stack-image failures fail closed with a named error
+
+Decision 4's split stands: stack images are checked on GHCR and environment tags on Docker Hub. The live GHCR stack-image check is `ensure_stack_images`. A GHCR pull-token or manifest failure that is not a 401 or 403 refusal now raises `GhcrRegistryError` before the host's stack is pulled or started, as [ADR 0218](0218-official-release-channel-and-consumer-deployments.md) (2026-12-26 amendment) records. The Docker Hub environment checks and their errors are unchanged.

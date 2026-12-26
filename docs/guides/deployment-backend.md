@@ -19,6 +19,8 @@ The manifest schema (`schema_version: 1`, `channel: "official"`) records `versio
 
 In Consumer Deployment Mode, deployment commands and Deployment Backend jobs resolve the latest release or a requested version/commit from the public manifest, verify every image digest through an anonymous GHCR or Docker Hub token, pin every image reference by digest, and fetch and verify the checksummed source archive. Verification fails closed before any host change; extraction rejects unsafe archive paths, links, missing checksums, and oversized inputs. A consumer update refuses to move to an older semantic version than the recorded applied release unless the operator uses explicit rollback recovery. The verified manifest, archive, and applied-release marker are cached under `FACTORY_RELEASE_CACHE_DIR` (default `<FACTORY_DATA_DIR>/release-cache`); the cache holds no credential. Set `FACTORY_RELEASE_MANIFEST_URL` only to use a mirror or staged Official Release manifest.
 
+In Source Deployment Mode, the GHCR stack-image check (`ensure_stack_images` in `sandbox/deployments/_ghcr.py`, including the `infra t3-host` path) fails closed before the host's stack is pulled or started. A GHCR refusal (HTTP 401 or 403) raises `GhcrAuthorizationError`. Any other pull-token or manifest failure (an error status, a transport error, or a token response without a token) raises `GhcrRegistryError`. Each names the repository and the status or exception class, and never the token.
+
 For a fresh consumer Factory Host, run the pre-dashboard onboarding wizard on the operator computer:
 
 ```bash
