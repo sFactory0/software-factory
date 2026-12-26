@@ -1,5 +1,6 @@
-"""Regression tests for #760. A per-ID --check whose profile list cannot be loaded is inconclusive, never a crash or
-absence. A --terminate or --keep target that the listing does not return fails the command, names the target, and
+"""Regression tests for #760 and #871. A per-ID --check whose profile list cannot be loaded is inconclusive, never a
+crash or absence, and a malformed or unreadable profile configuration is named rather than read as "no configured
+profiles". A --terminate or --keep target that the listing does not return fails the command, names the target, and
 terminates nothing.
 
 Modal, the profile loader and the listing are mocked at their seams, so no network call is made. These tests sit beside
@@ -11,9 +12,11 @@ import json
 from contextlib import redirect_stderr, redirect_stdout
 from unittest.mock import patch
 
+import modal
 import pytest
 
 from sandbox.lifecycle import probe_sandbox_by_id, terminate_sandbox
+from sandbox.profiles import load_profiles_config, parse_modal_tokens_data
 from scripts.manage_sandboxes import main as manage_main
 
 
@@ -64,6 +67,90 @@ def test_check_cli_exits_2_with_inconclusive_json_when_the_profile_list_cannot_b
     report = json.loads(out.getvalue())
     assert report["status"] == "inconclusive"
     assert "profiles file unreadable" in report["profiles"][0]["error"]
+
+
+# A synthetic token secret. No probe output may contain it, whatever the configuration source got wrong (#871).
+SENTINEL = "as-sentinel-7f3c9e"
+
+
+@pytest.fixture
+def offline_profiles(monkeypatch, tmp_path):
+    """No host store, no MODAL_TOKENS or MODAL_PROFILE, and a modal configuration file at a temporary path.
+
+    Yields that path and the Modal calls the probe would make; a malformed configuration must never reach them.
+    """
+    monkeypatch.delenv("MODAL_TOKENS", raising=False)
+    monkeypatch.delenv("MODAL_PROFILE", raising=False)
+    config = tmp_path / "modal.toml"
+    monkeypatch.setenv("MODAL_CONFIG_PATH", str(config))
+    with patch("sandbox.profiles._stored_profiles", return_value=None), \
+            patch("modal.Client.from_credentials") as from_credentials, \
+            patch("modal.Sandbox.from_id") as from_id:
+        yield config, from_credentials, from_id
+
+
+def test_probe_names_a_malformed_modal_config_instead_of_reporting_no_profiles(offline_profiles):
+    config, from_credentials, from_id = offline_profiles
+    config.write_text(
+        f'[alpha]\ntoken_id = "ak-alpha"\ntoken_secret = "{SENTINEL}"\nnot a valid line\n', encoding="utf-8"
+    )
+
+    result = probe_sandbox_by_id("sb-probe-1")
+
+    assert result["status"] == "inconclusive"
+    [outcome] = result["profiles"]
+    assert outcome["profile"] is None
+    assert outcome["outcome"] == "inconclusive"
+    assert str(config) in outcome["error"]
+    assert "TOMLDecodeError at line 4" in outcome["error"]
+    assert "no configured profiles" not in outcome["error"]
+    assert SENTINEL not in json.dumps(result)
+    from_credentials.assert_not_called()
+    from_id.assert_not_called()
+
+
+def test_probe_names_malformed_modal_tokens_when_no_other_source_supplies_profiles(offline_profiles, monkeypatch):
+    _, from_credentials, from_id = offline_profiles
+    monkeypatch.setenv("MODAL_TOKENS", f'[{{"name": "alpha", "token_id": "ak-alpha", "token_secret": "{SENTINEL}"')
+
+    result = probe_sandbox_by_id("sb-probe-1")
+
+    assert result["status"] == "inconclusive"
+    [outcome] = result["profiles"]
+    assert "MODAL_TOKENS could not be parsed as JSON (JSONDecodeError at line 1" in outcome["error"]
+    assert "no configured profiles" not in outcome["error"]
+    assert SENTINEL not in json.dumps(result)
+    from_credentials.assert_not_called()
+    from_id.assert_not_called()
+
+
+def test_probe_with_no_configuration_still_reports_no_configured_profiles(offline_profiles):
+    result = probe_sandbox_by_id("sb-probe-1")
+
+    assert result["status"] == "inconclusive"
+    assert result["profiles"] == [{"profile": None, "outcome": "inconclusive", "error": "no configured profiles"}]
+
+
+def test_malformed_modal_tokens_falls_through_to_a_valid_config_file_without_an_error(offline_profiles, monkeypatch):
+    config, from_credentials, from_id = offline_profiles
+    monkeypatch.setenv("MODAL_TOKENS", "not json")
+    config.write_text('[alpha]\ntoken_id = "ak-alpha"\ntoken_secret = "as-alpha"\n', encoding="utf-8")
+    from_id.side_effect = modal.exception.NotFoundError("no such sandbox")
+
+    result = probe_sandbox_by_id("sb-probe-1")
+
+    assert result["status"] == "absent"
+    assert result["profiles"] == [{"profile": "alpha", "outcome": "not_found"}]
+    from_credentials.assert_called_once_with("ak-alpha", "as-alpha")
+
+
+def test_lenient_loaders_still_return_no_profiles_for_a_malformed_configuration(offline_profiles, monkeypatch):
+    config, _, _ = offline_profiles
+    config.write_text(f'[alpha]\ntoken_secret = "{SENTINEL}"\nnot a valid line\n', encoding="utf-8")
+    monkeypatch.setenv("MODAL_TOKENS", "not json")
+
+    assert load_profiles_config() == {}
+    assert parse_modal_tokens_data("not json") == {}
 
 
 def test_terminate_of_an_unlisted_id_exits_1_names_it_and_terminates_nothing():

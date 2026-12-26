@@ -17,6 +17,7 @@ from sandbox.profiles import (
     PROFILE_ERROR,
     PROFILE_OK,
     PROFILE_UNKNOWN,
+    ProfileConfigError,
     get_active_profile_name,
     get_all_clients,
     get_profile_status,
@@ -145,12 +146,20 @@ def _credential_probe(sandbox_id: str, name: str, creds: dict[str, Any]) -> dict
     return {"profile": name, "outcome": "running" if code is None else "exited", "exit_code": code}
 
 
+def _profile_list_failure(detail: str) -> list[dict[str, Any]]:
+    """The one inconclusive outcome for a profile list that cannot be loaded. The detail names the error."""
+    return [{"profile": None, "outcome": "inconclusive", "error": f"profiles could not be loaded: {detail}"}]
+
+
 def _credential_outcomes(sandbox_id: str) -> list[dict[str, Any]]:
-    """One outcome per configured profile. A profile list that cannot be loaded is one inconclusive outcome."""
+    """One outcome per configured profile. A profile list that cannot be loaded is one inconclusive outcome that names
+    the error; an absent configuration is one inconclusive outcome that says no profile is configured."""
     try:
-        profiles = load_profiles_config()
+        profiles = load_profiles_config(strict=True)
+    except ProfileConfigError as exc:
+        return _profile_list_failure(str(exc))
     except Exception as exc:
-        return [{"profile": None, "outcome": "inconclusive", "error": f"profiles could not be loaded: {exc}"}]
+        return _profile_list_failure(f"{type(exc).__name__}: {exc}")
     if not profiles:
         return [{"profile": None, "outcome": "inconclusive", "error": "no configured profiles"}]
     return [_credential_probe(sandbox_id, name, creds) for name, creds in profiles.items()]
