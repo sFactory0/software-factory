@@ -275,3 +275,14 @@ class TestCaptureOwnerTermination(unittest.TestCase):
         self.assertIsNone(mock_record.call_args.kwargs["profile"])
         self.assertNotIn("Modal profile", output)
         sandbox.terminate.assert_called_once()
+
+    def test_an_unreadable_profile_configuration_records_no_profile_and_still_captures(self, mock_record):
+        # Reading the configuration can fail (the Factory Host store). The capture goes on, unattributed.
+        owner = MagicMock(name="owner-client")
+        self.profile_status.side_effect = RuntimeError("configuration store unreadable")
+        sandbox = _sandbox("im-unreadable")
+
+        result, _ = self._capture(sandbox, (owner,), {"owner": owner})
+
+        self.assertEqual(result.image_id, "im-unreadable")
+        self.assertIsNone(mock_record.call_args.kwargs["profile"])
