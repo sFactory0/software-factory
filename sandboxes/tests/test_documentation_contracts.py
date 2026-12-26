@@ -394,7 +394,7 @@ def test_resource_plane_agent_docs_match_root_shared_templates():
 
 def test_triage_labels_use_the_canonical_gate_vocabulary():
     triage = (ROOT / "docs/agents/triage-labels.md").read_text()
-    for label in ("blocked", "needs-decision", "only-live-verification", "ready-for-agent"):
+    for label in ("blocked", "needs-decision", "needs-operator", "only-live-verification", "ready-for-agent"):
         assert f"`{label}`" in triage, f"triage-labels.md does not name `{label}`"
     for relative in (
         "docs/agents/pending-work.md",

@@ -1,19 +1,19 @@
 ---
 name: complete-live-verification
-description: Deploy pinned main and run the pending checks of every free Live Verification Issue, filing a bug for each failure.
+description: Ask for every pending operator action approval at once, run the approved actions, then deploy pinned main and run the pending live checks, filing a bug for each failed check.
 disable-model-invocation: true
 ---
 
 # Complete Live Verification
 
-Deploy and verify the merged work that [`complete-pending-work`](../complete-pending-work/SKILL.md) recorded in Live Verification Issues.
+Handle the steps that wait on the operator, then deploy and verify the merged work that [`complete-pending-work`](../complete-pending-work/SKILL.md) recorded in Live Verification Issues.
 
 - Only the operator invokes this skill.
-- It writes no fix and changes no repository files; the one exception is a checklist repair by `deploy-core-factory-stack`.
-- The shared [live verification contract](../../../docs/agents/pending-work.md#live-verification) owns the task records and rules ([ADR 0242](../../../docs/adr/0242-complete-live-verification-deploys-and-verifies.md)).
+- It writes and merges code only for [deployment bug fixes](../../../docs/agents/pending-work.md#approval-session-and-action-execution); it implements no other work.
+- The shared [live verification contract](../../../docs/agents/pending-work.md#live-verification) owns the task records, [approval session and execution rules](../../../docs/agents/pending-work.md#approval-session-and-action-execution) ([ADR 0242](../../../docs/adr/0242-complete-live-verification-deploys-and-verifies.md), [ADR 0244](../../../docs/adr/0244-operator-actions-are-approved-once-and-blocked-means-nothing-can-start.md)); [operator actions](../../../docs/agents/pending-work.md#operator-actions) owns the action record.
 - Follow the delegation rules in [`AGENTS.md`](../../../AGENTS.md): classify with read-only subagents, name ADRs and an exit criterion in every brief, and start no nested subagents.
 - Settle routine choices under [decision authority](../../../docs/agents/pending-work.md#decision-authority).
-- Never ask the operator a question, in chat or with any question tool; record operator decisions in step 5.
+- The only thing it asks the operator for is action approval and operator steps, all in step 3; record operator decisions in step 7.
 
 ## Invocation
 
@@ -24,60 +24,83 @@ Deploy and verify the merged work that [`complete-pending-work`](../complete-pen
 ```mermaid
 flowchart TD
     A{"Any argument?"} -->|Yes| U["Print usage, change nothing"]
-    A -->|No| B["1. Claim"]
-    B -->|"Claims none"| Z["Report held and failed, stop without deploying"]
-    B --> C["2. Classify"]
-    C -->|"No task can run"| F["5. File failures and decisions"]
-    C -->|"A task can run"| D["3. Deploy"]
-    D --> E["4. Verify"]
-    E --> F
-    F --> G["6. Update, release, report"]
+    A -->|No| B["1. Claim verification issues and needs-operator items"]
+    B -->|"No check and no action"| Z["Release claims, report held and failed, stop"]
+    B --> C["2. Classify every check and action, deduplicate, order"]
+    C --> P["3. Pin main, one approval session"]
+    P -->|"Nothing needs approval: ask nothing"| D
+    P -->|"Approved actions and finished operator steps"| D["4. Run actions, rechecking before irreversible ones"]
+    P -->|"Declined or unanswered: stays recorded"| D
+    D -->|"Deployment bug"| R["Fix, merge, redeploy or retry"]
+    R --> D
+    D -->|"A task can run"| E["5. Deploy, one rollout"]
+    D -->|"No task can run"| H["7. File failures and decisions"]
+    E -->|"Deployment bug"| R2["Fix, merge, redeploy"]
+    R2 --> E
+    E --> F["6. Verify"]
+    F --> H
+    H --> G["8. Update, release, report"]
 ```
 
 ## 1. Claim
 
 1. Resolve the repository with `gh repo view --json nameWithOwner --jq .nameWithOwner`.
-2. Run `python3 sandboxes/scripts/pending_work_claims walk --repo <owner/name> --select only-live-verification`. It claims every free open Live Verification Issue, ready or blocked ([work claims](../../../docs/agents/pending-work.md#work-claims)).
-3. If it claims none, report the held and failed ones and stop without deploying.
+2. Claim with the helper, both selections ([work claims](../../../docs/agents/pending-work.md#work-claims)):
+   - `python3 sandboxes/scripts/pending_work_claims walk --repo <owner/name> --select only-live-verification` claims every free open Live Verification Issue.
+   - `python3 sandboxes/scripts/pending_work_claims walk --repo <owner/name> --select needs-operator` claims every other free open PR and issue labeled `needs-operator`.
+3. If the claimed items hold neither a check nor an action, release any claims, report the held and failed ones and stop without deploying.
 
 ## 2. Classify
 
-- A read-only subagent per claimed issue classifies every task as runnable, blocked or deferred under [running live verification](../../../docs/agents/pending-work.md#running-live-verification), with its targets, prerequisites and retry condition, reading blockers and the settled blocks of related decision issues.
+- A read-only subagent per claimed item classifies every check and action under [running live verification](../../../docs/agents/pending-work.md#running-live-verification), with targets, commands or operator steps, prerequisites, dependencies and retry condition.
 - Run a task shared by several issues once.
-- If no task can run, skip to step 5 and do not deploy.
+- Deduplicate and order the actions as that section states.
 
-## 3. Deploy
+## 3. Ask once
 
-1. Declare the deadline and request budget.
-2. Pin the latest remote `main` once.
-3. When a runnable task needs a deployment, read and follow [`deploy-core-factory-stack`](../deploy-core-factory-stack/SKILL.md) with that commit for at most one coordinated rollout.
-4. Deploy only what the tasks require and reuse healthy matching deployments.
+1. When a check or action needs a deployment or a commit, pin the latest remote `main` once.
+2. Hold the [one approval session](../../../docs/agents/pending-work.md#approval-session-and-action-execution). When nothing needs approval, ask nothing.
+3. Record each answer on its action.
 
-## 4. Verify
+## 4. Run actions
 
-- Run each runnable task against its live environment and record its result, actual revision and evidence in its issue, per [running live verification](../../../docs/agents/pending-work.md#running-live-verification).
+- Declare the deadline, request budget, retry limit and time budget.
+- Run the approved actions in order under the [execution rules](../../../docs/agents/pending-work.md#approval-session-and-action-execution), and verify finished operator steps read-only.
+- Record each result on its action.
+
+## 5. Deploy
+
+1. When a runnable task needs a deployment that no action already performed, read and follow [`deploy-core-factory-stack`](../deploy-core-factory-stack/SKILL.md) with the pinned commit for the run's one coordinated rollout.
+2. Deploy only what the tasks require and reuse healthy matching deployments.
+3. Handle a deployment bug under that skill's [caller contract](../deploy-core-factory-stack/SKILL.md#caller-contract).
+
+## 6. Verify
+
+- Run each runnable task against its live environment and record its result, actual revision and evidence in its item, per [running live verification](../../../docs/agents/pending-work.md#running-live-verification).
 - End every Agent Workflow the run started and terminate only the sandboxes it launched.
 
-## 5. File failures and decisions
+## 7. File failures and decisions
 
-- **Bugs.** For each failed check, use [`create-issue`](../create-issue/SKILL.md) to publish one individual `ready-for-agent` [bug issue](../../../docs/agents/pending-work.md#bugs-found-during-the-run), or reuse the matching one, and set the task `blocked` with `Blocker: #<bug>`. For any other defect, apply the shared [bug-filing gate](../../../docs/agents/pending-work.md#bugs-found-during-the-run). Write no fix.
-- **Decisions.** Publish at most one [pending decision issue](../../../docs/agents/pending-work.md#pending-question-issues) for the run's new operator decisions, labeled `blocked` and `needs-decision`.
+- **Bugs.** For each failed check, use [`create-issue`](../create-issue/SKILL.md) to publish one individual `ready-for-agent` [bug issue](../../../docs/agents/pending-work.md#bugs-found-during-the-run), or reuse the matching one, and set the task `blocked` with `Blocker: #<bug>`. For any other defect, apply the shared [bug-filing gate](../../../docs/agents/pending-work.md#bugs-found-during-the-run). A deployment bug fixed in this run follows that gate's no-issue rule.
+- **Decisions.** Publish at most one [pending decision issue](../../../docs/agents/pending-work.md#pending-question-issues) for the run's new operator decisions, including each check that can never run, and apply its labels to it and its open origins.
+- **New actions.** Record a need for approval or operator steps found during the run as an [action](../../../docs/agents/pending-work.md#operator-actions) for the next run.
 - **Blockers.** Record the missing prerequisite, required operator action and retry condition on the task.
 
-## 6. Update, release, report
+## 8. Update, release, report
 
-1. [Close or rewrite](../../../docs/agents/pending-work.md#running-live-verification) each claimed issue and relabel it.
-2. After any checklist repair merge, follow [`save-changes`](../save-changes/SKILL.md) step 6 once.
-3. Release every claim this run made: `python3 sandboxes/scripts/pending_work_claims release-own --repo <owner/name> --issues <n,...>`.
+1. [Close or rewrite](../../../docs/agents/pending-work.md#running-live-verification) each claimed item, then apply [Labels](../../../docs/agents/pending-work.md#labels-and-live-gates): `needs-operator` comes off when no action is pending.
+2. After the run's final repair merge, follow [`save-changes`](../save-changes/SKILL.md) step 6 once.
+3. Release every claim this run made: `python3 sandboxes/scripts/pending_work_claims release-own --repo <owner/name> --issues <n,...> --prs <n,...>`, passing each claimed item and its `linked_issues` from the walk output.
 
 **Report:**
 
-- claimed and held issues;
+- claimed and held items;
+- actions approved, declined, unanswered, skipped, failed and done, and actions recorded for the next run;
 - passed, failed, blocked and deferred tasks;
 - the pinned commit, deployments and budget used, or none;
 - actual component commits;
-- bug and decision issue URLs;
-- closed and rewritten issues;
+- deployment bug PRs and merge commits, bug and decision issue URLs;
+- closed, rewritten and relabeled items;
 - blockers with required operator actions;
 - released claims.
 

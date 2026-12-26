@@ -1,6 +1,6 @@
 # Blocked Issues Carry a Blocked Label
 
-**Status**: Accepted (operator decision, 2026-12-21); implemented in the repository on 2026-12-21. Applies principles 8 and 12 of `VISION.md`. Does not reopen the retired dashboard issue workflows of [ADR 0160](0160-manually-selected-github-issues-drive-automation-runs.md) and [ADR 0164](0164-manually-refreshed-issue-dependency-graph.md); those remain retired under [ADR 0225](0225-retire-automations-and-testing-from-the-core-factory-stack.md). Amended by [ADR 0242](0242-complete-live-verification-deploys-and-verifies.md), which retires the `needs-live-verification` label.
+**Status**: Accepted (operator decision, 2026-12-21); implemented in the repository on 2026-12-21. Applies principles 8 and 12 of `VISION.md`. Does not reopen the retired dashboard issue workflows of [ADR 0160](0160-manually-selected-github-issues-drive-automation-runs.md) and [ADR 0164](0164-manually-refreshed-issue-dependency-graph.md); those remain retired under [ADR 0225](0225-retire-automations-and-testing-from-the-core-factory-stack.md). Amended by [ADR 0242](0242-complete-live-verification-deploys-and-verifies.md), which retires the `needs-live-verification` label. Amended by [ADR 0244](0244-operator-actions-are-approved-once-and-blocked-means-nothing-can-start.md): `blocked` means no agent can start any part of the item.
 
 **Amended by**: [ADR 0237](0237-pending-work-counts-bound-the-queue-and-labels-are-the-handoff.md) applies the labels to PRs, makes `ready-for-agent` the exclusive opposite of `blocked` on every open work item, and replaces the repository-wide label sweep with reconciliation of the selected work items. [ADR 0230](0230-complete-pending-work-batches-live-verification.md) adds qualifying live verification tasks, their original issues, and matching bug issues to Complete Pending Work's handled scope; issue bodies remain the source of truth.
 
@@ -53,3 +53,7 @@ The pending-work skills use GitHub issues as the durable queue. [`triage-labels.
 ## Amendment: live verification (ADR 0242)
 
 [ADR 0242](0242-complete-live-verification-deploys-and-verifies.md) retires the `needs-live-verification` cause label. A pending post-merge check no longer blocks the item (decision 1): it moves to a Live Verification Issue, which carries `only-live-verification` beside its state label and is `blocked` only when none of its tasks can run. `complete-live-verification`, not `complete-pending-work`, reconciles those issues.
+
+## Amendment: startable work is not blocked (ADR 0244)
+
+[ADR 0244](0244-operator-actions-are-approved-once-and-blocked-means-nothing-can-start.md) amends decisions 1 and 2: an item is `blocked` only when no agent can start any part of it, and the cause labels `needs-decision` and `needs-operator` sit beside either state label.

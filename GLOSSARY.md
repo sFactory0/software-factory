@@ -35,7 +35,7 @@ The deployable set of core services and artifacts that make a Factory Dashboard 
 _Avoid_: Factory stack (unqualified), production stack
 
 **Core Factory Stack Acceptance Checklist**:
-The standard live checks that decide whether a Core Factory Stack deployment is operationally ready: Core Deployment Stack readiness (upgraded and verified when required), a fresh default Modal Development Sandbox launched from the Factory Dashboard's Sandboxes page with its displayed defaults, and that sandbox's access to GitHub (authenticated Git and `gh` reads plus a reversible temporary-branch push and delete) and to the Factory Host (strict host-key-checked SSH). The **deploy-core-factory-stack** skill owns its authoritative contents. Only a failure of this checklist can authorize another Core Factory Stack deployment.
+The standard live checks that decide whether a Core Factory Stack deployment is operationally ready: Core Deployment Stack readiness (upgraded and verified when required), a fresh default Modal Development Sandbox launched from the Factory Dashboard's Sandboxes page with its displayed defaults, and that sandbox's access to GitHub (authenticated Git and `gh` reads plus a reversible temporary-branch push and delete) and to the Factory Host (strict host-key-checked SSH). The **deploy-core-factory-stack** skill owns its authoritative contents. Only a failure of this checklist can authorize another Core Factory Stack deployment, except that Complete Live Verification may also redeploy after fixing a defect that made an approved deployment fail.
 _Avoid_: verification list, smoke test
 
 **Accepted Core Factory Stack Deployment**:
@@ -306,7 +306,11 @@ A tracked provisioning attempt to create or relaunch a Builder Workspace. Reconn
 One independently verifiable requirement that must be checked against a live environment before work is accepted. An issue may contain several tasks, and several issues may share one task.
 
 **Live Verification Issue**:
-A GitHub issue labeled `only-live-verification` that holds Live Verification Tasks for merged code. Complete Pending Work creates it; Complete Live Verification, which only the operator invokes, runs its tasks and closes it once all pass.
+A GitHub issue labeled `only-live-verification` that holds Live Verification Tasks for merged code, including blocked ones and ones waiting on an Operator Action. Complete Pending Work creates it; Complete Live Verification, which only the operator invokes, runs its tasks and closes it once all pass.
+
+**Operator Action**:
+A step that needs the operator's approval or the operator's own hands before agent work or acceptance can proceed. Complete Live Verification collects these, asks for every approval at the start of a run, and runs the approved ones. Distinct from an operator decision, which chooses between outcomes.
+_Avoid_: operator decision (for this meaning)
 
 **Pending Work Verification Batch**:
 The Live Verification Tasks that one Complete Live Verification run selects, including retests of bug fixes. The run executes its eligible tasks against the deployed revision, dependent tasks wait for their passing prerequisites, and no batch failure authorizes another deployment.

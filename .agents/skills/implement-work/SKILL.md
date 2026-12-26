@@ -59,7 +59,7 @@ By caller:
   - The caller retains `count`, selection, the one bounded repair pass, the Live Verification Issue, final issue maintenance, and publication of bugs and decisions.
   - It never deploys or verifies live.
   - Repairs and newly found work do not start another invocation or replenish a limit ([ADR 0237](../../../docs/adr/0237-pending-work-counts-bound-the-queue-and-labels-are-the-handoff.md), [ADR 0242](../../../docs/adr/0242-complete-live-verification-deploys-and-verifies.md)).
-- **Complete Live Verification:** only the checklist repairs of `deploy-core-factory-stack` reach this procedure, within that run's attempt, deadline and request limits ([ADR 0233](../../../docs/adr/0233-core-factory-stack-acceptance-drives-redeployment-and-rollback.md)).
+- **Complete Live Verification:** only [deployment bug fixes](../../../docs/agents/pending-work.md#approval-session-and-action-execution) reach this procedure, within that run's attempt, deadline and request limits ([ADR 0233](../../../docs/adr/0233-core-factory-stack-acceptance-drives-redeployment-and-rollback.md), [ADR 0244](../../../docs/adr/0244-operator-actions-are-approved-once-and-blocked-means-nothing-can-start.md)).
 - **Direct request:** carry the user's authorized scope through the same gates.
   - Return any operator decision that exceeds it for discussion using [detailed-questions](../detailed-questions/SKILL.md).
   - Do not adopt a backlog skill's publication authority, or Complete Live Verification's deployment authority, merely by reading this procedure.

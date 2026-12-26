@@ -1,6 +1,6 @@
 # Live Verification Is a Separate Operator-Invoked Skill
 
-**Status**: Accepted (operator design confirmation through Align Design, 2026-12-25); implemented in the skills, the shared contract and the claim helper. Amends [ADR 0230](0230-complete-pending-work-batches-live-verification.md), [ADR 0233](0233-core-factory-stack-acceptance-drives-redeployment-and-rollback.md), [ADR 0237](0237-pending-work-counts-bound-the-queue-and-labels-are-the-handoff.md), [ADR 0199](0199-manual-external-data-refresh-and-direct-bulk-transfers.md), [ADR 0228](0228-blocked-issues-carry-a-blocked-label.md) and [ADR 0222](0222-agent-feedback-api-files-github-issues.md).
+**Status**: Accepted (operator design confirmation through Align Design, 2026-12-25); implemented in the skills, the shared contract and the claim helper. Amends [ADR 0230](0230-complete-pending-work-batches-live-verification.md), [ADR 0233](0233-core-factory-stack-acceptance-drives-redeployment-and-rollback.md), [ADR 0237](0237-pending-work-counts-bound-the-queue-and-labels-are-the-handoff.md), [ADR 0199](0199-manual-external-data-refresh-and-direct-bulk-transfers.md), [ADR 0228](0228-blocked-issues-carry-a-blocked-label.md) and [ADR 0222](0222-agent-feedback-api-files-github-issues.md). Amended by [ADR 0244](0244-operator-actions-are-approved-once-and-blocked-means-nothing-can-start.md): the skill runs approved operator actions first, fixes deployment bugs, and moved checks include blocked ones.
 
 ## Context
 
@@ -53,3 +53,7 @@ Recorded under [ADR 0236](0236-routine-engineering-decisions-belong-to-agents.md
 
 - Merged work is unverified until the operator runs the skill. The open Live Verification Issues show what is waiting.
 - A closed original no longer shows its acceptance state; its closing comment links the issue that does.
+
+## Amendment: operator actions and deployment bugs (ADR 0244)
+
+[ADR 0244](0244-operator-actions-are-approved-once-and-blocked-means-nothing-can-start.md) amends decision 2 (every post-merge check moves, including blocked ones and ones that need an operator action; operations that change live state stay on ordinary items), decision 4 (the run also claims items labeled `needs-operator`, and an approved action alone is enough to proceed) and decision 5 (the run fixes and redeploys deployment bugs, with or without a checklist result). The skill also asks for action approvals in one session at its start.
