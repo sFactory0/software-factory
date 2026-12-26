@@ -393,6 +393,7 @@ describe("Deployment Stack panel", () => {
     // A verified host stack leaves no supersede: the deploy and confirm controls stay disabled, with no supersede copy.
     expect(control(markup, DEPLOYMENT_STACK_DEPLOY_BUTTON_ID)).toContain('disabled=""');
     expect(markup).not.toMatch(/supersed/i);
+    expect(markup).toContain("new deploy is unavailable until Refresh finishes this run");
     const confirming = html(panel(status({ latest_run: waiting }), { confirming: true }));
     expect(control(confirming, DEPLOYMENT_STACK_CONFIRM_BUTTON_ID)).toContain('disabled=""');
     expect(confirming).not.toMatch(/supersed/i);
@@ -408,6 +409,7 @@ describe("Deployment Stack panel", () => {
     const markup = html(panel(status({ latest_run: waiting })));
     expect(control(markup, DEPLOYMENT_STACK_DEPLOY_BUTTON_ID)).toContain('disabled=""');
     expect(markup).not.toMatch(/supersed/i);
+    expect(markup).toContain("new deploy is unavailable until Refresh finishes this run");
   });
 
   it("shows server error detail and retries a failed initial load", () => {

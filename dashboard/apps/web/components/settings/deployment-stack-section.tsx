@@ -400,7 +400,7 @@ export function DeploymentStackPanel({
           <p className="text-xs text-muted">
             {refreshLabel} queries only the waiting {waitingKind === "build" ? "image build" : "Deployment Dashboard"} scope once.
             {verifiedWait
-              ? " The Factory Host stack is already verified, so a new deploy waits until this run finishes."
+              ? " The Factory Host stack is already verified, so a new deploy is unavailable until Refresh finishes this run."
               : " A new Core Deployment Stack deploy supersedes this waiting run."}
           </p>
         )}
