@@ -156,6 +156,7 @@ def test_deploy_uploads_the_pinned_commit_for_both_unlinked_projects(tmp_path):
     assert sorted(harness.api.env_sets) == [
         ("prj-dashboard", "FACTORY_INSTANCE_ROLE", "live"),
         ("prj-dashboard", "NEXT_PUBLIC_DASHBOARD_COMMIT", COMMIT),
+        ("prj-deployer", "FACTORY_DEPLOYER_VERCEL_FINGERPRINT", ""),
         ("prj-deployer", "FACTORY_INSTANCE_ROLE", "live"),
         ("prj-deployer", "NEXT_PUBLIC_DASHBOARD_COMMIT", COMMIT),
     ]
@@ -407,6 +408,8 @@ def test_partial_release_preserves_unchanged_dashboard_and_verifies_per_kind_com
     assert sorted(harness.api.env_sets) == [
         ("prj-dashboard", "FACTORY_INSTANCE_ROLE", "live"),
         ("prj-dashboard", "NEXT_PUBLIC_DASHBOARD_COMMIT", OTHER),
+        ("prj-deployer", "FACTORY_DEPLOYER_VERCEL_FINGERPRINT", ""),
+        ("prj-deployer", "FACTORY_DEPLOYER_VERCEL_FINGERPRINT", ""),
         ("prj-deployer", "FACTORY_INSTANCE_ROLE", "live"),
         ("prj-deployer", "FACTORY_INSTANCE_ROLE", "live"),
         ("prj-deployer", "NEXT_PUBLIC_DASHBOARD_COMMIT", COMMIT),
@@ -429,6 +432,7 @@ def test_an_explicit_kind_release_only_touches_that_dashboard_when_no_record_exi
     assert harness.api.env_sets == [
         ("prj-deployer", "FACTORY_INSTANCE_ROLE", "live"),
         ("prj-deployer", "NEXT_PUBLIC_DASHBOARD_COMMIT", COMMIT),
+        ("prj-deployer", "FACTORY_DEPLOYER_VERCEL_FINGERPRINT", ""),
     ]
     assert set(saved["data"]["deployments"]) == {"deployer"}
     assert saved["data"]["deployment_commits"] == {"deployer": COMMIT}

@@ -56,8 +56,9 @@ export interface AgentConfigResponse {
    */
   models_reappeared?: string[];
   /**
-   * Hash of the Built-in Default Writing Model catalog. A save of the whole catalog sends it back, and the backend
-   * refuses a stale one (409) so a new built-in entry is not hidden (ADR 0235 decision 2).
+   * Hash of the Built-in Default Writing Model catalog and the stored delta. A save or validation of the Writing Model
+   * catalog sends it back, and the backend refuses a stale one (409) so a built-in entry or another session's change is
+   * not overwritten (ADR 0235 decision 2).
    */
   writing_base_hash?: string;
   /** Stored additions whose IDs a later Built-in Default added; each now replaces that entry as an override (ADR 0235 decision 3). */
@@ -176,11 +177,15 @@ export async function fetchAgentConfigSchema(): Promise<{ sections: SectionSchem
   return response.json() as Promise<{ sections: SectionSchema[] }>;
 }
 
-export async function validateAgentConfigYaml(yaml: string): Promise<AgentConfigValidationResult> {
+/**
+ * Validates raw YAML with the `writing_base_hash` of the view it was edited from. Validation refuses a stale or unnamed
+ * Writing Model catalog exactly as a save does (ADR 0235 decision 6), so the base must travel with the text.
+ */
+export async function validateAgentConfigYaml(yaml: string, baseWritingHash?: string): Promise<AgentConfigValidationResult> {
   const response = await fetch("/api/agent-config/validate", {
     method: "POST",
     headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({ yaml }),
+    body: JSON.stringify({ yaml, base_writing_hash: baseWritingHash }),
   });
   if (!response.ok) return readErrorOrThrow(response, "Validation request failed.");
   return response.json() as Promise<AgentConfigValidationResult>;

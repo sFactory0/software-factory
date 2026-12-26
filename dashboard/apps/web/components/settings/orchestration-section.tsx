@@ -267,6 +267,8 @@ export function OrchestrationSection({ params, setParam }: SettingsPanelProps = 
   // The built-in writing catalog hash that localDoc was loaded against, used when no settings drafts are mounted.
   const [localBase, setLocalBase] = useState<string | null>(null);
   const [localRaw, setLocalRaw] = useState("");
+  // The writing catalog hash the raw text was read with, kept with localRaw when no settings drafts are mounted.
+  const [localRawBase, setLocalRawBase] = useState<string | null>(null);
   const [validation, setValidation] = useState<AgentConfigValidationResult | null>(null);
   const [applyResults, setApplyResults] = useState<AgentConfigApplyResult[] | null>(null);
   const [error, setError] = useState("");
@@ -280,15 +282,20 @@ export function OrchestrationSection({ params, setParam }: SettingsPanelProps = 
   const active = schemas.find((section) => section.name === params?.schema)?.name ?? schemas[0]?.name ?? "";
   // The built-in writing catalog hash the models edits were made against; a whole-catalog save sends it (ADR 0235 decision 2).
   const writingBase = drafts ? drafts.orchestrationWritingBase : localBase;
+  // The raw text is saved and validated with the base it was read with, which a models edit can move past.
+  const yamlWritingBase = drafts ? drafts.orchestrationYamlWritingBase : localRawBase;
 
   function applySpecSnapshot(body: AgentConfigResponse, replaceSections: string[] = [], forceRaw = false) {
     setConfig(body);
     setLocalDoc(clone(body.document));
     setLocalBase(body.writing_base_hash ?? null);
-    if (forceRaw) setLocalRaw(body.yaml);
+    if (forceRaw) {
+      setLocalRaw(body.yaml);
+      setLocalRawBase(body.writing_base_hash ?? null);
+    }
     if (drafts) {
       drafts.syncOrchestrationServer(body.document, replaceSections, body.writing_base_hash ?? null);
-      drafts.syncOrchestrationYamlServer(body.yaml, forceRaw);
+      drafts.syncOrchestrationYamlServer(body.yaml, body.writing_base_hash ?? null, forceRaw);
       const writingSelected = body.document.writing_model?.selected;
       if (typeof writingSelected === "string") drafts.setSpecWritingModel(writingSelected);
       const writingEffort = body.document.writing_model?.effort;
@@ -318,9 +325,10 @@ export function OrchestrationSection({ params, setParam }: SettingsPanelProps = 
     setLocalRaw((current) => current || configBody.yaml);
     if (drafts) {
       drafts.syncOrchestrationServer(configBody.document, [], configBody.writing_base_hash ?? null);
-      drafts.syncOrchestrationYamlServer(configBody.yaml);
+      drafts.syncOrchestrationYamlServer(configBody.yaml, configBody.writing_base_hash ?? null);
     } else {
       setLocalRaw(configBody.yaml);
+      setLocalRawBase(configBody.writing_base_hash ?? null);
     }
   }
 
@@ -361,7 +369,7 @@ export function OrchestrationSection({ params, setParam }: SettingsPanelProps = 
     setValidating(true);
     setError("");
     try {
-      setValidation(await validateAgentConfigYaml(raw));
+      setValidation(await validateAgentConfigYaml(raw, yamlWritingBase ?? undefined));
     } catch (reason) {
       setError(reason instanceof Error ? reason.message : String(reason));
     } finally {
@@ -373,7 +381,7 @@ export function OrchestrationSection({ params, setParam }: SettingsPanelProps = 
     setSaving(true);
     setError("");
     try {
-      const body = await saveAgentConfigYaml(raw, writingBase ?? undefined);
+      const body = await saveAgentConfigYaml(raw, yamlWritingBase ?? undefined);
       applySpecSnapshot(body, Object.keys(body.document), true);
       setValidation({ valid: true, errors: [] });
       refreshDashboardAdapters();

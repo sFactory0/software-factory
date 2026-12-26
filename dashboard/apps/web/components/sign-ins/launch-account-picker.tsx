@@ -22,7 +22,6 @@ const CONTROL = "rounded border-hairline text-primary focus:ring-0";
 export function LaunchAccountPicker({
   id,
   label,
-  providerTitle,
   entries,
   pendingLabel,
   choice,
@@ -32,7 +31,6 @@ export function LaunchAccountPicker({
 }: {
   id: string;
   label: string;
-  providerTitle: string;
   entries: readonly EligibilitySignIn[] | null;
   pendingLabel: string;
   choice: LaunchSignInChoice;
@@ -114,11 +112,6 @@ export function LaunchAccountPicker({
             </li>
           ))}
         </ul>
-      )}
-      {entries !== null && accounts.length === 0 && (
-        <p className="text-xs text-muted">
-          {`No ${providerTitle} account is saved. Automatic leaves this Provider for manual sign-in.`}
-        </p>
       )}
       {issue && <p role="alert" className="text-xs text-error">{issue}</p>}
     </fieldset>

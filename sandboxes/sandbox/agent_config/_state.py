@@ -187,8 +187,11 @@ class AgentConfigStateMixin:
         return effective, statuses
 
     def get_writing_base_hash(self) -> str:
-        """Hash of the Built-in Default writing catalog. A view sends it back, and a full-catalog save from an older view is refused (ADR 0235 decision 2)."""
-        return section_hash(load_default()["models"]["writing"])
+        """Hash of the Built-in Default writing catalog and the stored delta. A view sends it back, and a catalog save from an older view is refused (ADR 0235 decision 2).
+
+        The stored delta is covered too: a hide or addition saved elsewhere makes an older view stale, so its save cannot overwrite it.
+        """
+        return section_hash({"built_in": load_default()["models"]["writing"], "delta": self.get_writing_delta()})
 
     def get_shadowed_writing_additions(self) -> list[str]:
         """Stored additions whose IDs a later Built-in Default added; the merge makes each an override (ADR 0235 decision 3)."""

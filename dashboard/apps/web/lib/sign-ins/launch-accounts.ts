@@ -95,8 +95,22 @@ export type LaunchSignInPlan =
   | { ok: false; issues: Record<string, string> };
 
 /**
+ * Whether a Provider's eligibility read answered with no saved Sign-in. Such a Provider has no launch row and launches
+ * with Automatic. The read publishes answers only after it finishes without error, so while it is pending or has failed
+ * no Provider has an answer, and none counts as having no Sign-in.
+ */
+export function hasNoSavedSignIn(
+  eligibility: Readonly<Record<string, readonly EligibilitySignIn[] | undefined>>,
+  provider: string,
+): boolean {
+  const rows = eligibility[provider];
+  return rows !== undefined && rows.length === 0;
+}
+
+/**
  * The `sign_ins` a launch sends, or the inline message for each Provider with no account checked (the launch is
- * blocked). A form nobody touched sends "automatic" for every Provider, as it always has.
+ * blocked). A form nobody touched sends "automatic" for every Provider, as it always has. A Provider with no saved
+ * Sign-in sends "automatic" whatever its choice, so an account checked before it disappeared never reaches the launch.
  */
 export function buildLaunchSignIns(
   choices: Readonly<Record<string, LaunchSignInChoice>>,
@@ -105,7 +119,7 @@ export function buildLaunchSignIns(
   const signIns: Record<string, LaunchSignInValue> = {};
   const issues: Record<string, string> = {};
   for (const [provider, choice] of Object.entries(choices)) {
-    if (choice.mode === "automatic") {
+    if (choice.mode === "automatic" || hasNoSavedSignIn(eligibility, provider)) {
       signIns[provider] = AUTOMATIC;
     } else if (choice.accountIds.length === 0) {
       issues[provider] = `Check at least one ${providerLabel(provider)} account, or choose Automatic.`;
