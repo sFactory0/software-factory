@@ -25,7 +25,7 @@ import { diffLines } from "@/lib/text-diff";
 import { SchemaField, setAtPath } from "./orchestration-schema-field";
 import { SettingsSection } from "./section-nav";
 import { settingsSectionMeta, type SettingsPanelProps } from "./sections";
-import { useOptionalSettingsDrafts } from "./settings-drafts";
+import { standaloneOrchestrationFromServer, useOptionalSettingsDrafts } from "./settings-drafts";
 import { WritingCatalogTable } from "./writing-catalog-table";
 
 export { SchemaField };
@@ -320,13 +320,15 @@ export function OrchestrationSection({ params, setParam }: SettingsPanelProps = 
     const [schemaBody, configBody] = await Promise.all([fetchAgentConfigSchema(), fetchAgentConfig()]);
     setSchemas(schemaBody.sections);
     setConfig(configBody);
-    setLocalDoc((current) => current ?? clone(configBody.document));
-    setLocalBase((current) => current ?? configBody.writing_base_hash ?? null);
-    setLocalRaw((current) => current || configBody.yaml);
     if (drafts) {
+      setLocalDoc((current) => current ?? clone(configBody.document));
+      setLocalBase((current) => current ?? configBody.writing_base_hash ?? null);
       drafts.syncOrchestrationServer(configBody.document, [], configBody.writing_base_hash ?? null);
       drafts.syncOrchestrationYamlServer(configBody.yaml, configBody.writing_base_hash ?? null);
     } else {
+      const standalone = standaloneOrchestrationFromServer(configBody.document, configBody.writing_base_hash ?? null);
+      setLocalDoc(standalone.document);
+      setLocalBase(standalone.writingBase);
       setLocalRaw(configBody.yaml);
       setLocalRawBase(configBody.writing_base_hash ?? null);
     }
