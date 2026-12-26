@@ -297,10 +297,10 @@ class DeploymentRuntime:
         The pinned target must carry every required file, including dashboard/docker-compose.stack.yml. With
         rollback_baseline=True the checkout is the previous live release, which may predate that compose file, so only
         the compose file is waived (operator decision, run 10, option 1; ADR 0215 amendment 2026-12-24). The server,
-        host routes, Dockerfile and maintenance-route import check apply to both. The waiver has no runtime end:
-        the pipeline always passes rollback_baseline=True for the previous live release, and neither it nor this check
-        reads an accepted record. It is retired by documentation, not by code: until an ADR 0215 amendment
-        retires it, it stays in force (clarified 2026-12-26).
+        host routes, Dockerfile and maintenance-route import check apply to both. The compose-file waiver applies
+        unconditionally whenever rollback_baseline is set (the `if not rollback_baseline:` check below). The end
+        condition in the ADR 0215 2026-12-24 amendment (the waiver ends when an accepted record names the pinned
+        commit) is not enforced by this code. Neither this method nor the pipeline reads an accepted record.
         """
         required = (
             "sandboxes/sandbox/server.py",
