@@ -116,6 +116,7 @@ class TestSnapshotRunnerExecution(unittest.TestCase):
             ("sb-restored", False),
             ("sb-without-t3", False),
             ("sb-source", False),
+            ("sb-owned", False),
         ):
             store.record_sandbox_features(
                 SandboxFeatures(
@@ -139,6 +140,10 @@ class TestSnapshotRunnerExecution(unittest.TestCase):
                     ),
                 )
             )
+        # Discovery without a profile reads every configured profile; keep these tests off real profiles.
+        no_profiles = patch("sandbox.profiles.get_all_clients", return_value={})
+        no_profiles.start()
+        self.addCleanup(no_profiles.stop)
 
     @patch("modal.Sandbox.from_id")
     def test_capture_snapshot_invokes_sync_and_snapshot_filesystem(self, mock_from_id, mock_record):
@@ -235,6 +240,31 @@ class TestSnapshotRunnerExecution(unittest.TestCase):
         self.assertIn("VM Sandbox detected", output)
         self.assertIn("Docker daemon storage", output)
         self.assertIn("--vm", output)
+
+    @patch("modal.Sandbox.from_id")
+    def test_capture_without_profile_discovers_owning_profile_with_or_without_echo(self, mock_from_id, mock_record):
+        from sandbox.snapshots import capture_sandbox_snapshot
+
+        for echo in (True, False):
+            with self.subTest(echo=echo):
+                owner, sandbox = MagicMock(name="owner-client"), MagicMock(name="sandbox")
+                sandbox.exec.return_value.wait.return_value = 1
+                sandbox.snapshot_filesystem.return_value.object_id = "im-owned"
+
+                def from_id(sandbox_id, client=None):
+                    if client is not owner:
+                        raise LookupError(f"{sandbox_id} is not visible to this profile")
+                    return sandbox
+
+                mock_from_id.side_effect = from_id
+                clients = {"other": MagicMock(name="other-client"), "owner": owner}
+                with patch("sandbox.profiles.get_all_clients", return_value=clients), contextlib.redirect_stdout(io.StringIO()):
+                    result = capture_sandbox_snapshot("sb-owned", echo=echo)
+
+                self.assertEqual(result.image_id, "im-owned")
+                self.assertEqual(mock_record.call_args.kwargs["profile"], "owner")
+                mock_from_id.assert_any_call("sb-owned", client=owner)
+                sandbox.snapshot_filesystem.assert_called_once()
 
     @patch("modal.Sandbox.from_id")
     def test_capture_snapshot_records_in_registry(self, mock_from_id, mock_record):
