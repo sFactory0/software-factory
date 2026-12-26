@@ -1,5 +1,6 @@
 """Listing failures are reported, not dropped: a stopped sandbox keeps its instance name, and a profile that cannot
-build a client or list sandboxes is named in the warning list.
+build a client or list sandboxes is named in the warning list. The profile a listing names is the one it queried, even
+when the profile list cannot be read (#939).
 
 Modal is mocked at the client and Sandbox.list seams, so no network call is made. These tests sit beside
 test_manage_sandboxes.py because that file is at the 500-line budget (ADR 0027).
@@ -366,3 +367,31 @@ def test_text_listing_says_other_profiles_are_not_known_when_the_profile_list_ca
     assert code == 0
     assert "Active Sandboxes [Active Profile: default] (0 running / 0 total):" in out
     assert "the configured profile list could not be read" in out
+
+
+@pytest.fixture
+def unreadable_profile_list_with_active_profile(monkeypatch):
+    """MODAL_PROFILE names the active profile and the profile list cannot be read, so that profile is still known."""
+    monkeypatch.setenv("MODAL_PROFILE", "alpha")
+    unreadable = RuntimeError("profiles file unreadable")
+    with patch("sandbox.profiles._stored_profiles", return_value=None), \
+            patch("sandbox.profiles.load_profiles_config", side_effect=unreadable), \
+            patch("sandbox._profile_listing.load_profiles_config", side_effect=unreadable), \
+            patch("sandbox._sandbox_lookup.load_profiles_config", side_effect=unreadable):
+        yield
+
+
+@pytest.mark.parametrize("argv", [["--list"], ["--terminate", "sb-missing"], ["--keep", "sb-missing"]])
+def test_unreadable_profile_list_names_the_active_profile_in_the_profiles_note(
+    argv, unreadable_profile_list_with_active_profile
+):
+    _, out, err = _run_unreadable(argv)
+
+    assert "Profiles: active profile 'alpha'; the configured profile list could not be read" in out + err
+    assert "[Active Profile: default]" not in out + err
+
+
+def test_unreadable_profile_list_listing_header_names_the_active_profile(unreadable_profile_list_with_active_profile):
+    _, out, _ = _run_unreadable(["--list"])
+
+    assert "Active Sandboxes [Active Profile: alpha] (0 running / 0 total):" in out
