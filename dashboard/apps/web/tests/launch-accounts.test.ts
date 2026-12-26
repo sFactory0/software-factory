@@ -138,6 +138,39 @@ describe("the launch payload", () => {
     const choices = { codex: { mode: "accounts", accountIds: ["a-gone"] } } satisfies Record<string, LaunchSignInChoice>;
     expect(buildLaunchSignIns(choices, { codex: twoFreeAccounts() })).toEqual({ ok: true, sign_ins: { codex: ["a-gone"] } });
   });
+
+  it("sends Automatic for a Provider with no saved Sign-in, whatever it was set to, so no stale account or blocking message follows", () => {
+    const choices = {
+      codex: { mode: "accounts", accountIds: ["a-gone"] },
+      claude: { mode: "accounts", accountIds: [] },
+    } satisfies Record<string, LaunchSignInChoice>;
+    expect(buildLaunchSignIns(choices, { codex: [], claude: [] })).toEqual({
+      ok: true,
+      sign_ins: { codex: "automatic", claude: "automatic" },
+    });
+  });
+
+  it("keeps a checked account of a Provider that still has a Sign-in, beside a hidden Provider's Automatic", () => {
+    const choices = {
+      codex: { mode: "accounts", accountIds: ["a-2"] },
+      claude: { mode: "accounts", accountIds: ["a-gone"] },
+    } satisfies Record<string, LaunchSignInChoice>;
+    expect(buildLaunchSignIns(choices, { codex: twoFreeAccounts(), claude: [] })).toEqual({
+      ok: true,
+      sign_ins: { codex: ["a-2"], claude: "automatic" },
+    });
+  });
+
+  it("keeps every Provider's choice while no read has answered, so a pending or failed read hides no row", () => {
+    const choices = {
+      codex: { mode: "accounts", accountIds: ["a-gone"] },
+      claude: { mode: "accounts", accountIds: [] },
+    } satisfies Record<string, LaunchSignInChoice>;
+    expect(buildLaunchSignIns(choices, {})).toEqual({
+      ok: false,
+      issues: { claude: "Check at least one Claude account, or choose Automatic." },
+    });
+  });
 });
 
 describe("a refused launch", () => {
