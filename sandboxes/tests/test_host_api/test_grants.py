@@ -8,6 +8,7 @@ import pytest
 from fastapi import APIRouter, Depends, FastAPI
 from fastapi.testclient import TestClient
 
+from sandbox import secrets_store
 from sandbox._auth import check_authentication
 from sandbox.host_api import (
     HOST_API_APP_SLUG,
@@ -19,9 +20,11 @@ from sandbox.host_api import (
     resolve_host_api_origin,
     verify_grant,
 )
+from sandbox.host_api import _grants
 from sandbox.host_api._grants import direct_route_allowed
 from sandbox.host_api._origin import host_api_domain, validate_host_api_origin
 from sandbox.host_api._routes import create_router
+from sandbox.projects import _record_routes
 from sandbox.web_app import dashboard_origins
 
 
@@ -80,6 +83,36 @@ def test_only_bulk_and_stream_routes_are_grantable():
     assert not direct_route_allowed("GET", "/api/settings")
     assert not direct_route_allowed("POST", "/api/projects")
     assert not direct_route_allowed("GET", "/api/drive-backup/archives/a/download/extra")
+
+
+def test_a_validly_signed_grant_for_retire_env_is_refused_before_its_handler(monkeypatch):
+    # mint_grant never signs a grant for this route, so sign one with the real secret while the allowlist is lifted
+    # for that call alone. Verification keeps the real allowlist and must refuse the token before the handler runs.
+    # The retire-env handler asks secrets_store.enabled() only after its sandbox_scope refusal, so the spy shows entry.
+    monkeypatch.delenv("FACTORY_HOST_GRANT_SECRET", raising=False)
+    monkeypatch.setenv("WEB_UI_PASSWORD", "secret")
+    route = "/api/project-records/retire-env"
+    with monkeypatch.context() as signer:
+        signer.setattr(_grants, "direct_route_allowed", lambda method, path: True)
+        token, _expires = mint_grant(grant_secret({"WEB_UI_PASSWORD": "secret"}), "POST", route)
+
+    handler_entries: list[bool] = []
+
+    def enabled_spy(*_args, **_kwargs) -> bool:
+        handler_entries.append(True)
+        return False
+
+    monkeypatch.setattr(secrets_store, "enabled", enabled_spy)
+    guarded = APIRouter(dependencies=[Depends(check_authentication)])
+    guarded.include_router(_record_routes.router)
+    app = FastAPI()
+    app.include_router(guarded)
+
+    response = TestClient(app).post(route, headers={"Authorization": f"Bearer {token}"})
+
+    assert response.status_code == 401
+    assert response.json() == {"detail": "This route is not a direct-transfer route."}
+    assert handler_entries == []
 
 
 def test_grant_binds_method_path_and_expiry():
