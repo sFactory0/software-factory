@@ -1,5 +1,6 @@
 """Unit tests for the T3 Code usage synchronizer (ADR 0156): the layout-marker guard and the records-1 behaviour."""
 
+import hashlib
 import json
 import os
 from pathlib import Path
@@ -7,17 +8,57 @@ import sqlite3
 import tempfile
 import unittest
 from unittest.mock import patch
+import urllib.parse
 
-from shared.t3_usage_sync import T3UsageSync, main
+from shared.t3_usage_sync import ACK_FILE, T3UsageSync, main
 
 CACHE = "usage-scan-cache-v17.json"
 ENTRY = {"s": 1, "m": 1, "p": "claude", "r": [[1, 0, 0, 1, 0, 0, 1, 0, "d", 0.1, 0]], "t": [], "mr": 0, "o": 1,
          "gl": 0, "gh": 0, "cs": None}
 DOC = {"version": 17, "files": {"/root/.claude/projects/a.jsonl": ENTRY}, "sources": {}, "models": ["m"], "sessions": ["s"]}
+REMOTE_URL = "https://factory.test/api/t3-usage"
+# Usage Copy schemas with no rows: a conversation copy keeps the usage tables, an OpenCode copy keeps no text.
+CONVERSATION_COPY = ("create table gen_metadata (idx integer, data blob); create table steps (idx integer, metadata blob); "
+                     "create table trajectory_metadata_blob (data blob);")
+OPENCODE_COPY = "create table item (value text);"
 
 
 def _tree(root: Path) -> dict[str, int]:
     return {str(p.relative_to(root)): (p.stat().st_size if p.is_file() else -1) for p in sorted(root.rglob("*"))}
+
+
+def _files(root: Path) -> dict[str, bytes]:
+    """Every regular file under root by relative path, so a test can show that nothing was removed or rewritten."""
+    return {str(p.relative_to(root)): p.read_bytes() for p in sorted(root.rglob("*")) if p.is_file()}
+
+
+def _sha256(data: bytes) -> str:
+    return hashlib.sha256(data).hexdigest()
+
+
+def _usage_copy(path: Path, schema: str) -> bytes:
+    """Writes a stored Usage Copy from its schema and returns its bytes."""
+    path.parent.mkdir(parents=True, exist_ok=True)
+    db = sqlite3.connect(path)
+    try:
+        db.executescript(schema)
+    finally:
+        db.close()
+    return path.read_bytes()
+
+
+class FakeHost:
+    """A scripted Factory Host: the manifest answers with a fixed body, every upload succeeds, and each upload is logged."""
+
+    def __init__(self, manifest: bytes) -> None:
+        self.manifest = manifest
+        self.uploads: list[str] = []
+
+    def __call__(self, request, timeout):
+        if request.get_method() == "PUT":
+            self.uploads.append(urllib.parse.unquote(request.full_url.split("/files/", 1)[1]))
+            return 200, {}, b"{}"
+        return 200, {}, self.manifest
 
 
 class TestT3UsageSync(unittest.TestCase):
@@ -134,6 +175,84 @@ class TestT3UsageSync(unittest.TestCase):
                     ])
                     self.assertEqual(code, 0)
                 (self.storage / ".usage-layout").unlink(missing_ok=True)
+
+    def remote(self, root: Path, host: FakeHost) -> T3UsageSync:
+        """A syncer for the scripted Factory Host, with its writer pinned to sb-test."""
+        return T3UsageSync(
+            storage_dir=root / "storage", userdata_dir=root / "userdata", home_dir=root / "home",
+            usage_url=REMOTE_URL, usage_token="synthetic-token", writer_id="sb-test", http_opener=host,
+        )
+
+    def seed(self, root: Path, acknowledged: tuple[str, ...] = ()) -> dict[str, bytes]:
+        """A marked volume holding each kind of file the empty-manifest prune meets; acknowledged names hold their copy's hash."""
+        storage = root / "storage"
+        written: dict[str, bytes] = {}
+        for rel, text in (
+            ("cache/usage-scan-cache-v17.json", json.dumps(DOC)),  # a base cache the host omits
+            ("cache/deltas/sb-test.json", json.dumps(DOC)),  # this sandbox's own delta
+            ("cache/deltas/peer.json", json.dumps(DOC)),  # another sandbox's delta
+            ("cache/usage-model-rates.json", "{}"),
+        ):
+            (storage / rel).parent.mkdir(parents=True, exist_ok=True)
+            (storage / rel).write_text(text)
+            written[rel] = (storage / rel).read_bytes()
+        for rel, schema in (
+            ("conversations/acme.db", CONVERSATION_COPY),
+            ("conversations/beta.db", CONVERSATION_COPY),
+            ("opencode/opencode-peer.db", OPENCODE_COPY),
+            ("opencode/opencode.db", OPENCODE_COPY),
+        ):
+            written[rel] = _usage_copy(storage / rel, schema)
+        (storage / ".usage-layout").write_text("records-1\n")
+        (root / "userdata").mkdir(parents=True, exist_ok=True)
+        (root / "userdata" / ACK_FILE).write_text(json.dumps({rel: _sha256(written[rel]) for rel in acknowledged}))
+        return written
+
+    def test_an_empty_manifest_keeps_every_usage_copy_the_host_omits(self):
+        written = self.seed(self.root, acknowledged=("conversations/acme.db", "opencode/opencode-peer.db"))
+        self.remote(self.root, FakeHost(b'{"files": []}')).hydrate()
+        for rel in ("conversations/acme.db", "conversations/beta.db", "opencode/opencode-peer.db",
+                    "opencode/opencode.db", "cache/deltas/sb-test.json"):
+            with self.subTest(rel=rel):
+                self.assertEqual((self.storage / rel).read_bytes(), written[rel])
+        self.assertEqual(json.loads((self.userdata / ACK_FILE).read_text()), {
+            "conversations/acme.db": _sha256(written["conversations/acme.db"]),
+            "opencode/opencode-peer.db": _sha256(written["opencode/opencode-peer.db"]),
+        })
+
+    def test_an_empty_manifest_still_removes_the_cache_files_it_omits(self):
+        for rates_acknowledged in (False, True):
+            with self.subTest(rates_acknowledged=rates_acknowledged):
+                root = self.root / f"rates-{rates_acknowledged}"
+                self.seed(root, acknowledged=("cache/usage-model-rates.json",) if rates_acknowledged else ())
+                self.remote(root, FakeHost(b'{"files": []}')).hydrate()
+                storage = root / "storage"
+                self.assertFalse((storage / "cache/usage-scan-cache-v17.json").exists())
+                self.assertFalse((storage / "cache/deltas/peer.json").exists())
+                self.assertTrue((storage / "cache/deltas/sb-test.json").is_file())
+                self.assertEqual((storage / "cache/usage-model-rates.json").exists(), not rates_acknowledged)
+
+    def test_an_acknowledged_copy_is_not_uploaded_again_after_the_manifest_omits_it(self):
+        self.seed(self.root)
+        host = FakeHost(b'{"files": []}')
+        syncer = self.remote(self.root, host)
+        syncer.sync()  # the host receives the copy and acknowledges it
+        self.assertEqual(host.uploads.count("conversations/acme.db"), 1)
+        syncer.hydrate()  # the host's manifest now omits the copy
+        syncer.sync()
+        self.assertTrue((self.storage / "conversations/acme.db").is_file())
+        self.assertEqual(host.uploads.count("conversations/acme.db"), 1)
+
+    def test_a_manifest_without_a_files_list_is_refused_and_prunes_nothing(self):
+        for body in (b"{}", b"[]", b"null", b'{"files": {}}'):
+            with self.subTest(body=body.decode()):
+                root = self.root / body.hex()
+                self.seed(root, acknowledged=("conversations/acme.db", "opencode/opencode-peer.db"))
+                before = _files(root / "storage")
+                with self.assertLogs("t3-usage-sync", level="WARNING") as logged:
+                    self.remote(root, FakeHost(body)).hydrate()
+                self.assertEqual(_files(root / "storage"), before)
+                self.assertEqual(sum("Could not fetch T3 usage manifest" in line for line in logged.output), 1)
 
 
 if __name__ == "__main__":
