@@ -9,7 +9,12 @@ test_manage_sandboxes.py because that file is at the 500-line budget (ADR 0027).
 
 import io
 import json
+import os
+import socket
+import subprocess
+import sys
 from contextlib import redirect_stderr, redirect_stdout
+from pathlib import Path
 from unittest.mock import patch
 
 import modal
@@ -355,3 +360,138 @@ def test_text_terminate_keep_and_refusal_name_the_profiles_queried_and_left_out(
     text = out + err
 
     assert PROFILES_LINE in text.splitlines()
+
+
+# Subprocess checks (#871). The Modal SDK reads its configuration at `import modal`, so a malformed file fails the CLI
+# before any argument is parsed. Each child gets a controlled environment, and MODAL_SERVER_URL names a local listener:
+# a connection to it would be a Modal call, which a malformed configuration must never make.
+_CLI = Path(__file__).resolve().parents[1] / "scripts" / "manage_sandboxes.py"
+# A valid configuration reaches the profile probe. Its existence check is poll(), so the stub raises NotFoundError there
+# (the pending-work sandbox-existence rule). No request is made.
+_STUBBED_CHILD = """
+import runpy
+import sys
+from unittest.mock import MagicMock, patch
+
+import modal
+
+handle = MagicMock()
+handle.poll.side_effect = modal.exception.NotFoundError("no such sandbox")
+with patch("modal.Client.from_credentials"), patch("modal.Sandbox.from_id", return_value=handle):
+    sys.argv = sys.argv[1:]
+    runpy.run_path(sys.argv[0], run_name="__main__")
+"""
+# Control for the no-contact checks: a child that connects to the listener must be reported as contacted.
+_CONNECTING_CHILD = (
+    "import os, socket; port = int(os.environ['MODAL_SERVER_URL'].rsplit(':', 1)[1]); "
+    "socket.create_connection(('127.0.0.1', port)).close()"
+)
+
+
+def _run_child(tmp_path, argv, config, env=None):
+    """Runs argv with a controlled environment. Returns (exit code, stdout, stderr, contacted)."""
+    with socket.create_server(("127.0.0.1", 0)) as listener:
+        listener.setblocking(False)
+        child_env = {"PATH": os.environ.get("PATH", ""), "HOME": str(tmp_path), "MODAL_CONFIG_PATH": str(config),
+                     "MODAL_SERVER_URL": f"http://127.0.0.1:{listener.getsockname()[1]}", **(env or {})}
+        done = subprocess.run(argv, env=child_env, capture_output=True, text=True, timeout=120, check=False)
+        try:
+            listener.accept()[0].close()
+        except BlockingIOError:
+            return done.returncode, done.stdout, done.stderr, False
+        return done.returncode, done.stdout, done.stderr, True
+
+
+def _run_check(tmp_path, config, *, env=None, stubbed=False):
+    prefix = [sys.executable, "-c", _STUBBED_CHILD] if stubbed else [sys.executable]
+    return _run_child(tmp_path, [*prefix, str(_CLI), "--check", "sb-probe-1"], config, env)
+
+
+def _malformed_config(tmp_path):
+    config = tmp_path / "modal.toml"
+    config.write_text(
+        f'[alpha]\ntoken_id = "ak-alpha"\ntoken_secret = "{SENTINEL}"\nnot a valid line\n', encoding="utf-8"
+    )
+    return config
+
+
+def test_check_with_a_malformed_modal_config_prints_inconclusive_json_and_exits_2_without_a_traceback(tmp_path):
+    config = _malformed_config(tmp_path)
+
+    code, out, err, contacted = _run_check(tmp_path, config)
+
+    assert code == 2
+    assert json.loads(out) == {
+        "id": "sb-probe-1",
+        "status": "inconclusive",
+        "owner_profile": None,
+        "creator": None,
+        "profiles": [{
+            "profile": None,
+            "outcome": "inconclusive",
+            "error": f"profiles could not be loaded: modal config {config.resolve()} could not be read or parsed "
+            "(InvalidError)",
+        }],
+    }
+    assert "Traceback" not in err
+    assert not contacted, "a malformed configuration must not reach Modal: no poll() call"
+
+
+def test_check_with_a_malformed_modal_config_prints_neither_the_parser_text_nor_the_secret(tmp_path):
+    code, out, err, _ = _run_check(tmp_path, _malformed_config(tmp_path))
+
+    report = json.loads(out)
+    assert code == 2
+    assert report["status"] == "inconclusive"
+    text = out + err
+    assert "Error when reading the modal configuration" not in text
+    assert "(at line" not in text
+    assert "not a valid line" not in text
+    assert SENTINEL not in text
+
+
+def test_check_with_a_malformed_modal_config_stays_inconclusive_when_modal_tokens_supply_profiles(tmp_path):
+    tokens = json.dumps([{"name": "beta", "token_id": "ak-beta", "token_secret": "as-beta"}])
+
+    code, out, _, contacted = _run_check(tmp_path, _malformed_config(tmp_path), env={"MODAL_TOKENS": tokens})
+
+    report = json.loads(out)
+    assert code == 2
+    assert report["status"] == "inconclusive"
+    assert [entry["profile"] for entry in report["profiles"]] == [None]
+    assert not contacted
+
+
+def test_check_with_an_absent_modal_config_still_reports_no_configured_profiles(tmp_path):
+    code, out, err, contacted = _run_check(tmp_path, tmp_path / "absent.toml")
+
+    assert code == 2
+    assert json.loads(out)["profiles"] == [
+        {"profile": None, "outcome": "inconclusive", "error": "no configured profiles"}
+    ]
+    assert "Traceback" not in err
+    assert not contacted
+
+
+def test_check_with_a_valid_modal_config_probes_the_profile_as_before(tmp_path):
+    config = tmp_path / "modal.toml"
+    config.write_text('[alpha]\ntoken_id = "ak-alpha"\ntoken_secret = "as-alpha"\n', encoding="utf-8")
+
+    code, out, err, contacted = _run_check(tmp_path, config, stubbed=True)
+
+    assert code == 0
+    assert json.loads(out) == {
+        "id": "sb-probe-1",
+        "status": "absent",
+        "owner_profile": None,
+        "creator": None,
+        "profiles": [{"profile": "alpha", "outcome": "not_found"}],
+    }
+    assert "Traceback" not in err
+    assert not contacted
+
+
+def test_a_child_that_connects_to_the_listener_is_reported_as_contacted(tmp_path):
+    _, _, _, contacted = _run_child(tmp_path, [sys.executable, "-c", _CONNECTING_CHILD], tmp_path / "absent.toml")
+
+    assert contacted
