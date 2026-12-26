@@ -15,7 +15,8 @@ FROM python:3.12-slim AS backend-base
 ENV PYTHONDONTWRITEBYTECODE=1 \
     PYTHONUNBUFFERED=1 \
     PYTHONPATH=/app/sandboxes \
-    AGY_CLI_DISABLE_AUTO_UPDATE=1
+    AGY_CLI_DISABLE_AUTO_UPDATE=1 \
+    OPENCODE_DISABLE_AUTOUPDATE=1
 
 RUN apt-get update && apt-get install -y --no-install-recommends \
     curl \
@@ -27,13 +28,22 @@ RUN apt-get update && apt-get install -y --no-install-recommends \
     && apt-get install -y --no-install-recommends nodejs \
     && rm -rf /var/lib/apt/lists/*
 
-# Pinned SOPS binary matching sandbox containers
-RUN curl -fsSL https://github.com/getsops/sops/releases/download/v3.13.3/sops-v3.13.3.linux.amd64 -o /usr/local/bin/sops \
-    && chmod +x /usr/local/bin/sops
+# Pinned SOPS binary matching sandbox containers, verified against its SHA-256 before it is installed (ADR 0131 decision 4)
+ARG SOPS_SHA256=e5bec3346a873ae91d871550f3e698c1aad962aff462a080e40f25fde17fef6b
+RUN curl -fsSL https://github.com/getsops/sops/releases/download/v3.13.3/sops-v3.13.3.linux.amd64 -o /tmp/sops \
+    && echo "${SOPS_SHA256}  /tmp/sops" | sha256sum -c - \
+    && install -m 0755 /tmp/sops /usr/local/bin/sops \
+    && rm -f /tmp/sops
 
-# OpenCode binary for the OpenCode Writing Model (Scratchpad Issue drafting, ADR 0115)
-RUN curl -fsSL https://opencode.ai/v2/install | bash \
-    && ln -sf /root/.opencode/bin/opencode /usr/local/bin/opencode
+# OpenCode CLI for the OpenCode Writing Model (Scratchpad Issue drafting, ADR 0115): the npm package the official
+# installer downloads, verified against its sha512 before extraction
+ARG OPENCODE_SHA512=e297e99b4aa662eac53d625edf47affe1c3a053b9bd2681d2e4060aae913b10c703a1fc3205d1eac9b01d2649b4fa5523094bc8bf6721e530e41502f49f6ef44
+RUN curl -fsSL https://registry.npmjs.org/@opencode/cli-linux-x64/-/cli-linux-x64-2.6.7.tgz -o /tmp/opencode.tgz \
+    && echo "${OPENCODE_SHA512}  /tmp/opencode.tgz" | sha512sum -c - \
+    && tar -xzf /tmp/opencode.tgz -C /tmp package/bin/opencode \
+    && install -D -m 0755 /tmp/package/bin/opencode /root/.opencode/bin/opencode \
+    && ln -sf /root/.opencode/bin/opencode /usr/local/bin/opencode \
+    && rm -rf /tmp/opencode.tgz /tmp/package
 
 # Provider CLIs for in-process quota refresh and profile login verification
 RUN npm install -g @openai/codex@0.171.0 @anthropic-ai/claude-code@2.1.332 vercel@69.1.0 \

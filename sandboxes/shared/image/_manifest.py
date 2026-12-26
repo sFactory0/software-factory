@@ -28,6 +28,7 @@ class Versions(StrictModel):
     pnpm: str
     ruff: str
     sops: str
+    sops_sha256: str
     yq: str
     gh_version: str
     gh_sha256: str
@@ -35,6 +36,8 @@ class Versions(StrictModel):
     t3_sha256: str
     codex_version: str
     claude_code_version: str
+    opencode_version: str
+    opencode_sha512: str
     antigravity_version: str
     antigravity_build: str
     antigravity_sha512: str
