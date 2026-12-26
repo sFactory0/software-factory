@@ -209,7 +209,8 @@ class TestCaptureOwnerTermination(unittest.TestCase):
         environment = MagicMock(name="environment-client")
         sandbox = _sandbox("im-cli-env")
 
-        image_id, output = self._cli_capture(sandbox, (environment,), {"default": environment}, terminate=True)
+        # None is the environment client: the owner guard's probe reaches the sandbox through it.
+        image_id, output = self._cli_capture(sandbox, (None, environment), {"default": environment}, terminate=True)
 
         self.assertEqual(image_id, "im-cli-env")
         self.assertIsNone(mock_record.call_args.kwargs["profile"])
@@ -269,7 +270,12 @@ class TestCaptureOwnerTermination(unittest.TestCase):
         sandbox = _sandbox("im-credential-less")
 
         _, output = self._capture(
-            sandbox, (environment,), {"legacy": environment}, terminate=True, refuse_owner_termination=True, echo=True
+            sandbox,
+            (None, environment),
+            {"legacy": environment},
+            terminate=True,
+            refuse_owner_termination=True,
+            echo=True,
         )
 
         self.assertIsNone(mock_record.call_args.kwargs["profile"])
@@ -286,3 +292,19 @@ class TestCaptureOwnerTermination(unittest.TestCase):
 
         self.assertEqual(result.image_id, "im-unreadable")
         self.assertIsNone(mock_record.call_args.kwargs["profile"])
+
+    def test_cli_terminate_stays_refused_when_the_status_read_fails_after_discovery(self, mock_record):
+        # Discovery reached the sandbox through profile "owner"'s own client. A read that fails at attribution must not
+        # clear the owner the guard keys on, or the CLI would terminate another profile's sandbox.
+        owner, sandbox = MagicMock(name="owner-client"), _sandbox("im-status-raises")
+        self.profile_status.side_effect = RuntimeError("configuration store unreadable")
+
+        with self.assertRaises(SnapshotOwnerTerminationError) as refused:
+            self._cli_capture(sandbox, (owner,), {"owner": owner}, terminate=True)
+
+        self.assertIn("owned by Modal profile 'owner'", str(refused.exception))
+        sandbox.exec.assert_not_called()
+        sandbox.snapshot_filesystem.assert_not_called()
+        sandbox.terminate.assert_not_called()
+        mock_record.assert_not_called()
+        self.cleanup_managed.assert_not_called()

@@ -373,23 +373,24 @@ def capture_sandbox_snapshot(
                     pass
         except Exception:
             pass
+    owner = discovered_profile  # the guard keys on this owner, not on the name kept below
     # Keep a name only when that profile's own credentials served the capture. The environment client serves an
     # unconfigured or credential-less name, whose label is for resolution only (ADR 0045 decision 3; ADR 0071).
     from sandbox.profiles import has_own_client
 
     if target_profile and not has_own_client(target_profile):
         target_profile = discovered_profile = None
-    if discovered_profile is not None:
+    if owner is not None:
         # Only the CLI opts in. Dashboard and Factory Host termination reach is an operator decision.
         if refuse_owner_termination and terminate and not _environment_client_sees(sandbox_id):
             raise SnapshotOwnerTerminationError(
-                f"Sandbox {sandbox_id} is owned by Modal profile '{discovered_profile}' and is not visible to the "
+                f"Sandbox {sandbox_id} is owned by Modal profile '{owner}' and is not visible to the "
                 "environment client. Nothing was captured and nothing was terminated: termination of a sandbox owned "
                 "by another profile is reserved to the operator (ADR 0238). Snapshot it without termination, or ask "
                 "the operator to terminate it."
             )
-        if echo:
-            print(f"🔎 Sandbox {sandbox_id} belongs to Modal profile '{discovered_profile}'; capturing through it.")
+    if echo and discovered_profile is not None:
+        print(f"🔎 Sandbox {sandbox_id} belongs to Modal profile '{discovered_profile}'; capturing through it.")
 
     sandbox = (
         modal.Sandbox.from_id(sandbox_id, client=target_client)
