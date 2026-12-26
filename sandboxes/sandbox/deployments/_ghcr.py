@@ -270,7 +270,7 @@ def ensure_stack_images(
         ]
         if still_missing:
             raise GhcrRegistryError(
-                f"Workflow completed but GHCR manifest(s) remain missing: {', '.join(still_missing)}"
+                f"Workflow completed but GHCR manifest(s) remain missing (HTTP 404): {', '.join(still_missing)}"
             )
         log(f"✓ GHCR images built and verified for {commit[:7]} ({stack}).")
         return images

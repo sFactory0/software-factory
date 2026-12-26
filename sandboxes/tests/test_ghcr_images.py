@@ -183,7 +183,7 @@ def test_a_stack_image_still_missing_after_its_workflow_raises_the_registry_erro
         }]})
 
     with httpx.Client(transport=httpx.MockTransport(handler)) as client:
-        with pytest.raises(GhcrRegistryError, match="remain missing: .*software-factory-resources-web"):
+        with pytest.raises(GhcrRegistryError, match=r"remain missing \(HTTP 404\): .*software-factory-resources-web"):
             ensure_stack_images(
                 "resource-plane", COMMIT, gh_token="ghp_tok", owner="sFactory0",
                 sleep_fn=lambda _s: None, http_client=client,
