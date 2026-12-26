@@ -8,6 +8,7 @@ import path from "node:path";
 import {fileURLToPath} from "node:url";
 import {DECLARED_READS, EXPLICIT_DEPENDENCIES, developerChecks, expandPattern, FROZEN_TESTS, ONDEMAND_MARKERS, PREREQUISITES, SHARED_ROOT_DOCS, SUBSYSTEM_ROOTS, SUBSYSTEMS} from "./registry.mjs";
 import {readMatcher} from "./graph.mjs";
+import {DEFAULT_STEP_TIMEOUT_MS} from "./runner.mjs";
 import {buildTestSuites, narrowCheck} from "./suites.mjs";
 
 const repoRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..", "..");
@@ -113,6 +114,16 @@ test("no complete run executes the same command in the same directory twice", ()
       assert.ok(!seen.has(key), `${check.id} repeats the step of ${seen.get(key)}: ${step.argv.join(" ")}`);
       seen.set(key, check.id);
     }
+  }
+});
+
+test("the App Template integration pnpm test step declares a timeout above the default step budget", () => {
+  const integration = byId.get("app-template:integration");
+  const testStep = integration.steps.find((step) => step.argv.join(" ") === "pnpm test");
+  assert.ok(testStep, "app-template:integration must declare a pnpm test step");
+  assert.ok(testStep.timeoutMs > DEFAULT_STEP_TIMEOUT_MS, "the integration pnpm test step must declare a timeout above the default");
+  for (const step of integration.steps.filter((item) => item !== testStep)) {
+    assert.equal(step.timeoutMs, undefined, "only the integration pnpm test step overrides the default timeout");
   }
 });
 

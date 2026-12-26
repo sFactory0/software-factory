@@ -10,6 +10,7 @@ from unittest.mock import MagicMock, patch
 
 from sandbox.profiles import (
     _CLIENT_CACHE,
+    ProfileConfigError,
     clear_client_cache,
     get_active_profile_name,
     get_all_clients,
@@ -19,6 +20,8 @@ from sandbox.profiles import (
     parse_modal_tokens_data,
     parse_modal_tokens_env,
 )
+
+SENTINEL = "as-sentinel-7f3c9e"
 
 
 class TestProfiles(unittest.TestCase):
@@ -208,6 +211,101 @@ token_secret = "as-2"
             dev_prof = next(p for p in available if p["name"] == "dev")
             self.assertTrue(dev_prof["active"])
             self.assertNotIn("token_id", dev_prof)
+
+    def test_malformed_modal_config_raises_sanitized_error_and_does_not_use_environment_client(self):
+        with tempfile.TemporaryDirectory() as td:
+            toml_path = Path(td) / ".modal.toml"
+            toml_path.write_text(
+                f'[alpha]\ntoken_id = "ak-alpha"\ntoken_secret = "{SENTINEL}"\nnot a valid line\n', encoding="utf-8"
+            )
+            with patch.dict(os.environ, {"MODAL_CONFIG_PATH": str(toml_path), "FACTORY_BACKEND_LOCAL": "0"}), \
+                    patch("modal.Client.from_env") as from_env, \
+                    self.assertLogs("sandbox.profiles", level="WARNING") as logs, \
+                    self.assertRaises(ProfileConfigError) as raised:
+                get_client_for_profile()
+
+            error, logged = str(raised.exception), "\n".join(logs.output)
+            self.assertIn(f"modal config {toml_path.resolve()} could not be read or parsed (TOMLDecodeError at line 4", error)
+            self.assertIn(error, logged)
+            for text in (error, logged):
+                self.assertNotIn(SENTINEL, text)
+                self.assertNotIn("not a valid line", text)
+                self.assertNotIn("Expected '='", text)
+                self.assertNotIn("(at line", text)
+            from_env.assert_not_called()
+
+    def test_malformed_modal_tokens_raises_sanitized_error_and_does_not_use_environment_client(self):
+        raw = f'[{{"name": "alpha", "token_id": "ak-alpha", "token_secret": "{SENTINEL}"'
+        with tempfile.TemporaryDirectory() as td:
+            missing = Path(td) / "absent.toml"
+            env = {"MODAL_TOKENS": raw, "MODAL_CONFIG_PATH": str(missing), "FACTORY_BACKEND_LOCAL": "0"}
+            with patch.dict(os.environ, env), \
+                    patch("modal.Client.from_env") as from_env, \
+                    self.assertLogs("sandbox.profiles", level="WARNING") as logs, \
+                    self.assertRaises(ProfileConfigError) as raised:
+                get_all_clients()
+
+            error, logged = str(raised.exception), "\n".join(logs.output)
+            self.assertIn("MODAL_TOKENS could not be parsed as JSON (JSONDecodeError at line 1, column ", error)
+            self.assertIn(error, logged)
+            for text in (error, logged):
+                self.assertNotIn(SENTINEL, text)
+                self.assertNotIn("Expecting", text)
+                self.assertNotIn("(at line", text)
+            from_env.assert_not_called()
+
+    def test_malformed_modal_tokens_falls_through_to_a_valid_modal_config(self):
+        raw = f'[{{"name": "alpha", "token_secret": "{SENTINEL}"'
+        with tempfile.TemporaryDirectory() as td:
+            toml_path = Path(td) / ".modal.toml"
+            toml_path.write_text('[beta]\ntoken_id = "ak-beta"\ntoken_secret = "as-beta"\n', encoding="utf-8")
+            env = {"MODAL_TOKENS": raw, "MODAL_CONFIG_PATH": str(toml_path), "FACTORY_BACKEND_LOCAL": "0"}
+            with patch.dict(os.environ, env), self.assertLogs("sandbox.profiles", level="WARNING") as logs:
+                profiles = load_profiles_config()
+
+            self.assertEqual(set(profiles), {"beta"})
+            logged = "\n".join(logs.output)
+            self.assertIn("MODAL_TOKENS could not be parsed as JSON (JSONDecodeError at line 1, column ", logged)
+            self.assertNotIn(SENTINEL, logged + repr(profiles))
+            self.assertNotIn("Expecting", logged)
+
+    def test_unreadable_modal_config_raises_sanitized_error_without_environment_client(self):
+        with tempfile.TemporaryDirectory() as td:
+            toml_path = Path(td) / ".modal.toml"
+            toml_path.write_text('[alpha]\ntoken_id = "ak-alpha"\ntoken_secret = "as-alpha"\n', encoding="utf-8")
+            with patch.object(Path, "read_text", side_effect=PermissionError(13, "Permission denied")), \
+                    patch("modal.Client.from_env") as from_env, \
+                    self.assertLogs("sandbox.profiles", level="WARNING") as logs, \
+                    self.assertRaises(ProfileConfigError) as raised:
+                get_client_for_profile(config_path=toml_path)
+
+            error = str(raised.exception)
+            self.assertIn(
+                f"modal config {toml_path.resolve()} could not be read or parsed (PermissionError: Permission denied)",
+                error,
+            )
+            self.assertIn(error, "\n".join(logs.output))
+            from_env.assert_not_called()
+
+    def test_explicitly_configured_unreadable_modal_config_is_reported_not_absent(self):
+        with tempfile.TemporaryDirectory() as td:
+            toml_path = Path(td) / ".modal.toml"
+            toml_path.write_text('[alpha]\ntoken_id = "ak-alpha"\n', encoding="utf-8")
+            with patch.object(Path, "stat", side_effect=PermissionError(13, "Permission denied")), \
+                    self.assertLogs("sandbox.profiles", level="WARNING") as logs, \
+                    self.assertRaises(ProfileConfigError) as raised:
+                load_profiles_config(toml_path)
+
+            error = str(raised.exception)
+            self.assertIn(
+                f"modal config {toml_path.resolve()} could not be read or parsed (PermissionError: Permission denied)",
+                error,
+            )
+            self.assertIn(error, "\n".join(logs.output))
+
+    def test_absent_configuration_still_returns_no_profiles(self):
+        with tempfile.TemporaryDirectory() as td:
+            self.assertEqual(load_profiles_config(Path(td) / "absent.toml"), {})
 
     @staticmethod
     def _write_team_file(path, token):
