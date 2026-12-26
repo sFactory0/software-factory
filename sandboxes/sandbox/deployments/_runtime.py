@@ -298,9 +298,9 @@ class DeploymentRuntime:
         rollback_baseline=True the checkout is the previous live release, which may predate that compose file, so only
         the compose file is waived (operator decision, run 10, option 1; ADR 0215 amendment 2026-12-24). The server,
         host routes, Dockerfile and maintenance-route import check apply to both. The compose-file waiver applies
-        unconditionally whenever rollback_baseline is set (the `if not rollback_baseline:` check below). The end
-        condition in the ADR 0215 2026-12-24 amendment (the waiver ends when an accepted record names the pinned
-        commit) is not enforced by this code. Neither this method nor the pipeline reads an accepted record.
+        unconditionally whenever rollback_baseline is set. The end condition in ADR 0215's 2026-12-24 amendment (the
+        waiver ends when an accepted record names the pinned commit) is not enforced by this code. An accepted record
+        is a row of accepted_deployments, which accepted_target reads; neither this method nor the pipeline calls it.
         """
         required = (
             "sandboxes/sandbox/server.py",
