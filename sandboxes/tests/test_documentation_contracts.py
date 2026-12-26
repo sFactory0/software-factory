@@ -144,6 +144,7 @@ def test_comparison_skill_states_the_rules_the_operator_relies_on():
         "Leave the project's product logic out",
         "A declined proposal is remembered",
         "--confirm <sha256>",
+        "`modal-sandbox projects compare show <repo>` reports none stored",
     ):
         assert phrase in skill, f"adopt-project skill lost the Comparison rule: {phrase}"
 
