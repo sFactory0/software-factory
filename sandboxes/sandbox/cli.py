@@ -246,5 +246,6 @@ def capture_snapshot(
         terminate=terminate,
         timeout=timeout,
         echo=True,
+        refuse_owner_termination=True,
     )
     return result.image_id

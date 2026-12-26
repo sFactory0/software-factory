@@ -333,8 +333,14 @@ def capture_sandbox_snapshot(
     store_name: str = SNAPSHOT_DICT_NAME,
     echo: bool = False,
     launch_config: SandboxLaunchConfiguration | dict[str, Any] | None = None,
+    *,
+    refuse_owner_termination: bool = False,
 ) -> SnapshotResult:
-    """Flushes buffers, captures a filesystem snapshot, records it in the registry, and optionally terminates."""
+    """Flushes buffers, captures a filesystem snapshot, records it in the registry, and optionally terminates.
+
+    With `refuse_owner_termination` (the CLI sets it), `terminate` is refused before any capture when discovery
+    assigned the sandbox to another Modal Profile and the environment client cannot see it.
+    """
     resolved_config = _require_sandbox_launch_config(sandbox_id, launch_config)
     if echo:
         print(f"🔄 Flushing filesystem buffers inside sandbox {sandbox_id}...")
@@ -366,7 +372,8 @@ def capture_sandbox_snapshot(
         except Exception:
             pass
     if discovered_profile is not None:
-        if terminate and not _environment_client_sees(sandbox_id):
+        # Only the CLI opts in. Dashboard and Factory Host termination reach is an operator decision.
+        if refuse_owner_termination and terminate and not _environment_client_sees(sandbox_id):
             raise SnapshotOwnerTerminationError(
                 f"Sandbox {sandbox_id} is owned by Modal profile '{discovered_profile}' and is not visible to the "
                 "environment client. Nothing was captured and nothing was terminated: termination of a sandbox owned "
