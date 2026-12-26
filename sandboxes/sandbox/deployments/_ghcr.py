@@ -44,6 +44,10 @@ class GhcrAuthorizationError(RuntimeError):
     """GHCR refused a pull with HTTP 401 or 403, from the pull-token request or the manifest check."""
 
 
+class GhcrRegistryError(RuntimeError):
+    """GHCR could not answer a pull-token or manifest request: another error status, a transport error, or no token."""
+
+
 def _refused_pull(repository: str, status_code: int, *, token_sent: bool) -> GhcrAuthorizationError:
     """Names the repository, status and rejected token (by variable, never by value) and the supported path."""
     rejected = (
@@ -128,17 +132,29 @@ def _fetch_ghcr_pull_token(
     if gh_token:
         basic = base64.b64encode(f"x-access-token:{gh_token}".encode("utf-8")).decode("ascii")
         headers["Authorization"] = f"Basic {basic}"
-    resp = client.get(
-        f"https://ghcr.io/token?scope=repository:{repository}:pull&service=ghcr.io",
-        headers=headers,
-        timeout=30,
-    )
+    try:
+        resp = client.get(
+            f"https://ghcr.io/token?scope=repository:{repository}:pull&service=ghcr.io",
+            headers=headers,
+            timeout=30,
+        )
+    except httpx.HTTPError as exc:
+        raise GhcrRegistryError(
+            f"GHCR token endpoint could not be reached for {repository} ({type(exc).__name__})."
+        ) from exc
     if resp.status_code in _REFUSED_STATUSES:
         raise _refused_pull(repository, resp.status_code, token_sent=bool(gh_token))
-    resp.raise_for_status()
-    token = resp.json().get("token")
+    if not resp.is_success:
+        raise GhcrRegistryError(f"GHCR token endpoint failed for {repository} (HTTP {resp.status_code}).")
+    try:
+        body = resp.json()
+    except ValueError:
+        body = None
+    token = body.get("token") if isinstance(body, dict) else None
     if not token:
-        raise RuntimeError(f"GHCR token endpoint did not return a bearer token for {repository}.")
+        raise GhcrRegistryError(
+            f"GHCR token endpoint did not return a bearer token for {repository} (HTTP {resp.status_code})."
+        )
     return str(token)
 
 
@@ -154,18 +170,23 @@ def check_ghcr_manifest_exists(
     client = http_client or httpx.Client(timeout=30)
     try:
         token = _fetch_ghcr_pull_token(client, repository, gh_token=gh_token)
-        resp = client.head(
-            f"https://ghcr.io/v2/{repository}/manifests/{tag}",
-            headers={"Authorization": f"Bearer {token}", "Accept": _MANIFEST_ACCEPT},
-            timeout=30,
-        )
+        try:
+            resp = client.head(
+                f"https://ghcr.io/v2/{repository}/manifests/{tag}",
+                headers={"Authorization": f"Bearer {token}", "Accept": _MANIFEST_ACCEPT},
+                timeout=30,
+            )
+        except httpx.HTTPError as exc:
+            raise GhcrRegistryError(
+                f"GHCR manifest check for '{image_ref}' could not be completed ({type(exc).__name__})."
+            ) from exc
         if resp.status_code == 200:
             return True
         if resp.status_code == 404:
             return False
         if resp.status_code in _REFUSED_STATUSES:
             raise _refused_pull(repository, resp.status_code, token_sent=bool(gh_token))
-        raise RuntimeError(f"GHCR manifest check for '{image_ref}' failed (HTTP {resp.status_code}).")
+        raise GhcrRegistryError(f"GHCR manifest check for '{image_ref}' failed (HTTP {resp.status_code}).")
     finally:
         if own_client:
             client.close()
@@ -248,8 +269,8 @@ def ensure_stack_images(
             if not check_ghcr_manifest_exists(ref_val, gh_token=resolved_ghcr_token, http_client=client)
         ]
         if still_missing:
-            raise RuntimeError(
-                f"Workflow completed but GHCR manifest(s) remain missing: {', '.join(still_missing)}"
+            raise GhcrRegistryError(
+                f"Workflow completed but GHCR manifest(s) remain missing (HTTP 404): {', '.join(still_missing)}"
             )
         log(f"✓ GHCR images built and verified for {commit[:7]} ({stack}).")
         return images

@@ -1,7 +1,8 @@
 """Profile-scoped Modal Sandbox listing: the active profile, every configured profile, or one named profile.
 
-A profile whose App lookup, client or Sandbox listing fails is recorded in the caller's `lookup_failures` when the caller
-asks, so a failed profile is never read as an empty one. `profile_listing_status` reports each profile's outcome.
+A profile whose client or Sandbox listing fails, or whose App lookup fails with anything other than NotFound, is
+recorded in the caller's `lookup_failures` when the caller asks, so a failed profile is never read as an empty one. A
+NotFound App lookup is an empty profile, as in costs.py. `profile_listing_status` reports each profile's outcome.
 """
 
 from __future__ import annotations
@@ -113,6 +114,14 @@ def _record_failure(lookup_failures: list[dict[str, str]] | None, profile: str, 
         lookup_failures.append({"profile": profile, "step": step, "error": error})
 
 
+def _record_profile_list_failure(lookup_failures: list[dict[str, str]], exc: Exception) -> None:
+    """Names an unreadable profile list under the `all` profile, once: a failure already recorded stands, so the joined
+    error never repeats the same message."""
+    if any(failure["profile"] == "all" and failure["step"] == "profile list" for failure in lookup_failures):
+        return
+    _record_failure(lookup_failures, "all", "profile list", str(exc))
+
+
 def _query_profile_sandboxes(
     client: modal.Client,
     profile_name: str,
@@ -130,6 +139,10 @@ def _query_profile_sandboxes(
         try:
             app = modal.App.lookup(target_app, client=client)
             app_id = app.app_id
+        except modal.exception.NotFoundError as exc:
+            # A profile without this App holds no Sandboxes in this scope: it was read, and it is empty.
+            logger.debug("App '%s' not found for profile '%s': %s", target_app, profile_name, exc)
+            return []
         except Exception as exc:
             logger.debug("App '%s' not found for profile '%s': %s", target_app, profile_name, exc)
             _record_failure(lookup_failures, profile_name, f"App '{target_app}' lookup", str(exc))
@@ -173,18 +186,23 @@ def get_sandboxes(
         except Exception as exc:
             if lookup_failures is None:
                 raise
-            _record_failure(lookup_failures, "all", "profile list", str(exc))
+            _record_profile_list_failure(lookup_failures, exc)
             return []
         if lookup_failures is not None:
             # get_all_clients omits a profile whose client cannot be built; name each omitted profile here.
             try:
                 configured = load_profiles_config()
             except Exception as exc:
-                _record_failure(lookup_failures, "all", "profile list", str(exc))
+                _record_profile_list_failure(lookup_failures, exc)
                 configured = {}
             for name in configured:
                 if name not in all_clients:
-                    error = get_profile_status(name).error or "client could not be built"
+                    try:
+                        error = get_profile_status(name).error or "client could not be built"
+                    except Exception as exc:
+                        # A failed re-read is the list's failure; this profile's client is still not built.
+                        _record_profile_list_failure(lookup_failures, exc)
+                        error = "client could not be built"
                     _record_failure(lookup_failures, name, "client creation", error)
         if not all_clients:
             if lookup_failures is not None:
@@ -265,9 +283,18 @@ def profile_listing_status(
 
     Names come from the configured profiles and from any profile that appears in the rows or the failures. A failed
     profile contributes no rows, so its `error` status with zero `rows` tells a failure apart from an empty profile.
+    If the profile list cannot be read, that failure is recorded under the `all` profile and configured profiles without
+    rows are not named: the list that would name them is unreadable.
     """
+    try:
+        configured = list(load_profiles_config())
+    except Exception as exc:
+        # An unreadable profile list is recorded once under `all`; never drop to an empty success.
+        logger.warning("Profile list could not be read for profile statuses: %s", exc)
+        _record_profile_list_failure(lookup_failures, exc)
+        configured = {}
     names = dict.fromkeys([
-        *load_profiles_config(),
+        *configured,
         *(failure["profile"] for failure in lookup_failures),
         *(row["profile"] for row in sandboxes if row.get("profile")),
     ])
