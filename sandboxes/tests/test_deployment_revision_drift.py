@@ -5,7 +5,9 @@ from __future__ import annotations
 import httpx
 import pytest
 
+from sandbox.dashboard_self_deploy import WaitingCheckpoint
 from sandbox.deployment_host._store import DeploymentStore
+from sandbox.deployments._drift import recorded_deployment
 from sandbox.deployments._pipeline import execute
 
 EARLIER = "1" * 40  # Factory Backend commit that the newest earlier ready Core Factory Stack job left running
@@ -173,3 +175,93 @@ def test_first_rollout_has_no_recorded_revision_to_compare(store):
     result = _run(store, job, runtime)
 
     assert result.status == "ready"
+
+
+def _record(store, commit, *, status, backend_verified=True, outcomes=None, **fields):
+    """A finished Core Factory Stack job with the given status, backend evidence and extra record fields."""
+    job = store.jobs("dashboard").create()
+    if outcomes is None:
+        outcomes = [{"component": "factory-backend", "action": "updated", "status": "passed"}]
+    return store.jobs("dashboard").update(
+        job.deploy_id, status=status, commit=commit, commit_short=commit[:7],
+        backend_verified=backend_verified, component_outcomes=outcomes, **fields,
+    )
+
+
+class SwapRuntime(FakeRuntime):
+    """A backend deploy runs the commit of its checkout, so a restore changes which revision the drift check reads."""
+
+    def __init__(self, *, running, fail_compatibility=False):
+        super().__init__(running=running)
+        self.fail_compatibility = fail_compatibility
+
+    def deploy_backend(self, source, config_secret):
+        self.events.append("deploy")
+        self.running = self.checked_out[source.name]
+
+    def verify_backend_dashboard_compatibility(self):
+        self.events.append("compatibility")
+        if self.fail_compatibility:
+            raise RuntimeError("Compatibility preflight failed")
+
+
+def test_failed_job_that_verified_and_kept_its_backend_is_the_running_build(store):
+    _record_earlier(store, EARLIER)
+    superseded = _record(store, OTHER, status="failed")
+    target = _submit(store)
+
+    assert recorded_deployment(store, target.deploy_id) == (superseded.deploy_id, OTHER)
+    assert _run(store, target, FakeRuntime(running=OTHER)).status == "ready"
+
+
+def test_failed_job_that_never_verified_its_backend_is_read_through(store):
+    earlier = _record_earlier(store, EARLIER)
+    _record(store, OTHER, status="failed", backend_verified=False)
+    target = _submit(store)
+
+    assert recorded_deployment(store, target.deploy_id) == (earlier.deploy_id, EARLIER)
+
+
+def test_rolled_back_candidate_is_skipped_because_the_accepted_commit_runs(store):
+    accepted = _record_earlier(store, EARLIER)
+    _record(store, OTHER, status="failed", recovery_outcome="rolled_back")
+    target = _submit(store)
+
+    assert recorded_deployment(store, target.deploy_id) == (accepted.deploy_id, EARLIER)
+
+
+def test_superseded_rollback_candidate_is_skipped_because_its_checkpoint_names_the_accepted_commit(store):
+    accepted = _record_earlier(store, EARLIER)
+    checkpoint = WaitingCheckpoint.create(
+        wait_kind="deployment", kind="dashboard", stack="core-factory", commit=EARLIER,
+    )
+    _record(store, OTHER, status="failed", waiting_checkpoint=checkpoint.model_dump())
+    target = _submit(store)
+
+    assert recorded_deployment(store, target.deploy_id) == (accepted.deploy_id, EARLIER)
+
+
+def test_job_restored_after_a_failed_swap_leaves_the_previous_commit_running(store):
+    _record_earlier(store, EARLIER)
+    job = _submit(store)
+    swapped = SwapRuntime(running=EARLIER, fail_compatibility=True)
+
+    failed = _run(store, job, swapped)
+
+    assert failed.status == "failed" and failed.backend_verified
+    assert swapped.running == EARLIER  # the restore put the previous backend back
+    target = _submit(store)
+    assert recorded_deployment(store, target.deploy_id) == (failed.deploy_id, EARLIER)
+    assert _run(store, target, FakeRuntime(running=EARLIER)).status == "ready"
+
+
+@pytest.mark.parametrize(("previous", "live"), [(EARLIER, EARLIER), (None, OTHER)],
+                         ids=["verified-live-commit", "legacy-record-names-its-commit"])
+def test_dashboard_only_job_names_the_commit_it_verified_as_live(store, previous, live):
+    retained = _record(
+        store, OTHER, status="partial", dashboard_only=True, previous_commit=previous,
+        outcomes=[{"component": "factory-backend", "action": "unchanged", "status": "passed"}],
+    )
+    target = _submit(store)
+
+    assert recorded_deployment(store, target.deploy_id) == (retained.deploy_id, live)

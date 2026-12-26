@@ -42,8 +42,8 @@ export function PromptsSection() {
             setLocalSpecBaseline(baseline);
             drafts?.setSpecPrompts(baseline);
           }
-          drafts?.syncOrchestrationServer(spec.document);
-          drafts?.syncOrchestrationYamlServer(spec.yaml);
+          drafts?.syncOrchestrationServer(spec.document, [], spec.writing_base_hash ?? null);
+          drafts?.syncOrchestrationYamlServer(spec.yaml, spec.writing_base_hash ?? null);
         })
         .catch(() => {
           // Keep SSR or initial settings snapshot if unavailable.
@@ -91,8 +91,8 @@ export function PromptsSection() {
         setLocalSpecBaseline(nextBaseline);
         drafts?.setSpecPrompts(nextBaseline);
       }
-      drafts?.syncOrchestrationServer(nextSpec.document, ["prompts"]);
-      drafts?.syncOrchestrationYamlServer(nextSpec.yaml);
+      drafts?.syncOrchestrationServer(nextSpec.document, ["prompts"], nextSpec.writing_base_hash ?? null);
+      drafts?.syncOrchestrationYamlServer(nextSpec.yaml, nextSpec.writing_base_hash ?? null);
       clearDraft();
     } catch (reason) {
       setError(reason instanceof Error ? reason.message : String(reason));
