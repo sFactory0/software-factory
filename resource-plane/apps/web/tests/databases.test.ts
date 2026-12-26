@@ -12,9 +12,27 @@ import {
   formatDatabaseCredentials,
 } from '../services/databases'
 import { createProject } from '../services/projects'
+import { resolvePostgresPort } from '../services/bootstrap'
 import { db } from '../db/index'
 import { projects, databases } from '../db/schema'
 import { eq } from 'drizzle-orm'
+
+function withRecordPortEnv<T>(run: () => T): T {
+  const saved = {
+    PUBLIC_POSTGRES_PORT: process.env.PUBLIC_POSTGRES_PORT,
+    POSTGRES_PORT: process.env.POSTGRES_PORT,
+  }
+  delete process.env.PUBLIC_POSTGRES_PORT
+  delete process.env.POSTGRES_PORT
+  try {
+    return run()
+  } finally {
+    for (const [key, value] of Object.entries(saved)) {
+      if (value === undefined) delete process.env[key]
+      else process.env[key] = value
+    }
+  }
+}
 
 test('Database Provisioning & Security Isolation Seam', async (t) => {
   let testProject: any
@@ -50,7 +68,9 @@ test('Database Provisioning & Security Isolation Seam', async (t) => {
     assert.ok(result.password)
     assert.ok(result.connectionString)
     assert.strictEqual(result.host, 'localhost')
-    assert.ok(result.port > 0)
+    const expectedPort = await resolvePostgresPort()
+    assert.strictEqual(result.port, expectedPort)
+    assert.ok(result.connectionString.includes(`@localhost:${expectedPort}/`))
 
     // Verify resource role can connect and execute queries on its allocated database
     const roleClient = new pg.Client({
@@ -188,7 +208,7 @@ test('Database Provisioning & Security Isolation Seam', async (t) => {
     await deleteDatabase(created.id)
   })
 
-  await t.test('connectionString appends transport encryption query parameters ?sslmode=verify-full&sslrootcert=ca.crt', () => {
+  await t.test('connectionString appends transport encryption query parameters ?sslmode=verify-full&sslrootcert=ca.crt', () => withRecordPortEnv(() => {
     const creds = formatDatabaseCredentials({
       id: 'test-id',
       projectId: 'test-proj',
@@ -205,9 +225,9 @@ test('Database Provisioning & Security Isolation Seam', async (t) => {
       creds.connectionString,
       'postgresql://test_user:test_password@localhost:5432/test_db?sslmode=verify-full&sslrootcert=ca.crt',
     )
-  })
+  }))
 
-  await t.test('dynamic host resolution prioritizes PUBLIC_POSTGRES_HOST, then PUBLIC_HOST, then dbRecord.host', () => {
+  await t.test('dynamic host resolution prioritizes PUBLIC_POSTGRES_HOST, then PUBLIC_HOST, then dbRecord.host', () => withRecordPortEnv(() => {
     const origPostgresHost = process.env.PUBLIC_POSTGRES_HOST
     const origHost = process.env.PUBLIC_HOST
     try {
@@ -284,7 +304,7 @@ test('Database Provisioning & Security Isolation Seam', async (t) => {
         delete process.env.PUBLIC_HOST
       }
     }
-  })
+  }))
 
   await t.test('existing databases stored with localhost dynamically resolve to Public Host without migration', async () => {
     const origPostgresHost = process.env.PUBLIC_POSTGRES_HOST
@@ -312,7 +332,7 @@ test('Database Provisioning & Security Isolation Seam', async (t) => {
     }
   })
 
-  await t.test('all credential snippets reflect TLS parameters and CA certificate configuration', () => {
+  await t.test('all credential snippets reflect TLS parameters and CA certificate configuration', () => withRecordPortEnv(() => {
     const creds = formatDatabaseCredentials({
       id: 'test-id',
       projectId: 'test-proj',
@@ -347,7 +367,7 @@ test('Database Provisioning & Security Isolation Seam', async (t) => {
     // drizzleSnippet shows node-postgres SSL configuration with CA certificate file read
     assert.ok(creds.drizzleSnippet.includes("ca: fs.readFileSync('ca.crt').toString()") || creds.drizzleSnippet.includes('ca: fs.readFileSync("ca.crt")') || creds.drizzleSnippet.includes('ca.crt'))
     assert.ok(creds.drizzleSnippet.includes('rejectUnauthorized: true'))
-  })
+  }))
 
   await t.test('resetDatabasePassword updates role password in Postgres and Drizzle record', async () => {
     const dbName = `reset_db_${Date.now()}`

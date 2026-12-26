@@ -95,7 +95,7 @@ export const db = drizzle(pool)`;
 		username,
 		password,
 		host: resolvedHost,
-		port,
+		port: resolvedPort,
 		createdAt,
 		connectionString,
 		envSnippet,
