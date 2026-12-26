@@ -2,8 +2,12 @@
 
 from __future__ import annotations
 
+import io
+import tarfile
+
 import pytest
 
+from sandbox.deployment_stack import _service as stack_service
 from sandbox.deployment_stack._models import (
     DeploymentStackConflict,
     DeploymentStackUnavailable,
@@ -11,6 +15,7 @@ from sandbox.deployment_stack._models import (
 from sandbox.deployment_stack._service import DeploymentStackService
 from sandbox.deployment_stack._store import DeploymentStackStore
 from sandbox.provider_snapshots import ProviderSnapshotStore
+from sandbox.vercel._source_store import SourceArchiveStore
 
 COMMIT = "a" * 40
 OLD = "b" * 40
@@ -179,16 +184,41 @@ def test_retry_refuses_a_run_that_is_not_partial(tmp_path):
         service.retry(started.run_id)
 
 
-def test_default_vercel_release_submits_once_then_explicit_refresh_verifies():
+def _archive(commit: str) -> bytes:
+    """A plain tar that names ``commit`` in git's global pax header, as ``git archive`` writes it."""
+    buffer = io.BytesIO()
+    with tarfile.open(fileobj=buffer, mode="w", format=tarfile.PAX_FORMAT, pax_headers={"comment": commit}) as archive:
+        payload = b"tracked\n"
+        info = tarfile.TarInfo("tracked.txt")
+        info.size = len(payload)
+        archive.addfile(info, io.BytesIO(payload))
+    return buffer.getvalue()
+
+
+def test_default_vercel_release_stages_then_submits_once_then_refresh_verifies(tmp_path, monkeypatch):
     from sandbox.deployment_stack._service import _default_vercel_release
     from sandbox.deployments._progress import WaitingCheckpoint, _now_iso
 
     calls = []
     logs = []
+    exported = []
+    staged_at_deploy = []
+    sources = SourceArchiveStore(tmp_path / "staged")
+
+    def export(commit, values):
+        exported.append(commit)
+        return _archive(commit)
+
+    monkeypatch.setattr(stack_service, "_runtime_values", lambda: {})
+    monkeypatch.setattr(stack_service, "source_archive", export)
 
     class FakeDashboards:
+        def __init__(self):
+            self.sources = sources
+
         def deploy(self, commit, kinds=None, input_fingerprints=None, clear_absent=False):
             calls.append(("deploy", commit, tuple(kinds or ()), input_fingerprints, clear_absent))
+            staged_at_deploy.append(sorted(path.name for path in sources.directory.glob("*.tar")))
             return {"data": {
                 "commit": commit,
                 "deployments": {"deployer": {"id": "dpl-1", "state": "BUILDING", "verified": False}},
@@ -213,6 +243,9 @@ def test_default_vercel_release_submits_once_then_explicit_refresh_verifies():
     assert checkpoint.wait_kind == "deployment"
     assert checkpoint.kind == "deployer"
     assert checkpoint.deployment_ids == {"deployer": "dpl-1"}
+    # The pinned commit's archive is exported and staged before the deploy that consumes it: no manual upload (#904).
+    assert exported == [COMMIT]
+    assert staged_at_deploy == [[f"{COMMIT}.tar"]]
     assert calls == [("deploy", COMMIT, ("deployer",), marker, True)]
 
     refreshed = _default_vercel_release(
@@ -221,7 +254,100 @@ def test_default_vercel_release_submits_once_then_explicit_refresh_verifies():
     )
     assert refreshed == {"verified": True}
     assert calls == [("deploy", COMMIT, ("deployer",), marker, True), ("refresh", ("deployer",))]
+    assert exported == [COMMIT]
     assert any("verified" in line for line in logs)
+
+
+def test_a_stack_run_stages_its_archive_and_reaches_ready_with_no_manual_upload(tmp_path, monkeypatch):
+    released = []
+    monkeypatch.setattr(stack_service, "_runtime_values", lambda: {})
+    monkeypatch.setattr(stack_service, "source_archive", lambda commit, values: _archive(commit))
+    sources = SourceArchiveStore(tmp_path / "staged")
+
+    class Dashboards:
+        def __init__(self):
+            self.sources = sources
+
+        def deploy(self, commit, kinds=None, input_fingerprints=None, clear_absent=False):
+            # The release consumes the archive that the stack staged for this commit.
+            released.append(sources.export(commit, tmp_path / "release"))
+            return {"data": {
+                "commit": commit,
+                "deployments": {"deployer": {"id": "dpl-1", "state": "BUILDING", "verified": False}},
+                "deployment_commits": {"deployer": commit},
+            }}
+
+        def refresh(self, kinds=None):
+            return {"data": {
+                "commit": COMMIT,
+                "deployments": {"deployer": {"id": "dpl-1", "state": "READY", "verified": True}},
+                "deployment_commits": {"deployer": COMMIT},
+            }}
+
+    host = Host(Handle([{"STATUS": "ready", "LABEL": "Host live", "HOST_VERIFIED": "true"}]))
+    service = DeploymentStackService(
+        _store(tmp_path),
+        host_factory=lambda _log: host,
+        probe=lambda: {"running_backend_commit": OLD, "running_backend_fingerprint": "e" * 64,
+                       "running_dashboard_commit": OLD, "running_dashboard_fingerprint": "f" * 64},
+        resolve_main=lambda: COMMIT,
+        vercel_dashboards_getter=Dashboards,
+        available=lambda: True,
+        configured=lambda: True,
+        start_thread=lambda fn: fn(),
+        poll_interval=0,
+    )
+
+    started = service.start()
+    assert service.status().latest_run.status == "waiting"
+    service.refresh(started.run_id, "deployment")
+    latest = service.status().latest_run
+
+    assert released == [True]
+    assert latest.status == "ready"
+    assert latest.host_verified is True
+    assert latest.vercel_verified is True
+
+
+def test_a_run_whose_archive_cannot_be_exported_never_deploys_and_stays_partial(tmp_path, monkeypatch):
+    deployed = []
+
+    def refuse(commit, values):
+        raise RuntimeError("GitHub source checkout failed; verify repository access and the selected commit.")
+
+    monkeypatch.setattr(stack_service, "_runtime_values", lambda: {})
+    monkeypatch.setattr(stack_service, "source_archive", refuse)
+
+    class Dashboards:
+        def __init__(self):
+            self.sources = SourceArchiveStore(tmp_path / "staged")
+
+        def deploy(self, commit, **kwargs):
+            deployed.append(commit)
+            return {"data": {}}
+
+    host = Host(Handle([{"STATUS": "ready", "LABEL": "Host live", "HOST_VERIFIED": "true"}]))
+    service = DeploymentStackService(
+        _store(tmp_path),
+        host_factory=lambda _log: host,
+        probe=lambda: {"running_backend_commit": OLD, "running_backend_fingerprint": "e" * 64,
+                       "running_dashboard_commit": OLD, "running_dashboard_fingerprint": "f" * 64},
+        resolve_main=lambda: COMMIT,
+        vercel_dashboards_getter=Dashboards,
+        available=lambda: True,
+        configured=lambda: True,
+        start_thread=lambda fn: fn(),
+        poll_interval=0,
+    )
+
+    service.start()
+    latest = service.status().latest_run
+
+    assert deployed == []
+    assert latest.status == "partial"
+    assert latest.host_verified is True
+    assert latest.vercel_verified is False
+    assert "GitHub source checkout failed" in (latest.error or "")
 
 
 def test_waiting_build_run_refreshes_once_and_continues_host_and_vercel(tmp_path):

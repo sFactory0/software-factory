@@ -50,6 +50,14 @@ __all__ = [
 ]
 
 
+def _secrets_store_upstream(root_env: dict[str, str]) -> str | None:
+    """The Secrets Store upstream (ADR 0241): the process environment first, then the root .env; blank is unset."""
+    for raw in (os.environ.get("SECRETS_STORE_UPSTREAM"), root_env.get("SECRETS_STORE_UPSTREAM")):
+        if raw and raw.strip():
+            return raw.strip()
+    return None
+
+
 def deploy_dashboard(
     vps_config: VpsSshConfig,
     *,
@@ -85,7 +93,7 @@ def deploy_dashboard(
             dashboard_upstream=upstream,
             host_api_route=render_host_api_route(
                 host_api_origin,
-                secrets_store_upstream=os.environ.get("SECRETS_STORE_UPSTREAM") or None,
+                secrets_store_upstream=_secrets_store_upstream(env_map),
             ),
             dotenv=env_map,
             env_file_path=root / ".env",

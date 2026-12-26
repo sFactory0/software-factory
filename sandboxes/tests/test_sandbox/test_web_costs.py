@@ -85,8 +85,8 @@ class TestWebSandboxCostsAPI(unittest.TestCase):
             sandbox_ids=None,
         )
 
-    @patch("sandbox.lifecycle.get_client_for_profile")
-    @patch("sandbox.lifecycle.modal.Sandbox.from_id")
+    @patch("sandbox._profile_listing.get_client_for_profile")
+    @patch("modal.Sandbox.from_id")
     @patch("sandbox.costs.clear_sandbox_cost_cache")
     def test_terminate_sandbox_clears_cost_cache(self, mock_clear_cost, mock_from_id, mock_get_client):
         mock_get_client.return_value = MagicMock()
