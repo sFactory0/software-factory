@@ -233,6 +233,9 @@ test("the repository's agent skills pass the check", () => {
 // save-changes owns the commit procedure's identity preflight and its stop rule (ADR 0066 decision 3, ADR 0243
 // decision 3; issue #885). Each assertion pins one sentence the procedure must keep.
 const IDENTITY_MESSAGE = "Git identity not set: save Git name and email in Factory Settings > Workspace > Host Defaults, then relaunch.";
+// The explicit check: Git configuration (`user.name` and `user.email` both print a value) or the four GIT_* variables,
+// each non-empty. It never uses `git var`, which accepts an identity git auto-detects from the host.
+const EXPLICIT_IDENTITY_CHECK = '{ [ -n "$(git config --get user.name)" ] && [ -n "$(git config --get user.email)" ]; } || { [ -n "$GIT_AUTHOR_NAME" ] && [ -n "$GIT_AUTHOR_EMAIL" ] && [ -n "$GIT_COMMITTER_NAME" ] && [ -n "$GIT_COMMITTER_EMAIL" ]; }';
 
 /** The Markdown of one numbered save-changes step, from its `N. **` line up to the next step's line. */
 function saveChangesStep(text, number) {
@@ -242,10 +245,13 @@ function saveChangesStep(text, number) {
   return text.slice(start, next === -1 ? undefined : next);
 }
 
-test("save-changes preflights the Git identity before each commit and stops the chain after a failed commit", () => {
+test("save-changes requires an explicit Git identity before each commit and stops the chain after a failed commit", () => {
   const text = fs.readFileSync(path.join(repoRoot, ".agents", "skills", "save-changes", "SKILL.md"), "utf8");
   const commit = saveChangesStep(text, 1);
-  assert.ok(commit.includes("git var GIT_AUTHOR_IDENT"), "step 1 runs the identity preflight");
+  assert.ok(commit.includes(EXPLICIT_IDENTITY_CHECK), "step 1 runs the explicit identity check");
+  assert.ok(!commit.includes("git var"), "step 1 does not accept an identity git auto-detects");
+  assert.ok(commit.includes("git auto-detects from the host never passes"), "step 1 says an auto-detected identity never passes");
+  assert.ok(commit.includes("If it fails, report exactly this message and stop"), "step 1 reports the message and stops");
   assert.ok(commit.includes(`\`${IDENTITY_MESSAGE}\``), "step 1 names the exact identity message");
   assert.ok(commit.includes("Do not continue to any later step"), "step 1 stops at a failed preflight");
   assert.ok(commit.includes("A failed commit stops the procedure"), "step 1 stops at a failed commit");

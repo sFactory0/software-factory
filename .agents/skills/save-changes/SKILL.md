@@ -50,7 +50,13 @@ flowchart TD
    - Branch off `main` or a detached HEAD if needed.
    - Stage only this run's files — never secrets, `.env`, state databases, or build output.
    - Nothing to commit and nothing ahead of `main`: report "nothing to save" and stop.
-   - Identity preflight before every commit this skill makes (this step, step 2's merge commit and step 3's fix commit): run `git var GIT_AUTHOR_IDENT >/dev/null`. If it fails, report exactly this message and stop: `Git identity not set: save Git name and email in Factory Settings > Workspace > Host Defaults, then relaunch.` Do not continue to any later step.
+   - Identity preflight before every commit this skill makes (this step, step 2's merge commit and step 3's fix commit). Run this explicit check; it passes only with an identity from Git configuration (`user.name` and `user.email` both print a value) or from `GIT_AUTHOR_NAME`, `GIT_AUTHOR_EMAIL`, `GIT_COMMITTER_NAME` and `GIT_COMMITTER_EMAIL` (all four non-empty). An identity that git auto-detects from the host never passes:
+
+     ```bash
+     { [ -n "$(git config --get user.name)" ] && [ -n "$(git config --get user.email)" ]; } || { [ -n "$GIT_AUTHOR_NAME" ] && [ -n "$GIT_AUTHOR_EMAIL" ] && [ -n "$GIT_COMMITTER_NAME" ] && [ -n "$GIT_COMMITTER_EMAIL" ]; }
+     ```
+
+     If it fails, report exactly this message and stop: `Git identity not set: save Git name and email in Factory Settings > Workspace > Host Defaults, then relaunch.` Do not continue to any later step.
    - Commit with a conventional message, using plain `git commit`. Never add `-c` or `GIT_*` overrides, and never invent an identity (ADR 0066 decision 3).
    - A failed commit stops the procedure. Step 4 runs only after a commit succeeded and the branch is ahead of `main`. Chain any later command to the commit with `&&`, never a newline or `;`.
 
