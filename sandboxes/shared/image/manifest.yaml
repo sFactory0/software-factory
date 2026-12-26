@@ -16,6 +16,7 @@ versions:
   pnpm: "12.25.1"
   ruff: "0.17.6"
   sops: "v3.13.3"
+  sops_sha256: "e5bec3346a873ae91d871550f3e698c1aad962aff462a080e40f25fde17fef6b"
   yq: "v4.54.3"
   gh_version: "2.97.0"
   gh_sha256: "a2c9b8497e1f85b1ad0dfcb78b5a622e098801b8e461e459e88e1ee12f018112"
@@ -23,6 +24,9 @@ versions:
   t3_sha256: "ea80913cdfb6c823614cac110dc86b32dc7a9fb3369cedacea029ef08414e7a4"
   codex_version: "0.171.0"
   claude_code_version: "2.1.332"
+  # OpenCode CLI: the exact npm package the official installer downloads (@opencode/cli-linux-x64), verified by sha512.
+  opencode_version: "2.6.7"
+  opencode_sha512: "e297e99b4aa662eac53d625edf47affe1c3a053b9bd2681d2e4060aae913b10c703a1fc3205d1eac9b01d2649b4fa5523094bc8bf6721e530e41502f49f6ef44"
   antigravity_version: "1.5.29"
   antigravity_build: "4984632496750592"
   antigravity_sha512: "c1a8daa2fba8a7e03d2281c524bf48ff8f76d83d8f91b8dda24d9638b913eed3c98a83bc7b2d3e46ca285ce908bc363ac0d04332a37b53ffa24bab989f892c26"
@@ -111,12 +115,15 @@ base:
       major: node_major
     - kind: corepack
       pnpm: pnpm
-    - kind: download
-      repo: getsops/sops
-      version: sops
-      asset: "sops-{version}.linux.amd64"
-      destination: /usr/local/bin/sops
-      chmod: true
+    # SOPS release binary, checksum-verified before installing (ADR 0131 decision 4, ADR 0039).
+    - kind: template
+      command: curl -fsSL {{ sops_url }} -o /tmp/sops
+    - kind: template
+      command: echo '{{ sops_sha256 }}  /tmp/sops' | sha256sum -c -
+    - kind: run
+      command: install -m 0755 /tmp/sops /usr/local/bin/sops
+    - kind: run
+      command: rm -f /tmp/sops
     - kind: download
       url: "https://github.com/cloudflare/cloudflared/releases/latest/download/cloudflared-linux-amd64"
       destination: /usr/local/bin/cloudflared
@@ -360,8 +367,17 @@ layers:
   - id: t3_opencode
     rank: 20
     install:
+      # OpenCode CLI (the OpenCode Writing Model, ADR 0115): the npm package the official installer downloads, verified by sha512 first.
+      - kind: template
+        command: curl -fsSL {{ opencode_tarball_url }} -o /tmp/opencode.tgz
+      - kind: template
+        command: echo '{{ opencode_sha512 }}  /tmp/opencode.tgz' | sha512sum -c -
       - kind: run
-        command: curl -fsSL https://opencode.ai/v2/install | bash
+        command: tar -xzf /tmp/opencode.tgz -C /tmp package/bin/opencode
+      - kind: run
+        command: install -D -m 0755 /tmp/package/bin/opencode /root/.opencode/bin/opencode
+      - kind: run
+        command: rm -rf /tmp/opencode.tgz /tmp/package
     files:
       - name: codexprofile
         source: scripts/codexprofile

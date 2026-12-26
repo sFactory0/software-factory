@@ -23,8 +23,10 @@ GOLDEN_BASE_RUN_COMMANDS = [
     "apt-get install -y nodejs",
     "corepack enable pnpm",
     "corepack prepare pnpm@12.25.1 --activate",
-    "curl -fsSL https://github.com/getsops/sops/releases/download/v3.13.3/sops-v3.13.3.linux.amd64 -o /usr/local/bin/sops",
-    "chmod +x /usr/local/bin/sops",
+    "curl -fsSL https://github.com/getsops/sops/releases/download/v3.13.3/sops-v3.13.3.linux.amd64 -o /tmp/sops",
+    "echo 'e5bec3346a873ae91d871550f3e698c1aad962aff462a080e40f25fde17fef6b  /tmp/sops' | sha256sum -c -",
+    "install -m 0755 /tmp/sops /usr/local/bin/sops",
+    "rm -f /tmp/sops",
     "curl -fsSL https://github.com/cloudflare/cloudflared/releases/latest/download/cloudflared-linux-amd64 -o /usr/local/bin/cloudflared",
     "chmod +x /usr/local/bin/cloudflared",
     "curl -fsSL https://github.com/mikefarah/yq/releases/download/v4.54.3/yq_linux_amd64 -o /usr/local/bin/yq",
@@ -44,6 +46,15 @@ GOLDEN_BASE_RUN_COMMANDS = [
     "echo 'PubkeyAuthentication yes' >> /etc/ssh/sshd_config.d/modal.conf",
     "echo 'PasswordAuthentication no' >> /etc/ssh/sshd_config.d/modal.conf",
     "ssh-keygen -A",
+]
+
+# The t3_opencode layer, in order: the npm tarball is verified by sha512 before its binary is extracted.
+GOLDEN_OPENCODE_RUN_COMMANDS = [
+    "curl -fsSL https://registry.npmjs.org/@opencode/cli-linux-x64/-/cli-linux-x64-2.6.7.tgz -o /tmp/opencode.tgz",
+    "echo 'e297e99b4aa662eac53d625edf47affe1c3a053b9bd2681d2e4060aae913b10c703a1fc3205d1eac9b01d2649b4fa5523094bc8bf6721e530e41502f49f6ef44  /tmp/opencode.tgz' | sha512sum -c -",
+    "tar -xzf /tmp/opencode.tgz -C /tmp package/bin/opencode",
+    "install -D -m 0755 /tmp/package/bin/opencode /root/.opencode/bin/opencode",
+    "rm -rf /tmp/opencode.tgz /tmp/package",
 ]
 
 GOLDEN_OPTIONAL_RUN_COMMANDS = {
@@ -114,10 +125,16 @@ class TestEnvironmentDockerfileCommandsAreUnchanged:
         assert all(position >= 0 for position in positions), positions
         assert positions == sorted(positions)
 
+    def test_the_opencode_layer_verifies_the_npm_package_before_extracting_it(self):
+        text = dockerfile()
+        positions = [text.find(command) for command in GOLDEN_OPENCODE_RUN_COMMANDS]
+        assert all(position >= 0 for position in positions), positions
+        assert positions == sorted(positions)
+        assert "https://opencode.ai/v2/install" not in text
+
     def test_the_t3_runtime_commands_are_in_the_image(self):
         text = dockerfile()
         for command in (
-            "curl -fsSL https://opencode.ai/v2/install | bash",
             "npm install -g @openai/codex@0.171.0 @anthropic-ai/claude-code@2.1.332",
             "curl -fsSL https://github.com/pingdotgg/t3code/releases/download/v0.1.15/t3-0.1.15-linux-x64.tar.gz -o /tmp/t3.tar.gz",
             f"mkdir -p {ANTIGRAVITY_DIR}",

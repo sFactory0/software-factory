@@ -14,6 +14,11 @@ NODE_MAJOR = _VERSIONS.node_major
 PNPM_VERSION = _VERSIONS.pnpm
 PYTHON_VERSION = manifest.base.image.python
 SOPS_VERSION = _VERSIONS.sops
+SOPS_SHA256 = _VERSIONS.sops_sha256
+SOPS_URL = (
+    f"https://github.com/getsops/sops/releases/download/{SOPS_VERSION}/"
+    f"sops-{SOPS_VERSION}.linux.amd64"
+)
 YQ_VERSION = _VERSIONS.yq
 
 # GitHub CLI official release
@@ -29,6 +34,12 @@ T3_VERSION = _VERSIONS.t3_version
 T3_SHA256 = _VERSIONS.t3_sha256
 CODEX_VERSION = _VERSIONS.codex_version
 CLAUDE_CODE_VERSION = _VERSIONS.claude_code_version
+# OpenCode CLI: the npm package the official installer downloads, pinned to the version it resolves
+OPENCODE_VERSION = _VERSIONS.opencode_version
+OPENCODE_SHA512 = _VERSIONS.opencode_sha512
+OPENCODE_TARBALL_URL = (
+    f"https://registry.npmjs.org/@opencode/cli-linux-x64/-/cli-linux-x64-{OPENCODE_VERSION}.tgz"
+)
 T3_TAR_URL = (
     f"https://github.com/pingdotgg/t3code/releases/download/v{T3_VERSION}/"
     f"t3-{T3_VERSION}-linux-x64.tar.gz"
@@ -59,6 +70,10 @@ VERSION_CONTEXT: dict[str, str | int] = {
     "pnpm": PNPM_VERSION,
     "ruff": RUFF_VERSION,
     "sops": SOPS_VERSION,
+    "sops_sha256": SOPS_SHA256,
+    "sops_url": SOPS_URL,
+    "opencode_sha512": OPENCODE_SHA512,
+    "opencode_tarball_url": OPENCODE_TARBALL_URL,
     "yq": YQ_VERSION,
     "gh_version": GH_VERSION,
     "gh_sha256": GH_SHA256,

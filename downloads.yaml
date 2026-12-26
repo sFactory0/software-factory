@@ -81,6 +81,35 @@ resources:
       extracting and installs the binary at /usr/bin/gh; `gh` is not an apt
       package of the base image.
 
+  - id: sops-cli
+    kind: archive
+    name: SOPS 3.13.3 Linux amd64
+    url: https://github.com/getsops/sops/releases/download/v3.13.3/sops-v3.13.3.linux.amd64
+    sha256: e5bec3346a873ae91d871550f3e698c1aad962aff462a080e40f25fde17fef6b
+    size_bytes: 52121762
+    used_by: [sandbox-image, openshell-image, factory-backend, t3-host]
+    notes: >-
+      Official SOPS release binary installed at /usr/local/bin/sops by the
+      shared environment image (ADR 0201) and by the Factory Backend image
+      (sandboxes/Dockerfile). Both verify this SHA-256 before installing it.
+      scripts/dev/sops.mjs pins the same digest for the host tool (ADR 0131
+      decision 4).
+
+  - id: opencode-cli
+    kind: archive
+    name: OpenCode CLI 2.6.7 Linux x64 (npm @opencode/cli-linux-x64)
+    url: https://registry.npmjs.org/@opencode/cli-linux-x64/-/cli-linux-x64-2.6.7.tgz
+    sha512: e297e99b4aa662eac53d625edf47affe1c3a053b9bd2681d2e4060aae913b10c703a1fc3205d1eac9b01d2649b4fa5523094bc8bf6721e530e41502f49f6ef44
+    size_bytes: 129175655
+    used_by: [sandbox-image, openshell-image, factory-backend, t3-host]
+    notes: >-
+      The npm package that the official OpenCode installer (opencode.ai/v2/install)
+      downloads, pinned to the exact version the installer resolves (the
+      `latest` dist-tag). The sandbox image and the Factory Backend image verify
+      its sha512 from the npm metadata before extracting package/bin/opencode.
+      Neither image runs the installer script, which fetched this package
+      without a checksum.
+
   - id: openshell-cli
     kind: archive
     name: OpenShell CLI 0.1.12 Linux x64
@@ -229,4 +258,4 @@ registries:
     used_by: [sandbox-image]
   - id: opencode
     host: opencode.ai
-    used_by: [sandbox-image, openshell-image]
+    used_by: []
