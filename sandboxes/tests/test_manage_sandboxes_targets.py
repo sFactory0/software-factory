@@ -1,7 +1,7 @@
 """Regression tests for #760 and #871. A per-ID --check whose profile list cannot be loaded is inconclusive, never a
 crash or absence, and a malformed or unreadable profile configuration is named rather than read as "no configured
 profiles". A --terminate or --keep target that the listing does not return fails the command, names the target, and
-terminates nothing.
+terminates nothing. Their text and --json output name the profile scope they queried and left out (#939).
 
 Modal, the profile loader and the listing are mocked at their seams, so no network call is made. These tests sit beside
 test_manage_sandboxes.py because that file is at the 500-line budget (ADR 0027).
@@ -306,3 +306,50 @@ def test_terminate_with_an_unreadable_profile_list_fails_by_name_and_checks_no_h
     assert "profiles file unreadable" in result["error"]
     assert "absence is not proven" in result["error"]
     from_id.assert_not_called()
+
+
+@pytest.fixture
+def alpha_active_with_beta_configured():
+    """alpha is the active profile and beta is configured, so a default selection leaves beta out."""
+    with patch("sandbox._profile_listing.get_active_profile_name", return_value="alpha"), \
+            patch("sandbox._profile_listing.load_profiles_config", return_value={"alpha": {}, "beta": {}}):
+        yield
+
+
+@pytest.mark.parametrize(("argv", "listing", "terminated", "keys"), [
+    (["--json", "--terminate", "sb-missing"], [], [], {"action", "unresolved", "message"}),
+    (
+        ["--json", "--terminate", "sb-stopped"],
+        [_row("sb-stopped", running=False)],
+        [],
+        {"action", "message", "running"},
+    ),
+    (
+        ["--json", "--terminate", "sb-listed"],
+        [_row("sb-listed")],
+        [{"id": "sb-listed", "status": "terminated"}],
+        {"action", "dry_run", "terminated", "kept"},
+    ),
+])
+def test_json_terminate_paths_add_one_profile_scope_key_and_keep_their_own_keys(
+    argv, listing, terminated, keys, alpha_active_with_beta_configured
+):
+    _, out, _, _ = _run(argv, listing=listing, terminated=terminated)
+    report = json.loads(out)
+
+    assert set(report) == {*keys, "profile_scope"}
+    assert report["profile_scope"] == {"queried": "alpha", "not_queried": ["beta"]}
+
+
+@pytest.mark.parametrize(("argv", "listing", "terminated"), [
+    (["--terminate", "sb-listed"], [_row("sb-listed")], [{"id": "sb-listed", "status": "terminated"}]),
+    (["--keep", "sb-missing"], [_row("sb-listed")], []),
+    (["--terminate", "sb-missing"], [_row("sb-listed")], []),
+])
+def test_text_terminate_keep_and_refusal_name_the_profiles_queried_and_left_out(
+    argv, listing, terminated, alpha_active_with_beta_configured
+):
+    _, out, err, _ = _run(argv, listing=listing, terminated=terminated)
+    text = out + err
+
+    assert "Profiles: active profile 'alpha' only; not queried: beta. Pass --profile all to list every profile." in text
