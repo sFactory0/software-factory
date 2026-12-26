@@ -195,9 +195,9 @@ def get_sandboxes(
                     try:
                         error = get_profile_status(name).error or "client could not be built"
                     except Exception as exc:
-                        # A failed re-read of the list is the list's failure, not this profile's.
+                        # A failed re-read is the list's failure; this profile's client is still not built.
                         _record_profile_list_failure(lookup_failures, exc)
-                        continue
+                        error = "client could not be built"
                     _record_failure(lookup_failures, name, "client creation", error)
         if not all_clients:
             if lookup_failures is not None:

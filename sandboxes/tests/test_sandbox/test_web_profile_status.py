@@ -162,7 +162,8 @@ def test_unreadable_profile_list_is_one_named_all_error_and_the_response_is_200(
 
 
 def test_profile_list_unreadable_at_the_status_read_is_named_once(client):
-    """beta's client cannot be built and its status read then fails: the `all` entry names the failure once."""
+    """beta's client cannot be built and its status read then fails: beta reads as failed, and the `all` entry
+    names the list failure once."""
     patches = _patched_modal(client_errors={"ak-beta": "bad token"}) + [
         patch("sandbox._profile_listing.get_profile_status", side_effect=RuntimeError("profile list unreadable")),
     ]
@@ -173,4 +174,6 @@ def test_profile_list_unreadable_at_the_status_read_is_named_once(client):
     assert [entry for entry in body["profiles"] if entry["profile"] == "all"] == [
         {"profile": "all", "status": "error", "error": "profile list unreadable", "rows": 0},
     ]
+    beta = next(entry for entry in body["profiles"] if entry["profile"] == "beta")
+    assert beta == {"profile": "beta", "status": "error", "error": "client could not be built", "rows": 0}
     assert [row["id"] for row in body["sandboxes"]] == ["sb-alpha"]
