@@ -21,6 +21,7 @@ PROFILES = {
     "alpha": {"token_id": "ak-alpha", "token_secret": "as-alpha"},
     "beta": {"token_id": "ak-beta", "token_secret": "as-beta"},
 }
+PROFILES_LINE = "Profiles: active profile 'alpha' only; not queried: beta. Pass --profile all to list every profile."
 
 
 @pytest.fixture(autouse=True)
@@ -57,7 +58,7 @@ def _running_sandbox(object_id, tags):
 
 
 @patch("modal.Sandbox.list")
-def test_stopped_sandbox_row_reads_its_instance_name_tag_without_exec(mock_list):
+def test_stopped_sandbox_row_reads_its_instance_name_tag_without_exec(mock_list, no_profile_environment):
     sb = _stopped_sandbox(
         "sb-stopped-named",
         {"instance_name": "software-factory-286b1142", "app_name": "software-factory"},
@@ -72,7 +73,7 @@ def test_stopped_sandbox_row_reads_its_instance_name_tag_without_exec(mock_list)
 
 
 @patch("modal.Sandbox.list")
-def test_stopped_untagged_sandbox_has_no_name_and_never_execs(mock_list):
+def test_stopped_untagged_sandbox_has_no_name_and_never_execs(mock_list, no_profile_environment):
     sb = _stopped_sandbox("sb-stopped-untagged", {})
     mock_list.return_value = [sb]
 
@@ -223,7 +224,7 @@ def test_default_listing_queries_only_the_active_profile_and_names_the_others(mo
 
     text = out.getvalue()
     assert "Active Sandboxes [Active Profile: alpha] (1 running / 1 total):" in text
-    assert "Profiles: active profile 'alpha' only; not queried: beta. Pass --profile all to list every profile." in text
+    assert PROFILES_LINE in text.splitlines()
     assert "sb-beta" not in text
     assert queried == ["ak-alpha"]
 
@@ -387,7 +388,10 @@ def test_unreadable_profile_list_names_the_active_profile_in_the_profiles_note(
 ):
     _, out, err = _run_unreadable(argv)
 
-    assert "Profiles: active profile 'alpha'; the configured profile list could not be read" in out + err
+    assert (
+        "Profiles: active profile 'alpha'; the configured profile list could not be read, so other profiles may not be "
+        "queried. Pass --profile all to list every profile."
+    ) in (out + err).splitlines()
     assert "[Active Profile: default]" not in out + err
 
 
