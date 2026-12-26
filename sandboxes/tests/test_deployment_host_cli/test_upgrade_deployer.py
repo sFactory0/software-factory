@@ -7,9 +7,11 @@ from types import SimpleNamespace
 import json
 import subprocess
 
+import httpx
 import pytest
 
 from sandbox.deployment_cli import _infra
+from sandbox.deployments import _ghcr
 
 COMMIT = "a" * 40
 MARKER = "e" * 64
@@ -33,6 +35,9 @@ def _status(**data) -> str:
 def host(tmp_path, monkeypatch):
     """Replaces every SSH, Docker, and provider call of the upgrade with a recorder."""
     monkeypatch.setenv("GH_ORG_NAME", "example-org")
+    # A synthetic registry token satisfies the no-token refusal (issue #905); tests that need none remove it.
+    monkeypatch.delenv("GHCR_TOKEN", raising=False)
+    monkeypatch.setenv("GH_TOKEN", "ghp_synthetic_token")
     monkeypatch.delenv("FACTORY_DEPLOYMENT_CHANNEL", raising=False)
     monkeypatch.delenv("FACTORY_BACKEND_CONTAINER_NAME", raising=False)
     calls: list[str] = []
@@ -132,6 +137,48 @@ def test_a_failed_deployer_release_is_reported_after_the_backend_was_replaced(ho
     err = capsys.readouterr().err
     assert "the Deployment Backend was upgraded" in err
     assert "Vercel is not connected." in err
+
+
+@pytest.mark.parametrize("token_name", ["GH_TOKEN", "GHCR_TOKEN"])
+def test_either_registry_token_lets_the_upgrade_verify_the_images(host, monkeypatch, token_name):
+    monkeypatch.delenv("GH_TOKEN", raising=False)
+    monkeypatch.setenv(token_name, "ghp_synthetic_token")
+
+    assert _upgrade() == 0
+
+
+def test_upgrade_refuses_before_any_ssh_step_without_a_registry_token(host, monkeypatch, capsys):
+    monkeypatch.delenv("GH_TOKEN", raising=False)
+    monkeypatch.delenv("GHCR_TOKEN", raising=False)
+
+    assert _upgrade() == 1
+
+    assert host.calls == []
+    assert host.state["marker_calls"] == 0
+    err = capsys.readouterr().err
+    assert "Deployment Backend installation failed: GHCR_TOKEN and GH_TOKEN are both unset" in err
+    assert "Factory Settings → Deployment → Deploy Core Deployment Stack" in err
+    assert "Factory Host" in err
+    assert "Traceback" not in err
+
+
+@pytest.mark.parametrize("status", [401, 403])
+def test_a_ghcr_refusal_is_printed_by_name_and_stops_before_the_backend_is_replaced(host, monkeypatch, capsys, status):
+    def refused(*args, **kwargs):
+        with httpx.Client(transport=httpx.MockTransport(lambda _request: httpx.Response(status))) as client:
+            return _ghcr.ensure_stack_images(*args, http_client=client, **kwargs)
+
+    monkeypatch.setattr(_infra, "ensure_stack_images", refused)
+
+    assert _upgrade() == 1
+
+    assert not any("up -d" in call for call in host.calls)
+    err = capsys.readouterr().err
+    assert f"GHCR refused access to example-org/software-factory-deployment-backend-api (HTTP {status})" in err
+    assert "the GitHub token from GHCR_TOKEN or GH_TOKEN was rejected" in err
+    assert "Factory Settings → Deployment → Deploy Core Deployment Stack" in err
+    assert "ghp_synthetic_token" not in err
+    assert "Traceback" not in err
 
 
 def _stub_release(monkeypatch, *, stdout="", returncode=0, stderr="", timed_out=False):

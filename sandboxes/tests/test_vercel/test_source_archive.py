@@ -4,9 +4,11 @@ from __future__ import annotations
 
 import gzip
 import io
+import itertools
 import os
 import subprocess
 import tarfile
+import threading
 from pathlib import Path
 
 from fastapi import FastAPI
@@ -204,12 +206,124 @@ def test_an_upload_is_consumed_by_one_release(tmp_path, repository):
     assert store.export(commit, tmp_path / "second") is False
 
 
-def test_a_new_upload_replaces_an_archive_still_waiting(tmp_path):
+def test_a_same_commit_upload_replaces_only_its_own_waiting_archive(tmp_path):
     store = SourceArchiveStore(tmp_path / "staged")
-    store.stage(COMMIT, _tar([_file("tracked.txt")], commit=COMMIT))
-    store.stage(OTHER, _tar([_file("tracked.txt")], commit=OTHER))
+    store.stage(COMMIT, _tar([_file("tracked.txt", b"first\n")]))
+    store.stage(OTHER, _tar([_file("tracked.txt", b"other\n")], commit=OTHER))
+    replacement = _tar([_file("tracked.txt", b"second\n")])
 
-    assert sorted(path.name for path in store.directory.glob("*.tar")) == [f"{OTHER}.tar"]
+    store.stage(COMMIT, replacement)
+
+    assert sorted(path.name for path in store.directory.glob("*.tar")) == [f"{COMMIT}.tar", f"{OTHER}.tar"]
+    assert (store.directory / f"{COMMIT}.tar").read_bytes() == replacement
+
+
+# Five commits against a cap of four. Their names do not sort in stage order, so eviction must follow stage time.
+STAGED_ORDER = ["9" * 40, "1" * 40, "5" * 40, "3" * 40, "7" * 40]
+
+
+def _store_with_ticks(directory: Path) -> SourceArchiveStore:
+    ticks = itertools.count(1)
+    return SourceArchiveStore(directory, clock=lambda: next(ticks))
+
+
+def test_waiting_archives_are_capped_and_the_oldest_staged_is_evicted_first(tmp_path):
+    store = _store_with_ticks(tmp_path / "staged")
+
+    for commit in STAGED_ORDER:
+        store.stage(commit, _tar([_file("tracked.txt")], commit=commit))
+
+    assert sorted(path.name for path in store.directory.glob("*.tar")) == sorted(
+        f"{commit}.tar" for commit in STAGED_ORDER[1:]
+    )
+
+
+def test_an_evicted_commit_is_refused_with_the_upload_message(tmp_path):
+    store = _store_with_ticks(tmp_path / "staged")
+    for commit in STAGED_ORDER:
+        store.stage(commit, _tar([_file("tracked.txt")], commit=commit))
+    app_root = tmp_path / "app"
+    app_root.mkdir()
+    evicted = STAGED_ORDER[0]
+
+    with pytest.raises(VercelError, match=f"/api/vercel/source/{evicted}") as refused:
+        release_exporter(app_root, {}, store)(evicted, tmp_path / "export")
+
+    assert refused.value.status == 409
+
+
+def test_two_uploads_for_different_commits_at_once_both_stay_waiting(tmp_path):
+    store = SourceArchiveStore(tmp_path / "staged")
+    start = threading.Barrier(2)
+    failures: list[Exception] = []
+
+    def upload(commit: str) -> None:
+        try:
+            start.wait(timeout=10)
+            store.stage(commit, _tar([_file("tracked.txt")], commit=commit))
+        except Exception as exc:  # noqa: BLE001 - the assertion below reports it
+            failures.append(exc)
+
+    uploads = [threading.Thread(target=upload, args=(commit,)) for commit in (COMMIT, OTHER)]
+    for thread in uploads:
+        thread.start()
+    for thread in uploads:
+        thread.join(timeout=30)
+
+    assert failures == []
+    assert sorted(path.name for path in store.directory.glob("*.tar")) == [f"{COMMIT}.tar", f"{OTHER}.tar"]
+
+
+def test_an_upload_waits_while_the_directory_lock_is_held(tmp_path):
+    store = SourceArchiveStore(tmp_path / "staged")
+    store.stage(COMMIT, _tar([_file("tracked.txt")]))
+    upload = threading.Thread(target=store.stage, args=(OTHER, _tar([_file("tracked.txt")], commit=OTHER)))
+
+    with _source_store._locked(store.directory):
+        upload.start()
+        upload.join(timeout=0.2)
+        # Stage and export share one directory lock, so an upload cannot publish or evict while an export holds it.
+        assert upload.is_alive()
+    upload.join(timeout=30)
+
+    assert not upload.is_alive()
+    assert sorted(path.name for path in store.directory.glob("*.tar")) == [f"{COMMIT}.tar", f"{OTHER}.tar"]
+
+
+def test_an_archive_claimed_by_an_export_survives_later_stages(tmp_path, monkeypatch):
+    store = SourceArchiveStore(tmp_path / "staged")
+    store.stage(COMMIT, _tar([_file("tracked.txt")]))
+    extracting = threading.Event()
+    proceed = threading.Event()
+    real_export = _source_store.export_archive
+
+    def paused_export(source, commit, destination):
+        extracting.set()
+        proceed.wait(timeout=10)
+        return real_export(source, commit, destination)
+
+    monkeypatch.setattr(_source_store, "export_archive", paused_export)
+    outcome: dict[str, object] = {}
+
+    def release() -> None:
+        try:
+            outcome["exported"] = store.export(COMMIT, tmp_path / "release")
+        except Exception as exc:  # noqa: BLE001 - the assertion below reports it
+            outcome["error"] = exc
+
+    exporter = threading.Thread(target=release)
+    exporter.start()
+    try:
+        assert extracting.wait(timeout=10)
+        # The export has claimed its archive, so five later uploads evict the oldest waiting archive, never it.
+        for commit in STAGED_ORDER:
+            store.stage(commit, _tar([_file("tracked.txt")], commit=commit))
+    finally:
+        proceed.set()
+        exporter.join(timeout=30)
+
+    assert outcome == {"exported": True}
+    assert (tmp_path / "release" / "tracked.txt").read_text(encoding="utf-8") == "tracked\n"
 
 
 def test_a_release_without_an_upload_is_refused_and_names_the_upload(tmp_path):

@@ -295,6 +295,8 @@ Dispatch one read-only subagent per item, splitting a large item across read-onl
 - **Ordinary issue:** classify each requested behavior against current `main` and accepted ADR amendments as already fixed, outdated, remaining and needing implementation, remaining and needing an operator decision, or blocked by a non-decision blocker. Cite evidence for completed and outdated parts and state the remaining scope for a partial body rewrite.
 - **Decision issue:** reassess pending blocks first; route settled blocks to open origins, and classify their remaining outcomes separately only when the origin is closed or absent.
 
+**Sandbox existence:** `Sandbox.from_id` does no existence check: it returns a handle with no server-side validation or status inspection ([Modal SDK reference](https://github.com/YoungMahesh/software-factory/blob/main/.agents/skills/modal/references/api/Sandbox.md)). Existence needs `poll()`, which asks Modal. Only `modal.exception.NotFoundError` from `poll()` means the sandbox is absent; any other error is inconclusive. `_probe_profile` in `sandboxes/sandbox/lifecycle.py` implements this rule. Live confirmation that Modal raises `NotFoundError` for a missing ID is pending on the live check in #810.
+
 Subagents investigate and choose within decision authority; only genuine operator decisions or actual non-decision blockers return as such.
 
 A triage report with settled work, recorded answers, agent resolutions, or non-decision blockers yields no question: persist routine choices, leave implementation or merge to `complete-pending-work`, and report blockers. The work item still counts toward `count`.
