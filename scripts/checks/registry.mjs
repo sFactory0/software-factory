@@ -541,7 +541,7 @@ export function developerChecks(repoRoot) {
       steps: [
         {cwd: at("app-template", "integration"), argv: ["pnpm", "install", "--frozen-lockfile"], env: appTemplateEnv},
         {cwd: at("app-template", "integration"), argv: ["pnpm", "run", "typecheck"], env: appTemplateEnv},
-        {cwd: at("app-template", "integration"), argv: ["pnpm", "test"], env: appTemplateEnv},
+        {cwd: at("app-template", "integration"), argv: ["pnpm", "test"], env: appTemplateEnv, timeoutMs: 600_000},
       ],
       probeDir: at("app-template", "integration"),
       paths: appTemplatePaths,

@@ -12,6 +12,7 @@ import {
 	resolveDefaultS3Endpoint,
 	resolveDefaultS3Region,
 	resolvePublicPostgresHost,
+	resolveSeaweedFSPort,
 } from "../lib/runtime-constants";
 
 test("Resource Plane runtime constants", async (t) => {
@@ -63,6 +64,20 @@ test("Resource Plane runtime constants", async (t) => {
 		);
 	});
 
+	await t.test("SeaweedFS S3 host port honors SEAWEEDFS_S3_PORT then the shared default", () => {
+		assert.strictEqual(resolveSeaweedFSPort({}), SEAWEEDFS_S3_PORT);
+		assert.strictEqual(resolveSeaweedFSPort({ SEAWEEDFS_S3_PORT: "41234" }), 41234);
+		assert.strictEqual(resolveSeaweedFSPort({ SEAWEEDFS_S3_PORT: "0" }), SEAWEEDFS_S3_PORT);
+		assert.strictEqual(resolveSeaweedFSPort({ SEAWEEDFS_S3_PORT: "not-a-port" }), SEAWEEDFS_S3_PORT);
+		assert.strictEqual(
+			resolveDefaultS3Endpoint({
+				PUBLIC_HOST: "general.example.com",
+				SEAWEEDFS_S3_PORT: "41234",
+			}),
+			"http://general.example.com:41234",
+		);
+	});
+
 	await t.test("default S3 region honors AWS_REGION then the shared default", () => {
 		assert.strictEqual(resolveDefaultS3Region({ AWS_REGION: "eu-central-1" }), "eu-central-1");
 		assert.strictEqual(resolveDefaultS3Region({}), DEFAULT_REGION);
@@ -77,11 +92,12 @@ test("Resource Plane runtime constants", async (t) => {
 	});
 
 	await t.test("storage DEFAULT_S3_ENDPOINT resolves PUBLIC_HOST like Postgres credentials", async () => {
-		const names = ["AWS_ENDPOINT_URL_S3", "PUBLIC_POSTGRES_HOST", "PUBLIC_HOST"] as const;
+		const names = ["AWS_ENDPOINT_URL_S3", "PUBLIC_POSTGRES_HOST", "PUBLIC_HOST", "SEAWEEDFS_S3_PORT"] as const;
 		const saved = new Map(names.map((name) => [name, process.env[name]]));
 		try {
 			delete process.env.AWS_ENDPOINT_URL_S3;
 			delete process.env.PUBLIC_POSTGRES_HOST;
+			delete process.env.SEAWEEDFS_S3_PORT;
 			process.env.PUBLIC_HOST = "general.example.com";
 			const storage = await import("../services/storage");
 			assert.strictEqual(
