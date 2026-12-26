@@ -310,7 +310,6 @@ entries:
       - "dashboard/apps/web/components/sign-ins/account-card.tsx"
       - "dashboard/apps/web/components/sign-ins/provider-accounts-panel.tsx"
       - "dashboard/apps/web/components/sign-ins/sign-in-row.tsx"
-      - "dashboard/apps/web/components/sign-ins/sign-in-select.tsx"
       - "dashboard/apps/web/components/sign-ins/login-progress.tsx"
       - "dashboard/apps/web/components/sign-ins/key-form.tsx"
       - "dashboard/apps/web/components/sign-ins/disclosures.tsx"
