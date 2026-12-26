@@ -45,13 +45,18 @@ modal-sandbox deployment status
 
 `deployment status` prints the control block, the job count, and the most recent jobs without their log lines; `log_lines` gives each job's count. Pass `--all` for every job with its log lines.
 
-The Factory Host SSH variables hold inline values, not file paths. `FACTORY_HOST_SSH_HOST` is the address, `FACTORY_HOST_SSH_PRIVATE_KEY` is the private key text, and `FACTORY_HOST_KNOWN_HOSTS` is the pinned known-hosts lines, one `<host> <key-type> <base64>` entry per line. To run `ssh` directly with a strict host-key check, write the last two to files first, then pass them to `ssh`:
+In a factory-repository Development Sandbox, which receives the Factory Host connection at launch, `FACTORY_HOST_SSH_HOST`, `FACTORY_HOST_SSH_PRIVATE_KEY` and `FACTORY_HOST_KNOWN_HOSTS` hold inline values, not file paths. `FACTORY_HOST_SSH_KEY` is still a path ([environment reference](../reference/environment.md)). `FACTORY_HOST_SSH_HOST` is the address, `FACTORY_HOST_SSH_PRIVATE_KEY` is the private key text, and `FACTORY_HOST_KNOWN_HOSTS` is the pinned known-hosts text, one `<host> <key-type> <base64>` entry per line. The host field is the bare name on port 22 and `[<host>]:<port>` on any other port. To run `ssh` directly with a strict host-key check, write the last two to temporary files first, then pass them to `ssh`. When `FACTORY_HOST_SSH_PORT` is unset or empty the port is 22, and when `FACTORY_HOST_SSH_USER` is unset or empty the user is `root`:
 
 ```bash
+KEYFILE="$(mktemp)"
+KNOWN_HOSTS="$(mktemp)"
 printf '%s\n' "$FACTORY_HOST_SSH_PRIVATE_KEY" > "$KEYFILE" && chmod 600 "$KEYFILE"
 printf '%s\n' "$FACTORY_HOST_KNOWN_HOSTS" > "$KNOWN_HOSTS"
-ssh -p "$FACTORY_HOST_SSH_PORT" -i "$KEYFILE" -o UserKnownHostsFile="$KNOWN_HOSTS" -o StrictHostKeyChecking=yes "$FACTORY_HOST_SSH_USER@$FACTORY_HOST_SSH_HOST" true
+ssh -p "${FACTORY_HOST_SSH_PORT:-22}" -i "$KEYFILE" -o UserKnownHostsFile="$KNOWN_HOSTS" -o StrictHostKeyChecking=yes "${FACTORY_HOST_SSH_USER:-root}@$FACTORY_HOST_SSH_HOST" true
+rm -f "$KEYFILE" "$KNOWN_HOSTS"
 ```
+
+The check uses temporary copies and leaves the pin unchanged. The pin that `modal-sandbox host pin` writes is `$XDG_CONFIG_HOME/software-factory/known_hosts` (else `~/.config/software-factory/known_hosts`).
 
 The stack starts with job execution and submissions disabled. Bootstrap the other stacks through their existing CLI commands if necessary, verify configuration and workers, then explicitly enable deployment jobs:
 
