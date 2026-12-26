@@ -263,7 +263,7 @@ def _run_probe(profiles, outcomes, client_errors=None):
         handles[client.token_id] = handle
         return handle
 
-    with patch("sandbox.lifecycle.load_profiles_config", return_value=profiles), \
+    with patch("sandbox._sandbox_lookup.load_profiles_config", return_value=profiles), \
             patch("modal.Client.from_credentials", side_effect=from_credentials) as creds, \
             patch("modal.Client.from_env") as from_env, \
             patch("modal.Sandbox.from_id", side_effect=from_id):
@@ -297,7 +297,7 @@ class TestProbeSandboxById(TestCase):
 
     def test_not_found_raised_by_the_lookup_itself_is_absent(self):
         # modal 1.7.1 from_id never asks the server; this case covers a NotFound raised by the lookup call itself.
-        with patch("sandbox.lifecycle.load_profiles_config", return_value=PROFILES), \
+        with patch("sandbox._sandbox_lookup.load_profiles_config", return_value=PROFILES), \
                 patch("modal.Client.from_credentials", side_effect=lambda token_id, secret: _FakeClient(token_id)), \
                 patch("modal.Sandbox.from_id", side_effect=_not_found()):
             result = probe_sandbox_by_id("sb-probe-1")
@@ -401,8 +401,8 @@ def _run_listing_with_failed_app_lookup(argv):
     """Runs the real listing query with every App lookup failing; returns (stdout, stderr)."""
     out, err = io.StringIO(), io.StringIO()
     with patch("sys.argv", ["manage_sandboxes.py", *argv]), \
-            patch("sandbox.lifecycle.get_active_profile_name", return_value="alpha"), \
-            patch("sandbox.lifecycle.get_client_for_profile", return_value=MagicMock()), \
+            patch("sandbox._profile_listing.get_active_profile_name", return_value="alpha"), \
+            patch("sandbox._profile_listing.get_client_for_profile", return_value=MagicMock()), \
             patch("modal.App.lookup", side_effect=RuntimeError("App not found")), \
             redirect_stdout(out), redirect_stderr(err):
         manage_main()

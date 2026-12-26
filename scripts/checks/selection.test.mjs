@@ -281,6 +281,21 @@ test("the affected report explains narrowed tests, whole checks, widening and un
     const wideLines = describeAffectedSelection(["AGENTS.md"], "origin/main", widePlan, widePlan.checks, checks).join("\n");
     assert.match(wideLines, /widened selection:/);
     assert.match(wideLines, /not owned by any subsystem: AGENTS\.md/);
+    assert.match(wideLines, /AGENTS\.md: ownership gap \(no SUBSYSTEM_ROOTS entry covers it\), no dependent test reached, widened to every check; add "AGENTS\.md" under its subsystem in scripts\/checks\/registry\.mjs/);
+  });
+});
+
+test("an unowned nested file names its top-level directory as the root to add", () => {
+  const files = {...syntheticFiles, "loose-pkg/helper.py": "VALUE = 2\n"};
+  withRepo(files, (root, all) => {
+    const checks = syntheticChecks(root);
+    const plan = selectAffected(checks, ["loose-pkg/helper.py"], {repoRoot: root, allFiles: all, declaredReads});
+    assert.deepEqual(plan.unowned, ["loose-pkg/helper.py"]);
+    assert.deepEqual(plan.widened.map((item) => item.scope), ["every check"]);
+    assert.equal(
+      plan.widened[0].reason,
+      'loose-pkg/helper.py: ownership gap (no SUBSYSTEM_ROOTS entry covers it), no dependent test reached, widened to every check; add "loose-pkg/" under its subsystem in scripts/checks/registry.mjs',
+    );
   });
 });
 
@@ -395,6 +410,20 @@ test("the real registry isolates dashboard, docs, backend and script changes", (
   const shared = selectAffected(checks, ["pyproject.toml"], {repoRoot});
   for (const check of checks) assert.equal(shared.details.get(check.id)?.full, true, `${check.id} must be selected in full`);
   assert.ok(DECLARED_READS.every((item) => fs.existsSync(path.join(repoRoot, item.test))), "declared tests must exist");
+});
+
+test("the real registry owns the Secrets Store API package: its suite runs in full and nothing widens", () => {
+  const checks = developerChecks(repoRoot);
+  const file = "secrets-stack/store-api/secrets_store_api/_store.py";
+  assert.ok(fs.existsSync(path.join(repoRoot, file)), `${file} must exist`);
+  assert.equal(subsystemOf(file), "secrets-stack", "the package must be owned by the secrets-stack subsystem");
+  const plan = selectAffected(checks, [file], {repoRoot});
+  assert.equal(plan.details.get("secrets-store-api:test")?.full, true, "the Secrets Store API suite must run in full");
+  const whole = [...plan.details].filter(([, detail]) => detail.full).map(([id]) => id);
+  assert.deepEqual(whole, ["secrets-store-api:test"], "no other check runs whole for a Secrets Store API file");
+  assert.deepEqual(plan.widened, [], "an owned package file must not widen selection");
+  assert.deepEqual(plan.unowned, [], "an owned package file must not be unowned");
+  assert.deepEqual(plan.shared, [], "a package file is not shared configuration");
 });
 
 test("repository workflow changes select the manual-dispatch trigger test without widening", () => {

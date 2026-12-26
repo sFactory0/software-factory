@@ -36,6 +36,27 @@ _MANIFEST_ACCEPT = ", ".join(
         "application/vnd.docker.distribution.manifest.v2+json",
     )
 )
+# Statuses GHCR answers a pull it refuses with (issues #905 and #935).
+_REFUSED_STATUSES = frozenset({401, 403})
+
+
+class GhcrAuthorizationError(RuntimeError):
+    """GHCR refused a pull with HTTP 401 or 403, from the pull-token request or the manifest check."""
+
+
+def _refused_pull(repository: str, status_code: int, *, token_sent: bool) -> GhcrAuthorizationError:
+    """Names the repository, status and rejected token (by variable, never by value) and the supported path."""
+    rejected = (
+        "the GitHub token from GHCR_TOKEN or GH_TOKEN was rejected"
+        if token_sent
+        else "no GitHub token is set (GHCR_TOKEN and GH_TOKEN are unset)"
+    )
+    return GhcrAuthorizationError(
+        f"GHCR refused access to {repository} (HTTP {status_code}): {rejected}. "
+        "Deploy the Core Deployment Stack from the Factory Dashboard "
+        "(Factory Settings → Deployment → Deploy Core Deployment Stack), or run "
+        "`modal-sandbox infra deployment-backend upgrade --commit <sha>` from the Factory Host."
+    )
 
 
 def resolve_ghcr_coordinates(
@@ -112,6 +133,8 @@ def _fetch_ghcr_pull_token(
         headers=headers,
         timeout=30,
     )
+    if resp.status_code in _REFUSED_STATUSES:
+        raise _refused_pull(repository, resp.status_code, token_sent=bool(gh_token))
     resp.raise_for_status()
     token = resp.json().get("token")
     if not token:
@@ -140,6 +163,8 @@ def check_ghcr_manifest_exists(
             return True
         if resp.status_code == 404:
             return False
+        if resp.status_code in _REFUSED_STATUSES:
+            raise _refused_pull(repository, resp.status_code, token_sent=bool(gh_token))
         raise RuntimeError(f"GHCR manifest check for '{image_ref}' failed (HTTP {resp.status_code}).")
     finally:
         if own_client:

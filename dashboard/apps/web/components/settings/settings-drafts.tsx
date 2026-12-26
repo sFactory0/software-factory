@@ -64,6 +64,33 @@ export function mergeOrchestrationServer(
   return { draft: mergedDraft, baseline: nextBaseline, writingBase: keepsModelsDraft ? prev.writingBase : serverWritingBase };
 }
 
+export interface OrchestrationYamlDraftState {
+  draft: string | null;
+  baseline: string | null;
+  /** The writing_base_hash the raw text was read with, kept with the text it describes. */
+  writingBase: string | null;
+}
+
+/**
+ * The raw YAML draft after the server reports its spec. A clean draft follows the server's text and the base it was read
+ * with; a dirty draft keeps both, so a raw save is checked against the base its own text was edited against (ADR 0235
+ * decision 2). The models draft's base is separate: it can move to the server's base while the raw text stays dirty.
+ */
+export function mergeOrchestrationYamlServer(
+  prev: OrchestrationYamlDraftState,
+  serverYaml: string,
+  serverWritingBase: string | null,
+  force = false,
+): OrchestrationYamlDraftState {
+  const wasDirty = prev.draft !== null && prev.baseline !== null && prev.draft !== prev.baseline;
+  const followsServer = force || !wasDirty;
+  return {
+    draft: followsServer ? serverYaml : prev.draft,
+    baseline: serverYaml,
+    writingBase: followsServer ? serverWritingBase : prev.writingBase,
+  };
+}
+
 export interface SettingsDraftsValue {
   orchestration: Record<string, Record<string, unknown>> | null;
   orchestrationBaseline: Record<string, Record<string, unknown>> | null;
@@ -71,16 +98,18 @@ export interface SettingsDraftsValue {
   orchestrationDirty: boolean;
   /** The writing_base_hash the dirty models draft was made against; a whole-catalog save sends it (ADR 0235 decision 2). */
   orchestrationWritingBase: string | null;
+  /** The writing_base_hash the raw YAML draft was read with. A raw save and validation send it, never the models base. */
+  orchestrationYamlWritingBase: string | null;
   setOrchestration: (value: Record<string, Record<string, unknown>> | null) => void;
   syncOrchestrationServer: (
     serverDoc: Record<string, Record<string, unknown>>,
-    replaceSections?: string[],
-    serverWritingBase?: string | null,
+    replaceSections: string[],
+    serverWritingBase: string | null,
   ) => void;
   orchestrationYaml: string | null;
   orchestrationYamlDirty: boolean;
   setOrchestrationYaml: (value: string | null) => void;
-  syncOrchestrationYamlServer: (serverYaml: string, force?: boolean) => void;
+  syncOrchestrationYamlServer: (serverYaml: string, serverWritingBase: string | null, force?: boolean) => void;
   specWritingModel: string | null;
   setSpecWritingModel: (writingModel: string | null) => void;
   specWritingEffort: string | null;
@@ -134,10 +163,11 @@ export function SettingsDraftsProvider({ children }: { children: ReactNode }) {
     baseline: Record<string, Record<string, unknown>> | null;
     writingBase: string | null;
   }>({ draft: null, baseline: null, writingBase: null });
-  const [orchestrationYamlState, setOrchestrationYamlState] = useState<{
-    draft: string | null;
-    baseline: string | null;
-  }>({ draft: null, baseline: null });
+  const [orchestrationYamlState, setOrchestrationYamlState] = useState<OrchestrationYamlDraftState>({
+    draft: null,
+    baseline: null,
+    writingBase: null,
+  });
   const [specWritingModel, setSpecWritingModel] = useState<string | null>(null);
   const [specWritingEffort, setSpecWritingEffort] = useState<string | null>(null);
   const [specPrompts, setSpecPrompts] = useState<PromptsSpecBaseline | null>(null);
@@ -173,21 +203,18 @@ export function SettingsDraftsProvider({ children }: { children: ReactNode }) {
   }, [quotaAttempt]);
 
   const syncOrchestrationServer = useCallback(
-    (serverDoc: Record<string, Record<string, unknown>>, replaceSections: string[] = [], serverWritingBase: string | null = null) => {
+    (serverDoc: Record<string, Record<string, unknown>>, replaceSections: string[], serverWritingBase: string | null) => {
       setOrchestrationState((prev) => mergeOrchestrationServer(prev, serverDoc, replaceSections, serverWritingBase));
     },
     [],
   );
 
-  const syncOrchestrationYamlServer = useCallback((serverYaml: string, force = false) => {
-    setOrchestrationYamlState((prev) => {
-      const wasDirty = prev.draft !== null && prev.baseline !== null && prev.draft !== prev.baseline;
-      return {
-        draft: force || !wasDirty ? serverYaml : prev.draft,
-        baseline: serverYaml,
-      };
-    });
-  }, []);
+  const syncOrchestrationYamlServer = useCallback(
+    (serverYaml: string, serverWritingBase: string | null, force = false) => {
+      setOrchestrationYamlState((prev) => mergeOrchestrationYamlServer(prev, serverYaml, serverWritingBase, force));
+    },
+    [],
+  );
 
   const setOrchestration = useCallback((next: Record<string, Record<string, unknown>> | null) => {
     setOrchestrationState((prev) => ({ ...prev, draft: next }));
@@ -272,6 +299,7 @@ export function SettingsDraftsProvider({ children }: { children: ReactNode }) {
     orchestrationDirtySections,
     orchestrationDirty: orchestrationStructuredDirty,
     orchestrationWritingBase: orchestrationState.writingBase,
+    orchestrationYamlWritingBase: orchestrationYamlState.writingBase,
     setOrchestration,
     syncOrchestrationServer,
     orchestrationYaml: orchestrationYamlState.draft,

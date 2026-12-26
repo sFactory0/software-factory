@@ -32,7 +32,13 @@ from pydantic import BaseModel, Field
 
 from sandbox._sandbox_listing import list_raw_sandboxes
 from sandbox.apps._models import utc_now_iso
-from sandbox.profiles import get_active_profile_name, get_all_clients, get_client_for_profile
+from sandbox.profiles import (
+    get_active_profile_name,
+    get_all_clients,
+    get_client_for_profile,
+    get_profile_status,
+    load_profiles_config,
+)
 
 logger = logging.getLogger(__name__)
 
@@ -60,11 +66,20 @@ class SandboxCostEntry(BaseModel):
     error: str | None = None
 
 
+class ProfileCostStatus(BaseModel):
+    """Whether one profile was read for this response. An `error` profile contributes no costs; `error` says why."""
+
+    profile: str
+    status: Literal["ok", "error"]
+    error: str | None = None
+
+
 class SandboxCostsResponse(BaseModel):
     """Response payload returned by `GET /api/sandboxes/costs`."""
 
     fetched_at: str
     costs: dict[str, SandboxCostEntry] = Field(default_factory=dict)
+    profiles: list[ProfileCostStatus] = Field(default_factory=list)
 
 
 _COST_CACHE_LOCK = threading.Lock()
@@ -253,6 +268,7 @@ def _list_profile_sandboxes(
     profile_name: str,
     app_name: str | None,
     all_apps: bool,
+    failures: list[tuple[str, str]],
 ) -> list[Any]:
     target_app = app_name
     if not all_apps and target_app is None:
@@ -263,27 +279,68 @@ def _list_profile_sandboxes(
         try:
             app = modal.App.lookup(target_app, client=client)
             app_id = app.app_id
-        except Exception as exc:
+        except modal.exception.NotFoundError as exc:
+            # A profile without this App holds no Sandboxes in this scope: it was read, and it is empty.
             logger.debug("App '%s' not found for profile '%s': %s", target_app, profile_name, exc)
+            return []
+        except Exception as exc:
+            logger.warning(
+                "Failed looking up App '%s' for cost lookup under profile '%s': %s", target_app, profile_name, exc
+            )
+            failures.append((profile_name, str(exc)))
             return []
 
     try:
         return list_raw_sandboxes(client, app_id)
     except Exception as exc:
         logger.warning("Failed listing sandboxes for cost lookup under profile '%s': %s", profile_name, exc)
+        failures.append((profile_name, str(exc)))
         return []
 
 
-def _resolve_profile_clients(profile: str | None) -> list[tuple[str, modal.Client]]:
+def _client_or_error(profile: str) -> tuple[modal.Client | None, str | None]:
+    try:
+        return get_client_for_profile(profile), None
+    except Exception as exc:
+        return None, str(exc)
+
+
+def _resolve_profile_clients(
+    profile: str | None,
+    failures: list[tuple[str, str]],
+) -> list[tuple[str, modal.Client]]:
     if profile == "all":
-        return list(get_all_clients().items())
+        clients = get_all_clients()
+        # get_all_clients omits a profile whose client cannot be built: name each omitted profile with its error.
+        for name in load_profiles_config():
+            if name not in clients:
+                failures.append((name, get_profile_status(name).error or "client could not be built"))
+        if not clients:
+            # get_all_clients found no client, not even the environment's: ask again to name that failure.
+            _, error = _client_or_error("default")
+            failures.append(("default", error or "no Modal client could be built"))
+        return list(clients.items())
     target_profile = profile or get_active_profile_name()
     try:
         client = get_client_for_profile(target_profile)
-        return [(target_profile or "default", client)]
     except Exception as exc:
         logger.error("Failed resolving client for profile '%s': %s", target_profile, exc)
+        failures.append((target_profile or "default", str(exc)))
         return []
+    return [(target_profile or "default", client)]
+
+
+def _profile_statuses(asked: list[str], failures: list[tuple[str, str]]) -> list[ProfileCostStatus]:
+    """One status per profile asked or failed: `error` with every failure's message, otherwise `ok`."""
+    statuses: list[ProfileCostStatus] = []
+    for name in dict.fromkeys([*asked, *(failed for failed, _ in failures)]):
+        errors = [error for failed, error in failures if failed == name]
+        statuses.append(ProfileCostStatus(
+            profile=name,
+            status="error" if errors else "ok",
+            error="; ".join(errors) or None,
+        ))
+    return statuses
 
 
 def get_sandbox_costs(
@@ -296,14 +353,19 @@ def get_sandbox_costs(
     ttl_seconds: float = DEFAULT_COST_CACHE_TTL_SECONDS,
     max_workers: int = DEFAULT_MAX_WORKERS,
 ) -> SandboxCostsResponse:
-    """Returns cached or freshly queried per-sandbox Modal costs across matching profiles."""
+    """Returns cached or freshly queried per-sandbox Modal costs across matching profiles.
+
+    Every profile asked is named in `profiles`; one whose client or listing failed reads `error` and has no costs.
+    """
     id_filter = set(sandbox_ids) if sandbox_ids else None
     results: dict[str, SandboxCostEntry] = {}
     pending: list[tuple[Any, modal.Client, str]] = []
+    failures: list[tuple[str, str]] = []
     now_mono = time.monotonic()
 
-    for prof_name, client in _resolve_profile_clients(profile):
-        for sb in _list_profile_sandboxes(client, prof_name, app_name, all_apps):
+    clients = _resolve_profile_clients(profile, failures)
+    for prof_name, client in clients:
+        for sb in _list_profile_sandboxes(client, prof_name, app_name, all_apps, failures):
             sb_id = getattr(sb, "object_id", None)
             if not sb_id or (id_filter is not None and sb_id not in id_filter):
                 continue
@@ -334,7 +396,11 @@ def get_sandbox_costs(
                     with _COST_CACHE_LOCK:
                         _COST_CACHE[sb_id] = (time.monotonic(), entry)
 
-    return SandboxCostsResponse(fetched_at=utc_now_iso(), costs=results)
+    return SandboxCostsResponse(
+        fetched_at=utc_now_iso(),
+        costs=results,
+        profiles=_profile_statuses([prof_name for prof_name, _ in clients], failures),
+    )
 
 
 @costs_router.get("/api/sandboxes/costs", response_model=SandboxCostsResponse)
