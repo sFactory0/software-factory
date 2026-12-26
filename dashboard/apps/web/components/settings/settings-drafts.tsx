@@ -64,6 +64,24 @@ export function mergeOrchestrationServer(
   return { draft: mergedDraft, baseline: nextBaseline, writingBase: keepsModelsDraft ? prev.writingBase : serverWritingBase };
 }
 
+/** The standalone Orchestration document and the built-in writing catalog hash it was loaded against. */
+export interface OrchestrationStandaloneState {
+  document: Record<string, Record<string, unknown>>;
+  writingBase: string | null;
+}
+
+/**
+ * The Orchestration spec after a load when no settings drafts are mounted. Each load replaces the document and its catalog
+ * hash together, so a later whole-catalog save is checked against the base its edits were made against. Replacing only the
+ * base would send edits made against the old catalog with the new base and skip that guard (ADR 0235 decision 2, #985).
+ */
+export function standaloneOrchestrationFromServer(
+  serverDoc: Record<string, Record<string, unknown>>,
+  serverWritingBase: string | null,
+): OrchestrationStandaloneState {
+  return { document: clone(serverDoc), writingBase: serverWritingBase };
+}
+
 export interface OrchestrationYamlDraftState {
   draft: string | null;
   baseline: string | null;

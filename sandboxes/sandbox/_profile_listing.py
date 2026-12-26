@@ -271,8 +271,14 @@ def profile_listing_status(
     Names come from the configured profiles and from any profile that appears in the rows or the failures. A failed
     profile contributes no rows, so its `error` status with zero `rows` tells a failure apart from an empty profile.
     """
+    try:
+        configured = list(load_profiles_config())
+    except Exception as exc:
+        # A broken profile list is already named by the caller's lookup failure; never drop to an empty success.
+        logger.warning("Profile list could not be read for profile statuses: %s", exc)
+        configured = []
     names = dict.fromkeys([
-        *load_profiles_config(),
+        *configured,
         *(failure["profile"] for failure in lookup_failures),
         *(row["profile"] for row in sandboxes if row.get("profile")),
     ])

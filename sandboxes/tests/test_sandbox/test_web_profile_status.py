@@ -15,7 +15,7 @@ import pytest
 from fastapi.testclient import TestClient
 
 from sandbox.lifecycle import clear_sandbox_metadata_cache
-from sandbox.profiles import clear_client_cache
+from sandbox.profiles import ProfileConfigError, clear_client_cache
 from sandbox.web import app
 
 PROFILES = {
@@ -169,3 +169,20 @@ def test_app_lookup_answer_decides_whether_a_profile_reads_ok_or_error(client, e
 
     assert next(entry for entry in body["profiles"] if entry["profile"] == "beta") == beta
     assert [row["id"] for row in body["sandboxes"]] == ["sb-alpha"]
+
+
+def test_a_broken_profile_list_is_reported_as_an_error_status_not_an_environment_fallback(client):
+    broken = ProfileConfigError(
+        "modal config /tmp/modal.toml could not be read or parsed (TOMLDecodeError at line 4, column 5)"
+    )
+    with patch("sandbox.profiles.load_profiles_config", side_effect=broken), \
+            patch("sandbox._profile_listing.load_profiles_config", side_effect=broken), \
+            patch("modal.Client.from_env") as from_env:
+        response = client.get("/api/sandboxes?profile=all&include_profile_status=true")
+
+    assert response.status_code == 200
+    assert response.json() == {
+        "sandboxes": [],
+        "profiles": [{"profile": "all", "status": "error", "error": str(broken), "rows": 0}],
+    }
+    from_env.assert_not_called()

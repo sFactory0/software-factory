@@ -139,9 +139,13 @@ def _read_toml_profiles(path: Path) -> dict[str, dict[str, Any]]:
     return {key: dict(val) for key, val in data.items() if isinstance(val, dict) and "token_id" in val}
 
 
-def _load_profiles_strictly(config_path: Path | str | None) -> dict[str, dict[str, Any]]:
+def _load_profiles_strictly(
+    config_path: Path | str | None, *, log_problems: bool = False
+) -> dict[str, dict[str, Any]]:
     """The sources and order of load_profiles_config, with its failures kept. A configured source that cannot be read or
-    parsed is reported only when no source supplies a profile. An absent source supplies none and is not an error."""
+    parsed is reported only when no source supplies a profile. An absent source supplies none and is not an error.
+
+    With ``log_problems`` a sanitized warning names each broken source; the parser's own message is never logged."""
     problems: list[str] = []
     if config_path is None:
         stored = _stored_profiles()
@@ -156,49 +160,48 @@ def _load_profiles_strictly(config_path: Path | str | None) -> dict[str, dict[st
                 return env_profiles
 
     path = get_config_path(config_path)
+    explicit = config_path is not None or bool(os.environ.get("MODAL_CONFIG_PATH"))
     try:
-        profiles = _read_toml_profiles(path)
+        path.stat()
     except FileNotFoundError:
-        profiles = {}
-    except (OSError, ValueError) as exc:
-        problems.append(f"modal config {path} could not be read or parsed ({_failure_text(exc)})")
+        present = False
+    except OSError as exc:
+        present = False
+        if explicit:
+            problems.append(f"modal config {path} could not be read or parsed ({_failure_text(exc)})")
+        # An unreadable default probe path (such as /root on a non-root sandbox) counts as absent (#674).
+    else:
+        present = path.is_file() or path.is_dir()
+    if present:
+        try:
+            profiles = _read_toml_profiles(path)
+        except FileNotFoundError:
+            profiles = {}
+        except (OSError, ValueError) as exc:
+            problems.append(f"modal config {path} could not be read or parsed ({_failure_text(exc)})")
+            profiles = {}
+    else:
         profiles = {}
     if profiles:
+        if log_problems:
+            for problem in problems:
+                logger.warning("%s", problem)
         return profiles
     if problems:
-        raise ProfileConfigError("; ".join(problems))
+        message = "; ".join(problems)
+        if log_problems:
+            logger.warning("%s", message)
+        raise ProfileConfigError(message)
     return {}
 
 
 def load_profiles_config(config_path: Path | str | None = None, *, strict: bool = False) -> dict[str, dict[str, Any]]:
     """Loads profiles from the host store, else from MODAL_TOKENS env or the modal configuration file.
 
-    A configuration that cannot be read or parsed yields {} with a logged warning. ``strict=True`` is the per-ID probe's
-    path: it raises ProfileConfigError instead when no source supplies a profile. An absent configuration is {} in both.
-    """
-    if strict:
-        return _load_profiles_strictly(config_path)
-    if config_path is None:
-        stored = _stored_profiles()
-        if stored is not None:
-            # The store is authoritative on a host: a stale environment never adds or overrides a profile.
-            return stored
-        env_profiles = parse_modal_tokens_env()
-        if env_profiles:
-            return env_profiles
-
-    path = get_config_path(config_path)
-    try:
-        present = path.is_file()
-    except OSError:
-        present = False
-    if not present:
-        return {}
-    try:
-        return _read_toml_profiles(path)
-    except Exception as exc:
-        logger.warning("Failed to load modal config from %s: %s", path, exc)
-        return {}
+    A configured source that cannot be read or parsed raises ProfileConfigError when no source supplies a profile. The
+    message and any warning name the source, error type and position, never parser text or token values. An absent
+    configuration is {}. ``strict`` is accepted for existing callers; both paths report a broken configuration."""
+    return _load_profiles_strictly(config_path, log_problems=not strict)
 
 
 def get_active_profile_name(config_path: Path | str | None = None) -> str | None:
@@ -339,6 +342,17 @@ def get_profile_status(
     except Exception as exc:
         return ProfileStatus(PROFILE_ERROR, str(exc))
     return ProfileStatus(PROFILE_OK, None)
+
+
+def has_own_client(profile_name: str) -> bool:
+    """Whether the named profile's own credentials build its client, never the environment client's fallback.
+
+    An unreadable configuration counts as no: the caller then records no profile rather than one it cannot verify.
+    """
+    try:
+        return get_profile_status(profile_name).outcome == PROFILE_OK
+    except Exception:
+        return False
 
 
 def clear_client_cache() -> None:
