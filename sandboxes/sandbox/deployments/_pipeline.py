@@ -231,6 +231,10 @@ def execute(deploy_id, store, *, runtime_factory=DeploymentRuntime, clock=time.m
                 previous = {"commit": expected_backend}
                 progress.phase("backend-verify", lambda: runtime.verify_backend(expected_backend))
                 runtime.use_verified_configuration(config_secret)
+                # The live backend is verified now. Its commit and configuration become this job's previous_* fields,
+                # so the next retry verifies the same backend at every level (ADR 0215 decision 13).
+                update(backend_verified=True, previous_commit=expected_backend,
+                       previous_config_secret=config_secret, current_label="Factory Backend verified")
                 old_values = getattr(runtime, "_previous_values", None) or runtime.previous_configuration()
                 if plan is not None and _supports(runtime, "ensure_images"):
                     if _supports(runtime, "require_free_space"):
@@ -410,6 +414,8 @@ def execute(deploy_id, store, *, runtime_factory=DeploymentRuntime, clock=time.m
                 current = progress.record
                 update(status="restoring", current_label="Restoring previous Factory Backend")
                 _restore(runtime, current, previous, old_values)
+                # The restored backend runs the previous commit, so the failed job must not read as running its own.
+                progress.outcome("factory-backend", "unchanged", detail=f"restored {previous['commit'][:7]} after failure")
                 log("Previous Factory Backend restored and verified.")
             except Exception as restore_exc:
                 recovery_error = str(restore_exc)
