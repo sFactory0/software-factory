@@ -35,8 +35,37 @@ def get_config_path(override_path: Path | str | None = None) -> Path:
     return DEFAULT_CONFIG_PATH.expanduser().resolve()
 
 
+class ProfileConfigError(Exception):
+    """A configured profile source cannot be read or parsed. The message names the source and the error's type and
+    position; it never carries file contents, token values or key material."""
+
+
+def _failure_text(exc: Exception) -> str:
+    """The error's type and where it failed. The parser's own message is left out: tomllib can echo file text."""
+    name = type(exc).__name__
+    if isinstance(exc, json.JSONDecodeError):
+        return f"{name} at line {exc.lineno}, column {exc.colno}"
+    if isinstance(exc, tomllib.TOMLDecodeError):
+        where = re.search(r"\(at (line \d+, column \d+|end of document)\)$", str(exc))
+        return f"{name} at {where.group(1)}" if where else name
+    if isinstance(exc, UnicodeDecodeError):
+        return f"{name} at byte {exc.start}"
+    if isinstance(exc, OSError) and exc.strerror:
+        return f"{name}: {exc.strerror}"
+    return name
+
+
 def parse_modal_tokens_data(raw: str | Any) -> dict[str, dict[str, Any]]:
-    """Parses a JSON string or list structure into profile configurations."""
+    """Parses a JSON string or list structure into profile configurations. Unusable JSON logs and yields {}."""
+    try:
+        return _profiles_from_tokens(raw)
+    except ProfileConfigError as exc:
+        logger.warning("%s", exc)
+        return {}
+
+
+def _profiles_from_tokens(raw: str | Any) -> dict[str, dict[str, Any]]:
+    """The profiles in a MODAL_TOKENS value. Raises ProfileConfigError for malformed JSON or a non-container value."""
     if not raw:
         return {}
     if isinstance(raw, str):
@@ -47,8 +76,7 @@ def parse_modal_tokens_data(raw: str | Any) -> dict[str, dict[str, Any]]:
         try:
             data = json.loads(cleaned)
         except Exception as exc:
-            logger.warning("Failed to parse MODAL_TOKENS JSON: %s", exc)
-            return {}
+            raise ProfileConfigError(f"MODAL_TOKENS could not be parsed as JSON ({_failure_text(exc)})") from None
     elif isinstance(raw, list):
         data = raw
     elif isinstance(raw, dict):
@@ -60,7 +88,7 @@ def parse_modal_tokens_data(raw: str | Any) -> dict[str, dict[str, Any]]:
         data = [data]
 
     if not isinstance(data, list):
-        return {}
+        raise ProfileConfigError("MODAL_TOKENS must be a JSON object or array")
 
     profiles: dict[str, dict[str, Any]] = {}
     for idx, entry in enumerate(data):
@@ -105,8 +133,51 @@ def _stored_profiles() -> dict[str, dict[str, Any]] | None:
     return profiles
 
 
-def load_profiles_config(config_path: Path | str | None = None) -> dict[str, dict[str, Any]]:
-    """Loads profiles from the host store, else from MODAL_TOKENS env or the modal configuration file."""
+def _read_toml_profiles(path: Path) -> dict[str, dict[str, Any]]:
+    """Profiles in a modal configuration file: each table that has a token_id. Raises on a read or parse failure."""
+    data = tomllib.loads(path.read_text(encoding="utf-8"))
+    return {key: dict(val) for key, val in data.items() if isinstance(val, dict) and "token_id" in val}
+
+
+def _load_profiles_strictly(config_path: Path | str | None) -> dict[str, dict[str, Any]]:
+    """The sources and order of load_profiles_config, with its failures kept. A configured source that cannot be read or
+    parsed is reported only when no source supplies a profile. An absent source supplies none and is not an error."""
+    problems: list[str] = []
+    if config_path is None:
+        stored = _stored_profiles()
+        if stored is not None:
+            return stored
+        try:
+            env_profiles = _profiles_from_tokens(os.environ.get("MODAL_TOKENS", ""))
+        except ProfileConfigError as exc:
+            problems.append(str(exc))
+        else:
+            if env_profiles:
+                return env_profiles
+
+    path = get_config_path(config_path)
+    try:
+        profiles = _read_toml_profiles(path)
+    except FileNotFoundError:
+        profiles = {}
+    except (OSError, ValueError) as exc:
+        problems.append(f"modal config {path} could not be read or parsed ({_failure_text(exc)})")
+        profiles = {}
+    if profiles:
+        return profiles
+    if problems:
+        raise ProfileConfigError("; ".join(problems))
+    return {}
+
+
+def load_profiles_config(config_path: Path | str | None = None, *, strict: bool = False) -> dict[str, dict[str, Any]]:
+    """Loads profiles from the host store, else from MODAL_TOKENS env or the modal configuration file.
+
+    A configuration that cannot be read or parsed yields {} with a logged warning. ``strict=True`` is the per-ID probe's
+    path: it raises ProfileConfigError instead when no source supplies a profile. An absent configuration is {} in both.
+    """
+    if strict:
+        return _load_profiles_strictly(config_path)
     if config_path is None:
         stored = _stored_profiles()
         if stored is not None:
@@ -124,12 +195,7 @@ def load_profiles_config(config_path: Path | str | None = None) -> dict[str, dic
     if not present:
         return {}
     try:
-        data = tomllib.loads(path.read_text(encoding="utf-8"))
-        profiles: dict[str, dict[str, Any]] = {}
-        for key, val in data.items():
-            if isinstance(val, dict) and "token_id" in val:
-                profiles[key] = dict(val)
-        return profiles
+        return _read_toml_profiles(path)
     except Exception as exc:
         logger.warning("Failed to load modal config from %s: %s", path, exc)
         return {}
