@@ -70,3 +70,19 @@ Finally, developers often work across multiple Modal accounts and workspace prof
 ## Amendment (2026-12-24): static index path does not exist
 
 `sandbox/static/index.html` (cited under Considered Options and in Architecture & Components) is not in the tree: `sandboxes/sandbox/static/` does not exist. `GET /` in `sandboxes/sandbox/web.py` serves a minimal status page, not a static file. [ADR 0096](0096-nextjs-sandbox-dashboard-and-bff.md) retired the legacy page, and the historical-path note in the [ADR index](index.md) applies to the citation. Those citations are kept as historical text. The decision text is unchanged.
+
+## Amendment (2026-12-26): client cache key
+
+Line 55 describes the client cache as keyed by profile name. That was the key before PR #956 (`5fa338f8`) added the config source to it. PR #956 made this change without amending this record, so this section records it. The decision text is unchanged.
+
+The cache is `_CLIENT_CACHE`, typed `dict[str | tuple[str, str], modal.Client]` (`sandboxes/sandbox/profiles.py:25`). `get_client_for_profile` chooses the key (`profiles.py:254-262`):
+
+- `__default__` when there is no target Modal Profile, that is, no name is requested and no active one is found.
+- The bare Modal Profile name, only when `config_path is None` and the Host Configuration store is in use (`on_factory_host()`, i.e. `FACTORY_BACKEND_LOCAL=1`).
+- Otherwise, `(resolved config file path, Modal Profile name)`, where the path is `get_config_path(config_path)`.
+
+With the default `use_cache=True`:
+
+- A target Modal Profile with token credentials is cached under its key (`profiles.py:274-275`).
+- A target Modal Profile without credentials, or an unknown name, gets an uncached `modal.Client.from_env()` client (`:278-280`).
+- Only the environment client for the `__default__` target is cached (`:281-282`).

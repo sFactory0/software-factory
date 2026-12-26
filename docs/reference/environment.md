@@ -179,6 +179,7 @@ These configure the Resources Dashboard, Resources API, and persistent services:
 | `SEAWEEDFS_ADMIN_ACCESS_KEY`, `SEAWEEDFS_ADMIN_SECRET_KEY` | Storage Admin Credentials for SeaweedFS |
 | `PUBLIC_POSTGRES_HOST` | Hostname/IP used in issued database credentials and certificate SANs |
 | `POSTGRES_PORT`, `WEB_PORT`, `S3_PORT` | Production published ports; freshly generated production `.env` uses `5432`, `3000`, `8333` |
+| `SEAWEEDFS_S3_PORT` | SeaweedFS S3 host port override for local development and tests; defaults to `8333` |
 | `HOST_BIND_IP` | Published listener address; production default `0.0.0.0`, development Compose default `127.0.0.1` |
 | `CADDY_DIR`, `CADDY_CONTAINER_NAME` | Host Ingress Proxy directory mounted into `resources-web` (production default `/opt/caddy`) and container name (`caddy`); local development skips Caddy auto-bootstrapping and surfaces an explicit not-detected state when absent |
 

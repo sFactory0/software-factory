@@ -21,7 +21,7 @@ import modal
 import pytest
 
 from sandbox.lifecycle import probe_sandbox_by_id, terminate_sandbox
-from sandbox.profiles import load_profiles_config, parse_modal_tokens_data
+from sandbox.profiles import ProfileConfigError, load_profiles_config
 from scripts.manage_sandboxes import main as manage_main
 
 PROFILES_LINE = "Profiles: active profile 'alpha' only; not queried: beta. Pass --profile all to list every profile."
@@ -151,13 +151,16 @@ def test_malformed_modal_tokens_falls_through_to_a_valid_config_file_without_an_
     from_credentials.assert_called_once_with("ak-alpha", "as-alpha")
 
 
-def test_lenient_loaders_still_return_no_profiles_for_a_malformed_configuration(offline_profiles, monkeypatch):
+def test_lenient_loader_raises_for_a_malformed_configuration_without_parser_text(offline_profiles, monkeypatch, caplog):
     config, _, _ = offline_profiles
     config.write_text(f'[alpha]\ntoken_secret = "{SENTINEL}"\nnot a valid line\n', encoding="utf-8")
     monkeypatch.setenv("MODAL_TOKENS", "not json")
-
-    assert load_profiles_config() == {}
-    assert parse_modal_tokens_data("not json") == {}
+    with pytest.raises(ProfileConfigError) as raised:
+        load_profiles_config()
+    message = str(raised.value) + caplog.text
+    assert f"modal config {config.resolve()} could not be read or parsed (TOMLDecodeError at line 3" in message
+    assert "MODAL_TOKENS could not be parsed as JSON (JSONDecodeError at line 1, column 1)" in message
+    assert "not a valid line" not in message and SENTINEL not in message and "(at line" not in message
 
 
 def test_terminate_of_an_unlisted_id_exits_1_names_it_and_terminates_nothing():
