@@ -331,7 +331,7 @@ def capture_sandbox_snapshot(
             target_client = get_client_for_profile(target_profile)
         except Exception:
             target_client = None
-    elif target_client is None and not echo:
+    elif target_client is None:
         try:
             from sandbox.profiles import get_all_clients
 
