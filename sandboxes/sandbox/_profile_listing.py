@@ -1,7 +1,8 @@
 """Profile-scoped Modal Sandbox listing: the active profile, every configured profile, or one named profile.
 
-A profile whose App lookup, client or Sandbox listing fails is recorded in the caller's `lookup_failures` when the caller
-asks, so a failed profile is never read as an empty one. `profile_listing_status` reports each profile's outcome.
+A profile whose client or Sandbox listing fails, or whose App lookup fails with anything other than NotFound, is
+recorded in the caller's `lookup_failures` when the caller asks, so a failed profile is never read as an empty one. A
+NotFound App lookup is an empty profile, as in costs.py. `profile_listing_status` reports each profile's outcome.
 """
 
 from __future__ import annotations
@@ -130,6 +131,10 @@ def _query_profile_sandboxes(
         try:
             app = modal.App.lookup(target_app, client=client)
             app_id = app.app_id
+        except modal.exception.NotFoundError as exc:
+            # A profile without this App holds no Sandboxes in this scope: it was read, and it is empty.
+            logger.debug("App '%s' not found for profile '%s': %s", target_app, profile_name, exc)
+            return []
         except Exception as exc:
             logger.debug("App '%s' not found for profile '%s': %s", target_app, profile_name, exc)
             _record_failure(lookup_failures, profile_name, f"App '{target_app}' lookup", str(exc))
