@@ -11,6 +11,7 @@ import pytest
 import yaml
 
 from sandbox.deployments._ghcr import (
+    GhcrAuthorizationError,
     build_stack_images,
     check_ghcr_manifest_exists,
     ensure_factory_images,
@@ -63,6 +64,63 @@ def test_check_ghcr_manifest_exists_uses_bearer_token_and_handles_200_vs_404():
         )
     assert seen[0][0] == "GET"
     assert seen[1][2]["authorization"] == "Bearer tok-123"
+
+
+REJECTED_TOKEN = "ghp_rejected_secret"
+REFUSED_IMAGE = f"ghcr.io/sfactory0/software-factory-deployment-backend-api:sha-{COMMIT}"
+
+
+@pytest.mark.parametrize("status", [401, 403])
+def test_a_refused_pull_token_raises_the_named_error_with_its_supported_path(status):
+    def handler(request: httpx.Request) -> httpx.Response:
+        assert request.url.path == "/token"
+        return httpx.Response(status)
+
+    with httpx.Client(transport=httpx.MockTransport(handler)) as client:
+        with pytest.raises(GhcrAuthorizationError) as refused:
+            check_ghcr_manifest_exists(REFUSED_IMAGE, gh_token=REJECTED_TOKEN, http_client=client)
+
+    message = str(refused.value)
+    assert f"sfactory0/software-factory-deployment-backend-api (HTTP {status})" in message
+    assert "the GitHub token from GHCR_TOKEN or GH_TOKEN was rejected" in message
+    assert "Factory Settings → Deployment → Deploy Core Deployment Stack" in message
+    assert "from the Factory Host" in message
+    assert REJECTED_TOKEN not in message
+
+
+def test_a_refused_anonymous_pull_says_that_no_token_is_set():
+    def handler(request: httpx.Request) -> httpx.Response:
+        return httpx.Response(401)
+
+    with httpx.Client(transport=httpx.MockTransport(handler)) as client:
+        with pytest.raises(GhcrAuthorizationError, match=re.escape(
+            "(HTTP 401): no GitHub token is set (GHCR_TOKEN and GH_TOKEN are unset)"
+        )):
+            check_ghcr_manifest_exists(REFUSED_IMAGE, gh_token=None, http_client=client)
+
+
+@pytest.mark.parametrize("status", [401, 403])
+def test_a_refused_manifest_check_raises_the_same_named_error(status):
+    def handler(request: httpx.Request) -> httpx.Response:
+        if request.url.path == "/token":
+            return httpx.Response(200, json={"token": "tok"})
+        return httpx.Response(status)
+
+    with httpx.Client(transport=httpx.MockTransport(handler)) as client:
+        with pytest.raises(GhcrAuthorizationError, match=rf"HTTP {status}\): the GitHub token"):
+            check_ghcr_manifest_exists(REFUSED_IMAGE, gh_token=REJECTED_TOKEN, http_client=client)
+
+
+def test_other_manifest_failures_stay_plain_runtime_errors():
+    def handler(request: httpx.Request) -> httpx.Response:
+        if request.url.path == "/token":
+            return httpx.Response(200, json={"token": "tok"})
+        return httpx.Response(500)
+
+    with httpx.Client(transport=httpx.MockTransport(handler)) as client:
+        with pytest.raises(RuntimeError, match="failed .HTTP 500.") as failed:
+            check_ghcr_manifest_exists(REFUSED_IMAGE, gh_token=REJECTED_TOKEN, http_client=client)
+    assert not isinstance(failed.value, GhcrAuthorizationError)
 
 
 def test_ensure_stack_images_fast_path_skips_workflow_dispatch_when_manifests_present():
