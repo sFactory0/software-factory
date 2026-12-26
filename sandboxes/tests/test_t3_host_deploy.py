@@ -7,9 +7,11 @@ from pathlib import Path
 from types import SimpleNamespace
 from unittest.mock import patch
 
+import httpx
 import yaml
 
 from sandbox import t3_host_deploy
+from sandbox.deployments._ghcr import ensure_stack_images
 from sandbox.infra_deploy import VpsSshConfig
 
 ROOT = Path(__file__).resolve().parents[2]
@@ -72,3 +74,35 @@ def test_deploy_writes_the_pinned_image_and_wires_the_host_route():
     route.assert_called_once_with(
         _config(), "t3-host", "t3.apps.example", "t3-host:3775"
     )
+
+
+def test_a_ghcr_refusal_exits_one_with_the_named_error_before_the_host_is_changed(monkeypatch, capsys):
+    """Issue #935: a GHCR 401 at the image step prints the named error and returns 1, with no traceback."""
+    monkeypatch.delenv("GHCR_TOKEN", raising=False)
+    monkeypatch.delenv("GH_TOKEN", raising=False)
+
+    def ghcr_refuses(stack, commit, *, env, log, **_unused):
+        """The production image resolver's GHCR call, with GHCR answering 401 to the pull-token request."""
+        refusing = httpx.MockTransport(lambda _request: httpx.Response(401))
+        with httpx.Client(transport=refusing) as client:
+            return ensure_stack_images(stack, commit, gh_token="ghp_rejected", env=env, log=log, http_client=client)
+
+    with (
+        patch.object(t3_host_deploy, "resolve_factory_root", return_value=ROOT),
+        patch.object(t3_host_deploy, "parse_env_file", return_value={"APPS_BASE_DOMAIN": "apps.example"}),
+        patch.object(t3_host_deploy, "resolve_vps_ssh_config", return_value=_config()),
+        patch.object(t3_host_deploy, "check_ssh_connection", return_value=(True, "ok")),
+        patch.object(t3_host_deploy, "check_remote_docker", return_value=(True, "ok")),
+        patch.object(t3_host_deploy, "caddy_preflight", return_value=None),
+        patch.object(t3_host_deploy, "resolve_or_build_stack_images", side_effect=ghcr_refuses),
+        patch.object(t3_host_deploy, "_sync_sources", return_value=True) as sync,
+    ):
+        code = t3_host_deploy.main(["--host", "host.example", "--commit", "a" * 40])
+
+    assert code == 1
+    sync.assert_not_called()
+    err = capsys.readouterr().err
+    assert "GHCR refused access to" in err
+    assert "(HTTP 401)" in err
+    assert "Factory Settings → Deployment → Deploy Core Deployment Stack" in err
+    assert "Traceback" not in err
