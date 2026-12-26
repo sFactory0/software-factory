@@ -4,10 +4,12 @@ from contextlib import nullcontext
 from types import SimpleNamespace
 from unittest.mock import patch
 
+import modal.config
 import pytest
 
 from sandbox import host_ssh
 from sandbox.apps._store import set_default_store
+from sandbox.profiles import clear_client_cache
 
 
 @pytest.fixture(autouse=True)
@@ -17,6 +19,11 @@ def isolate_factory_state_db(tmp_path, monkeypatch):
     for key in (
         "MODAL_SANDBOX_ENDPOINT_URL",
         "MODAL_PROFILE",
+        "MODAL_TOKENS",
+        "MODAL_TOKEN_ID",
+        "MODAL_TOKEN_SECRET",
+        "MODAL_ENVIRONMENT",
+        "FACTORY_BACKEND_LOCAL",
         "APPS_BASE_DOMAIN",
         "WEB_UI_USERNAME",
         "WEB_UI_PASSWORD",
@@ -32,6 +39,20 @@ def isolate_factory_state_db(tmp_path, monkeypatch):
     set_default_store(None)
     yield
     set_default_store(None)
+
+
+# Pinned to modal 1.7.1, the release this suite runs against (pyproject allows modal>=1.6.4). The SDK parses
+# ~/.modal.toml once, at import, into the private modal.config._user_config, which Client.from_env() reads. Setting it
+# fails loudly if a release renames it; re-check this isolation whenever the SDK changes.
+@pytest.fixture(autouse=True)
+def isolate_modal_configuration(tmp_path, monkeypatch):
+    """No host Modal configuration reaches a unit test: the file it would read is absent, the SDK's parsed copy is
+    empty, and no client cached by another test survives. A test that needs a Modal Profile or a client fakes it."""
+    monkeypatch.setenv("MODAL_CONFIG_PATH", str(tmp_path / "absent-modal.toml"))
+    monkeypatch.setattr(modal.config, "_user_config", {})
+    clear_client_cache()
+    yield
+    clear_client_cache()
 
 
 @pytest.fixture(autouse=True)
