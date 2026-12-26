@@ -38,7 +38,8 @@ def env_url(project_id: str) -> str:
 class FakeTransport:
     """Records each REST write as ("env", project, key, value); refuses the deployer marker when asked, as a 403.
 
-    A GET lists the production deployments in `rows` for its project; a read is recorded in `calls` but not as an event.
+    A GET lists the production deployments in `rows` for its project, or returns one deployment from `states`; a read
+    is recorded in `calls` but not as an event.
     """
 
     def __init__(self, events: list, *, refuse_marker: bool = False):
@@ -46,9 +47,12 @@ class FakeTransport:
         self.refuse_marker = refuse_marker
         self.calls: list[dict] = []
         self.rows: dict[str, list[dict]] = {}
+        self.states: dict[str, dict] = {}
 
     def __call__(self, method, url, *, json=None, headers=None):
         self.calls.append({"method": method, "url": url, "json": json})
+        if method == "GET" and "/v13/deployments/" in url:
+            return 200, self.states[urllib.parse.urlsplit(url).path.rsplit("/", 1)[1]]
         if method == "GET":
             project = urllib.parse.parse_qs(urllib.parse.urlsplit(url).query)["projectId"][0]
             return 200, {"deployments": self.rows.get(project, [])}
@@ -72,7 +76,9 @@ class FakeSource:
         self.events.append(("deploy", project_id))
         if project_id in self.errors:
             raise self.errors[project_id]
-        return SourceDeployment(id=f"dpl-{project_id}", url=f"{project_id}.vercel.app", state="QUEUED")
+        return SourceDeployment(
+            id=f"dpl-{project_id}-{len(self.calls)}", url=f"{project_id}.vercel.app", state="QUEUED",
+        )
 
 
 def make_service(tmp_path, events: list, *, refuse_marker: bool = False, upload_errors: dict | None = None):
@@ -224,20 +230,21 @@ def test_a_changed_deployer_marker_for_a_new_commit_is_released_as_before(tmp_pa
     assert saved["data"]["input_fingerprints"] == {"deployer": CHANGED}
 
 
-def uncertain_deployer_attempt(tmp_path):
-    """A release whose upload failed after its marker was written; Vercel then lists its deployment at COMMIT."""
+def uncertain_deployer_attempt(tmp_path, *, commit: str = COMMIT):
+    """A release at `commit` whose upload failed after its marker was written; Vercel then lists that deployment."""
     events: list = []
-    service, transport, _source = make_service(
+    service, transport, source = make_service(
         tmp_path, events, upload_errors={"prj-deployer": RuntimeError("the Vercel CLI timed out")},
     )
     with pytest.raises(VercelError):
-        service.deploy(COMMIT, kinds=["deployer"], input_fingerprints={"deployer": MARKER})
-    transport.rows["prj-deployer"] = [production_row("prj-deployer", COMMIT)]
-    return service, events
+        service.deploy(commit, kinds=["deployer"], input_fingerprints={"deployer": MARKER})
+    source.errors.clear()
+    transport.rows["prj-deployer"] = [production_row("prj-deployer", commit)]
+    return service, transport, events
 
 
 def test_a_changed_marker_for_an_uncertain_attempt_found_at_its_commit_is_refused(tmp_path):
-    service, events = uncertain_deployer_attempt(tmp_path)
+    service, _transport, events = uncertain_deployer_attempt(tmp_path)
     before = (list(events), saved_row(tmp_path))
 
     with pytest.raises(VercelError) as error:
@@ -248,7 +255,7 @@ def test_a_changed_marker_for_an_uncertain_attempt_found_at_its_commit_is_refuse
 
 
 def test_an_equal_marker_resolves_an_uncertain_attempt_found_at_its_commit_as_before(tmp_path):
-    service, events = uncertain_deployer_attempt(tmp_path)
+    service, _transport, events = uncertain_deployer_attempt(tmp_path)
     before_events = list(events)
 
     resolved = service.deploy(COMMIT, kinds=["deployer"], input_fingerprints={"deployer": MARKER})
@@ -257,6 +264,62 @@ def test_an_equal_marker_resolves_an_uncertain_attempt_found_at_its_commit_as_be
     assert resolved["data"]["submission_attempts"] == {}
     assert resolved["data"]["deployments"]["deployer"]["id"] == f"dpl-prj-deployer-{COMMIT[:4]}"
     assert resolved["data"]["input_fingerprints"] == {"deployer": MARKER}
+
+
+def test_a_changed_marker_for_an_uncertain_attempt_found_as_a_failed_deployment_is_refused(tmp_path):
+    service, transport, events = uncertain_deployer_attempt(tmp_path)
+    transport.rows["prj-deployer"] = [{**production_row("prj-deployer", COMMIT), "readyState": "ERROR"}]
+    before = (list(events), saved_row(tmp_path))
+
+    with pytest.raises(VercelError) as error:
+        service.deploy(COMMIT, kinds=["deployer"], input_fingerprints={"deployer": CHANGED})
+
+    assert error.value.status == 409
+    assert (list(events), saved_row(tmp_path)) == before
+
+
+def test_an_uncertain_attempt_at_another_commit_does_not_refuse_a_changed_marker_at_this_commit(tmp_path):
+    events: list = []
+    service, _transport, source = make_service(
+        tmp_path, events, upload_errors={"prj-deployer": RuntimeError("the Vercel CLI timed out")},
+    )
+    with pytest.raises(VercelError):
+        service.deploy(OTHER, kinds=["deployer"], input_fingerprints={"deployer": MARKER})
+    source.errors.clear()
+
+    # The operator's recovery uploads COMMIT; the attempt at OTHER is not a held release at this commit.
+    saved = service.deploy(COMMIT, kinds=["deployer"], input_fingerprints={"deployer": CHANGED}, recover=True)
+
+    assert fingerprint_events_and_deploys(events)[-2:] == [
+        ("env", "prj-deployer", MARKER_KEY, CHANGED),
+        ("deploy", "prj-deployer"),
+    ]
+    assert saved["data"]["submission_attempts"] == {}
+    assert saved["data"]["input_fingerprints"] == {"deployer": CHANGED}
+
+
+def failed_deployer_release(tmp_path):
+    """A release at COMMIT whose marker was written and whose deployment Vercel then reports as ERROR."""
+    events: list = []
+    service, transport, _source = make_service(tmp_path, events)
+    service.deploy(COMMIT, kinds=["deployer"], input_fingerprints={"deployer": MARKER})
+    deployment_id = service.status()["data"]["deployments"]["deployer"]["id"]
+    transport.states[deployment_id] = {"id": deployment_id, "url": "prj-deployer.vercel.app", "readyState": "ERROR"}
+    service.refresh(kinds=["deployer"])
+    return service, transport, events
+
+
+def test_a_deploy_uploads_a_failed_release_at_the_same_commit_again_with_a_changed_marker(tmp_path):
+    service, _transport, events = failed_deployer_release(tmp_path)
+
+    saved = service.deploy(COMMIT, kinds=["deployer"], input_fingerprints={"deployer": CHANGED})
+
+    assert fingerprint_events_and_deploys(events)[-2:] == [
+        ("env", "prj-deployer", MARKER_KEY, CHANGED),
+        ("deploy", "prj-deployer"),
+    ]
+    assert saved["data"]["deployments"]["deployer"]["id"] == "dpl-prj-deployer-2"
+    assert saved["data"]["input_fingerprints"] == {"deployer": CHANGED}
 
 
 def make_record_service(tmp_path):
@@ -286,13 +349,71 @@ def test_a_record_that_changes_a_same_commit_deployer_marker_is_refused_without_
     assert (len(transport.calls), saved_row(tmp_path)) == before
 
 
-def test_a_first_time_new_commit_or_equal_record_saves_its_marker_as_before(tmp_path):
+def test_a_first_time_record_saves_its_marker_as_before(tmp_path):
     service, _transport = make_record_service(tmp_path)
 
     first = service.record(COMMIT, input_fingerprints={"deployer": MARKER})
-    new_commit = service.record(OTHER, input_fingerprints={"deployer": CHANGED})
-    equal = service.record(OTHER, input_fingerprints={"deployer": CHANGED})
 
     assert first["data"]["input_fingerprints"] == {"deployer": MARKER}
+
+
+def test_a_record_at_a_new_commit_saves_a_changed_marker_as_before(tmp_path):
+    service, _transport = make_record_service(tmp_path)
+    service.record(COMMIT, input_fingerprints={"deployer": MARKER})
+
+    new_commit = service.record(OTHER, input_fingerprints={"deployer": CHANGED})
+
     assert new_commit["data"]["input_fingerprints"] == {"deployer": CHANGED}
+
+
+def test_an_equal_record_at_the_same_commit_saves_its_marker_as_before(tmp_path):
+    service, _transport = make_record_service(tmp_path)
+    service.record(OTHER, input_fingerprints={"deployer": CHANGED})
+
+    equal = service.record(OTHER, input_fingerprints={"deployer": CHANGED})
+
     assert equal["data"]["input_fingerprints"] == {"deployer": CHANGED}
+
+
+def test_a_record_refuses_a_changed_marker_for_a_failed_release_at_the_same_commit(tmp_path):
+    service, transport, _events = failed_deployer_release(tmp_path)
+    before = (len(transport.calls), saved_row(tmp_path))
+
+    with pytest.raises(VercelError) as error:
+        service.record(COMMIT, input_fingerprints={"deployer": CHANGED})
+
+    assert error.value.status == 409
+    assert (len(transport.calls), saved_row(tmp_path)) == before
+
+
+def test_a_record_refuses_a_changed_marker_after_an_uncertain_attempt_at_the_same_commit(tmp_path):
+    service, transport, _events = uncertain_deployer_attempt(tmp_path)
+    before = (len(transport.calls), saved_row(tmp_path))
+
+    with pytest.raises(VercelError) as error:
+        service.record(COMMIT, input_fingerprints={"deployer": CHANGED})
+
+    assert error.value.status == 409
+    assert (len(transport.calls), saved_row(tmp_path)) == before
+
+
+def test_a_record_after_an_uncertain_attempt_at_another_commit_saves_a_changed_marker_as_before(tmp_path):
+    service, transport, _events = uncertain_deployer_attempt(tmp_path, commit=OTHER)
+    transport.rows = {project: [production_row(project, COMMIT)] for project in ("prj-dashboard", "prj-deployer")}
+
+    recorded = service.record(COMMIT, input_fingerprints={"deployer": CHANGED})
+
+    assert recorded["data"]["input_fingerprints"] == {"deployer": CHANGED}
+
+
+def test_a_record_with_the_same_marker_after_an_uncertain_attempt_records_the_found_deployment(tmp_path):
+    service, transport, events = uncertain_deployer_attempt(tmp_path)
+    transport.rows["prj-dashboard"] = [production_row("prj-dashboard", COMMIT)]
+    before_events = list(events)
+
+    recorded = service.record(COMMIT, input_fingerprints={"deployer": MARKER})
+
+    assert events == before_events
+    assert recorded["data"]["submission_attempts"] == {}
+    assert recorded["data"]["deployments"]["deployer"]["id"] == f"dpl-prj-deployer-{COMMIT[:4]}"
+    assert recorded["data"]["input_fingerprints"] == {"deployer": MARKER}

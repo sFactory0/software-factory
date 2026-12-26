@@ -51,10 +51,12 @@ def refuse_unwritten_fingerprint_changes(
 ) -> None:
     """Refuses a changed deployer marker that no deployment at `commit` would carry to Vercel (issue #977).
 
-    The marker reaches Vercel only as a project variable written with a deployment. A call that submits nothing for the
-    deployer at `commit` must keep the marker saved there, so a different marker, or an absent saved one, is refused
-    before any write or save. Other kinds, a call without a deployer marker, and a commit with no saved deployer release
-    or uncertain attempt are not refused.
+    The marker reaches Vercel only as a project variable written with a deployment, and that write comes before the
+    deployment it names. A call that submits nothing for the deployer at `commit` must keep the marker saved there, so
+    a different marker, or an absent saved one, is refused before any write or save. A FAILED release counts as held,
+    because its marker was written before its deployment failed. deploy uploads such a release again with its marker
+    instead of keeping it, so it never reaches this check. Other kinds, a call without a deployer marker, and a commit
+    with no saved deployer release or uncertain attempt are not refused.
     """
     kind = _VERCEL_MARKER_KIND
     if kind not in kinds or kind not in provided or not isinstance(previous, Mapping):
@@ -70,7 +72,10 @@ def refuse_unwritten_fingerprint_changes(
 
 
 def _held_at(previous: Mapping[str, Any], kind: str, commit: str) -> bool:
-    """Whether the saved state holds this kind's release or its uncertain attempt at `commit`."""
+    """Whether the saved state holds this kind's release, in any state, or its uncertain attempt at `commit`.
+
+    Each of them has already written its marker to Vercel, so a changed marker would disagree with the project variable.
+    """
     deployments = previous.get("deployments") if isinstance(previous.get("deployments"), dict) else {}
     attempts = previous.get("submission_attempts") if isinstance(previous.get("submission_attempts"), dict) else {}
     commits = previous.get("deployment_commits") if isinstance(previous.get("deployment_commits"), dict) else {}

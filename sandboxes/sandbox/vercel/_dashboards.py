@@ -197,6 +197,7 @@ class VercelDashboardsService:
                     )
                 attempts.pop(kind, None)
             to_upload.append(kind)
+        # A FAILED release is uploaded again with its marker, so only kinds that submit nothing are checked here.
         refuse_unwritten_fingerprint_changes(previous, provided_markers, clean, set(selected) - set(to_upload))
         for kind in to_upload:
             if kind not in provided_markers:
