@@ -10,6 +10,7 @@ from unittest.mock import MagicMock, patch
 
 from sandbox.profiles import (
     _CLIENT_CACHE,
+    _CLIENT_PAIR_DIGESTS,
     clear_client_cache,
     get_active_profile_name,
     get_all_clients,
@@ -295,3 +296,73 @@ token_secret = "as-2"
             self.assertIs(get_client_for_profile(None, missing), environment_client)
             self.assertIs(get_client_for_profile(None, missing), environment_client)
         mock_from_env.assert_called_once()
+
+    @patch("modal.Client.from_env")
+    @patch("modal.Client.from_credentials")
+    def test_a_profile_removed_from_its_source_falls_back_uncached(self, mock_from_credentials, mock_from_env):
+        environment_client = MagicMock(name="environment")
+        mock_from_env.return_value = environment_client
+        mock_from_credentials.return_value = MagicMock(name="credentialed")
+        removals = {
+            "entry removed": lambda path: path.write_text(
+                '[other]\ntoken_id = "ak-other"\ntoken_secret = "as-other"\n', encoding="utf-8"
+            ),
+            "file deleted": lambda path: path.unlink(),
+        }
+        for label, remove in removals.items():
+            with self.subTest(removal=label), tempfile.TemporaryDirectory() as td:
+                toml_path = Path(td) / ".modal.toml"
+                self._write_team_file(toml_path, "first")
+                get_client_for_profile("team", toml_path)
+                remove(toml_path)
+                mock_from_env.reset_mock()
+                self.assertIs(get_client_for_profile("team", toml_path), environment_client)
+                self.assertIs(get_client_for_profile("team", toml_path), environment_client)
+                self.assertEqual(mock_from_env.call_count, 2)  # uncached: the environment client is built on each call
+                self.assertEqual(_CLIENT_CACHE, {})
+
+    @patch("modal.Client.from_credentials")
+    def test_a_rotated_secret_builds_a_new_client_even_when_size_and_mtime_are_unchanged(self, mock_from_credentials):
+        mock_from_credentials.side_effect = lambda token_id, token_secret: SimpleNamespace(token_secret=token_secret)
+        with tempfile.TemporaryDirectory() as td:
+            toml_path = Path(td) / ".modal.toml"
+            toml_path.write_text('[team]\ntoken_id = "ak-team"\ntoken_secret = "as-first"\n', encoding="utf-8")
+            before = toml_path.stat()
+            first = get_client_for_profile("team", toml_path)
+            stored = list(_CLIENT_PAIR_DIGESTS.values())
+            self.assertEqual(len(stored), 1)  # the named client's pair is recorded as a digest,
+            self.assertNotIn("as-first", stored[0])  # never as the secret itself
+            # Same length and same mtime: only a check of the token pair itself can see this rotation.
+            toml_path.write_text('[team]\ntoken_id = "ak-team"\ntoken_secret = "as-other"\n', encoding="utf-8")
+            os.utime(toml_path, ns=(before.st_atime_ns, before.st_mtime_ns))
+            second = get_client_for_profile("team", toml_path)
+        self.assertIsNot(second, first)
+        self.assertEqual(second.token_secret, "as-other")
+        self.assertEqual(mock_from_credentials.call_count, 2)
+
+    @patch("modal.Client.from_env")
+    @patch("modal.Client.from_credentials")
+    def test_a_source_that_becomes_malformed_or_unreadable_keeps_serving_the_cached_client(
+        self, mock_from_credentials, mock_from_env
+    ):
+        cached = MagicMock(name="credentialed")
+        mock_from_credentials.return_value = cached
+        mock_from_env.return_value = MagicMock(name="environment")
+
+        def turn_into_directory(path):
+            # Reading a directory fails, and the lenient loader would read that failure as "no profiles".
+            path.unlink()
+            path.mkdir()
+
+        damages = {
+            "malformed": lambda path: path.write_text('[team\ntoken_id = "ak-first"\n', encoding="utf-8"),
+            "unreadable": turn_into_directory,
+        }
+        for label, damage in damages.items():
+            with self.subTest(damage=label), tempfile.TemporaryDirectory() as td:
+                toml_path = Path(td) / ".modal.toml"
+                self._write_team_file(toml_path, "first")
+                self.assertIs(get_client_for_profile("team", toml_path), cached)
+                damage(toml_path)
+                self.assertIs(get_client_for_profile("team", toml_path), cached)
+        mock_from_env.assert_not_called()
