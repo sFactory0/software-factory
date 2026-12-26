@@ -184,8 +184,8 @@ class T3UsageSync:
         for rel, path in self._local_storage_files():
             if rel in remote_files or rel in protected:
                 continue
-            if (rel.startswith("conversations/") or rel == "cache/usage-model-rates.json") and rel not in ack:
-                continue  # Preserve offline unsynced local data until uploaded.
+            if rel.startswith(("conversations/", "opencode/")) or (rel == "cache/usage-model-rates.json" and rel not in ack):
+                continue  # Usage Copies stay until age pruning (ADR 0156 decision 4); unsynced rates wait for upload.
             path.unlink(missing_ok=True)
             ack.pop(rel, None)
 
@@ -218,6 +218,8 @@ class T3UsageSync:
                 self._ensure_remote_layout()
                 return
             manifest = json.loads(raw.decode("utf-8"))
+            if not isinstance(manifest, dict) or not isinstance(manifest.get("files"), list):
+                raise ValueError("manifest has no files list")  # Refused like an HTTP error: nothing is pruned.
         except Exception as exc:
             logger.warning("Could not fetch T3 usage manifest from host: %s", exc)
             self._ensure_remote_layout()
