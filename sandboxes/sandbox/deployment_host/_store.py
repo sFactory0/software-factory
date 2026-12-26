@@ -39,6 +39,13 @@ def _now() -> str:
     return datetime.now(timezone.utc).isoformat()
 
 
+def _ran_backend_step(payload: dict) -> bool:
+    """A waiting job that verified or replaced the Factory Backend leaves that backend running (ADR 0215)."""
+    return bool(payload.get("backend_verified")) or any(
+        item.get("component") == "factory-backend" for item in payload.get("component_outcomes") or []
+    )
+
+
 class DeploymentStore:
     def __init__(self, root_dir: str | Path | None = None, db_path: str | Path | None = None):
         self.db_path = database_path(root_dir, db_path)
@@ -97,6 +104,13 @@ class DeploymentStore:
                         "use Refresh build status or Refresh deployment status, or explicitly supersede it."
                     )
                 old_payload = json.loads(waiting["payload"])
+                if _ran_backend_step(old_payload):
+                    db.rollback()
+                    raise RuntimeError(
+                        f"Deployment '{waiting['id']}' already ran a Factory Backend step, so superseding it would leave "
+                        "that backend running unrecorded; use Refresh build status or Refresh deployment status, "
+                        "or Retry it if it ends partial."
+                    )
                 old_payload.update(
                     error=f"Superseded by {identity}.", current_label="Superseded by newer deployment",
                     updated_at=now, claimed_by=None, recovery_required=False, recovery_command=None,
@@ -396,9 +410,12 @@ class DeploymentStore:
             raise ValueError("Only a partial deployment with a verified backend supports dashboard-only retry.")
         if latest.deploy_id != deploy_id: raise ValueError("A newer deployment superseded this retry.")
         new = jobs.create(control_plane_url=old.control_plane_url)
+        # Starts unverified: backend-verify reads the live commit before any flag is set. The copied previous_* name
+        # the live backend when the backend was unchanged, and the pipeline replaces them after each verify (ADR 0215 decision 13).
         return jobs.update(new.deploy_id, commit=old.commit, config_id=old.config_id,
-            commit_short=old.commit_short, backend_verified=True, dashboard_only=True,
+            commit_short=old.commit_short, dashboard_only=True,
             config_secret=old.config_secret, retry_of=old.deploy_id,
+            previous_commit=old.previous_commit, previous_config_secret=old.previous_config_secret,
             phase_timings=[p.model_dump() if hasattr(p, "model_dump") else dict(p) for p in old.phase_timings],
             component_outcomes=[o.model_dump() if hasattr(o, "model_dump") else dict(o) for o in old.component_outcomes],
             artifacts=[a.model_dump() if hasattr(a, "model_dump") else dict(a) for a in old.artifacts])

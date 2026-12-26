@@ -18,7 +18,7 @@ from sandbox.factory_reservations import ReservationError
 from sandbox.factory_reservations._remote import report_refusal, reserve_scope
 from sandbox.infra_deploy import build_ssh_cmd, resolve_vps_ssh_config
 from sandbox.source_transfer import stream_source_archive
-from sandbox.deployments._ghcr import ensure_stack_images
+from sandbox.deployments._ghcr import ensure_stack_images, ghcr_registry_env
 from sandbox.config import (
     parse_env_file,
     resolve_factory_root,
@@ -121,6 +121,17 @@ def _require_github_org(env: dict[str, str]) -> dict[str, str]:
     return {"GH_ORG_NAME": org}
 
 
+def _require_registry_token(env: dict[str, str]) -> None:
+    """Non-official runs pull sha images from ghcr.io, so GHCR_TOKEN or GH_TOKEN must be set before any SSH step (issue #905)."""
+    if ghcr_registry_env(env):
+        return
+    raise ValueError(
+        "GHCR_TOKEN and GH_TOKEN are both unset, so this environment cannot verify the Deployment Backend images on ghcr.io. "
+        "Deploy the Core Deployment Stack from the Factory Dashboard (Factory Settings → Deployment → Deploy Core Deployment Stack), "
+        "or run this command on the Factory Host."
+    )
+
+
 def _render_host_env(credentials: dict[str, str], images: dict[str, str], settings: dict[str, str]) -> str:
     required = {"WEB_UI_USERNAME", "WEB_UI_PASSWORD", "DEPLOYMENT_BACKEND_API_IMAGE", "DEPLOYMENT_BACKEND_WORKER_IMAGE"}
     values = {**credentials, **images, **settings}
@@ -181,6 +192,8 @@ def main(argv: list[str] | None = None) -> int:
         env = {**dotenv, **os.environ}
         official = official_release_mode(env)
         settings = {} if official else _require_github_org(env)
+        if not official:
+            _require_registry_token(env)
         if official:
             settings["FACTORY_DEPLOYMENT_CHANNEL"] = OFFICIAL_RELEASE_MODE
             if env.get("FACTORY_RELEASE_MANIFEST_URL"):
