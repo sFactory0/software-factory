@@ -588,7 +588,8 @@ Steps:
 
 - Once something can run, pin the latest remote `main` once and record its full SHA; later movement of `main` never changes it.
 - Declare a finite elapsed-time deadline and provider-request budget before execution.
-- Allow at most one coordinated rollout per invocation, including a rollout an approved action performs, through [`deploy-core-factory-stack`](https://github.com/YoungMahesh/software-factory/blob/main/.agents/skills/deploy-core-factory-stack/SKILL.md); its repair-driven redeployments are the only later deployments ([ADR 0233](../adr/0233-core-factory-stack-acceptance-drives-redeployment-and-rollback.md)). A check the deployed revision cannot satisfy waits for the next run.
+- Allow at most one coordinated rollout per invocation, including a rollout an approved action performs, through [`deploy-core-factory-stack`](https://github.com/YoungMahesh/software-factory/blob/main/.agents/skills/deploy-core-factory-stack/SKILL.md). The only later deployments are that skill's repair redeployments and transient-failure resubmissions, which belong to the same rollout ([ADR 0233](../adr/0233-core-factory-stack-acceptance-drives-redeployment-and-rollback.md), [ADR 0244](../adr/0244-operator-actions-are-approved-once-and-blocked-means-nothing-can-start.md)).
+- The rollout deploys the pin. An approved action's deployment instead passes the commit its approval showed, and is the run's one coordinated rollout. A repair redeployment pins latest `main` with the fix. A check the deployed revision cannot satisfy waits for the next run.
 - Deploy only the targets the runnable tasks and approved actions require, each stack action once per attempt in dependency order (**Core Deployment Stack first when needed**, then the **Core Factory Stack**).
 - Reuse healthy matching deployments and resume waiting checkpoints instead of resubmitting; a checkpoint that cannot continue at the pin is a blocker, not permission to supersede it.
 - Do not deploy unrelated projects or change a release channel. If the channel cannot deploy the pin, record the blocker.
@@ -630,7 +631,7 @@ Steps:
 
 - Ask every approval together, one question per deduplicated action, in the [detailed-questions](https://github.com/YoungMahesh/software-factory/blob/main/.agents/skills/detailed-questions/SKILL.md) format. Each shows the target, exact commands, effect and how to undo it, and marks an irreversible action "Irreversible: cannot be undone".
 - Operator steps come with instructions; after the operator performs them, verify the result read-only.
-- A question for an action that deploys says the deployed commit may move forward to include deployment bug fixes.
+- A question for an action that deploys shows the commit and says it may move forward to include deployment bug fixes.
 - Only a clear answer approves, and only that target and effect, for this run. A declined or unanswered action stays recorded, and unaffected work continues. There is no second confirmation.
 - When nothing needs approval, ask nothing. Record a need found later in the run for the next run; do not ask it.
 
@@ -640,7 +641,7 @@ This session in chat is a stopgap until the Factory Dashboard can take approvals
 
 - Declare a finite retry limit and time budget before the first action.
 - Just before an irreversible action, recheck its target and preconditions read-only. On a mismatch with what was approved, skip it and report why. This is a safeguard, not a confirmation.
-- Retry a failed action without new approval only when the retry keeps the approved target and effect, within the declared budgets. A transient failure may be retried as is; any other retry needs the cause fixed first, by routine engineering ([ADR 0236](../adr/0236-routine-engineering-decisions-belong-to-agents.md)). A failed action stops the actions that depend on it.
+- Retry a failed action without new approval only when the retry keeps the approved target and effect, within the declared budgets. A transient failure may be retried as is; any other retry needs the cause fixed first, by routine engineering ([ADR 0236](../adr/0236-routine-engineering-decisions-belong-to-agents.md)). A failed action stops the actions that depend on it. A deployment's retries follow the [deployment skill's caller contract](https://github.com/YoungMahesh/software-factory/blob/main/.agents/skills/deploy-core-factory-stack/SKILL.md#caller-contract).
 - **Deployment bugs are the only new code.** A deployment bug is a defect that makes an approved deployment (the run's rollout or one an action performs) or its acceptance checklist fail. Fix it through `implement-work` (checks, review, merge) and redeploy under the [deployment skill's caller contract](https://github.com/YoungMahesh/software-factory/blob/main/.agents/skills/deploy-core-factory-stack/SKILL.md#caller-contract).
 - No secret enters chat or the sandbox; privileged commands run on the Factory Host ([ADR 0220](../adr/0220-live-verification-runs-from-factory-repository-sandboxes-through-the-factory-host.md)).
 - Approval never permits terminating a sandbox the run did not launch ([ADR 0238](../adr/0238-agents-never-terminate-sandboxes-they-did-not-create.md)).
