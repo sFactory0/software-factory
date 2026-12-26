@@ -9,8 +9,10 @@ import io
 import unittest
 from unittest.mock import MagicMock, call, patch
 
+from sandbox import _outcomes
 from sandbox.cli import capture_snapshot as cli_capture_snapshot
 from sandbox.launch_options import SandboxLaunchConfiguration
+from sandbox.profiles import PROFILE_CREDENTIAL_LESS, PROFILE_OK, PROFILE_UNKNOWN, ProfileStatus
 from sandbox.snapshots import SnapshotOwnerTerminationError, capture_sandbox_snapshot
 
 
@@ -46,6 +48,9 @@ class TestCaptureOwnerTermination(unittest.TestCase):
     def setUp(self):
         # Discovery and the termination cleanup must never reach real profiles, registry or GitHub App state.
         self.get_all_clients = self._start("sandbox.profiles.get_all_clients", return_value={})
+        # The status seam answers from the same listing: a configured profile is listed under its own name, and the
+        # environment fallback is listed as "default" only when no profile is configured.
+        self.profile_status = self._start("sandbox.profiles.get_profile_status", side_effect=self._status)
         self.cleanup_managed = self._start("sandbox.t3_connect.cleanup_managed_sandbox")
         self.revoke_access = self._start("sandbox.github_app._modal.revoke_modal_access")
         self.from_id = self._start("modal.Sandbox.from_id")
@@ -54,6 +59,11 @@ class TestCaptureOwnerTermination(unittest.TestCase):
         patcher = patch(target, **kwargs)
         self.addCleanup(patcher.stop)
         return patcher.start()
+
+    def _status(self, name: str) -> ProfileStatus:
+        if name in self.get_all_clients.return_value and name != "default":
+            return ProfileStatus(PROFILE_OK, None)
+        return ProfileStatus(PROFILE_UNKNOWN, f"profile '{name}' is not configured")
 
     def _arrange(self, sandbox: MagicMock, visible: tuple, clients: dict):
         self.get_all_clients.return_value = clients
@@ -193,3 +203,75 @@ class TestCaptureOwnerTermination(unittest.TestCase):
         sandbox.terminate.assert_called_once()
         self.cleanup_managed.assert_called_once_with("sb-owned")
         self.revoke_access.assert_called_once_with("sb-owned")
+
+    def test_cli_capture_through_the_environment_client_records_no_profile_and_names_no_owner(self, mock_record):
+        # get_all_clients lists the environment client as "default" only when no profile is configured.
+        environment = MagicMock(name="environment-client")
+        sandbox = _sandbox("im-cli-env")
+
+        image_id, output = self._cli_capture(sandbox, (environment,), {"default": environment}, terminate=True)
+
+        self.assertEqual(image_id, "im-cli-env")
+        self.assertIsNone(mock_record.call_args.kwargs["profile"])
+        self.assertNotIn("Modal profile", output)
+        sandbox.terminate.assert_called_once()
+        self.cleanup_managed.assert_called_once_with("sb-owned")
+
+    def test_http_capture_through_the_environment_client_records_no_profile(self, mock_record):
+        # The HTTP route reaches capture through _outcomes.capture_snapshot, which discovers the owner as the CLI does.
+        environment = MagicMock(name="environment-client")
+        sandbox = _sandbox("im-http-env")
+        self._arrange(sandbox, (environment,), {"default": environment})
+
+        with patch("sandbox.snapshots._require_sandbox_launch_config", return_value=_launch_config()):
+            response = _outcomes.capture_snapshot("sb-owned")
+
+        self.assertEqual(response.image_id, "im-http-env")
+        self.assertIsNone(mock_record.call_args.kwargs["profile"])
+
+    def test_explicit_unconfigured_name_served_by_the_environment_records_no_profile(self, mock_record):
+        for name in ("default", "unconfigured"):
+            with self.subTest(name=name):
+                mock_record.reset_mock()
+                environment = MagicMock(name="environment-client")
+                sandbox = _sandbox("im-explicit-env")
+
+                with patch("sandbox.profiles.get_client_for_profile", return_value=environment):
+                    result, _ = self._capture(sandbox, (environment,), {}, profile=name)
+
+                self.assertEqual(result.image_id, "im-explicit-env")
+                self.assertIsNone(mock_record.call_args.kwargs["profile"])
+
+    def test_explicit_name_of_a_configured_profile_records_that_profile(self, mock_record):
+        work = MagicMock(name="work-client")
+        sandbox = _sandbox("im-explicit-work")
+
+        with patch("sandbox.profiles.get_client_for_profile", return_value=work):
+            result, _ = self._capture(sandbox, (work,), {"work": work}, profile="work")
+
+        self.assertEqual(result.profile, "work")
+        self.assertEqual(mock_record.call_args.kwargs["profile"], "work")
+
+    def test_a_configured_profile_named_default_keeps_its_name(self, mock_record):
+        owner = MagicMock(name="default-profile-client")
+        self.profile_status.side_effect = lambda name: ProfileStatus(PROFILE_OK, None)
+        sandbox = _sandbox("im-configured-default")
+
+        result, _ = self._capture(sandbox, (owner,), {"default": owner})
+
+        self.assertEqual(result.profile, "default")
+        self.assertEqual(mock_record.call_args.kwargs["profile"], "default")
+
+    def test_incomplete_credentials_served_by_the_environment_do_not_keep_the_profile_name(self, mock_record):
+        # get_all_clients falls back to the environment client under a configured name whose credentials are incomplete.
+        environment = MagicMock(name="environment-client")
+        self.profile_status.side_effect = lambda name: ProfileStatus(PROFILE_CREDENTIAL_LESS, f"{name} has no token")
+        sandbox = _sandbox("im-credential-less")
+
+        _, output = self._capture(
+            sandbox, (environment,), {"legacy": environment}, terminate=True, refuse_owner_termination=True, echo=True
+        )
+
+        self.assertIsNone(mock_record.call_args.kwargs["profile"])
+        self.assertNotIn("Modal profile", output)
+        sandbox.terminate.assert_called_once()

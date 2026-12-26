@@ -338,6 +338,8 @@ def capture_sandbox_snapshot(
 ) -> SnapshotResult:
     """Flushes buffers, captures a filesystem snapshot, records it in the registry, and optionally terminates.
 
+    The recorded profile is the Modal Profile whose own credentials served the capture, or None.
+
     With `refuse_owner_termination` (the CLI sets it), `terminate` is refused before any capture when discovery
     assigned the sandbox to another Modal Profile and the environment client cannot see it.
     """
@@ -371,6 +373,12 @@ def capture_sandbox_snapshot(
                     pass
         except Exception:
             pass
+    # Keep a name only when that profile's own credentials served the capture. The environment client serves an
+    # unconfigured or credential-less name, whose label is for resolution only (ADR 0045 decision 3; ADR 0071).
+    from sandbox.profiles import has_own_client
+
+    if target_profile and not has_own_client(target_profile):
+        target_profile = discovered_profile = None
     if discovered_profile is not None:
         # Only the CLI opts in. Dashboard and Factory Host termination reach is an operator decision.
         if refuse_owner_termination and terminate and not _environment_client_sees(sandbox_id):

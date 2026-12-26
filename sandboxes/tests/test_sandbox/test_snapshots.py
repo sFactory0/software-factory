@@ -241,6 +241,7 @@ class TestSnapshotRunnerExecution(unittest.TestCase):
         self.assertIn("Docker daemon storage", output)
         self.assertIn("--vm", output)
 
+    @patch("sandbox.profiles.get_profile_status", new=MagicMock(return_value=SimpleNamespace(outcome="ok")))
     @patch("modal.Sandbox.from_id")
     def test_capture_without_profile_discovers_owning_profile_with_or_without_echo(self, mock_from_id, mock_record):
         from sandbox.snapshots import capture_sandbox_snapshot
@@ -266,6 +267,7 @@ class TestSnapshotRunnerExecution(unittest.TestCase):
                 mock_from_id.assert_any_call("sb-owned", client=owner)
                 sandbox.snapshot_filesystem.assert_called_once()
 
+    @patch("sandbox.profiles.get_profile_status", new=MagicMock(return_value=SimpleNamespace(outcome="unknown")))
     @patch("modal.Sandbox.from_id")
     def test_capture_snapshot_records_in_registry(self, mock_from_id, mock_record):
         from unittest.mock import MagicMock
@@ -299,7 +301,7 @@ class TestSnapshotRunnerExecution(unittest.TestCase):
             name="custom-name",
             ttl_days=15,
             is_vm=False,
-            profile="test-prof",
+            profile=None,
             store_name="sandbox-snapshots",
             has_t3=None,
             launch_config=SandboxLaunchConfiguration(
