@@ -48,6 +48,9 @@ from ._host_storage import (
 from ._source import checkout, validate_commit
 from ._usage_canary import verify_public_usage
 
+# Marks a refusal about the previous live release (the rollback baseline), so it is not read as the target commit.
+PREVIOUS_RELEASE_PREFIX = "Previous release checkout: "
+
 
 class DeploymentRuntime:
     """Executes Factory Host maintenance, GHCR image ensure, backend-first swap, and rollback."""
@@ -309,7 +312,8 @@ class DeploymentRuntime:
             required = (*required, "dashboard/docker-compose.stack.yml")
         missing = [rel for rel in required if not (root / rel).is_file()]
         if missing:
-            raise RuntimeError("Pinned commit missing Factory Backend files: " + ", ".join(missing))
+            prefix = PREVIOUS_RELEASE_PREFIX if rollback_baseline else ""
+            raise RuntimeError(prefix + "Pinned commit missing Factory Backend files: " + ", ".join(missing))
         script = (
             "import pathlib, sys\n"
             "sys.path.insert(0, str(pathlib.Path.cwd() / 'sandboxes'))\n"

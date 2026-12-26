@@ -11,7 +11,7 @@ from ._drift import RevisionRefused, require_running_revision
 from ._progress import (
     DeploymentProgress, ProviderWaitFailed, WaitingCheckpoint, WaitingForProvider,
 )
-from ._runtime import DeploymentRuntime
+from ._runtime import PREVIOUS_RELEASE_PREFIX, DeploymentRuntime
 from ._runtime_ops import target_fingerprints
 from ._source import validate_commit
 
@@ -263,7 +263,8 @@ def execute(deploy_id, store, *, runtime_factory=DeploymentRuntime, clock=time.m
                 previous_source = runtime.checkout(root / "previous", previous["commit"])
                 for directory, rollback_baseline in ((source, False), (previous_source, True)):
                     if not (directory / "sandboxes/sandbox/server.py").is_file():
-                        raise RuntimeError("Pinned backend deployment definition is missing.")
+                        prefix = PREVIOUS_RELEASE_PREFIX if rollback_baseline else ""
+                        raise RuntimeError(prefix + "Pinned backend deployment definition is missing.")
                     runtime.preflight_backend(directory, rollback_baseline=rollback_baseline)
                 if _supports(runtime, "ensure_images"):
                     if _supports(runtime, "require_free_space"):

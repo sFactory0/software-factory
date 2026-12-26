@@ -86,3 +86,19 @@ def test_previous_release_still_requires_the_maintenance_route(tmp_path):
 
     with pytest.raises(RuntimeError, match="Maintenance route is required"):
         _runtime().preflight_backend(root, rollback_baseline=True)
+
+
+@pytest.mark.parametrize(
+    ("rollback_baseline", "expected"),
+    (
+        (False, "Pinned commit missing Factory Backend files: sandboxes/sandbox/server.py"),
+        (True, "Previous release checkout: Pinned commit missing Factory Backend files: sandboxes/sandbox/server.py"),
+    ),
+)
+def test_refusal_names_the_checkout_that_failed(tmp_path, rollback_baseline, expected):
+    root = _release(tmp_path, omit=("sandboxes/sandbox/server.py",))
+
+    with pytest.raises(RuntimeError) as refused:
+        _runtime().preflight_backend(root, rollback_baseline=rollback_baseline)
+
+    assert str(refused.value) == expected
