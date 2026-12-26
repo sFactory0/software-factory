@@ -113,7 +113,8 @@ def fix_amended_by(root, write=True):
         name = f"{MAP_DIR}/{section}.yaml"
         path = root / name
         if not path.is_file():
-            continue  # The checker reports the missing file.
+            report.problems.append(f"{name} does not exist, so it was not checked")
+            continue
         try:
             text = path.read_bytes().decode("utf-8")
             new_text, additions, unresolved, problems = _fix_file(name, text, repository)

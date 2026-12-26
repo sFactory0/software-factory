@@ -110,6 +110,15 @@ def test_block_style_list_is_reported_and_left_as_it_is(tmp_path):
     assert (tree / RUNTIMES).read_bytes() == before
 
 
+def test_missing_section_file_is_reported_not_passed_over(tmp_path):
+    """A System Map file that does not exist is a problem for the run, not a silent pass; the other files are still fixed."""
+    tree = chain_tree(tmp_path)
+    (tree / "system-map/registries.yaml").unlink()
+    report = fix_amended_by(tree)
+    assert report.problems == ["system-map/registries.yaml does not exist, so it was not checked"]
+    assert adrs_of(tree, "modal-sandbox-runtime") == ["0070", "0080", "0090"]
+
+
 def test_command_lists_additions_then_writes_them(tmp_path, capsys):
     tree = chain_tree(tmp_path)
     assert main(["--check"], root=tree) == 1
