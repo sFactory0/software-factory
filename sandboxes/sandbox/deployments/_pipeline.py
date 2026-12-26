@@ -267,6 +267,8 @@ def execute(deploy_id, store, *, runtime_factory=DeploymentRuntime, clock=time.m
                 previous_source = runtime.checkout(root / "previous", previous["commit"])
                 for directory, rollback_baseline in ((source, False), (previous_source, True)):
                     if not (directory / "sandboxes/sandbox/server.py").is_file():
+                        if rollback_baseline:
+                            raise RuntimeError("Previous release checkout is missing the backend deployment definition.")
                         raise RuntimeError("Pinned backend deployment definition is missing.")
                     runtime.preflight_backend(directory, rollback_baseline=rollback_baseline)
                 if _supports(runtime, "ensure_images"):

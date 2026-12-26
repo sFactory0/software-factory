@@ -309,6 +309,8 @@ class DeploymentRuntime:
             required = (*required, "dashboard/docker-compose.stack.yml")
         missing = [rel for rel in required if not (root / rel).is_file()]
         if missing:
+            if rollback_baseline:
+                raise RuntimeError("Previous release checkout is missing Factory Backend files: " + ", ".join(missing))
             raise RuntimeError("Pinned commit missing Factory Backend files: " + ", ".join(missing))
         script = (
             "import pathlib, sys\n"
