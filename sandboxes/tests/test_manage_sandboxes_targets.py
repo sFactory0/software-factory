@@ -24,6 +24,8 @@ from sandbox.lifecycle import probe_sandbox_by_id, terminate_sandbox
 from sandbox.profiles import load_profiles_config, parse_modal_tokens_data
 from scripts.manage_sandboxes import main as manage_main
 
+PROFILES_LINE = "Profiles: active profile 'alpha' only; not queried: beta. Pass --profile all to list every profile."
+
 
 def _row(object_id, name=None, running=True):
     return {
@@ -357,7 +359,7 @@ def test_text_terminate_keep_and_refusal_name_the_profiles_queried_and_left_out(
     _, out, err, _ = _run(argv, listing=listing, terminated=terminated)
     text = out + err
 
-    assert "Profiles: active profile 'alpha' only; not queried: beta. Pass --profile all to list every profile." in text
+    assert PROFILES_LINE in text.splitlines()
 
 
 # Subprocess checks (#871). The Modal SDK reads its configuration when `modal` is imported, so a malformed file fails
