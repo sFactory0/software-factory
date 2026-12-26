@@ -1,12 +1,14 @@
 import type { SignInEligibilityView } from "@/lib/launch-sign-in-preview";
 import { PROVIDER_UI_LIST, type ProviderId } from "@/lib/provider-ui";
 import { LaunchAccountPicker } from "@/components/sign-ins/launch-account-picker";
-import { automaticLaunchChoice, type LaunchSignInChoice } from "@/lib/sign-ins/launch-accounts";
+import { automaticLaunchChoice, hasNoSavedSignIn, type LaunchSignInChoice } from "@/lib/sign-ins/launch-accounts";
 
 /**
- * The launch form's Sign-in choice for every Provider. Automatic is the default: the launch leases the first eligible
- * account, and a Provider with none launches for manual sign-in with the reason in its launch log. Select accounts
- * leases each checked account in its own provider instance; the first checked account is the sandbox default.
+ * The launch form's Sign-in choice for each Provider with a saved Sign-in. Automatic is the default: the launch leases the
+ * first eligible account, and a Provider with none launches for manual sign-in with the reason in its launch log. Select
+ * accounts leases each checked account in its own provider instance; the first checked account is the sandbox default.
+ * A Provider with no saved Sign-in has no row, and the section is left out once no row remains. While the eligibility
+ * read is pending or has failed, every Provider keeps its row.
  */
 export function LaunchSignInPreview({
   view,
@@ -25,6 +27,9 @@ export function LaunchSignInPreview({
   onRefresh: () => void;
 }) {
   const pendingLabel = view.error ? "Sign-ins unavailable" : "Checking Sign-ins…";
+  const answered = !view.loading && !view.error;
+  const rows = PROVIDER_UI_LIST.filter((entry) => !answered || !hasNoSavedSignIn(view.byProvider, entry.id));
+  if (rows.length === 0) return null;
   return (
     <section aria-label="Sign-ins for this sandbox" className="space-y-3 rounded-xl border border-hairline bg-surface-soft p-3 text-xs">
       <div className="flex items-center justify-between gap-2">
@@ -44,12 +49,11 @@ export function LaunchSignInPreview({
             {view.error} Refresh sign-ins before launching.
           </p>
         )}
-        {PROVIDER_UI_LIST.map((entry) => (
+        {rows.map((entry) => (
           <LaunchAccountPicker
             key={entry.id}
             id={`launch-sign-in-${entry.id}`}
             label={`${entry.tabLabel} Sign-in`}
-            providerTitle={entry.tabLabel}
             entries={view.loading || view.error ? null : (view.byProvider[entry.id] ?? [])}
             pendingLabel={pendingLabel}
             choice={choices[entry.id] ?? automaticLaunchChoice()}
