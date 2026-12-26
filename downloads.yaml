@@ -258,6 +258,9 @@ registries:
   - id: astral
     host: astral.sh
     used_by: [sandbox-image]
+  # No image downloads from this host any more. Runtime calls use it: the quota ping and key checks run in the
+  # Factory Backend (sandboxes/sandbox/quotas/_opencode.py:18, sandboxes/sandbox/opencode/_usage.py:10), and sandboxes
+  # reach it through the OpenShell policy (sandboxes/shared/openshell-policy.yaml:62-63).
   - id: opencode
     host: opencode.ai
-    used_by: []
+    used_by: [factory-backend, sandbox-runtime]
