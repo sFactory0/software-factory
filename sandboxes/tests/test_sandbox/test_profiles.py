@@ -4,10 +4,12 @@ import json
 import os
 from pathlib import Path
 import tempfile
+from types import SimpleNamespace
 import unittest
 from unittest.mock import MagicMock, patch
 
 from sandbox.profiles import (
+    _CLIENT_CACHE,
     clear_client_cache,
     get_active_profile_name,
     get_all_clients,
@@ -206,3 +208,90 @@ token_secret = "as-2"
             dev_prof = next(p for p in available if p["name"] == "dev")
             self.assertTrue(dev_prof["active"])
             self.assertNotIn("token_id", dev_prof)
+
+    @staticmethod
+    def _write_team_file(path, token):
+        path.write_text(f'[team]\ntoken_id = "ak-{token}"\ntoken_secret = "as-{token}"\n', encoding="utf-8")
+
+    @patch("modal.Client.from_credentials")
+    @patch("modal.Client.from_env")
+    def test_a_name_that_later_gains_credentials_gets_its_client(self, mock_from_env, mock_from_credentials):
+        environment_client = MagicMock(name="environment")
+        credentialed_client = MagicMock(name="credentialed")
+        mock_from_env.return_value = environment_client
+        mock_from_credentials.return_value = credentialed_client
+        with tempfile.TemporaryDirectory() as td:
+            toml_path = Path(td) / ".modal.toml"
+            toml_path.write_text('[other]\ntoken_id = "ak-other"\ntoken_secret = "as-other"\n', encoding="utf-8")
+            self.assertIs(get_client_for_profile("late", toml_path), environment_client)
+
+            toml_path.write_text(
+                '[other]\ntoken_id = "ak-other"\ntoken_secret = "as-other"\n\n'
+                '[late]\ntoken_id = "ak-late"\ntoken_secret = "as-late"\n',
+                encoding="utf-8",
+            )
+            self.assertIs(get_client_for_profile("late", toml_path), credentialed_client)
+        mock_from_credentials.assert_called_once_with("ak-late", "as-late")
+
+    @patch("modal.Client.from_env")
+    def test_a_name_without_credentials_falls_back_uncached_on_every_call(self, mock_from_env):
+        with tempfile.TemporaryDirectory() as td:
+            toml_path = Path(td) / ".modal.toml"
+            toml_path.write_text(
+                '[team]\ntoken_id = "ak-team"\ntoken_secret = "as-team"\n\n[legacy]\ntoken_id = "ak-legacy"\n',
+                encoding="utf-8",
+            )
+            for name in ("legacy", "ghost"):
+                with self.subTest(name=name):
+                    first, second = MagicMock(name="first"), MagicMock(name="second")
+                    mock_from_env.side_effect = [first, second]
+                    self.assertIs(get_client_for_profile(name, toml_path), first)
+                    self.assertIs(get_client_for_profile(name, toml_path), second)
+                    self.assertEqual(_CLIENT_CACHE, {})
+
+    @patch("modal.Client.from_credentials")
+    def test_one_profile_name_in_two_config_files_yields_each_files_client(self, mock_from_credentials):
+        mock_from_credentials.side_effect = lambda token_id, token_secret: SimpleNamespace(token_id=token_id)
+        with tempfile.TemporaryDirectory() as td:
+            first, second = Path(td) / "first.toml", Path(td) / "second.toml"
+            self._write_team_file(first, "first")
+            self._write_team_file(second, "second")
+            self.assertEqual(get_client_for_profile("team", first).token_id, "ak-first")
+            self.assertEqual(get_client_for_profile("team", second).token_id, "ak-second")
+            self.assertEqual(get_client_for_profile("team", first).token_id, "ak-first")
+
+    @patch("modal.Client.from_env")
+    @patch("modal.Client.from_credentials")
+    def test_a_name_absent_from_a_config_file_gets_the_environment_client(self, mock_from_credentials, mock_from_env):
+        environment_client = MagicMock(name="environment")
+        mock_from_env.return_value = environment_client
+        mock_from_credentials.return_value = MagicMock(name="first-file")
+        with tempfile.TemporaryDirectory() as td:
+            first, other = Path(td) / "first.toml", Path(td) / "other.toml"
+            self._write_team_file(first, "first")
+            other.write_text('[other]\ntoken_id = "ak-other"\ntoken_secret = "as-other"\n', encoding="utf-8")
+            get_client_for_profile("team", first)
+            self.assertIs(get_client_for_profile("team", other), environment_client)
+
+    @patch("modal.Client.from_credentials")
+    def test_the_default_config_file_is_keyed_by_its_path(self, mock_from_credentials):
+        mock_from_credentials.side_effect = lambda token_id, token_secret: SimpleNamespace(token_id=token_id)
+        with tempfile.TemporaryDirectory() as td:
+            first, second = Path(td) / "first.toml", Path(td) / "second.toml"
+            self._write_team_file(first, "first")
+            self._write_team_file(second, "second")
+            # FACTORY_BACKEND_LOCAL=0 keeps the default source a file, whatever the operator's host environment.
+            with patch.dict(os.environ, {"MODAL_CONFIG_PATH": str(first), "FACTORY_BACKEND_LOCAL": "0"}):
+                self.assertEqual(get_client_for_profile("team").token_id, "ak-first")
+            with patch.dict(os.environ, {"MODAL_CONFIG_PATH": str(second), "FACTORY_BACKEND_LOCAL": "0"}):
+                self.assertEqual(get_client_for_profile("team").token_id, "ak-second")
+
+    @patch("modal.Client.from_env")
+    def test_the_default_target_keeps_the_environment_client_cached(self, mock_from_env):
+        environment_client = MagicMock(name="environment")
+        mock_from_env.return_value = environment_client
+        with tempfile.TemporaryDirectory() as td:
+            missing = Path(td) / "absent.toml"
+            self.assertIs(get_client_for_profile(None, missing), environment_client)
+            self.assertIs(get_client_for_profile(None, missing), environment_client)
+        mock_from_env.assert_called_once()
