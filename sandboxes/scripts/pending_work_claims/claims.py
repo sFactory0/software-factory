@@ -1,4 +1,4 @@
-"""Claim the newest free pending-work items, or named items, under the sandbox claim lock.
+"""Claim the newest or oldest free pending-work items, or named items, under the sandbox claim lock.
 
 A claim writes the label first and the claim comment second. A failed step undoes the group's
 writes; if the undo itself fails, the label stays on, so the item stays held.
@@ -15,6 +15,7 @@ from .github import GhClient, check_named
 from .locks import LOCK_POLL_SECONDS, LOCK_WAIT_SECONDS, exclusive_lock
 from .model import (
     CLAIM_LABEL,
+    ORDERINGS,
     READY_LABEL,
     SELECTIONS,
     USAGE,
@@ -35,16 +36,19 @@ def walk(
     count: int | None = None,
     claimed_at: datetime,
     lock_path: Path,
+    order: str = "newest",
     dry_run: bool = False,
     wait_seconds: float = LOCK_WAIT_SECONDS,
     poll_seconds: float = LOCK_POLL_SECONDS,
 ) -> dict[str, Any]:
-    """Claim the newest `count` (default 1) free work items. Claimed items take no slot; held items are reported only.
+    """Claim the `order`-first `count` (default 1) free work items. Claimed items take no slot; held items are reported only.
 
-    Selecting Live Verification Issues claims every free one, so it takes no `count`.
+    `order` is `newest` (default) or `oldest`. Selecting Live Verification Issues claims every free one, so it takes no `count`.
     """
     if select not in SELECTIONS:
         raise UsageError(f"--select must be one of {', '.join(SELECTIONS)}")
+    if order not in ORDERINGS:
+        raise UsageError(f"--order must be one of {', '.join(ORDERINGS)}")
     if select == VERIFICATION_LABEL:
         if count is not None:
             raise UsageError(f"--select {VERIFICATION_LABEL} claims every free item; it takes no --count")
@@ -56,7 +60,11 @@ def walk(
     with lock:
         items = gh.open_items()
         by_number = {item.number: item for item in items}
-        eligible = sorted((item for item in items if _eligible(item, select)), key=lambda row: row.created_at, reverse=True)
+        eligible = sorted(
+            (item for item in items if _eligible(item, select)),
+            key=lambda row: row.created_at,
+            reverse=order == "newest",
+        )
         held = [item.number for item in eligible if item.has_claim()]
         claimed: list[dict[str, Any]] = []
         failed: list[dict[str, Any]] = []
@@ -78,7 +86,15 @@ def walk(
                     continue
             claimed.append(_summary(item, members[1:]))
             taken.update(member.number for member in members)
-    return {"select": select, "count": count, "dry_run": dry_run, "claimed": claimed, "held": held, "failed": failed}
+    return {
+        "select": select,
+        "count": count,
+        "order": order,
+        "dry_run": dry_run,
+        "claimed": claimed,
+        "held": held,
+        "failed": failed,
+    }
 
 
 def claim_named(

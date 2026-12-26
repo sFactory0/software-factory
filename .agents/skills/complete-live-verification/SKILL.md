@@ -60,7 +60,7 @@ flowchart TD
 
 ## 5. File failures and decisions
 
-- **Bugs.** For each failed check or other bug, use [`create-issue`](../create-issue/SKILL.md) to publish a `ready-for-agent` [bug issue](../../../docs/agents/pending-work.md#bugs-found-during-the-run), or update the matching one, and set a failed task `blocked` by it. Write no fix.
+- **Bugs.** For each failed check, use [`create-issue`](../create-issue/SKILL.md) to publish one individual `ready-for-agent` [bug issue](../../../docs/agents/pending-work.md#bugs-found-during-the-run), or reuse the matching one, and set the task `blocked` with `Blocker: #<bug>`. For any other defect, apply the shared [bug-filing gate](../../../docs/agents/pending-work.md#bugs-found-during-the-run). Write no fix.
 - **Decisions.** Publish at most one [pending decision issue](../../../docs/agents/pending-work.md#pending-question-issues) for the run's new operator decisions, labeled `blocked` and `needs-decision`.
 - **Blockers.** Record the missing prerequisite, required operator action and retry condition on the task.
 
