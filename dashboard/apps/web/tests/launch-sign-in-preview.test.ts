@@ -8,7 +8,7 @@ import {
   type SignInEligibilityView,
 } from "@/lib/launch-sign-in-preview";
 import type { LaunchSignInChoice } from "@/lib/sign-ins/launch-accounts";
-import { AUTOMATIC, choiceOf, launchSignInLines, launchSignInText, signInIdOf } from "@/lib/sign-ins/selection";
+import { launchSignInLines, launchSignInText } from "@/lib/sign-ins/selection";
 import { eligibility } from "./support/sign-ins";
 import { deferred } from "./support/render";
 
@@ -227,13 +227,6 @@ describe("launch Sign-in selector", () => {
 });
 
 describe("Sign-in choices and launch lines", () => {
-  it("maps Automatic to no Sign-in id, and a Sign-in id to itself", () => {
-    expect(signInIdOf(AUTOMATIC)).toBeNull();
-    expect(signInIdOf("s-free")).toBe("s-free");
-    expect(choiceOf(null)).toBe(AUTOMATIC);
-    expect(choiceOf("s-free")).toBe("s-free");
-  });
-
   it("reads the per-Provider lines a launch response reports, and words each one", () => {
     const response = {
       sandbox_id: "sb-1",

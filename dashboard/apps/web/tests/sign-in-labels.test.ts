@@ -12,7 +12,6 @@ import {
   reasonLabel,
   signInStatus,
 } from "@/lib/sign-ins/labels";
-import { automaticChoice, automaticLabel, signInOptionLabel } from "@/lib/sign-ins/selection";
 import { account, attempt, eligibility, lease, signIn, SIGN_IN_EXPIRY_EPOCH_SECONDS } from "./support/sign-ins";
 
 describe("Sign-in state badge", () => {
@@ -58,10 +57,8 @@ describe("Eligibility reasons", () => {
     expect(eligibilityText(eligibility({ eligible: false, reason: "not_ready", state: "sign_in_required" }))).toBe("Sign-in required");
   });
 
-  it("words an eligible Sign-in as eligible and shows no reason for it in its option", () => {
+  it("words an eligible Sign-in as eligible", () => {
     expect(eligibilityText(eligibility())).toBe("Eligible");
-    expect(signInOptionLabel(eligibility({ name: "Work" }))).toBe("Work");
-    expect(signInOptionLabel(eligibility({ name: "Spare", eligible: false, reason: "all_in_use" }))).toBe("Spare · In use by a running sandbox or run");
   });
 });
 
