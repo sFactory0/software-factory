@@ -52,11 +52,11 @@ def refuse_unwritten_fingerprint_changes(
     """Refuses a changed deployer marker that no deployment at `commit` would carry to Vercel (issue #977).
 
     The marker reaches Vercel only as a project variable written with a deployment, and that write comes before the
-    deployment it names. A call that submits nothing for the deployer at `commit` must keep the marker saved there, so
-    a different marker, or an absent saved one, is refused before any write or save. A FAILED release counts as held,
-    because its marker was written before its deployment failed. deploy uploads such a release again with its marker
-    instead of keeping it, so it never reaches this check. Other kinds, a call without a deployer marker, and a commit
-    with no saved deployer release or uncertain attempt are not refused.
+    deployment it names. A call that submits nothing for the deployer must keep the marker held at this commit, so a
+    different marker, or an absent held one, is refused before any write or save. A FAILED release is held at this
+    commit like any other saved release. deploy uploads a FAILED release again with its marker instead of keeping it,
+    so it never reaches this check. Other kinds, a call without a deployer marker, and a commit with no held deployer
+    release or uncertain attempt are not refused.
     """
     kind = _VERCEL_MARKER_KIND
     if kind not in kinds or kind not in provided or not isinstance(previous, Mapping):
@@ -74,7 +74,9 @@ def refuse_unwritten_fingerprint_changes(
 def _held_at(previous: Mapping[str, Any], kind: str, commit: str) -> bool:
     """Whether the saved state holds this kind's release, in any state, or its uncertain attempt at `commit`.
 
-    Each of them has already written its marker to Vercel, so a changed marker would disagree with the project variable.
+    The held marker is the one Vercel is expected to carry at this commit. A deploy wrote it to the project variable
+    before the deployment or attempt it saved. A record saved the marker its caller supplied for an existing deployment,
+    and wrote nothing. A different marker would be saved without a write, so the caller refuses it.
     """
     deployments = previous.get("deployments") if isinstance(previous.get("deployments"), dict) else {}
     attempts = previous.get("submission_attempts") if isinstance(previous.get("submission_attempts"), dict) else {}

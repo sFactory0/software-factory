@@ -278,7 +278,7 @@ def test_a_changed_marker_for_an_uncertain_attempt_found_as_a_failed_deployment_
     assert (list(events), saved_row(tmp_path)) == before
 
 
-def test_an_uncertain_attempt_at_another_commit_does_not_refuse_a_changed_marker_at_this_commit(tmp_path):
+def test_a_recovered_deploy_uploads_a_changed_marker_after_an_uncertain_attempt_at_another_commit(tmp_path):
     events: list = []
     service, _transport, source = make_service(
         tmp_path, events, upload_errors={"prj-deployer": RuntimeError("the Vercel CLI timed out")},
@@ -287,7 +287,8 @@ def test_an_uncertain_attempt_at_another_commit_does_not_refuse_a_changed_marker
         service.deploy(OTHER, kinds=["deployer"], input_fingerprints={"deployer": MARKER})
     source.errors.clear()
 
-    # The operator's recovery uploads COMMIT; the attempt at OTHER is not a held release at this commit.
+    # The recovery uploads COMMIT, which submits a deployment, so the held rule is never evaluated on this path. The
+    # test pins that the changed marker is written with the new deployment and that the attempt at OTHER is cleared.
     saved = service.deploy(COMMIT, kinds=["deployer"], input_fingerprints={"deployer": CHANGED}, recover=True)
 
     assert fingerprint_events_and_deploys(events)[-2:] == [
@@ -397,13 +398,15 @@ def test_a_record_refuses_a_changed_marker_after_an_uncertain_attempt_at_the_sam
     assert (len(transport.calls), saved_row(tmp_path)) == before
 
 
-def test_a_record_after_an_uncertain_attempt_at_another_commit_saves_a_changed_marker_as_before(tmp_path):
+def test_an_uncertain_attempt_at_another_commit_does_not_refuse_a_changed_marker_at_this_commit(tmp_path):
     service, transport, _events = uncertain_deployer_attempt(tmp_path, commit=OTHER)
     transport.rows = {project: [production_row(project, COMMIT)] for project in ("prj-dashboard", "prj-deployer")}
 
     recorded = service.record(COMMIT, input_fingerprints={"deployer": CHANGED})
 
     assert recorded["data"]["input_fingerprints"] == {"deployer": CHANGED}
+    # The attempt at OTHER is not held at COMMIT, so record keeps it rather than clearing it.
+    assert recorded["data"]["submission_attempts"]["deployer"]["commit"] == OTHER
 
 
 def test_a_record_with_the_same_marker_after_an_uncertain_attempt_records_the_found_deployment(tmp_path):
