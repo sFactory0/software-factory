@@ -41,7 +41,7 @@ def _run(argv, listing=(), terminated=()):
 
 @pytest.fixture
 def unloadable_profiles():
-    with patch("sandbox.lifecycle.load_profiles_config", side_effect=RuntimeError("profiles file unreadable")):
+    with patch("sandbox._sandbox_lookup.load_profiles_config", side_effect=RuntimeError("profiles file unreadable")):
         yield
 
 
@@ -211,7 +211,7 @@ def test_terminate_with_an_unreadable_profile_list_fails_by_name_and_checks_no_h
     unreadable = RuntimeError("profiles file unreadable")
     with patch("sandbox.profiles._stored_profiles", return_value=None), \
             patch("sandbox.profiles.load_profiles_config", side_effect=unreadable), \
-            patch("sandbox.lifecycle.load_profiles_config", side_effect=unreadable), \
+            patch("sandbox._sandbox_lookup.load_profiles_config", side_effect=unreadable), \
             patch("modal.Sandbox.from_id") as from_id:
         result = terminate_sandbox("sb-listed")
 
