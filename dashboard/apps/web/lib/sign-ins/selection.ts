@@ -1,31 +1,10 @@
 import { z } from "zod";
 import { providerLabel } from "@/lib/provider-ui";
 import { reasonLabel } from "./labels";
-import { LaunchSignInLineSchema, type EligibilitySignIn, type LaunchSignInLine } from "./types";
+import { LaunchSignInLineSchema, type LaunchSignInLine } from "./types";
 
-/** The choice a launch form holds for one Provider: Automatic, or one Sign-in id (spec section 15). */
+/** The `automatic` selection a launch sends for one Provider: one lease from its first eligible Sign-in (ADR 0214). */
 export const AUTOMATIC = "automatic";
-export type SignInChoice = string;
-
-/** The Sign-in Automatic leases now: the first eligible one, in the backend's primary order. */
-export function automaticChoice(entries: readonly EligibilitySignIn[]): EligibilitySignIn | null {
-  return entries.find((entry) => entry.eligible) ?? null;
-}
-
-/** The Automatic option's text: names the Sign-in it would lease now, or says none is eligible. */
-export function automaticLabel(entries: readonly EligibilitySignIn[]): string {
-  const first = automaticChoice(entries);
-  return first ? `Automatic (${first.name})` : "Automatic (no Sign-in is eligible now)";
-}
-
-/** One Sign-in option's text: its name when eligible, its name and reason when it is not. */
-export function signInOptionLabel(entry: EligibilitySignIn): string {
-  return entry.eligible ? entry.name : `${entry.name} · ${reasonLabel(entry.reason, entry.state)}`;
-}
-
-/** A stored model selection's Sign-in: a null `sign_in_id` is Automatic. */
-export const choiceOf = (signInId: string | null | undefined): SignInChoice => signInId ?? AUTOMATIC;
-export const signInIdOf = (choice: SignInChoice): string | null => (choice === AUTOMATIC ? null : choice);
 
 const LaunchResponseSignInsSchema = z.object({ sign_ins: z.array(LaunchSignInLineSchema).default([]) });
 
