@@ -39,6 +39,10 @@ SNAPSHOT_DICT_NAME = "sandbox-snapshots"
 LOCAL_REGISTRY_FILE = Path.home() / ".modal" / "sandbox-snapshots.json"
 
 
+class SnapshotOwnerTerminationError(ValueError):
+    """Refuses to terminate a sandbox owned by another Modal profile that the environment client cannot see."""
+
+
 @dataclass(frozen=True)
 class SnapshotResult:
     sandbox_id: str
@@ -305,6 +309,19 @@ def _require_sandbox_launch_config(
     return parsed
 
 
+def _environment_client_sees(sandbox_id: str) -> bool:
+    """Whether the environment client, the default client termination used before discovery, sees the sandbox.
+
+    Visibility decides ownership: a sandbox is visible to one workspace only. A configured profile name does not,
+    because the active profile is often the environment's own workspace.
+    """
+    try:
+        modal.Sandbox.from_id(sandbox_id).poll()
+    except Exception:
+        return False
+    return True
+
+
 def capture_sandbox_snapshot(
     sandbox_id: str,
     ttl_days: int = 30,
@@ -324,6 +341,7 @@ def capture_sandbox_snapshot(
 
     target_client = client
     target_profile = profile
+    discovered_profile: str | None = None
     if target_client is None and target_profile:
         try:
             from sandbox.profiles import get_client_for_profile
@@ -341,11 +359,22 @@ def capture_sandbox_snapshot(
                     sb_probe.poll()
                     target_client = cli
                     target_profile = prof_name
+                    discovered_profile = prof_name
                     break
                 except Exception:
                     pass
         except Exception:
             pass
+    if discovered_profile is not None:
+        if terminate and not _environment_client_sees(sandbox_id):
+            raise SnapshotOwnerTerminationError(
+                f"Sandbox {sandbox_id} is owned by Modal profile '{discovered_profile}' and is not visible to the "
+                "environment client. Nothing was captured and nothing was terminated: termination of a sandbox owned "
+                "by another profile is reserved to the operator (ADR 0238). Snapshot it without termination, or ask "
+                "the operator to terminate it."
+            )
+        if echo:
+            print(f"🔎 Sandbox {sandbox_id} belongs to Modal profile '{discovered_profile}'; capturing through it.")
 
     sandbox = (
         modal.Sandbox.from_id(sandbox_id, client=target_client)
