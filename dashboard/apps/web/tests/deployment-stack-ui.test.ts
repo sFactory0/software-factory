@@ -359,6 +359,10 @@ describe("Deployment Stack panel", () => {
     expect(onRefresh).toHaveBeenCalledOnce();
     // The deploy button stays available for an explicit supersede via confirmation.
     expect(control(markup, DEPLOYMENT_STACK_DEPLOY_BUTTON_ID)).not.toContain('disabled=""');
+    expect(markup).toContain("supersedes this waiting run");
+    const confirming = html(panel(status({ latest_run: waiting }), { confirming: true }));
+    expect(confirming).toContain("explicitly supersedes the waiting run");
+    expect(control(confirming, DEPLOYMENT_STACK_CONFIRM_BUTTON_ID)).not.toContain('disabled=""');
   });
 
   it("shows a waiting deployment checkpoint with Refresh deployment status and pending/error states", () => {
@@ -386,8 +390,26 @@ describe("Deployment Stack panel", () => {
     expect(control(refreshing, DEPLOYMENT_STACK_REFRESH_BUTTON_ID)).toContain('disabled=""');
     expect(refreshing).toContain("Refreshing…");
 
+    // A verified host stack leaves no supersede: the deploy and confirm controls stay disabled, with no supersede copy.
+    expect(control(markup, DEPLOYMENT_STACK_DEPLOY_BUTTON_ID)).toContain('disabled=""');
+    expect(markup).not.toMatch(/supersed/i);
+    expect(markup).toContain("new deploy is unavailable until Refresh finishes this run");
     const confirming = html(panel(status({ latest_run: waiting }), { confirming: true }));
-    expect(confirming).toContain("supersedes the waiting run");
+    expect(control(confirming, DEPLOYMENT_STACK_CONFIRM_BUTTON_ID)).toContain('disabled=""');
+    expect(confirming).not.toMatch(/supersed/i);
+  });
+
+  it("offers no supersede when only the saved checkpoint records a verified host stack", () => {
+    const waiting = run({
+      status: "waiting",
+      host_verified: false,
+      vercel_verified: false,
+      waiting_checkpoint: checkpoint({ wait_kind: "deployment", host_verified: true, workflow_run_id: null }),
+    });
+    const markup = html(panel(status({ latest_run: waiting })));
+    expect(control(markup, DEPLOYMENT_STACK_DEPLOY_BUTTON_ID)).toContain('disabled=""');
+    expect(markup).not.toMatch(/supersed/i);
+    expect(markup).toContain("new deploy is unavailable until Refresh finishes this run");
   });
 
   it("shows server error detail and retries a failed initial load", () => {

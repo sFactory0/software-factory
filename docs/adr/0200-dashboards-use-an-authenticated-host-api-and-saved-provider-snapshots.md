@@ -89,3 +89,7 @@ The Preview Factory's Vercel alias is `sf-factory-preview.vercel.app`, not `prev
 ## Amendment (2026-12-25): the deployer-web image is retired and dashboard-web leaves the release gate
 
 The Official Release manifest is now the 7 required images: five GHCR stack images (`factory-backend`, `t3-host`, `resources-web`, `deployment-backend-api`, `deployment-backend-worker`) and the two Docker Hub environment variants. `deployer-web` is retired: its CI job, `dashboard-deployer/Dockerfile`, Core Deployment Stack gate and manifest entry are removed, and the Deployment Dashboard releases to Vercel from source. `dashboard-web` is still published by CI for the Installed Local Factory ([ADR 0209](0209-installed-local-factory-on-linux.md)), but it is no longer a manifest entry or a Core Factory Stack gate. This supersedes the earlier "9 images" and "dashboard-web for Staging Factory" statements: no Staging compose service consumes that image.
+
+## Amendment (2026-12-26, #971): host-verified Core Deployment Stack waits refuse supersede
+
+The waiting-checkpoint paragraph of the 2026-12-20 amendment is narrowed for a Core Deployment Stack run whose Factory Host stack is verified: any new start, including explicit supersede, is refused with `409`, the saved Vercel checkpoint is unchanged, and **Refresh deployment status** is the only continuation. Build-waiting runs keep explicit supersede. See the [ADR 0215](0215-one-click-deploys-the-whole-factory-stack.md) 2026-12-26 amendment.
