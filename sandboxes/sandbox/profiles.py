@@ -344,6 +344,17 @@ def get_profile_status(
     return ProfileStatus(PROFILE_OK, None)
 
 
+def has_own_client(profile_name: str) -> bool:
+    """Whether the named profile's own credentials build its client, never the environment client's fallback.
+
+    An unreadable configuration counts as no: the caller then records no profile rather than one it cannot verify.
+    """
+    try:
+        return get_profile_status(profile_name).outcome == PROFILE_OK
+    except Exception:
+        return False
+
+
 def clear_client_cache() -> None:
     """Clears cached modal.Client instances."""
     _CLIENT_CACHE.clear()
