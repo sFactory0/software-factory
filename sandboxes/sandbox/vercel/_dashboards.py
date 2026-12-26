@@ -25,7 +25,8 @@ from sandbox.provider_snapshots import ProviderSnapshotStore
 from sandbox.vercel._client import VercelApi, VercelApiError
 from sandbox.vercel._service import VercelError
 from sandbox.vercel._markers import (
-    ALL_DASHBOARD_KINDS, INPUT_FINGERPRINTS_KEY, saved_input_fingerprints, validated_input_fingerprints,
+    ALL_DASHBOARD_KINDS, INPUT_FINGERPRINTS_KEY, refuse_unwritten_fingerprint_changes, saved_input_fingerprints,
+    validated_input_fingerprints,
 )
 from sandbox.vercel._source import VercelCliSource
 from sandbox.vercel._source_store import SourceArchiveStore, release_exporter
@@ -196,6 +197,7 @@ class VercelDashboardsService:
                     )
                 attempts.pop(kind, None)
             to_upload.append(kind)
+        refuse_unwritten_fingerprint_changes(previous, provided_markers, clean, set(selected) - set(to_upload))
         for kind in to_upload:
             if kind not in provided_markers:
                 markers.pop(kind, None)
@@ -277,6 +279,8 @@ class VercelDashboardsService:
             raise VercelError("Vercel is not connected. Sign in under Settings → Connections first.", status=401)
         ids = _configured_projects(self.env)
         api = self.api_factory(self.token(), team_id=connection.get("team_id"))
+        previous = self.status().get("data")
+        refuse_unwritten_fingerprint_changes(previous, provided_markers, clean, ids)
         deployments: dict[str, Any] = {}
         try:
             for kind, project_id in ids.items():
@@ -290,7 +294,6 @@ class VercelDashboardsService:
                 deployments[kind] = _deployment_from_row(found)
         except VercelApiError as exc:
             raise VercelError(str(exc), status=exc.status or 502) from None
-        previous = self.status().get("data")
         attempts = _attempts(previous if isinstance(previous, dict) else {})
         for kind in deployments:
             attempt = attempts.get(kind)
