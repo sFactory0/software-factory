@@ -2,6 +2,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import {
   mergeOrchestrationServer,
   mergeOrchestrationYamlServer,
+  standaloneOrchestrationFromServer,
   type OrchestrationDraftState,
 } from "@/components/settings/settings-drafts";
 import { saveAgentConfigSections, saveAgentConfigYaml, validateAgentConfigYaml } from "@/lib/agent-config";
@@ -142,5 +143,15 @@ describe("Orchestration saves send the built-in catalog base", () => {
     expect(calls[0]?.url).toBe("/api/agent-config/validate");
     expect(calls[0]?.body.base_writing_hash).toBe("H0");
     expect(calls[0]?.body.yaml).toBe("models: {}");
+  });
+});
+
+describe("A standalone reload replaces the document and its catalog base together (ADR 0235 decision 2)", () => {
+  it("a second load takes the second response's document and base, not the first load's", () => {
+    const firstLoad = standaloneOrchestrationFromServer(BEFORE, "H0");
+    const secondLoad = standaloneOrchestrationFromServer(AFTER, "H1");
+
+    expect(firstLoad.writingBase).toBe("H0");
+    expect(secondLoad).toEqual({ document: AFTER, writingBase: "H1" });
   });
 });
