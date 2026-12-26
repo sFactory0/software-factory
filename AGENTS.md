@@ -26,6 +26,7 @@ The subsystems (Sandbox Engine, Factory Dashboard, Deployment Backend, Deploymen
 - Final message: name each on-demand check that ran with its result and time, and copy the run's `On-demand tests:` line. When none ran, say `On-demand tests: none (0s).` If selection widened to a subsystem or every check, say why.
 - `pytest -n 0 sandboxes/tests/test_standards.py`: a focused serial Python run. Root `pytest` covers the sandbox Python suite only.
 - `python -m sandbox.docgen --check`: generated blocks match their registries. Change the registry, then run `python -m sandbox.docgen`.
+- System Map amendments: `python -m sandboxes.tests.system_map_validator.fixer --check` lists the amending ADRs that entries must cite; run it without `--check` to append them. On demand only, not a Developer Check.
 - `modal-sandbox doctor credentials`: credential names and set or unset states, never values.
 - `modal-sandbox --testing --repo software-factory` (target `${GH_ORG_NAME}/software-factory`): live sandbox check. Terminate the test sandboxes this run launched, right after it.
 - Update [`readme.md`](readme.md) when CLI commands or flags, environment variables, subsystem structure, repository URLs or setup steps change, and [`docs/guides/cli.md`](docs/guides/cli.md) when CLI options change. Re-test each command you changed.
