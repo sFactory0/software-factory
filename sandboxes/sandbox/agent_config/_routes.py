@@ -15,7 +15,7 @@ router = APIRouter(prefix="/api/agent-config", tags=["agent-config"])
 class YamlDocument(BaseModel):
     model_config = ConfigDict(extra="forbid")
     yaml: str
-    # The writing_base_hash the editor loaded. A full-catalog save from an older view would hide new built-in entries.
+    # The writing_base_hash the editor loaded. A catalog save from an older view would hide built-ins or overwrite a newer delta.
     base_writing_hash: str | None = None
 
 
@@ -69,7 +69,7 @@ def _response(document, sections):
         "default_section_yaml": {name: yaml_text({name: value}) for name, value in defaults.items()},
         # Built-in writing entries the one-time migration brought back; the dashboard shows a notice until the next models save.
         "models_reappeared": store.get_models_reappeared(),
-        # Sent back on a full-catalog save so a stale view is refused (409) instead of hiding a new built-in entry.
+        # Sent back on a Writing Model catalog save so a stale view is refused (409) instead of hiding or overwriting entries.
         "writing_base_hash": store.get_writing_base_hash(),
         # Stored additions that a later Built-in Default made built-in; the merge turns each into an override.
         "writing_shadowed_additions": store.get_shadowed_writing_additions(),
@@ -88,18 +88,21 @@ def _is_full_catalog(sections: dict) -> bool:
 
 
 def _refuse_stale_catalog(base_writing_hash: str | None) -> None:
-    """A full catalog save must name the built-in catalog it was edited against (ADR 0235 decision 2)."""
+    """A Writing Model catalog save must name the catalog it was edited against (ADR 0235 decision 2).
+
+    The base covers the built-in catalog and the stored delta. Validation reports these refusals as data, with the same wording.
+    """
     if base_writing_hash is None:
         raise HTTPException(
             428,
-            "A full Writing Model catalog save must send writing_base_hash from the view it edited. "
+            "A Writing Model catalog save must send writing_base_hash from the view it edited. "
             "Reload the Orchestration Spec and save again.",
         )
     if base_writing_hash != _store().get_writing_base_hash():
         raise HTTPException(
             409,
-            "The built-in Writing Model catalog changed since this view was loaded, so saving the whole catalog would "
-            "hide a new built-in entry. Reload the page to review the catalog, then make the change again.",
+            "The Writing Model catalog changed since this view was loaded, so saving it would overwrite that change. "
+            "Reload the page to review the catalog, then make the change again.",
         )
 
 
@@ -125,7 +128,8 @@ def validate_agent_config(payload: YamlDocument):
     defaults = load_default()
     try:
         document, delta = read_raw_document(parsed, defaults)
-        # The same refusals a save applies, so a document that validates here is never refused by PUT (ADR 0235 decision 6).
+        # The same refusals a save applies, in the same order, so a document that validates here is never refused by PUT (ADR 0235 decision 6).
+        _refuse_stale_catalog(payload.base_writing_hash)
         hidden = delta["hidden"] if delta is not None else writing_delta_from(
             document["models"]["writing"], defaults["models"]["writing"]
         )["hidden"]
@@ -134,6 +138,9 @@ def validate_agent_config(payload: YamlDocument):
         )
     except ValueError as exc:
         return _validation_errors(str(exc))
+    except HTTPException as exc:
+        # The stale or missing base is a refusal PUT gives too: reported as data at 200, with PUT's wording.
+        return _raise_validation("models.writing", exc.detail)
     return {"valid": True, "errors": []}
 
 
@@ -147,8 +154,8 @@ def put_agent_config(payload: YamlDocument | SectionsDocument):
             document, delta = read_raw_document(parsed, load_default())
         except ValueError as exc:
             raise HTTPException(400, _validation_errors(str(exc))) from None
-        if delta is None:
-            _refuse_stale_catalog(payload.base_writing_hash)
+        # A raw document always carries models.writing, as a stored delta or a full list, so both must name their base.
+        _refuse_stale_catalog(payload.base_writing_hash)
         try:
             effective, sections = _store().save_agent_config(document, replace=True, writing_delta=delta)
         except ValueError as exc:

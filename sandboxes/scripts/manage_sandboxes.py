@@ -64,7 +64,26 @@ def _scope_note(
     return scope, warnings
 
 
-def _refuse_unresolved(unresolved: list[str], scope: str, warnings: list[str], as_json: bool) -> int:
+def _profiles_note(profile: str | None, queried: str, unqueried: list[str] | None) -> list[str]:
+    """The Profiles note for a default selection, shared by the listing and by terminate, keep and refusal output."""
+    if profile is not None:
+        return []
+    if unqueried is None:
+        return [
+            f"Profiles: active profile '{queried}'; the configured profile list could not be read, so other profiles "
+            "may not be queried. Pass --profile all to list every profile."
+        ]
+    if not unqueried:
+        return []
+    return [
+        f"Profiles: active profile '{queried}' only; not queried: {', '.join(unqueried)}. "
+        "Pass --profile all to list every profile."
+    ]
+
+
+def _refuse_unresolved(
+    unresolved: list[str], scope_lines: list[str], profile_json: dict[str, Any], as_json: bool
+) -> int:
     """Refuses a --terminate or --keep request that names a sandbox the listing does not return. Terminates nothing."""
     message = (
         f"Not terminated: no listed sandbox matches {', '.join(unresolved)}. Nothing was terminated. "
@@ -72,10 +91,13 @@ def _refuse_unresolved(unresolved: list[str], scope: str, warnings: list[str], a
         "--profile all or --all-apps."
     )
     if as_json:
-        print(json.dumps({"action": "unresolved", "unresolved": unresolved, "message": message}, indent=2))
+        print(json.dumps(
+            {"action": "unresolved", "unresolved": unresolved, "message": message, "profile_scope": profile_json},
+            indent=2,
+        ))
     else:
         print(message, file=sys.stderr)
-        print("\n".join((scope, *warnings)), file=sys.stderr)
+        print("\n".join(scope_lines), file=sys.stderr)
     return 1
 
 
@@ -90,7 +112,12 @@ def main() -> int:
     )
     parser.add_argument("--app", default="software-factory", help="Modal App name (default: software-factory)")
     parser.add_argument("--all-apps", action="store_true", help="Scan environment-wide without scoping to an App")
-    parser.add_argument("--list", action="store_true", help="List all active sandboxes")
+    parser.add_argument(
+        "--list",
+        action="store_true",
+        help="List the active profile's sandboxes under the App scope (--app, default software-factory); "
+        "--all-apps lists every App and --profile all lists every profile",
+    )
     parser.add_argument("--terminate", nargs="+", help="Sandbox IDs or instance names to terminate")
     parser.add_argument(
         "--keep",
@@ -159,18 +186,7 @@ def main() -> int:
             queried, unqueried = profile_scope(args.profile)
             profile_label = f" [Profile: {args.profile}]" if args.profile else f" [Active Profile: {queried}]"
             print(f"Active Sandboxes{profile_label} ({len(running_sandboxes)} running / {len(sandboxes)} total):")
-            notes = []
-            if args.profile is None and unqueried is None:
-                notes.append(
-                    "Profiles: the configured profile list could not be read, so other profiles may not be queried. "
-                    "Pass --profile all to list every profile."
-                )
-            elif args.profile is None and unqueried:
-                notes.append(
-                    f"Profiles: active profile '{queried}' only; not queried: {', '.join(unqueried)}. "
-                    "Pass --profile all to list every profile."
-                )
-            print("\n".join((*notes, scope, *warnings)))
+            print("\n".join((*_profiles_note(args.profile, queried, unqueried), scope, *warnings)))
             for sb in sandboxes:
                 status = "RUNNING" if sb["running"] else f"STOPPED (exit {sb['exit_code']})"
                 name_str = f" [{sb['name']}]" if sb.get("name") else ""
@@ -178,10 +194,15 @@ def main() -> int:
                 print(f"  {sb['id']}{name_str}{prof_str}: {status}")
         return 0
 
+    # Terminate and keep name the profile scope the listing reports: in the text, and as one additive JSON key.
+    queried, unqueried = profile_scope(args.profile)
+    scope_lines = [*_profiles_note(args.profile, queried, unqueried), scope, *warnings]
+    profile_json = {"queried": queried, "not_queried": unqueried}
+
     listed = {s["id"] for s in sandboxes} | {s["name"] for s in sandboxes if s["name"]}
     unresolved = [t for t in dict.fromkeys([*(args.terminate or []), *(args.keep or [])]) if t not in listed]
     if unresolved:
-        return _refuse_unresolved(unresolved, scope, warnings, args.json)
+        return _refuse_unresolved(unresolved, scope_lines, profile_json, args.json)
 
     to_terminate: list[dict[str, Any]] = []
     to_keep: list[dict[str, Any]] = []
@@ -203,10 +224,15 @@ def main() -> int:
 
     if not to_terminate:
         if args.json:
-            print(json.dumps({"action": "none", "message": "No matching sandboxes to terminate.", "running": running_sandboxes}, indent=2))
+            print(json.dumps({
+                "action": "none",
+                "message": "No matching sandboxes to terminate.",
+                "running": running_sandboxes,
+                "profile_scope": profile_json,
+            }, indent=2))
         else:
             print("No matching sandboxes to terminate.")
-            print("\n".join((scope, *warnings)))
+            print("\n".join(scope_lines))
             print("Running sandboxes:")
             for sb in running_sandboxes:
                 prof_str = f" ({sb['profile']})" if sb.get("profile") else ""
@@ -222,6 +248,7 @@ def main() -> int:
             "dry_run": args.dry_run,
             "terminated": results,
             "kept": to_keep,
+            "profile_scope": profile_json,
         }, indent=2))
     else:
         prefix = "[DRY-RUN] Would terminate" if args.dry_run else "Terminated"
@@ -236,7 +263,7 @@ def main() -> int:
         for sb in to_keep:
             name_label = f" ({sb['name']})" if sb["name"] else ""
             print(f"  {sb['id']}{name_label}")
-        print("\n".join((scope, *warnings)))
+        print("\n".join(scope_lines))
 
     # A failed termination is reported by name and fails the command; the result list above keeps every status.
     failed = [res for res in results if res["status"] == "error"]

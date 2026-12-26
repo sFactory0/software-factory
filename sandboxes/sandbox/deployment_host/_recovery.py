@@ -78,7 +78,9 @@ def _recover_dashboard(record, values, outcome):
         return "finalized"
 
     previous = record.previous_commit
-    if not previous and record.status in {"queued", "cloning", "building", "draining"} and outcome == "failed":
+    # A dashboard-only retry records its live backend as previous_commit once verified; it still clears the same way.
+    if (not previous or record.dashboard_only) and record.status in {"queued", "cloning", "building", "draining"} \
+            and outcome == "failed":
         if current is None:
             raise RuntimeError("Verify or restore the existing backend before clearing this interrupted job.")
         _wait_dashboard(values, current, runtime=runtime)
