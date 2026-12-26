@@ -12,6 +12,7 @@ import yaml
 
 from sandbox.deployments._ghcr import (
     GhcrAuthorizationError,
+    GhcrRegistryError,
     build_stack_images,
     check_ghcr_manifest_exists,
     ensure_factory_images,
@@ -111,16 +112,80 @@ def test_a_refused_manifest_check_raises_the_same_named_error(status):
             check_ghcr_manifest_exists(REFUSED_IMAGE, gh_token=REJECTED_TOKEN, http_client=client)
 
 
-def test_other_manifest_failures_stay_plain_runtime_errors():
+def test_other_manifest_failures_raise_the_named_registry_error_not_a_refusal():
     def handler(request: httpx.Request) -> httpx.Response:
         if request.url.path == "/token":
             return httpx.Response(200, json={"token": "tok"})
         return httpx.Response(500)
 
     with httpx.Client(transport=httpx.MockTransport(handler)) as client:
-        with pytest.raises(RuntimeError, match="failed .HTTP 500.") as failed:
+        with pytest.raises(GhcrRegistryError, match="failed .HTTP 500.") as failed:
             check_ghcr_manifest_exists(REFUSED_IMAGE, gh_token=REJECTED_TOKEN, http_client=client)
     assert not isinstance(failed.value, GhcrAuthorizationError)
+    assert REJECTED_TOKEN not in str(failed.value)
+
+
+@pytest.mark.parametrize("status", [429, 500, 503])
+def test_a_pull_token_error_other_than_a_refusal_raises_the_named_registry_error(status):
+    with httpx.Client(transport=httpx.MockTransport(lambda request: httpx.Response(status))) as client:
+        with pytest.raises(GhcrRegistryError, match=re.escape(
+            f"sfactory0/software-factory-deployment-backend-api (HTTP {status})"
+        )) as failed:
+            check_ghcr_manifest_exists(REFUSED_IMAGE, gh_token=REJECTED_TOKEN, http_client=client)
+    assert not isinstance(failed.value, GhcrAuthorizationError)
+    assert REJECTED_TOKEN not in str(failed.value)
+
+
+def test_a_pull_token_connect_error_raises_the_named_registry_error_with_the_exception_class():
+    def unreachable(request: httpx.Request) -> httpx.Response:
+        raise httpx.ConnectError("connection refused")
+
+    with httpx.Client(transport=httpx.MockTransport(unreachable)) as client:
+        with pytest.raises(GhcrRegistryError, match=re.escape(
+            "sfactory0/software-factory-deployment-backend-api (ConnectError)"
+        )):
+            check_ghcr_manifest_exists(REFUSED_IMAGE, gh_token=REJECTED_TOKEN, http_client=client)
+
+
+@pytest.mark.parametrize("body", [b"{}", b"<html>not a token</html>"], ids=["json", "non-json"])
+def test_a_200_token_response_without_a_token_names_the_status(body):
+    with httpx.Client(transport=httpx.MockTransport(lambda request: httpx.Response(200, content=body))) as client:
+        with pytest.raises(GhcrRegistryError, match=re.escape(
+            "did not return a bearer token for sfactory0/software-factory-deployment-backend-api (HTTP 200)"
+        )):
+            check_ghcr_manifest_exists(REFUSED_IMAGE, gh_token=REJECTED_TOKEN, http_client=client)
+
+
+def test_a_manifest_transport_error_raises_the_named_registry_error_with_the_exception_class():
+    def handler(request: httpx.Request) -> httpx.Response:
+        if request.url.path == "/token":
+            return httpx.Response(200, json={"token": "tok"})
+        raise httpx.ReadTimeout("timed out")
+
+    with httpx.Client(transport=httpx.MockTransport(handler)) as client:
+        with pytest.raises(GhcrRegistryError, match=re.escape("could not be completed (ReadTimeout)")):
+            check_ghcr_manifest_exists(REFUSED_IMAGE, gh_token=REJECTED_TOKEN, http_client=client)
+
+
+def test_a_stack_image_still_missing_after_its_workflow_raises_the_registry_error():
+    def handler(request: httpx.Request) -> httpx.Response:
+        if request.url.path == "/token":
+            return httpx.Response(200, json={"token": "tok"})
+        if request.method == "HEAD":
+            return httpx.Response(404)
+        if request.method == "POST":
+            return httpx.Response(204)
+        return httpx.Response(200, json={"workflow_runs": [{
+            "id": 5, "status": "completed", "conclusion": "success",
+            "created_at": "2099-01-01T00:00:00Z", "html_url": "https://example/5",
+        }]})
+
+    with httpx.Client(transport=httpx.MockTransport(handler)) as client:
+        with pytest.raises(GhcrRegistryError, match="remain missing: .*software-factory-resources-web"):
+            ensure_stack_images(
+                "resource-plane", COMMIT, gh_token="ghp_tok", owner="sFactory0",
+                sleep_fn=lambda _s: None, http_client=client,
+            )
 
 
 def test_ensure_stack_images_fast_path_skips_workflow_dispatch_when_manifests_present():
