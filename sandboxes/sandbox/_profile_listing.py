@@ -239,16 +239,22 @@ def profile_scope(profile: str | None) -> tuple[str, list[str] | None]:
     """The profile a listing with this selection shows, and the configured profiles it leaves out.
 
     A default listing queries only the active profile; `all` queries every configured profile and leaves none out.
-    The leftover list is None when the profile list cannot be read, so the caller never reports that no others exist.
+    The active name resolves before the profile list is read, so a list that then fails still names the profile the
+    listing queried; `default` is named only when no active name resolves. The leftover list is None when the profile
+    list cannot be read, so the caller never reports that no others exist.
     """
     if profile == "all":
         return "all", []
     try:
         active = profile or get_active_profile_name() or "default"
+    except Exception as exc:
+        logger.warning("Active profile could not be resolved for the listing scope: %s", exc)
+        return "default", None
+    try:
         return active, [name for name in load_profiles_config() if name != active]
     except Exception as exc:
         logger.warning("Profile list could not be read for the listing scope: %s", exc)
-        return profile or "default", None
+        return active, None
 
 
 def profile_listing_status(
