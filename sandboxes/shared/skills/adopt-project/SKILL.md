@@ -17,7 +17,8 @@ Use this skill when the operator wants to adopt an existing repository. It is th
 ## Choose the mode first
 
 - **Integration-only mode.** The launching prompt says `Mode: integration-only` or `Dashboard prerequisites complete (confirmed adoption sha256 ...)`, or the prompt already contains the confirmed feature list.
-  - Skip steps 1–5 and start at step 6.
+  - Skip steps 1–5 and start at step 6, except the Compare exception below.
+  - **Compare exception.** Step 3 runs only when this is the project's first Project Adoption of these features and `modal-sandbox projects compare show <repo>` reports none stored (it exits 1 when none is saved). Then follow step 3. The comparison never blocks integration and cannot change the confirmed feature list.
   - Do not re-run `connect`, `detect`, `provision`, or `verify` in this sandbox.
 - **Guided mode.** Any other invocation.
   - Ask the operator for the inputs below and execute the steps in order.
@@ -27,7 +28,9 @@ Use this skill when the operator wants to adopt an existing repository. It is th
 ```mermaid
 flowchart TD
   M{"Which mode?"}
-  M -->|"integration-only"| I["6 Integrate"]
+  M -->|"integration-only"| IX{"First adoption and no comparison stored?"}
+  IX -->|"yes"| IC["3 Compare (never blocks)"] --> I["6 Integrate"]
+  IX -->|"no"| I
   M -->|"guided"| C["1 Connect"] --> D["2 Detect"] --> CM["3 Compare (when it applies)"] --> CF{"4 Confirm exact text and sha256"}
   CF -->|"cancel"| X["Stop: nothing provisioned"]
   CF -->|"confirm"| P["5 Provision"]
