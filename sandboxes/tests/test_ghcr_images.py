@@ -125,7 +125,7 @@ def test_other_manifest_failures_raise_the_named_registry_error_not_a_refusal():
     assert REJECTED_TOKEN not in str(failed.value)
 
 
-@pytest.mark.parametrize("status", [429, 500, 503])
+@pytest.mark.parametrize("status", [302, 429, 500, 503])
 def test_a_pull_token_error_other_than_a_refusal_raises_the_named_registry_error(status):
     with httpx.Client(transport=httpx.MockTransport(lambda request: httpx.Response(status))) as client:
         with pytest.raises(GhcrRegistryError, match=re.escape(
@@ -143,8 +143,9 @@ def test_a_pull_token_connect_error_raises_the_named_registry_error_with_the_exc
     with httpx.Client(transport=httpx.MockTransport(unreachable)) as client:
         with pytest.raises(GhcrRegistryError, match=re.escape(
             "sfactory0/software-factory-deployment-backend-api (ConnectError)"
-        )):
+        )) as failed:
             check_ghcr_manifest_exists(REFUSED_IMAGE, gh_token=REJECTED_TOKEN, http_client=client)
+    assert REJECTED_TOKEN not in str(failed.value)
 
 
 @pytest.mark.parametrize("body", [b"{}", b"<html>not a token</html>"], ids=["json", "non-json"])
@@ -163,8 +164,9 @@ def test_a_manifest_transport_error_raises_the_named_registry_error_with_the_exc
         raise httpx.ReadTimeout("timed out")
 
     with httpx.Client(transport=httpx.MockTransport(handler)) as client:
-        with pytest.raises(GhcrRegistryError, match=re.escape("could not be completed (ReadTimeout)")):
+        with pytest.raises(GhcrRegistryError, match=re.escape("could not be completed (ReadTimeout)")) as failed:
             check_ghcr_manifest_exists(REFUSED_IMAGE, gh_token=REJECTED_TOKEN, http_client=client)
+    assert REJECTED_TOKEN not in str(failed.value)
 
 
 def test_a_stack_image_still_missing_after_its_workflow_raises_the_registry_error():
