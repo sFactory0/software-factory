@@ -23,6 +23,17 @@ export function subsystemOf(file) {
   );
 }
 
+/**
+ * The widening reason for an unowned file that reaches no dependent test. It names the owner gap and the exact root that
+ * would own the file: the file's own path for a root-level file (a root without a trailing slash matches exactly), else
+ * its top-level directory with a trailing slash.
+ */
+function ownershipGapReason(file) {
+  const [top, ...rest] = file.split("/");
+  const root = rest.length ? `${top}/` : top;
+  return `${file}: ownership gap (no SUBSYSTEM_ROOTS entry covers it), no dependent test reached, widened to every check; add ${JSON.stringify(root)} under its subsystem in scripts/checks/registry.mjs`;
+}
+
 const git = (cwd, args) => spawnSync("git", args, {cwd, encoding: "utf8"});
 const lines = (text) => text.split("\n").map((line) => line.trim()).filter(Boolean);
 
@@ -128,7 +139,7 @@ export function selectAffected(checks, files, {repoRoot, allFiles = null, declar
     }
     if (scope) {
       const targets = scope === "every check" ? checks : checks.filter((check) => check.subsystem === scope);
-      const reason = `${file}: no dependent test reached, widened to ${scope === "every check" ? "every check" : `${scope} subsystem`}`;
+      const reason = scope === "every check" ? ownershipGapReason(file) : `${file}: no dependent test reached, widened to ${scope} subsystem`;
       for (const check of targets) chooseFull(check, reason);
       widened.push({file, scope, reason});
     }

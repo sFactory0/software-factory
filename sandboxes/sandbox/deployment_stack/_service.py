@@ -13,7 +13,7 @@ from sandbox.apps._models import utc_now_iso
 from sandbox.deployments._progress import (
     ProviderWaitFailed, WaitingCheckpoint, WaitingForProvider, _now_iso,
 )
-from sandbox.deployments._source import validate_commit
+from sandbox.deployments._source import source_archive, validate_commit
 
 from ._host import HostExecutor, _runtime_values, wait_for_host_status
 from ._models import (
@@ -118,6 +118,20 @@ def _vercel_checkpoint(
     )
 
 
+def _stage_pinned_archive(service, commit: str, log: Callable[[str], None]) -> None:
+    """Stage the pinned commit's archive for the deploy that exports it (#904).
+
+    The Factory Backend's release exports only a staged archive and never reads GitHub, and nothing else stages one for
+    a stack run. The archive is exported with the dashboards path (checkout, then git archive) on submission, because
+    HostExecutor's temporary export is deleted when its step returns. It reuses the host step's GitHub access.
+    """
+    sources = service.sources
+    if sources is None:
+        raise RuntimeError("Vercel source archive staging is not configured on the Factory Backend.")
+    sources.stage(commit, source_archive(commit, _runtime_values()))
+    log(f"Staged the source archive of {commit[:7]} for the Vercel Deployment Dashboard.")
+
+
 def _default_vercel_release(
     service_getter, commit: str, log: Callable[[str], None],
     input_fingerprints: dict[str, str] | None = None, *, checkpoint: WaitingCheckpoint | None = None,
@@ -143,6 +157,7 @@ def _default_vercel_release(
         cp = _vercel_checkpoint(data, commit=commit, previous=checkpoint, error=message, refreshed_at=now)
         log(f"Vercel Deployment Dashboard: {state or 'waiting'}")
         return {"status": "waiting", "checkpoint": cp, "error": message}
+    _stage_pinned_archive(service, commit, log)
     result = service.deploy(commit, kinds=["deployer"], input_fingerprints=input_fingerprints, clear_absent=True)
     data = result.get("data") if isinstance(result, dict) and isinstance(result.get("data"), dict) else None
     if data is None:
