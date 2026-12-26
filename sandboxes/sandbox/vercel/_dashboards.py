@@ -39,6 +39,8 @@ _PROJECT_ENV = {
     "dashboard": "FACTORY_DASHBOARD_VERCEL_PROJECT_ID",
     "deployer": "FACTORY_DEPLOYER_VERCEL_PROJECT_ID",
 }
+# The Deployment Dashboard's input marker, written to its production scope and reported by its /api/health (ADR 0215).
+DEPLOYER_MARKER_ENV = "FACTORY_DEPLOYER_VERCEL_FINGERPRINT"
 # The live production origin, the health path, and the JSON field naming the built commit.
 _PRODUCTION = {
     "dashboard": ("", "/api/health", "dashboard_commit"),
@@ -226,6 +228,10 @@ class VercelDashboardsService:
             for kind in to_upload:
                 # The project keeps the marker, so a later build without --build-env still names its commit.
                 api.set_project_env(ids[kind], "NEXT_PUBLIC_DASHBOARD_COMMIT", clean)
+                if kind == "deployer":
+                    # Written before the attempt is recorded, so a refused write leaves no submission. An unmarked
+                    # release writes an empty value, so a previous release's marker never reports.
+                    api.set_project_env(ids[kind], DEPLOYER_MARKER_ENV, provided_markers.get(kind, ""))
                 attempts[kind] = {
                     "commit": clean, "project_id": ids[kind], "state": "submitting", "started_at": _now(),
                 }
