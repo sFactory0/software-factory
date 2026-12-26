@@ -22,7 +22,7 @@ logger = logging.getLogger(__name__)
 
 DEFAULT_CONFIG_PATH = Path.home() / ".modal.toml"
 
-_CLIENT_CACHE: dict[str, modal.Client] = {}
+_CLIENT_CACHE: dict[str | tuple[str, str], modal.Client] = {}
 
 
 def get_config_path(override_path: Path | str | None = None) -> Path:
@@ -246,10 +246,20 @@ def get_client_for_profile(
     use_cache: bool = True,
 ) -> modal.Client:
     """Builds or retrieves a cached modal.Client for the given profile name."""
+    from sandbox.host_config import on_factory_host
+
     active_profile = get_active_profile_name(config_path)
     target_profile = profile_name if profile_name and profile_name != "all" else active_profile
 
-    cache_key = target_profile or "__default__"
+    # The key covers the config source and the profile name. The Factory Host store keeps the bare name, since every
+    # change to it clears this cache (_modal_profiles); any other source is keyed by its resolved config file path, so
+    # one name in two files never shares a client. MODAL_TOKENS is not part of the key: nothing sets it at runtime.
+    cache_key: str | tuple[str, str] = "__default__"
+    if target_profile:
+        if config_path is None and on_factory_host():
+            cache_key = target_profile
+        else:
+            cache_key = (str(get_config_path(config_path)), target_profile)
     if use_cache and cache_key in _CLIENT_CACHE:
         return _CLIENT_CACHE[cache_key]
 
@@ -265,9 +275,10 @@ def get_client_for_profile(
                 _CLIENT_CACHE[cache_key] = client
             return client
 
-    # Fallback to default client from environment
+    # Fallback to default client from environment. A named target stays uncached, so a name that gains credentials
+    # later gets them; only the default target keeps its environment client cached.
     client = modal.Client.from_env()
-    if use_cache:
+    if use_cache and not target_profile:
         _CLIENT_CACHE[cache_key] = client
     return client
 
