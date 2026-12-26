@@ -33,11 +33,12 @@ flowchart TD
     P -->|"Declined or unanswered: stays recorded"| D
     D -->|"Deployment bug"| R["Fix, merge, redeploy or retry"]
     R --> D
-    D -->|"A task can run"| E["5. Deploy, one rollout"]
-    D -->|"No task can run"| H["7. File failures and decisions"]
+    D -->|"A task can run, or an approved action depends on the rollout"| E["5. Deploy, one rollout"]
+    D -->|"Neither"| H["7. File failures and decisions"]
     E -->|"Deployment bug"| R2["Fix, merge, redeploy"]
     R2 --> E
-    E --> F["6. Verify"]
+    E --> E2["5. Run approved actions that depend on the rollout"]
+    E2 --> F["6. Verify"]
     F --> H
     H --> G["8. Update, release, report"]
 ```
@@ -65,14 +66,15 @@ flowchart TD
 ## 4. Run actions
 
 - Declare the deadline, request budget, retry limit and time budget.
-- Run the approved actions in order under the [execution rules](../../../docs/agents/pending-work.md#approval-session-and-action-execution), and verify finished operator steps read-only.
+- Run the approved actions that do not depend on the rollout, in order, under the [execution rules](../../../docs/agents/pending-work.md#approval-session-and-action-execution), and verify finished operator steps read-only.
 - Record each result on its action.
 
 ## 5. Deploy
 
-1. When a runnable task needs a deployment that no action already performed, read and follow [`deploy-core-factory-stack`](../deploy-core-factory-stack/SKILL.md) with the pinned commit for the run's one coordinated rollout.
-2. Deploy only what the tasks require and reuse healthy matching deployments.
+1. When a runnable task needs a deployment that no action already performed, or an approved action depends on the rollout, read and follow [`deploy-core-factory-stack`](../deploy-core-factory-stack/SKILL.md) with the pinned commit for the run's one coordinated rollout.
+2. Deploy only what the tasks and actions require and reuse healthy matching deployments.
 3. Handle a deployment bug under that skill's [caller contract](../deploy-core-factory-stack/SKILL.md#caller-contract).
+4. Right after the rollout and before step 6, run the approved actions that depend on it, under step 4's rules.
 
 ## 6. Verify
 

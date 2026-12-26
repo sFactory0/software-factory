@@ -180,7 +180,8 @@ An **operator action** is a step that needs the operator's approval or the opera
 
 - **Approval:** an agent runs the commands after the operator approves them, such as a purge or a secret cutover.
 - **Operator steps:** only the operator can perform them, such as an OAuth sign-in or saving a credential. A step an agent may not take even with approval, such as terminating a sandbox it did not launch ([ADR 0238](../adr/0238-agents-never-terminate-sandboxes-they-did-not-create.md)), is recorded as operator steps.
-- **Not an action:** work an agent is already authorized to do, including a deployment `deploy-core-factory-stack` can perform from a factory-repository Development Sandbox through the Factory Host ([ADR 0220](../adr/0220-live-verification-runs-from-factory-repository-sandboxes-through-the-factory-host.md)). Reclassify an issue body that says it is.
+- **Not an action:** work an agent is already authorized to do. The only deployment in it is `complete-live-verification`'s own [rollout](#running-live-verification), which the invocation authorizes.
+- **Other deployments and production records:** any deployment outside that rollout, such as of a recorded commit, and any production record edit, is an action that needs approval. Such a deployment is not operator-only: after approval an agent runs it through the Factory Host ([ADR 0220](../adr/0220-live-verification-runs-from-factory-repository-sandboxes-through-the-factory-host.md)). Reclassify an issue body that says it is.
 
 Record each action in the body of the item it gates, and label that item `needs-operator`:
 
@@ -199,7 +200,7 @@ Record each action in the body of the item it gates, and label that item `needs-
 
 - `Action state` is `pending`, `done` or `obsolete`. Action numbers never change.
 - A run adds `Result:` with the date and evidence: approved, declined, unanswered, skipped, failed or done. A declined, unanswered, skipped or failed action stays `pending`.
-- Find exact targets and commands from the code and environment before recording them; say what is still unknown, never guess. A record holds no secret value.
+- Find exact targets and commands from the code and environment before recording them; say what is still unknown, never guess. A record lives in an issue or PR body, so it holds no secret value and no private project or operator detail ([VISION](https://github.com/YoungMahesh/software-factory/blob/main/VISION.md) principle 1); use a placeholder or configuration name instead.
 - [`complete-live-verification`](#approval-session-and-action-execution) is the only skill that asks for approval and runs actions; the other skills record them.
 
 ## Selection
@@ -511,7 +512,7 @@ flowchart TD
     E --> S[Claim verification issues and needs-operator items, classify checks and actions]
     S --> Q[One approval session]
     Q --> R[Run approved actions]
-    R --> F[Deploy pinned main and run pending checks]
+    R --> F[Deploy pinned main, run actions that depend on it, then pending checks]
     F -->|All pass| G[Close what is fully satisfied]
     F -->|Blocked| H[Task stays with its blocker]
     F -->|Deployment bug| J[Fix, merge and redeploy] --> F
@@ -576,7 +577,7 @@ Steps:
 - `complete-live-verification` claims every free open Live Verification Issue and every other free open item labeled `needs-operator`, ready or blocked, because blockers may have cleared. It stops without deploying only when the claimed items hold neither a check nor an action, and reports held items.
 - Read-only subagents classify every check and every action before anything runs, reading the settled blocks of decision issues that originate from a claimed item. A check is runnable, blocked or deferred, with its required targets and prerequisites.
 - Deduplicate actions with the same target and commands or steps. Order operator steps first, then by how many items each action unblocks, most first; an action never runs before something it depends on, including the rollout.
-- One pending check is enough to deploy.
+- One pending check, or one approved action that depends on the rollout, is enough to deploy.
 - A blocker that names an issue clears when that issue closes, and the required revision then includes its merged fix.
 - Never repeat an unchanged failed check: retry only after a relevant fix merged, a recorded blocker cleared, or an explicit retest request.
 - Unanswered decisions, missing credentials or authentication, and operator actions that are not approved or not done remain blockers.
@@ -588,7 +589,7 @@ Steps:
 - Once something can run, pin the latest remote `main` once and record its full SHA; later movement of `main` never changes it.
 - Declare a finite elapsed-time deadline and provider-request budget before execution.
 - Allow at most one coordinated rollout per invocation, including a rollout an approved action performs, through [`deploy-core-factory-stack`](https://github.com/YoungMahesh/software-factory/blob/main/.agents/skills/deploy-core-factory-stack/SKILL.md); its repair-driven redeployments are the only later deployments ([ADR 0233](../adr/0233-core-factory-stack-acceptance-drives-redeployment-and-rollback.md)). A check the deployed revision cannot satisfy waits for the next run.
-- Deploy only the targets the runnable tasks require, each stack action once per attempt in dependency order (**Core Deployment Stack first when needed**, then the **Core Factory Stack**).
+- Deploy only the targets the runnable tasks and approved actions require, each stack action once per attempt in dependency order (**Core Deployment Stack first when needed**, then the **Core Factory Stack**).
 - Reuse healthy matching deployments and resume waiting checkpoints instead of resubmitting; a checkpoint that cannot continue at the pin is a blocker, not permission to supersede it.
 - Do not deploy unrelated projects or change a release channel. If the channel cannot deploy the pin, record the blocker.
 - Follow [ADR 0215 and its amendments](../adr/0215-one-click-deploys-the-whole-factory-stack.md) and the [Deployment Backend guide](../guides/deployment-backend.md) for locks, reservations, maintenance gates, preflight, checkpoints, rollback and downgrade protection.
@@ -639,7 +640,7 @@ This session in chat is a stopgap until the Factory Dashboard can take approvals
 
 - Declare a finite retry limit and time budget before the first action.
 - Just before an irreversible action, recheck its target and preconditions read-only. On a mismatch with what was approved, skip it and report why. This is a safeguard, not a confirmation.
-- Retry a failed action without new approval only when the fix is routine engineering ([ADR 0236](../adr/0236-routine-engineering-decisions-belong-to-agents.md)) and the retry keeps the approved target and effect, within the declared budgets. Never retry unchanged. A failed action stops the actions that depend on it.
+- Retry a failed action without new approval only when the retry keeps the approved target and effect, within the declared budgets. A transient failure may be retried as is; any other retry needs the cause fixed first, by routine engineering ([ADR 0236](../adr/0236-routine-engineering-decisions-belong-to-agents.md)). A failed action stops the actions that depend on it.
 - **Deployment bugs are the only new code.** A deployment bug is a defect that makes an approved deployment (the run's rollout or one an action performs) or its acceptance checklist fail. Fix it through `implement-work` (checks, review, merge) and redeploy under the [deployment skill's caller contract](https://github.com/YoungMahesh/software-factory/blob/main/.agents/skills/deploy-core-factory-stack/SKILL.md#caller-contract).
 - No secret enters chat or the sandbox; privileged commands run on the Factory Host ([ADR 0220](../adr/0220-live-verification-runs-from-factory-repository-sandboxes-through-the-factory-host.md)).
 - Approval never permits terminating a sandbox the run did not launch ([ADR 0238](../adr/0238-agents-never-terminate-sandboxes-they-did-not-create.md)).
