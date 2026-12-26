@@ -106,7 +106,7 @@ export default function Header({
 					<div
 						data-testid="seaweedfs-health-pill"
 						className="inline-flex items-center gap-1.5 rounded-full border border-[var(--chip-line)] bg-[var(--chip-bg)] px-2.5 py-1 text-xs font-medium text-[var(--sea-ink)] shadow-xs"
-						title={`SeaweedFS S3: ${swStatus} (Port: ${SEAWEEDFS_S3_PORT})`}
+						title={`SeaweedFS S3: ${swStatus} (Port: ${health?.seaweedfs.port ?? SEAWEEDFS_S3_PORT})`}
 					>
 						<span
 							className={`h-2 w-2 rounded-full ${
@@ -119,7 +119,7 @@ export default function Header({
 						/>
 						<span className="font-semibold">SeaweedFS</span>
 						<span className="font-mono text-[11px] text-[var(--sea-ink-soft)]">
-							{swStatus === "healthy" ? `:${SEAWEEDFS_S3_PORT}` : swStatus}
+							{swStatus === "healthy" ? `:${health?.seaweedfs.port ?? SEAWEEDFS_S3_PORT}` : swStatus}
 						</span>
 					</div>
 

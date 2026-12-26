@@ -10,6 +10,8 @@ import {
   POSTGRES_CONTAINER_NAME,
   SEAWEEDFS_CONTAINER_NAME,
   bootstrapContainers,
+  resolvePostgresPort,
+  resolveSeaweedFSPort,
   waitForPostgresReady,
   waitForSeaweedFSReady,
   initSystemDatabase,
@@ -24,6 +26,10 @@ import {
 } from '../services/bootstrap'
 import { inspectContainer } from '../services/docker'
 import { getMasterDatabaseCredentials } from '../services/master-credentials'
+import {
+  POSTGRES_CONTAINER_PORT_KEY,
+  SEAWEEDFS_CONTAINER_PORT_KEY,
+} from '../lib/runtime-constants'
 
 test('Root CA & Server TLS Certificate Provisioning Seam', async (t) => {
   await t.test('generates Root CA and server certificate with SANs and mode 0600', async () => {
@@ -165,18 +171,25 @@ test('Auto-Bootstrapper & System Database', async (t) => {
 
   await t.test('bootstrapContainers starts resources-postgres and resources-seaweedfs', async () => {
     const ports = await bootstrapContainers()
-    assert.ok(ports.postgresPort === 5432 || ports.postgresPort === 54320)
-    assert.strictEqual(ports.seaweedfsS3Port, 8333)
+    assert.ok(Number.isInteger(ports.postgresPort) && ports.postgresPort > 0)
+    assert.ok(Number.isInteger(ports.seaweedfsS3Port) && ports.seaweedfsS3Port > 0)
+    assert.strictEqual(ports.postgresPort, await resolvePostgresPort())
+    assert.strictEqual(ports.seaweedfsS3Port, await resolveSeaweedFSPort())
+    await Promise.all([
+      waitForPostgresReady(ports.postgresPort, 20000),
+      waitForSeaweedFSReady(ports.seaweedfsS3Port),
+    ])
 
     // Verify containers are running via docker inspect
     const pgInspect = await inspectContainer(POSTGRES_CONTAINER_NAME)
     assert.ok(pgInspect)
     assert.strictEqual(pgInspect?.State.Running, true)
 
-    // Verify PostgreSQL port 5432 is bound to 127.0.0.1 (not 0.0.0.0)
-    const pgPortBindings = pgInspect?.HostConfig?.PortBindings?.['5432/tcp']
+    // Verify the PostgreSQL host port is bound to 127.0.0.1 (not 0.0.0.0)
+    const pgPortBindings = pgInspect?.HostConfig?.PortBindings?.[POSTGRES_CONTAINER_PORT_KEY]
     assert.ok(pgPortBindings && pgPortBindings.length > 0)
-    assert.strictEqual(pgPortBindings[0]?.HostIp, '127.0.0.1', 'Port 5432 must be bound to 127.0.0.1')
+    assert.strictEqual(pgPortBindings[0]?.HostIp, '127.0.0.1', 'PostgreSQL host port must be bound to 127.0.0.1')
+    assert.strictEqual(pgPortBindings[0]?.HostPort, String(ports.postgresPort))
 
     // Verify PostgreSQL container runs with SSL enabled and mounted certificates
     const cmd = pgInspect?.Config?.Cmd || []
@@ -203,10 +216,11 @@ test('Auto-Bootstrapper & System Database', async (t) => {
     assert.ok(swInspect)
     assert.strictEqual(swInspect?.State.Running, true)
 
-    // Verify SeaweedFS S3 port 8333 is bound to 127.0.0.1 (not 0.0.0.0)
-    const s3PortBindings = swInspect?.HostConfig?.PortBindings?.['8333/tcp']
+    // Verify the SeaweedFS S3 host port is bound to 127.0.0.1 (not 0.0.0.0)
+    const s3PortBindings = swInspect?.HostConfig?.PortBindings?.[SEAWEEDFS_CONTAINER_PORT_KEY]
     assert.ok(s3PortBindings && s3PortBindings.length > 0)
-    assert.strictEqual(s3PortBindings[0]?.HostIp, '127.0.0.1', 'Port 8333 must be bound to 127.0.0.1')
+    assert.strictEqual(s3PortBindings[0]?.HostIp, '127.0.0.1', 'SeaweedFS S3 host port must be bound to 127.0.0.1')
+    assert.strictEqual(s3PortBindings[0]?.HostPort, String(ports.seaweedfsS3Port))
 
     // Verify SeaweedFS filer port 8888 is not bound to host (prevent unauthenticated backdoor)
     const filerPortBindings = swInspect?.HostConfig?.PortBindings?.['8888/tcp']
@@ -245,6 +259,7 @@ test('Auto-Bootstrapper & System Database', async (t) => {
 
   await t.test('runMigrations executes Drizzle migrations against neon_control_plane', async () => {
     const ports = await bootstrapContainers()
+    await waitForPostgresReady(ports.postgresPort, 20000)
     const creds = getMasterDatabaseCredentials()
     await runMigrations(`postgresql://${creds.username}:${creds.password}@localhost:${ports.postgresPort}/neon_control_plane`)
 
@@ -268,18 +283,27 @@ test('Auto-Bootstrapper & System Database', async (t) => {
   })
 
   await t.test('getServicesHealth reports container health accurately', async () => {
-    await waitForSeaweedFSReady()
+    const ports = await bootstrapContainers()
+    await Promise.all([
+      waitForPostgresReady(ports.postgresPort, 20000),
+      waitForSeaweedFSReady(ports.seaweedfsS3Port),
+    ])
     const health = await getServicesHealth()
     assert.strictEqual(health.postgres.status, 'healthy')
     assert.strictEqual(health.seaweedfs.status, 'healthy')
     assert.strictEqual(health.postgres.containerRunning, true)
     assert.strictEqual(health.seaweedfs.containerRunning, true)
+    assert.strictEqual(health.postgres.port, ports.postgresPort)
+    assert.strictEqual(health.seaweedfs.port, ports.seaweedfsS3Port)
   })
 
   await t.test('ensureSystemReady runs full lifecycle without error', async () => {
     await ensureSystemReady()
     const health = await getServicesHealth()
     assert.strictEqual(health.postgres.status, 'healthy')
+    assert.strictEqual(health.seaweedfs.status, 'healthy')
+    assert.strictEqual(health.postgres.port, await resolvePostgresPort())
+    assert.strictEqual(health.seaweedfs.port, await resolveSeaweedFSPort())
   })
 
   await t.test('ensurePostgresHbaConfig preserves valid loopback rules and only rewrites insecure remote rules', async () => {
