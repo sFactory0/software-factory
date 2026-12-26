@@ -168,6 +168,12 @@ def _default_vercel_release(
     return {"status": "waiting", "checkpoint": cp}
 
 
+def _host_verified_wait(run: DeploymentStackRun) -> bool:
+    """A waiting run whose Factory Host stack is verified and only the Vercel release remains (ADR 0215)."""
+    checkpoint = run.waiting_checkpoint
+    return bool(run.host_verified or (checkpoint is not None and checkpoint.host_verified))
+
+
 class DeploymentStackService:
     """One durable Core Deployment Stack run at a time, recorded in Factory Backend's store."""
 
@@ -261,11 +267,18 @@ class DeploymentStackService:
         latest = self._latest(payload)
         if latest is not None and latest.status == "running":
             raise DeploymentStackConflict("A Core Deployment Stack deployment is already running.")
-        if latest is not None and latest.status == "waiting" and not supersede:
-            raise DeploymentStackConflict(
-                "A Core Deployment Stack deployment is waiting for provider readiness; "
-                "Refresh build status or Refresh deployment status, or explicitly supersede it."
-            )
+        if latest is not None and latest.status == "waiting":
+            # Refuse rather than resume: a superseding run would overwrite the saved Vercel checkpoint of a verified host.
+            if _host_verified_wait(latest):
+                raise DeploymentStackConflict(
+                    "A Core Deployment Stack deployment is waiting for Vercel after its Factory Host stack was verified; "
+                    "Refresh deployment status instead of superseding it."
+                )
+            if not supersede:
+                raise DeploymentStackConflict(
+                    "A Core Deployment Stack deployment is waiting for provider readiness; "
+                    "Refresh build status or Refresh deployment status, or explicitly supersede it."
+                )
         return payload
 
     def start(self, commit: str | None = None, *, supersede: bool = False) -> DeploymentStackRun:
