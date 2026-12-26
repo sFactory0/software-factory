@@ -48,7 +48,7 @@ pnpm --dir secrets-stack/dashboard build
 
 The cutover moves repository secrets from the Project Store to the Secrets Store. Each step is an operator action; none runs automatically.
 
-1. **Install the Store API** from `store-api/deploy/`: the environment file (mode 0600), the systemd unit, and the Caddy route. Start the service and check `GET /health` on `127.0.0.1:8790`.
+1. **Install the Store API** from `store-api/deploy/`. Create its own virtualenv and install the packages it imports: `python3 -m venv /opt/secrets-stack/venv`, then `/opt/secrets-stack/venv/bin/pip install "fastapi>=0.100.0" "uvicorn>=0.30.0" "pyrage>=1.4.0"`. Install the environment file (mode 0600) at `/opt/secrets-stack/secrets-store-api.env`, the systemd unit and the Caddy route. The unit runs `/opt/secrets-stack/venv/bin/uvicorn` and binds the `dbhost-network` bridge address `172.24.0.1:8790`, not loopback, and the Caddy route reverse-proxies to that same address. Start the service and check `GET /health` on `http://172.24.0.1:8790/health` from the Factory Host.
 2. **Create the Vercel project** for `secrets-stack/dashboard` with these production variables: `WEB_UI_USERNAME`, `WEB_UI_PASSWORD` (the Factory Dashboard's values), `SECRETS_API_ORIGIN` (`https://api.<APPS_BASE_DOMAIN>/secrets-api`) and `SECRETS_API_PUBLIC_ORIGIN` (the same origin).
 3. **Activate the key** in the Secrets Dashboard's Age key page: generate, copy the key to a safe place, confirm, then activate. Only an empty store can take the first key.
 4. **Dry-run the migration** on the Factory Host, with the legacy key files (the default age key, and the Staging Key) in temporary files that are removed afterward:
