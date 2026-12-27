@@ -14,7 +14,12 @@ import {
   hostSettingElementId,
   sandboxResourceRows,
 } from "./host-defaults-model";
-import { orchestrationFieldElementId, type SettingsEntryMeta, type SettingsIndexExtras } from "./sections";
+import {
+  orchestrationFieldElementId,
+  type SettingsEntryMeta,
+  type SettingsIndexExtras,
+  type SettingsSectionId,
+} from "./sections";
 
 /** DOM id of the results listbox the search fields point at with `aria-controls`. */
 export const SETTINGS_RESULTS_ID = "settings-search-results";
@@ -25,7 +30,22 @@ export const settingsSearchOptionId = (index: number): string => `settings-searc
 /** How deep the index descends into Orchestration Spec objects; deeper fields stay reachable through their section. */
 const MAX_FIELD_DEPTH = 4;
 
-/** Runtime entries for what the static registry cannot list: Orchestration Spec sections and fields, and Host Defaults items. */
+interface SchemaOwner {
+  section: SettingsSectionId;
+  /** Real element the section's schema fields now reveal when no form renders those field IDs. */
+  targetId?: string;
+}
+
+/** The Settings section that owns each loaded Orchestration Spec schema section. */
+const SCHEMA_OWNERS: Record<string, SchemaOwner> = {
+  t3: { section: "orchestration" },
+  models: { section: "general", targetId: "settings-writing-catalog" },
+  writing_model: { section: "general", targetId: "settings-writing-model" },
+  prompts: { section: "prompts", targetId: "settings-issue-improvement" },
+  opencode: { section: "opencode" },
+};
+
+/** Runtime entries for what the static registry cannot list: loaded Schema fields and Host Defaults items. */
 export function settingsIndexExtras({
   hostItems,
   schemas,
@@ -33,21 +53,18 @@ export function settingsIndexExtras({
   hostItems: readonly HostConfigItem[];
   schemas: readonly SectionSchema[];
 }): SettingsIndexExtras {
-  return {
-    orchestration: schemas.flatMap(orchestrationEntries),
+  const extras: Partial<Record<SettingsSectionId, SettingsEntryMeta[]>> = {
     "host-defaults": hostDefaultEntries(hostItems),
   };
-}
-
-function orchestrationEntries(section: SectionSchema): SettingsEntryMeta[] {
-  const tab: SettingsEntryMeta = {
-    id: `settings-orchestration-schema-${section.name}`,
-    label: section.title,
-    description: section.description,
-    keywords: [section.name],
-    params: { schema: section.name },
-  };
-  return [tab, ...fieldEntries(section, section.schema, [section.name], 1)];
+  for (const section of schemas) {
+    const owner = SCHEMA_OWNERS[section.name];
+    if (!owner) continue;
+    extras[owner.section] = [
+      ...(extras[owner.section] ?? []),
+      ...fieldEntries(section, section.schema, [section.name], 1, owner),
+    ];
+  }
+  return extras;
 }
 
 /** Fields are the object properties the form renders. Array items and dynamic maps have no stable name, so they are not indexed. */
@@ -56,6 +73,7 @@ function fieldEntries(
   schema: JsonSchema,
   path: readonly string[],
   depth: number,
+  owner: SchemaOwner,
 ): SettingsEntryMeta[] {
   const definitions = section.schema.$defs ?? {};
   return Object.entries(objectProperties(schema, definitions)).flatMap(([key, child]) => {
@@ -63,12 +81,14 @@ function fieldEntries(
     const resolved = resolveSchemaRef(child, definitions);
     const entry: SettingsEntryMeta = {
       id: orchestrationFieldElementId(childPath),
+      ...(owner.targetId ? { targetId: owner.targetId } : {}),
       label: schemaFieldTitle(key, resolved),
       description: resolved.description ?? `${section.title} setting in the Orchestration Spec.`,
       keywords: [key, section.title],
-      params: { schema: section.name },
     };
-    return depth < MAX_FIELD_DEPTH ? [entry, ...fieldEntries(section, child, childPath, depth + 1)] : [entry];
+    return depth < MAX_FIELD_DEPTH
+      ? [entry, ...fieldEntries(section, child, childPath, depth + 1, owner)]
+      : [entry];
   });
 }
 

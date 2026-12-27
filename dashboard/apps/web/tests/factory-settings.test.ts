@@ -107,6 +107,8 @@ describe("Factory Settings General section", () => {
     expect(html).toContain("Scratchpad Issues will fail with this model");
     expect(html).toContain("None — no preselection");
     expect(html).toContain("sFactory0/software-factory");
+    expect(html).toContain('id="settings-writing-catalog"');
+    expect(html).toContain("Writing Model catalog");
     expect(html).toContain("Apply to running sandboxes");
     expect(html).not.toMatch(/Last saved:[^<]*<span[^>]*>[^<]*not saved yet/);
     expect(html).not.toMatch(/saved by|operator:/i);

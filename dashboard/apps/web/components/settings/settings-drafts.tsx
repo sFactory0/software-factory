@@ -89,6 +89,60 @@ export interface OrchestrationYamlDraftState {
   writingBase: string | null;
 }
 
+export interface SettingsDirtySource {
+  writing_model?: string;
+  writing_effort?: string | null;
+  default_repository?: string | null;
+  issue_improvement_prompt?: string;
+}
+
+/** Dirty flags for the sections whose drafts live in the settings drafts store. */
+export function draftSectionDirty({
+  settings,
+  specWritingModel,
+  specWritingEffort,
+  specPrompts,
+  general,
+  prompts,
+  orchestrationDirtySections,
+  orchestrationYamlDirty,
+}: {
+  settings?: SettingsDirtySource | null;
+  specWritingModel: string | null;
+  specWritingEffort: string | null;
+  specPrompts: PromptsSpecBaseline | null;
+  general: GeneralDraft;
+  prompts: PromptsDraft;
+  orchestrationDirtySections: Record<string, boolean>;
+  orchestrationYamlDirty: boolean;
+}): Record<"general" | "prompts" | "orchestration" | "opencode", boolean> {
+  const baselineWritingModel = specWritingModel ?? settings?.writing_model ?? "";
+  const baselineWritingEffort = specWritingEffort ?? settings?.writing_effort ?? "";
+  // General owns the Writing Model catalog table, so its draft (stored on the spec document) counts as General dirty.
+  const generalDirty =
+    (!!specWritingModel || !!settings) &&
+    ((general.writingModel !== undefined && general.writingModel !== baselineWritingModel) ||
+      (general.writingEffort !== undefined && general.writingEffort !== baselineWritingEffort) ||
+      (!!settings &&
+        general.defaultRepo !== undefined &&
+        general.defaultRepo !== (settings.default_repository ?? "")) ||
+      Boolean(orchestrationDirtySections.models));
+
+  const baselineIssueImprovement = specPrompts?.issueImprovementPrompt ?? settings?.issue_improvement_prompt ?? "";
+  const promptsDirty =
+    (!!specPrompts || !!settings) &&
+    prompts.issueImprovement !== undefined &&
+    prompts.issueImprovement !== baselineIssueImprovement;
+
+  return {
+    general: generalDirty,
+    prompts: promptsDirty,
+    // Orchestration now edits only T3 structured controls and the whole-spec raw YAML editor.
+    orchestration: Boolean(orchestrationDirtySections.t3) || orchestrationYamlDirty,
+    opencode: Boolean(orchestrationDirtySections.opencode),
+  };
+}
+
 /**
  * The raw YAML draft after the server reports its spec. A clean draft follows the server's text and the base it was read
  * with; a dirty draft keeps both, so a raw save is checked against the base its own text was edited against (ADR 0235
@@ -269,21 +323,12 @@ export function SettingsDraftsProvider({ children }: { children: ReactNode }) {
       return { ...prev, [key]: value };
     });
 
-  const baselineWritingModel = specWritingModel ?? settings?.writing_model ?? "";
-  const baselineWritingEffort = specWritingEffort ?? settings?.writing_effort ?? "";
-  const generalDirty =
-    (!!specWritingModel || !!settings) &&
-    ((general.writingModel !== undefined && general.writingModel !== baselineWritingModel) ||
-      (general.writingEffort !== undefined && general.writingEffort !== baselineWritingEffort) ||
-      (!!settings &&
-        general.defaultRepo !== undefined &&
-        general.defaultRepo !== (settings.default_repository ?? "")));
-
-  const baselineIssueImprovement = specPrompts?.issueImprovementPrompt ?? settings?.issue_improvement_prompt ?? "";
-  const promptsDirty =
-    (!!specPrompts || !!settings) &&
-    prompts.issueImprovement !== undefined &&
-    prompts.issueImprovement !== baselineIssueImprovement;
+  const orchestrationDirtySections: Record<string, boolean> = {};
+  if (orchestrationState.baseline && orchestrationState.draft) {
+    for (const [name, baselineSection] of Object.entries(orchestrationState.baseline)) {
+      orchestrationDirtySections[name] = !canonicalEqual(orchestrationState.draft[name], baselineSection);
+    }
+  }
 
   const hostFieldDirty = (key: string) => {
     if (!(key in hostValues)) return false;
@@ -291,13 +336,6 @@ export function SettingsDraftsProvider({ children }: { children: ReactNode }) {
     return hostValues[key].trim() !== "" && hostValues[key].trim() !== saved;
   };
 
-  const orchestrationDirtySections: Record<string, boolean> = {};
-  if (orchestrationState.baseline && orchestrationState.draft) {
-    for (const [name, baselineSection] of Object.entries(orchestrationState.baseline)) {
-      orchestrationDirtySections[name] = !canonicalEqual(orchestrationState.draft[name], baselineSection);
-    }
-  }
-  const orchestrationStructuredDirty = Object.values(orchestrationDirtySections).some(Boolean);
   const orchestrationYamlDirty =
     orchestrationYamlState.draft !== null &&
     orchestrationYamlState.baseline !== null &&
@@ -310,12 +348,22 @@ export function SettingsDraftsProvider({ children }: { children: ReactNode }) {
     [...CONNECTION_TEXT_KEYS].some(hostFieldDirty) ||
     [...CONNECTION_SECRET_KEYS].some((key) => (secretValues[key] ?? "").trim() !== "");
   const quotaDirty = !!quotaSaved && !!quotaDraft && !policiesEqual(quotaDraft, quotaSaved);
+  const sectionDirty = draftSectionDirty({
+    settings,
+    specWritingModel,
+    specWritingEffort,
+    specPrompts,
+    general,
+    prompts,
+    orchestrationDirtySections,
+    orchestrationYamlDirty,
+  });
 
   const value: SettingsDraftsValue = {
     orchestration: orchestrationState.draft,
     orchestrationBaseline: orchestrationState.baseline,
     orchestrationDirtySections,
-    orchestrationDirty: orchestrationStructuredDirty,
+    orchestrationDirty: sectionDirty.orchestration,
     orchestrationWritingBase: orchestrationState.writingBase,
     orchestrationYamlWritingBase: orchestrationYamlState.writingBase,
     setOrchestration,
@@ -356,9 +404,10 @@ export function SettingsDraftsProvider({ children }: { children: ReactNode }) {
       setNotice: setQuotaNotice,
     },
     dirtySections: {
-      general: generalDirty,
-      orchestration: orchestrationStructuredDirty || orchestrationYamlDirty,
-      prompts: promptsDirty,
+      general: sectionDirty.general,
+      orchestration: sectionDirty.orchestration,
+      opencode: sectionDirty.opencode,
+      prompts: sectionDirty.prompts,
       "host-defaults": hostDefaultsDirty,
       "factory-test-user": factoryTestUserDirty,
       connections: connectionsDirty,
