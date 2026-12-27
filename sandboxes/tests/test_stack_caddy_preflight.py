@@ -61,7 +61,7 @@ def test_the_t3_host_makes_no_remote_change_while_caddy_is_not_running(tmp_path)
     messages = []
 
     with (
-        patch.object(t3_host_deploy, "check_ssh_connection", return_value=(True, "ok")),
+        patch.object(t3_host_deploy, "check_ssh_connection", return_value=True),
         patch.object(t3_host_deploy, "check_remote_docker", return_value=(True, "ok")),
         patch.object(t3_host_deploy, "_resolve_image", side_effect=lambda *a, **k: remote_changes.append("image")),
         patch.object(t3_host_deploy, "_sync_sources", side_effect=lambda *a, **k: remote_changes.append("sync")),
