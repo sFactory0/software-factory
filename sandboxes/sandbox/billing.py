@@ -88,10 +88,12 @@ def _usage(
     )
 
 
-def _resolve(profile: str) -> tuple[str, Any, str | None]:
+def _resolve(profile: str, named: bool = True) -> tuple[str, Any, str | None]:
+    """Resolves one profile's workspace. An unnamed target (`named` false) is the default target: its label is for
+    display, and the resolver keeps the environment client for it when no profile is configured (ADR 0045)."""
     client = None
     try:
-        client = get_client_for_profile(profile)
+        client = get_client_for_profile(profile if named else None)
         workspace = modal.Workspace.from_context(client=client)
         workspace.hydrate()
         name = workspace.name
@@ -160,12 +162,12 @@ def get_billing_summary(profile: str | None = None) -> BillingSummaryResponse:
     config = load_profiles_config()
     if profile and profile != "all" and profile not in config:
         raise HTTPException(status_code=400, detail="Unknown Modal Profile")
-    names = (
-        list(config)
-        if profile == "all"
-        else [profile or get_active_profile_name() or "default"]
-    )
-    names = names or [get_active_profile_name() or "default"]
+    if profile == "all":
+        names, named = list(config), True
+    else:
+        names, named = [profile or get_active_profile_name() or "default"], bool(profile)
+    if not names:
+        names, named = [get_active_profile_name() or "default"], False
     start, end = _cycle(datetime.now(timezone.utc))
     with _LOCK:
         for key in list(_LAST_GOOD):
@@ -174,7 +176,7 @@ def get_billing_summary(profile: str | None = None) -> BillingSummaryResponse:
     grouped: dict[str, list[tuple[str, Any, str | None]]] = {}
     unresolved = []
     with ThreadPoolExecutor(max_workers=min(6, len(names))) as executor:
-        resolved = list(executor.map(_resolve, names))
+        resolved = list(executor.map(_resolve, names, [named] * len(names)))
     for profile_name, (name, workspace, error) in zip(names, resolved):
         if not name:
             unresolved.append(
