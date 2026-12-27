@@ -291,23 +291,27 @@ class DeploymentRuntime:
             if res.returncode != 0:
                 raise RuntimeError(f"Failed stopping factory-backend on VPS: {res.stderr.strip()}")
 
-    def preflight_backend(self, root: Path, *, rollback_baseline: bool = False) -> None:
+    def preflight_backend(
+        self, root: Path, *, rollback_baseline: bool = False, pinned_commit_accepted: bool = False,
+    ) -> None:
         """Validate a Factory Backend checkout before any Factory Host change.
 
         The pinned target must carry every required file, including dashboard/docker-compose.stack.yml. With
-        rollback_baseline=True the checkout is the previous live release, which may predate that compose file, so only
-        the compose file is waived (operator decision, run 10, option 1; ADR 0215 amendment 2026-12-24). The server,
-        host routes, Dockerfile and maintenance-route import check apply to both. The compose-file waiver applies
-        unconditionally whenever rollback_baseline is set. The end condition in ADR 0215's 2026-12-24 amendment (the
-        waiver ends when an accepted record names the pinned commit) is not enforced by this code. An accepted record
-        is a row of accepted_deployments, which accepted_target reads; neither this method nor the pipeline calls it.
+        rollback_baseline=True the checkout is the previous live release, which may predate that compose file, so that
+        one file is waived (operator decision, run 10, option 1; ADR 0215 amendment 2026-12-24). The waiver ends when
+        pinned_commit_accepted=True, which the pipeline sets when the most recent accepted Core Factory Stack record
+        (accepted_target) names the pinned commit; the baseline then requires the compose file again. Until then the
+        waiver holds, which is also the behavior when the flag is not passed. The flag does not affect the pinned
+        target, which always requires the file. The server, host routes, Dockerfile and maintenance-route import check
+        apply to both checkouts.
         """
         required = (
             "sandboxes/sandbox/server.py",
             "sandboxes/sandbox/_host_routes.py",
             "sandboxes/Dockerfile",
         )
-        if not rollback_baseline:
+        compose_waived = rollback_baseline and not pinned_commit_accepted
+        if not compose_waived:
             required = (*required, "dashboard/docker-compose.stack.yml")
         missing = [rel for rel in required if not (root / rel).is_file()]
         if missing:

@@ -45,7 +45,7 @@ class FakeRuntime:
     def snapshot(self, values):
         return "snapshot-id"
 
-    def preflight_backend(self, root, rollback_baseline=False):
+    def preflight_backend(self, root, rollback_baseline=False, pinned_commit_accepted=False):
         self.events.append("preflight")
         self.preflights.append((root.name, rollback_baseline))
 

@@ -1,14 +1,17 @@
 """Backend preflight: the pinned target keeps every check, and the previous live release is the rollback baseline.
 
 Operator decision (run 10, option 1): the previous release may predate dashboard/docker-compose.stack.yml, so that one
-file is waived for the rollback baseline only. The functional files and the maintenance route stay required.
+file is waived for the rollback baseline until an accepted record names the pinned commit (ADR 0215 amendment
+2026-12-24). The functional files and the maintenance route stay required.
 """
 
 import re
+from contextlib import nullcontext
 from pathlib import Path
 
 import pytest
 
+from sandbox.deployment_host import _acceptance
 from sandbox.deployment_host._store import DeploymentStore
 from sandbox.deployments._pipeline import execute
 from sandbox.deployments._runtime import DeploymentRuntime
@@ -73,6 +76,34 @@ def test_previous_release_without_the_compose_file_passes_as_rollback_baseline(t
     root = _release(tmp_path, omit=(COMPOSE_FILE,))
 
     _runtime().preflight_backend(root, rollback_baseline=True)
+
+
+def test_waiver_holds_while_no_accepted_record_names_the_pinned_commit(tmp_path):
+    root = _release(tmp_path, omit=(COMPOSE_FILE,))
+
+    _runtime().preflight_backend(root, rollback_baseline=True, pinned_commit_accepted=False)
+
+
+def test_accepted_record_naming_the_pinned_commit_ends_the_waiver(tmp_path):
+    root = _release(tmp_path, omit=(COMPOSE_FILE,))
+
+    with pytest.raises(RuntimeError) as refused:
+        _runtime().preflight_backend(root, rollback_baseline=True, pinned_commit_accepted=True)
+
+    assert str(refused.value) == f"Previous release checkout is missing Factory Backend files: {COMPOSE_FILE}"
+
+
+def test_previous_release_with_the_compose_file_passes_once_the_waiver_has_ended(tmp_path):
+    _runtime().preflight_backend(_release(tmp_path), rollback_baseline=True, pinned_commit_accepted=True)
+
+
+def test_accepted_record_leaves_the_pinned_target_requirement_unchanged(tmp_path):
+    root = _release(tmp_path, omit=(COMPOSE_FILE,))
+
+    with pytest.raises(RuntimeError) as refused:
+        _runtime().preflight_backend(root, pinned_commit_accepted=True)
+
+    assert str(refused.value) == f"Pinned commit missing Factory Backend files: {COMPOSE_FILE}"
 
 
 @pytest.mark.parametrize("omitted", FUNCTIONAL_FILES)
@@ -156,7 +187,7 @@ class _PipelineRuntime:
     def snapshot(self, values):
         return "snapshot-id"
 
-    def preflight_backend(self, root, rollback_baseline=False):
+    def preflight_backend(self, root, rollback_baseline=False, pinned_commit_accepted=False):
         pass
 
 
@@ -179,16 +210,118 @@ def store(tmp_path, monkeypatch):
     ),
 )
 def test_pipeline_refusal_names_the_checkout_missing_the_backend_definition(store, without_server_in, expected):
+    deploy_id = _queue_rollout(store)
+    runtime = _PipelineRuntime(without_server_in=without_server_in)
+
+    result = execute(deploy_id, store, runtime_factory=lambda log: runtime, sleep=lambda _seconds: None)
+
+    assert result.status == "failed"
+    assert result.error == expected
+
+
+def _queue_rollout(store) -> str:
+    """A ready live release (EARLIER) and a queued rollout pinned to TARGET; returns the rollout's deploy id."""
     earlier = store.jobs("dashboard").create()
     store.jobs("dashboard").update(
         earlier.deploy_id, status="ready", commit=EARLIER, commit_short=EARLIER[:7],
         component_outcomes=[{"component": "factory-backend", "action": "updated", "status": "passed"}],
     )
     job = store.jobs("dashboard").create()
-    job = store.jobs("dashboard").update(job.deploy_id, commit=TARGET, commit_short=TARGET[:7])
-    runtime = _PipelineRuntime(without_server_in=without_server_in)
+    return store.jobs("dashboard").update(job.deploy_id, commit=TARGET, commit_short=TARGET[:7]).deploy_id
 
-    result = execute(job.deploy_id, store, runtime_factory=lambda log: runtime, sleep=lambda _seconds: None)
+
+STOP = "stop after the rollback-baseline preflight"
+
+
+class _StopAfterBaseline(Exception):
+    """Ends execute() once the rollback-baseline preflight has run; the steps after it are not under test."""
+
+
+class _ReleaseRuntime(_PipelineRuntime):
+    """Checks out releases and runs the real preflight; the previous release may lack the compose file."""
+
+    def __init__(self, *, previous_has_compose):
+        super().__init__(without_server_in=None)
+        self.previous_has_compose = previous_has_compose
+
+    def checkout(self, path, commit):
+        omit = () if path.name == "release" or self.previous_has_compose else (COMPOSE_FILE,)
+        return _release(path, omit=omit)
+
+    def preflight_backend(self, root, rollback_baseline=False, pinned_commit_accepted=False):
+        DeploymentRuntime.preflight_backend(
+            self, root, rollback_baseline=rollback_baseline, pinned_commit_accepted=pinned_commit_accepted,
+        )
+        if rollback_baseline:
+            raise _StopAfterBaseline(STOP)
+
+
+class _AcceptanceCheckout:
+    """The checkout accept() fingerprints: the factory.db schema owner and the Factory Dashboard source."""
+
+    def __init__(self, log):
+        pass
+
+    def checkout(self, path, commit):
+        (path / "sandboxes" / "sandbox").mkdir(parents=True)
+        (path / "sandboxes" / "sandbox" / "factory_db.py").write_text("schema", encoding="utf-8")
+        (path / "dashboard").mkdir()
+        (path / "dashboard" / "app.txt").write_text("dashboard", encoding="utf-8")
+        return path
+
+
+def _accept_commit(store, commit, monkeypatch) -> None:
+    """Records an Accepted Core Factory Stack Deployment for `commit` through the real acceptance writer."""
+    monkeypatch.setattr(_acceptance, "load_snapshot", lambda config_id: {})
+    monkeypatch.setattr(_acceptance, "bound_environment", lambda values, deploy_id: nullcontext())
+    job = store.enqueue("dashboard", commit=commit, config_id="cfg-1")
+    store.update("dashboard", job.deploy_id, status="ready")
+    evidence = {
+        "run": "run-1",
+        "checklist": {"deployment_readiness": "passed", "default_launch": "passed", "sandbox_access": "passed"},
+    }
+    _acceptance.accept("dashboard", job.deploy_id, evidence, store=store, runtime_factory=_AcceptanceCheckout)
+
+
+def _run_rollout(store, deploy_id, *, previous_has_compose=False):
+    runtime = _ReleaseRuntime(previous_has_compose=previous_has_compose)
+    return execute(deploy_id, store, runtime_factory=lambda log: runtime, sleep=lambda _seconds: None)
+
+
+def test_pipeline_keeps_the_waiver_while_no_accepted_record_names_the_pinned_commit(store):
+    deploy_id = _queue_rollout(store)
+
+    result = _run_rollout(store, deploy_id)
+
+    assert result.error == STOP
+
+
+def test_pipeline_requires_the_previous_compose_file_after_an_accepted_pinned_record(store, monkeypatch):
+    _accept_commit(store, TARGET, monkeypatch)
+    deploy_id = _queue_rollout(store)
+
+    result = _run_rollout(store, deploy_id)
 
     assert result.status == "failed"
-    assert result.error == expected
+    assert result.error == f"Previous release checkout is missing Factory Backend files: {COMPOSE_FILE}"
+
+
+def test_accepted_record_for_the_previous_release_keeps_the_waiver(store, monkeypatch):
+    # The live state in #834: the accepted record names the previous release, not the pinned commit.
+    _accept_commit(store, EARLIER, monkeypatch)
+    deploy_id = _queue_rollout(store)
+
+    result = _run_rollout(store, deploy_id)
+
+    assert result.error == STOP
+
+
+def test_superseded_accepted_record_keeps_the_waiver(store, monkeypatch):
+    # The pinned commit was accepted earlier, but the most recent accepted record (the rollback target) names another.
+    _accept_commit(store, TARGET, monkeypatch)
+    _accept_commit(store, EARLIER, monkeypatch)
+    deploy_id = _queue_rollout(store)
+
+    result = _run_rollout(store, deploy_id)
+
+    assert result.error == STOP
