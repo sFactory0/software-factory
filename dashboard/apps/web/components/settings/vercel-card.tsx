@@ -8,8 +8,8 @@ import { VercelUsageCard } from "@/components/settings/vercel-usage-card";
 const message = (err: unknown, fallback: string) => (err instanceof Error ? err.message : fallback);
 
 /**
- * One host-wide Vercel sign-in through Vercel's official CLI device flow for the factory's own dashboards
- * and docs. The browser never receives the token; the Factory Host keeps it and refreshes it in place.
+ * One host-wide Vercel sign-in through Vercel's official CLI device flow for the Factory Dashboard and
+ * Factory Docs releases. The browser never receives the token; the Factory Host keeps it and refreshes it in place.
  */
 export function VercelCard() {
   const [connection, setConnection] = useState<VercelConnection | null>(null);

@@ -16,7 +16,7 @@ function json(method: string, body: object = {}): RequestInit {
   return { method, headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) };
 }
 
-/** Vercel connection API: one host-wide sign-in and usage for the factory's own dashboards and docs. */
+/** Vercel connection API: one host-wide sign-in and usage for the Factory Dashboard and Factory Docs releases. */
 export const vercelApi = {
   connection: (signal?: AbortSignal): Promise<VercelConnection> =>
     request("/api/vercel/connection", VercelConnectionSchema, { signal }),

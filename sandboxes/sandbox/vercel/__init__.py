@@ -1,4 +1,4 @@
-"""Vercel connection: one host sign-in for the factory dashboards."""
+"""Vercel connection: one host sign-in for Factory Dashboard and Factory Docs releases."""
 
 from __future__ import annotations
 

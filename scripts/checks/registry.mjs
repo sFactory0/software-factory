@@ -293,7 +293,7 @@ export function developerChecks(repoRoot) {
     ...anonymousDocker,
   };
   // The sandbox suite pins the factory's default timezone, so an operator's TZ or DEFAULT_TIMEZONE is removed for its steps.
-  // The frozen Clean-Room test file is left out by name and named in the output; a skip would make the check incomplete.
+  // Any file listed in FROZEN_TESTS is ignored by name and named in the check output; a skip would make the check incomplete.
   const sandboxEnv = {TZ: null, DEFAULT_TIMEZONE: null, ...anonymousDocker};
   const sandboxIgnores = FROZEN_TESTS.map((item) => `--ignore=${item.path}`);
   const pytestStep = (markerExpression, extraArgv = []) => ({

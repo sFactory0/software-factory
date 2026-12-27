@@ -172,8 +172,6 @@ _READ_ONLY_EXACT_PATHS = frozenset({
 _READ_ONLY_SINGLE_SEGMENT_PREFIXES = (
     "/api/apps/",
     "/api/launches/",
-    "/api/apps/",
-    "/api/launches/",
 )
 
 

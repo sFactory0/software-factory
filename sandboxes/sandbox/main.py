@@ -242,7 +242,7 @@ def run_sandbox_launch(
 def _build_infra_help_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(
         prog="modal-sandbox infra",
-        description="Manage Resource Plane, Factory Backend, Vercel dashboards and docs, Factory Host T3, and Host Ingress Proxy.",
+        description="Manage Resource Plane, Factory Backend, the Vercel Factory Dashboard and Factory Docs, Factory Host T3, and Host Ingress Proxy.",
     )
     subparsers = parser.add_subparsers(dest="subcommand", metavar="<subcommand>")
     subparsers.add_parser("deploy", help="Deploy Resource Plane (PostgreSQL & S3) and Resources Dashboard to the VPS via SSH.")

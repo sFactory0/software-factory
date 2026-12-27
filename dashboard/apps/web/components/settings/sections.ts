@@ -193,8 +193,8 @@ export const SETTINGS_SECTIONS: readonly SettingsSectionMeta[] = [
       {
         id: "settings-vercel",
         label: "Vercel deployments",
-        description: "Sign in to Vercel and choose the team used for the factory's own dashboards and docs deployments.",
-        keywords: ["vercel", "sign-in", "login", "team", "deploy", "dashboards", "docs"],
+        description: "Sign in to Vercel and choose the team used for the Factory Dashboard and Factory Docs releases.",
+        keywords: ["vercel", "sign-in", "login", "team", "deploy", "dashboard", "docs"],
       },
       {
         id: "settings-opencode",

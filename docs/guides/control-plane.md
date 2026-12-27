@@ -234,7 +234,7 @@ The API retains its existing `/api/apps` routes and `app_id` fields for Factory 
 | `POST` | `/api/github-app/connection/verify` | Basic | Recheck the saved GitHub Organization Connection installation, permissions, and Repository Catalog without changing the App key |
 | `DELETE` | `/api/github-app/connection` | Basic | Remove the GitHub Organization Connection and stop issuing sandbox repository access |
 | `POST` | `/api/device-access/device-token` | Bound device client token | Exchange an installed Trusted Device's bound client token for a short-lived GitHub App installation token cached only in device memory; the App key stays on the Factory Host |
-| `GET` | `/api/vercel/connection` | Basic | Return the Vercel Connection used by the factory dashboards and docs: account, selected team, teams, and a pending sign-in attempt; never a token |
+| `GET` | `/api/vercel/connection` | Basic | Return the Vercel Connection used for the Factory Dashboard and Factory Docs releases: account, selected team, teams, and a pending sign-in attempt; never a token |
 | `POST` | `/api/vercel/refresh` | Basic | Re-read the connected Vercel account and teams with the stored session |
 | `POST` | `/api/vercel/sign-in` | Basic | Start Vercel's official CLI device authorization and return the user code and verification URL |
 | `GET` | `/api/vercel/sign-in` | Basic | Poll the pending Vercel sign-in at the advertised interval and store the connection when approved |
