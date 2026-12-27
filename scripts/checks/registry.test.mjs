@@ -148,7 +148,7 @@ test("actionable prerequisites name the exact setup command", () => {
   for (const command of ["repo-bootstrap --include python", ".venv/bin/python -m pip install -e '.[docs]'", "uv pip install --python .venv/bin/python -r requirements.txt", "python3 -m venv .venv"]) {
     assert.ok(PREREQUISITES.zensical.includes(command), `zensical must name ${command}`);
   }
-  for (const key of ["dashboard-dependencies", "dashboard-deployer-dependencies", "resource-plane-dependencies"]) {
+  for (const key of ["dashboard-dependencies", "resource-plane-dependencies"]) {
     assert.ok(PREREQUISITES[key].includes("`pnpm install` at the repository root"), `${key} must name pnpm install at the repository root`);
   }
 });

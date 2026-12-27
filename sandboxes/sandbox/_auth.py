@@ -1,4 +1,4 @@
-"""HTTP authentication for the Factory Backend and Deployment Backend."""
+"""HTTP authentication for the Factory Backend."""
 
 from __future__ import annotations
 

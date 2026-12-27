@@ -12,10 +12,7 @@ import yaml
 
 from sandbox.app_deploy._cli import build_deploy_app_parser
 from sandbox.caddy_deploy import build_caddy_parser
-from sandbox.dashboard_deploy import (
-    build_dashboard_deploy_parser,
-    build_deployer_deploy_parser,
-)
+from sandbox.dashboard_deploy import build_dashboard_deploy_parser
 from sandbox.web import app as web_app
 from sandbox.infra_deploy import create_parser as infra_parser
 from scripts.create_app import create_parser as scaffold_parser
@@ -32,8 +29,7 @@ REPORT_BUG_SKILL = ROOT / "sandboxes/shared/skills/report-bug/SKILL.md"
     ("parser_factory", "start", "end"),
     [
         (infra_parser, "## Resource Plane & VPS", "## Database & Storage"),
-        (build_dashboard_deploy_parser, "### `modal-sandbox infra dashboard`", "### `modal-sandbox infra deployer`"),
-        (build_deployer_deploy_parser, "### `modal-sandbox infra deployer`", "## Database & Storage"),
+        (build_dashboard_deploy_parser, "### `modal-sandbox infra dashboard`", "### `modal-sandbox infra dashboards`"),
         (scaffold_parser, "## Application Scaffolding", "## Deploying Hosted Apps"),
         (build_deploy_app_parser, "## Deploying Hosted Apps", "## Host Ingress"),
         (build_caddy_parser, "## Host Ingress", None),

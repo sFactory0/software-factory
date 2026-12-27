@@ -1,7 +1,7 @@
 import { normalizeBaseDomain } from "./control-plane";
 
 export interface FactoryExternalLink {
-  id: "resources" | "deployer" | "docs";
+  id: "resources" | "docs";
   label: string;
   title: string;
   href: string;
@@ -20,12 +20,6 @@ export function buildFactoryExternalLinks(
       label: "Resources",
       title: `Resources Dashboard (resources.${baseDomain})`,
       href: `https://resources.${baseDomain}`,
-    },
-    {
-      id: "deployer",
-      label: "Deployer",
-      title: `Deployment Dashboard (deploy.${baseDomain})`,
-      href: `https://deploy.${baseDomain}`,
     },
     {
       id: "docs",

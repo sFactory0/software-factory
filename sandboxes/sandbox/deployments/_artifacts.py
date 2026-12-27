@@ -21,11 +21,8 @@ if __package__ in (None, ""):  # images.yml runs this file as a script: put the 
 from sandbox.stack_images import (  # noqa: E402 - imported after the script path is set above
     COMPONENTS,
     COMPONENTS_BY_NAME,
-    CORE_DEPLOYMENT_GROUPS,
-    CORE_DEPLOYMENT_IMAGES,
     CORE_FACTORY_GROUPS,
     CORE_FACTORY_IMAGES,
-    DEPLOYER_SOURCE,
     ENVIRONMENT_COMPONENTS,
     ComponentSpec,
 )
@@ -39,9 +36,7 @@ _SKIP_SUFFIXES = (".pyc", ".pyo")
 
 MARKERS = {
     "factory-backend": "FACTORY_BACKEND_FINGERPRINT",
-    "deployment-backend": "DEPLOYMENT_BACKEND_FINGERPRINT",
     "vercel-dashboard": "FACTORY_DASHBOARD_VERCEL_FINGERPRINT",
-    "vercel-deployer": "FACTORY_DEPLOYER_VERCEL_FINGERPRINT",
 }
 
 
@@ -62,10 +57,6 @@ def stack_plan(plan: dict[str, Any], components: tuple[str, ...], groups: tuple[
 
 def core_factory_plan(plan: dict[str, Any]) -> dict[str, Any]:
     return stack_plan(plan, CORE_FACTORY_IMAGES, CORE_FACTORY_GROUPS)
-
-
-def core_deployment_plan(plan: dict[str, Any]) -> dict[str, Any]:
-    return stack_plan(plan, CORE_DEPLOYMENT_IMAGES, CORE_DEPLOYMENT_GROUPS)
 
 
 def _git_head(root: Path) -> str | None:
@@ -128,17 +119,6 @@ def _input_files(root: Path, spec: ComponentSpec) -> list[tuple[str, Path]]:
         if root_ignore.is_file():
             files[".dockerignore"] = root_ignore
     return sorted(files.items())
-
-
-def source_fingerprint(root: Path, spec: ComponentSpec) -> str:
-    """Fingerprint of a source-released component's inputs; it builds no image (the Vercel Deployment Dashboard)."""
-    digest = hashlib.sha256()
-    digest.update(f"source-v1\0{spec.name}\n".encode())
-    for rel, path in _input_files(root, spec):
-        mode = "x" if path.stat().st_mode & 0o111 else "-"
-        content = hashlib.sha256(path.read_bytes()).hexdigest()
-        digest.update(f"{rel}\0{mode}\0{content}\n".encode())
-    return digest.hexdigest()
 
 
 def image_fingerprint(root: Path, component: str) -> str:
@@ -219,12 +199,7 @@ def artifact_plan(
             root, components, ("factory-backend",),
             ("dashboard/docker-compose.stack.yml", "dashboard/deploy.sh"),
         ),
-        "deployment-backend": _group_fingerprint(
-            root, components, ("deployment-backend-api", "deployment-backend-worker"),
-            ("deployment-backend/compose.yml", "deployment-backend/upgrade.sh"),
-        ),
         "vercel-dashboard": components["dashboard-web"]["fingerprint"],
-        "vercel-deployer": source_fingerprint(root, DEPLOYER_SOURCE),
     }
     return {
         "version": 1,

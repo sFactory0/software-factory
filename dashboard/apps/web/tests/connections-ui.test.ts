@@ -100,9 +100,9 @@ const control = (html: string, id: string) =>
   html.match(new RegExp(`<(?:input|textarea|button|select|summary|a)[^>]*id="${id}"[^>]*>`))?.[0] ?? "";
 
 describe("Connections section", () => {
-  it("names all three factory dashboards and docs in the Vercel Connection card", () => {
+  it("names the factory dashboard and docs in the Vercel Connection card", () => {
     const html = render(SettingsPage, empty(), modal());
-    expect(html).toContain("Factory Dashboard, Deployment Dashboard and Factory Docs releases");
+    expect(html).toContain("Factory Dashboard and Factory Docs releases");
   });
 
   it("with nothing configured loads, offers to add a profile and a GitHub Organization Connection, and shows no secret", () => {

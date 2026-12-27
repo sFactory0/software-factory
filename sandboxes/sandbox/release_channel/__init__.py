@@ -6,7 +6,7 @@ checksummed source archive without a GitHub token, organization name, private re
 GitHub App for deployment.
 """
 
-from sandbox.stack_images import CORE_DEPLOYMENT_IMAGES, CORE_FACTORY_IMAGES
+from sandbox.stack_images import CORE_FACTORY_IMAGES
 
 from ._channel import (
     DEFAULT_MANIFEST_URL,
@@ -53,7 +53,6 @@ from ._models import (
 )
 
 __all__ = [
-    "CORE_DEPLOYMENT_IMAGES",
     "CORE_FACTORY_IMAGES",
     "DEFAULT_MANIFEST_URL",
     "DEPLOYMENT_CHANNEL_ENV",

@@ -338,8 +338,7 @@ test("the affected report prints every whole-check reason when a change supplies
   });
 });
 
-test("subsystemOf matches whole directory names, so dashboard-deployer is not dashboard", () => {
-  assert.equal(subsystemOf("dashboard-deployer/app.tsx"), "dashboard-deployer");
+test("subsystemOf matches whole directory names, so dashboard is not the repository root", () => {
   assert.equal(subsystemOf("dashboard/app.tsx"), "dashboard");
   assert.equal(subsystemOf("readme.md"), null);
 });

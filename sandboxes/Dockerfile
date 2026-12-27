@@ -72,6 +72,14 @@ RUN pip install --no-cache-dir \
     "pyrage>=1.4.0" \
     "tzdata>=2024.1"
 
+# Docs build toolchain for `modal-sandbox infra docs` inside the Factory Backend (ADR 0247).
+# Keep these in the backend-base stage so the `api` and `t3-host` images inherit them.
+RUN pip install --no-cache-dir \
+    "zensical>=0.1.1" \
+    "mkdocs>=1.6.0" \
+    "mkdocs-material>=9.5.0" \
+    "pymdown-extensions>=10.7.0"
+
 COPY pyproject.toml GLOSSARY.md /app/
 COPY sandboxes /app/sandboxes
 COPY scripts /app/scripts

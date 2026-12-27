@@ -501,7 +501,7 @@ The labels and live check rules come from [`triage-labels.md`](triage-labels.md)
 
 - `complete-pending-work` implements, checks and merges.
 - `complete-live-verification` runs operator actions, deploys and verifies, only when the operator invokes it.
-- No scheduler, Dashboard surface, automatic workflow or state store is added: issue bodies hold the tasks, results and retry conditions, and existing deployment records hold rollout checkpoints.
+- No scheduler, Dashboard surface, automatic workflow or state store is added: issue bodies hold the tasks, results and retry conditions, and deployment evidence is recorded in the run report.
 
 ```mermaid
 flowchart TD
@@ -590,16 +590,16 @@ Steps:
 - Declare a finite elapsed-time deadline and provider-request budget before execution.
 - Allow at most one coordinated rollout per invocation, including a rollout an approved action performs, through [`deploy-core-factory-stack`](https://github.com/YoungMahesh/software-factory/blob/main/.agents/skills/deploy-core-factory-stack/SKILL.md). The only later deployments are that skill's repair redeployments and transient-failure resubmissions, which belong to the same rollout ([ADR 0233](../adr/0233-core-factory-stack-acceptance-drives-redeployment-and-rollback.md), [ADR 0244](../adr/0244-operator-actions-are-approved-once-and-blocked-means-nothing-can-start.md)).
 - The rollout deploys the pin. An approved action's deployment instead passes the commit its approval showed, and is the run's one coordinated rollout. A repair redeployment pins latest `main` with the fix. A check the deployed revision cannot satisfy waits for the next run.
-- Deploy only the targets the runnable tasks and approved actions require, each stack action once per attempt in dependency order (**Core Deployment Stack first when needed**, then the **Core Factory Stack**).
-- Reuse healthy matching deployments and resume waiting checkpoints instead of resubmitting; a checkpoint that cannot continue at the pin is a blocker, not permission to supersede it.
+- Deploy only the targets the runnable tasks and approved actions require, each stack action once per attempt in dependency order (the **Core Factory Stack** and any other required retained stack).
+- Reuse healthy matching deployments instead of redeploying; an incomplete or uncertain deployment outcome is a blocker to inspect, not permission to resubmit blindly.
 - Do not deploy unrelated projects or change a release channel. If the channel cannot deploy the pin, record the blocker.
-- Follow [ADR 0215 and its amendments](../adr/0215-one-click-deploys-the-whole-factory-stack.md) and the [Deployment Backend guide](../guides/deployment-backend.md) for locks, reservations, maintenance gates, preflight, checkpoints, rollback and downgrade protection.
+- Follow [ADR 0215 and its amendments](../adr/0215-one-click-deploys-the-whole-factory-stack.md), [ADR 0247](../adr/0247-remove-the-core-deployment-stack.md) and the [deployment guide](../guides/deployment-backend.md) for reservations, preflight and downgrade protection.
 
 **Authorization.**
 
 - The operator's invocation authorizes this rollout; each approval authorizes that action as shown. Both cover the provider status calls needed to complete them and the selected tasks, the [ADR 0199](../adr/0199-manual-external-data-refresh-and-direct-bulk-transfers.md) exception.
 - It authorizes no background polling or unrelated refresh.
-- On failure, a wait that cannot finish in budget, or exhaustion, keep the checkpoint, pin, observed state and next permitted action in the issue and report it; never extend the budget.
+- On failure, a command that cannot finish in budget, or exhaustion, keep the pin, observed state and next permitted action in the issue and report it; never extend the budget.
 
 **Verify and record.**
 
@@ -684,7 +684,7 @@ Claims let parallel runs in one sandbox take disjoint work ([ADR 0237](../adr/02
     - Every merge made by [`save-changes`](https://github.com/YoungMahesh/software-factory/blob/main/.agents/skills/save-changes/SKILL.md) step 5 (a typed `save-changes`, a backlog run or an Align Design delivery) runs under a second empty lock file, `pending-work-merge.lock`, so two merges in one sandbox cannot overlap.
     - That step alone takes the lock and no caller wraps it, because a `flock` is not re-entrant.
     - Under the lock it only confirms that the PR head contains the latest `main` and merges; sync, verification and review run outside it.
-- **Rollouts.** Not claimed. The Factory Host's target lock and reservations already serialize deployments ([deploy-core-factory-stack](https://github.com/YoungMahesh/software-factory/blob/main/.agents/skills/deploy-core-factory-stack/SKILL.md)).
+- **Rollouts.** Not claimed. The Factory Reservation ledger already serializes guarded deployments ([deploy-core-factory-stack](https://github.com/YoungMahesh/software-factory/blob/main/.agents/skills/deploy-core-factory-stack/SKILL.md)).
 
 ## Merge gate
 

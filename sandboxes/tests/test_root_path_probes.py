@@ -142,6 +142,7 @@ def test_unreadable_root_config_dir_does_not_break_db_host_client_import(monkeyp
     import importlib
     from sandbox import db_host_client
 
+    original_auth_error = db_host_client.ResourcePlaneAuthError
     original_stat = Path.stat
     original_home = os.environ.get("HOME")
 
@@ -162,4 +163,5 @@ def test_unreadable_root_config_dir_does_not_break_db_host_client_import(monkeyp
             monkeypatch.delenv("HOME", raising=False)
         else:
             monkeypatch.setenv("HOME", original_home)
-        importlib.reload(db_host_client)
+        reloaded = importlib.reload(db_host_client)
+        reloaded.ResourcePlaneAuthError = original_auth_error

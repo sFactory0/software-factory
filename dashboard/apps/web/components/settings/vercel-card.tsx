@@ -57,7 +57,7 @@ export function VercelCard() {
         <div>
           <h2 className="text-xl font-semibold">Vercel</h2>
           <p className="mt-1 text-sm text-muted">
-            Sign in once to let Software Factory submit its own Factory Dashboard, Deployment Dashboard and Factory Docs releases to Vercel.
+            Sign in once to let Software Factory submit its own Factory Dashboard and Factory Docs releases to Vercel.
             Credentials stay on the Factory Host; pushes never deploy on their own.
           </p>
         </div>
@@ -163,7 +163,7 @@ export function VercelCard() {
               type="button"
               disabled={busy !== null}
               onClick={() => {
-                if (!window.confirm("Disconnect Vercel? The factory dashboards and docs cannot deploy until you reconnect.")) return;
+                if (!window.confirm("Disconnect Vercel? The Factory Dashboard and Factory Docs cannot deploy until you reconnect.")) return;
                 void run("disconnect", vercelApi.disconnect);
               }}
               className="ml-auto rounded-lg border border-hairline px-3 py-1.5 text-sm text-error disabled:opacity-50"
@@ -172,7 +172,7 @@ export function VercelCard() {
             </button>
           </div>
           <p className="text-xs text-muted">
-            The connection serves the factory&apos;s dashboards and docs. Vercel Hobby is for personal, non-commercial
+            The connection serves the factory&apos;s Factory Dashboard and Factory Docs releases. Vercel Hobby is for personal, non-commercial
             use; confirm the plan fits before relying on it.
           </p>
           <VercelUsageCard key={connection.team?.id ?? "personal"} />
