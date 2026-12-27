@@ -107,15 +107,6 @@ Saving changes the defaults used by future launches. **Apply to running sandboxe
 | **T3** (`t3`) | `favorites` | Models starred in the T3 Code model menu of a new sandbox. |
 | **T3** (`t3`) | `favorites.*.provider` | T3 provider instance, such as opencode. |
 | **T3** (`t3`) | `favorites.*.model` | Model identifier as T3 lists it, such as opencode-go/deepseek-v4.1-flash. |
-| **Models** (`models`) | `builder` | Maintainer-curated Builder model catalog. |
-| **Models** (`models`) | `builder.*.provider` | Configured provider value. |
-| **Models** (`models`) | `builder.*.model` | Configured model value. |
-| **Models** (`models`) | `builder.*.label` | Configured label value. |
-| **Models** (`models`) | `builder.*.is_default` | Configured is default value. |
-| **Models** (`models`) | `builder.*.thought_levels` | Configured thought levels value. |
-| **Models** (`models`) | `builder.*.thought_levels.*.id` | Configured id value. |
-| **Models** (`models`) | `builder.*.thought_levels.*.label` | Configured label value. |
-| **Models** (`models`) | `builder.*.default_thought_level` | Configured default thought level value. |
 | **Models** (`models`) | `writing` | Writing Model catalog entries. |
 | **Models** (`models`) | `writing.*.id` | Configured id value. |
 | **Models** (`models`) | `writing.*.provider` | Configured provider value. |

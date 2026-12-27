@@ -13,14 +13,14 @@ const catalog = (ids: string[]) => ids.map((id) => ({ id, provider: "codex", mod
 
 // The server's spec before and after a deploy that adds the built-in entry "codex-next".
 const BEFORE: Doc = {
-  models: { builder: [], writing: catalog(["antigravity-helium", "codex-luna"]) },
+  models: { writing: catalog(["antigravity-helium", "codex-luna"]) },
   prompts: { issue_improvement_prompt: "Prompt" },
 };
 const AFTER: Doc = {
-  models: { builder: [], writing: catalog(["antigravity-helium", "codex-luna", "codex-next"]) },
+  models: { writing: catalog(["antigravity-helium", "codex-luna", "codex-next"]) },
   prompts: { issue_improvement_prompt: "Prompt" },
 };
-const EDITED_MODELS = { builder: [], writing: catalog(["antigravity-helium"]) };
+const EDITED_MODELS = { writing: catalog(["antigravity-helium"]) };
 
 function loaded(base: string): OrchestrationDraftState {
   return { draft: structuredClone(BEFORE), baseline: structuredClone(BEFORE), writingBase: base };

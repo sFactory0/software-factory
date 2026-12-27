@@ -5,11 +5,12 @@ from typing import Any
 
 from ._core import (
     canonical, custom_record, load_default, migrate_writing_entries, normalize_legacy_writing_model,
-    refuse_writing_save, resolve, section_hash, stored_view, validate_document, without_retired, writing_delta_from,
+    refuse_writing_save, resolve, section_hash, validate_document, without_retired, writing_delta_from,
 )
-from ._models import RETIRED_PROMPT_KEYS, RETIRED_SECTIONS, AgentConfigRecord, CustomizedSection, WritingDelta
+from ._models import RETIRED_PROMPT_KEYS, RETIRED_SECTIONS, AgentConfigRecord, WritingDelta
 
 _KEY = "agent_config"
+_RETIRED_STORED_SECTIONS = (*RETIRED_SECTIONS, "models")
 
 
 def _migrate_entry_deltas(record: AgentConfigRecord, defaults: dict[str, Any]) -> AgentConfigRecord:
@@ -18,28 +19,19 @@ def _migrate_entry_deltas(record: AgentConfigRecord, defaults: dict[str, Any]) -
     Matching IDs that differ become overrides and unknown IDs become additions. Built-in IDs missing
     from the stored copy follow the new default, so an older removal may reappear once and can be hidden;
     those IDs are recorded in models_reappeared until the next models save.
-    The Builder catalog stays a section-level record, kept only when it differs from the default.
+    The retired Builder catalog is dropped, and the models section is no longer stored.
     """
     sections = dict(record.sections)
     writing_delta = record.writing_delta
     models_reappeared = record.models_reappeared
-    stored = sections.get("models")
-    if stored is not None:
+    stored = sections.pop("models", None)
+    if stored is not None and isinstance(stored.content, dict):
         content = stored.content
         if isinstance(content.get("writing"), list):
             entries, built_in = content["writing"], defaults["models"]["writing"]
             # Built-in IDs absent from the stored copy: the migration brings each back once (ADR 0235 decision 4).
             models_reappeared = writing_delta_from(entries, built_in)["hidden"]
             writing_delta = WritingDelta(**migrate_writing_entries(entries, built_in))
-        builder = content.get("builder", defaults["models"]["builder"])
-        if canonical(builder) != canonical(defaults["models"]["builder"]):
-            sections["models"] = CustomizedSection(
-                content={"builder": builder},
-                default_hash=section_hash(stored_view("models", defaults["models"])),
-                saved_at=stored.saved_at,
-            )
-        else:
-            sections.pop("models")
     return record.model_copy(
         update={
             "sections": sections,
@@ -52,18 +44,18 @@ def _migrate_entry_deltas(record: AgentConfigRecord, defaults: dict[str, Any]) -
 
 def _has_retired_keys(record: AgentConfigRecord) -> bool:
     prompts = record.sections.get("prompts")
-    return any(name in record.sections for name in RETIRED_SECTIONS) or bool(
+    return any(name in record.sections for name in _RETIRED_STORED_SECTIONS) or bool(
         prompts and any(key in prompts.content for key in RETIRED_PROMPT_KEYS)
     )
 
 
 def _drop_retired_keys(record: AgentConfigRecord, defaults: dict[str, Any]) -> None:
-    """Remove retired sections and prompt keys in place (ADR 0239 decision 6).
+    """Remove retired sections, models.builder record and prompt keys in place (ADR 0239 decisions 4 and 6).
 
     A stored prompts copy that the removal leaves equal to the Built-in Default follows the default again.
     Otherwise it keeps its recorded default hash, so this cleanup never resets a default-changed flag.
     """
-    for name in RETIRED_SECTIONS:
+    for name in _RETIRED_STORED_SECTIONS:
         record.sections.pop(name, None)
     prompts = record.sections.get("prompts")
     if prompts is None or not any(key in prompts.content for key in RETIRED_PROMPT_KEYS):
@@ -80,11 +72,13 @@ class AgentConfigStateMixin:
     def _ensure_agent_config(self, conn) -> AgentConfigRecord:
         current = self._db_get_singleton(conn, _KEY, AgentConfigRecord)
         if current is not None:
-            changed = _has_retired_keys(current)
-            if changed:
-                _drop_retired_keys(current, load_default())
+            changed = False
+            defaults = load_default()
             if not current.entry_deltas_migrated:
-                current = _migrate_entry_deltas(current, load_default())
+                current = _migrate_entry_deltas(current, defaults)
+                changed = True
+            if _has_retired_keys(current):
+                _drop_retired_keys(current, defaults)
                 changed = True
             if changed:
                 self._db_put_singleton(conn, _KEY, current)
@@ -221,7 +215,7 @@ class AgentConfigStateMixin:
             effective, _ = resolve(defaults, stored, dumped["writing_delta"])
             candidate = dict(defaults if replace else effective)
             if replace and "models" not in sections:
-                # A replace that omits models keeps the stored catalog: its writing delta, Builder record and notice (ADR 0235 decision 1).
+                # A replace that omits models keeps the stored writing delta and notice (ADR 0235 decision 1).
                 candidate["models"] = effective["models"]
             candidate.update(sections)
             if not replace and "writing_model" not in sections:
@@ -252,16 +246,12 @@ class AgentConfigStateMixin:
                 parsed, delta.hidden, defaults["writing_model"]["selected"], saved_selection,
                 carries_saved_selection=replace or ("models" in sections and "writing_model" not in sections),
             )
-            # A replace that omits models keeps the stored models record as saved, so its default hash and saved time stay
-            # and no default-changed flag clears silently (ADR 0155 decision 3).
-            keeps_models = "models" not in sections
             records = {} if replace else dict(stored)
-            if replace and keeps_models and "models" in stored:
-                records["models"] = stored["models"]
             for name in parsed if replace else sections:
-                if keeps_models and name == "models":
+                # models.writing is stored only as its delta, never as a Customized Section record.
+                if name == "models":
                     continue
-                record = custom_record(stored_view(name, parsed[name]), stored_view(name, defaults[name]), stored.get(name))
+                record = custom_record(parsed[name], defaults[name], stored.get(name))
                 if record is None:
                     records.pop(name, None)
                 else:
@@ -304,7 +294,7 @@ class AgentConfigStateMixin:
             existing = state.sections.get(name)
             if existing is None:
                 return False
-            record = custom_record(existing.content, stored_view(name, defaults[name]))
+            record = custom_record(existing.content, defaults[name])
             if record is None:
                 state.sections.pop(name, None)
             else:

@@ -240,7 +240,7 @@ def test_a_literal_secret_in_the_spec_is_skipped_without_echoing_it(target, make
 def _v3_spec(writing: list) -> dict:
     default = load_default()
     return {"kind": "software-factory-settings-export", "schema_version": 3, "sections": {ORCHESTRATION: {
-        "customized": {"models": {"builder": default["models"]["builder"], "writing": writing}},
+        "customized": {"models": {"writing": writing}},
         "following": [name for name in default if name != "models"],
     }}}
 
@@ -248,7 +248,7 @@ def _v3_spec(writing: list) -> dict:
 @pytest.mark.parametrize("missing", [["codex-luna"], ["claude-haiku", "opencode-go-deepseek"]])
 def test_a_version_3_import_lets_built_in_entries_it_lacks_follow_the_default(target, make_transfer, missing):
     default = load_default()
-    target.save_agent_config({"models": {"builder": default["models"]["builder"], "writing": [
+    target.save_agent_config({"models": {"writing": [
         {**default["models"]["writing"][0], "label": "Mine"}, *default["models"]["writing"][1:],
     ]}})
     incoming = [row for row in default["models"]["writing"] if row["id"] not in missing]
@@ -279,11 +279,10 @@ def test_a_version_3_catalog_copy_that_does_not_validate_is_skipped_and_never_fa
 
 def test_an_import_cannot_hide_the_built_in_default_writing_model(target, make_transfer):
     default = load_default()
-    spec = {"customized": {"models": {"builder": default["models"]["builder"]}},
-            "following": [name for name in default if name != "models"], "writing_delta": {
+    spec = {"customized": {}, "following": [name for name in default if name != "models"], "writing_delta": {
         "overrides": [], "additions": [], "hidden": [default["writing_model"]["selected"]],
     }}
-    file = {"kind": "software-factory-settings-export", "schema_version": 4, "sections": {ORCHESTRATION: spec}}
+    file = {"kind": "software-factory-settings-export", "schema_version": 5, "sections": {ORCHESTRATION: spec}}
 
     plan = section(make_transfer(target).apply(file, [ORCHESTRATION]), ORCHESTRATION)
 
@@ -349,7 +348,7 @@ def test_selecting_nothing_or_an_absent_section_is_refused(target, make_transfer
 
 def test_a_newer_schema_version_is_refused_with_a_clear_message(target, make_transfer):
     file = {**document(), "schema_version": 99}
-    with pytest.raises(InvalidFile, match="schema version 99.*up to version 4.*Update this Factory"):
+    with pytest.raises(InvalidFile, match="schema version 99.*up to version 5.*Update this Factory"):
         make_transfer(target).preview(file)
     with pytest.raises(InvalidFile):
         make_transfer(target).apply(file, [HOST])

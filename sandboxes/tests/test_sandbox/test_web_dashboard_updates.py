@@ -69,18 +69,14 @@ class TestSandboxWebDashboardUpdates(unittest.TestCase):
             self.assertFalse(req.vm)
             self.assertIsNone(req.memory)
 
-    def test_models_default_thought_level_xhigh_for_gemini_helium_and_advanced_flags(self):
-        models_res = self.client.get("/api/models")
-        self.assertEqual(models_res.status_code, 200)
-        models = models_res.json()
-        helium = next(m for m in models if m["model"] == "gemini-helium")
-        self.assertEqual(helium["default_thought_level"], "xhigh")
-
+    def test_launch_defaults_without_spec_catalog_model_defaults_and_advanced_flags(self):
         with tempfile.TemporaryDirectory() as tmpdir:
             store = FactoryStateStore(root_dir=Path(tmpdir))
             coord = LaunchCoordinator(store=store, env={})
             default_app, _ = coord.create_and_dispatch(CreateAppPayload(prompt="Default app"))
-            self.assertEqual(default_app.thought_level, "xhigh")
+            self.assertIsNone(default_app.provider)
+            self.assertIsNone(default_app.model)
+            self.assertIsNone(default_app.thought_level)
             self.assertTrue(default_app.vm)
             self.assertEqual(default_app.memory, 1)
             self.assertTrue(default_app.modal)

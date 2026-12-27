@@ -1,79 +1,45 @@
-"""Builder catalog defaults are resolved from the effective Orchestration Spec."""
+"""Retired Builder defaults leave no spec-catalog fallback for Factory App launches."""
 
 from __future__ import annotations
 
 from sandbox.agent_config._core import load_default
-from sandbox.apps import CreateAppPayload, FactoryAppRecord, FactoryStateStore, LaunchCoordinator
-from sandbox.apps._models import _default_builder_entry_for, build_factory_app_record
+from sandbox.apps import CreateAppPayload, FactoryAppRecord
+from sandbox.apps._models import build_factory_app_record, resolve_default_thought_level
 
 
-def _custom_builder_catalog() -> list[dict]:
-    catalog = [dict(row) for row in load_default()["models"]["builder"]]
-    catalog[0]["is_default"] = False
-    catalog[1]["is_default"] = True
-    return catalog
+def test_builtin_default_has_no_builder_catalog():
+    assert "builder" not in load_default()["models"]
 
 
-def test_custom_builder_default_flows_into_coordinator(tmp_path):
-    store = FactoryStateStore(db_path=tmp_path / "factory.db")
-    catalog = _custom_builder_catalog()
-    models = store.get_agent_config()[0]["models"]
-    store.save_agent_config({"models": {**models, "builder": catalog}})
-
+def test_create_payload_and_record_keep_provider_and_model_optional():
     payload = CreateAppPayload.model_validate({"prompt": "Build a tracker"})
-    app, _ = LaunchCoordinator(store=store, env={}).create_and_dispatch(payload)
+    app = FactoryAppRecord(app_id="app_standalone", slug="standalone", title="Standalone")
 
-    assert (app.provider, app.model, app.thought_level) == ("antigravity", "claude-sonnet-4-6", "high")
-
-
-def test_build_record_uses_first_catalog_row_when_no_default_is_marked():
-    catalog = _custom_builder_catalog()
-    catalog[1]["is_default"] = False
-    payload = CreateAppPayload.model_validate({"prompt": "Build a tracker"})
-
-    app = build_factory_app_record(
-        payload,
-        app_id="app_first",
-        request_id="req_first",
-        repo_full=None,
-        builder_catalog=catalog,
-    )
-
-    assert (app.provider, app.model) == (catalog[0]["provider"], catalog[0]["model"])
+    assert payload.provider is None and payload.model is None
+    assert app.provider is None and app.model is None
 
 
-def test_explicit_model_fields_override_default_and_partial_omission_is_filled():
-    catalog = _custom_builder_catalog()
-    explicit = CreateAppPayload.model_validate({
-        "prompt": "Build a tracker",
-        "provider": "codex",
-        "model": "gpt-5.4",
-    })
-    explicit_app = build_factory_app_record(
-        explicit,
+def test_build_record_keeps_explicit_model_fields_and_does_not_fill_partial_ones():
+    record = build_factory_app_record(
+        CreateAppPayload.model_validate({
+            "prompt": "Build a tracker", "provider": "codex", "model": "gpt-5.4", "thought_level": "high",
+        }),
         app_id="app_explicit",
         request_id="req_explicit",
         repo_full=None,
-        builder_catalog=catalog,
     )
-    assert (explicit_app.provider, explicit_app.model) == ("codex", "gpt-5.4")
+    assert (record.provider, record.model, record.thought_level) == ("codex", "gpt-5.4", "high")
 
-    partial = CreateAppPayload.model_validate({"prompt": "Build a tracker", "provider": "codex"})
-    partial_app = build_factory_app_record(
-        partial,
+    partial = build_factory_app_record(
+        CreateAppPayload.model_validate({"prompt": "Build a tracker", "provider": "codex"}),
         app_id="app_partial",
         request_id="req_partial",
         repo_full=None,
-        builder_catalog=catalog,
     )
-    assert (partial_app.provider, partial_app.model) == ("codex", "claude-sonnet-4-6")
+    assert (partial.provider, partial.model, partial.thought_level) == ("codex", None, None)
 
 
-def test_standalone_model_defaults_remain_backwards_compatible():
-    default = next(row for row in load_default()["models"]["builder"] if row["is_default"])
-
-    payload = CreateAppPayload(prompt="Build a tracker")
-    app = FactoryAppRecord(app_id="app_standalone", slug="standalone", title="Standalone")
-
-    assert (payload.provider, payload.model) == (default["provider"], default["model"])
-    assert (app.provider, app.model) == (default["provider"], default["model"])
+def test_resolve_default_thought_level_returns_only_an_explicit_level():
+    assert resolve_default_thought_level("antigravity", "gemini-helium") is None
+    assert resolve_default_thought_level("antigravity", "gemini-helium", "  ") is None
+    assert resolve_default_thought_level("antigravity", "gemini-helium", "high") == "high"

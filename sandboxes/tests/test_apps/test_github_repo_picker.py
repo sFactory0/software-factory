@@ -296,7 +296,7 @@ class TestGitHubRepoPickerAndWebAppToggle(unittest.TestCase):
             )
 
             app1, req1 = coord.create_and_dispatch(
-                CreateAppPayload(repo="acme-api", branch="develop")
+                CreateAppPayload(repo="acme-api", branch="develop", provider="antigravity", model="gemini-helium")
             )
             res1 = coord.execute_launch_request(req1.request_id)
             self.assertEqual(res1.request.status, "ready")
@@ -341,6 +341,8 @@ class TestGitHubRepoPickerAndWebAppToggle(unittest.TestCase):
                     prompt="Run dev server",
                     web_app=True,
                     sandbox_id=res1.app.sandbox_id,
+                    provider="antigravity",
+                    model="gemini-helium",
                 )
             )
             res2 = coord.execute_launch_request(req2.request_id)
@@ -387,7 +389,7 @@ class TestGitHubRepoPickerAndWebAppToggle(unittest.TestCase):
             )
 
             _, req_repo = coord.create_and_dispatch(
-                CreateAppPayload(repo="my-org/cli-tool")
+                CreateAppPayload(repo="my-org/cli-tool", provider="antigravity", model="gemini-helium")
             )
             res_repo = coord.execute_launch_request(req_repo.request_id)
             self.assertEqual(res_repo.request.status, "ready")
@@ -398,7 +400,8 @@ class TestGitHubRepoPickerAndWebAppToggle(unittest.TestCase):
 
             _, req_noweb = coord.create_and_dispatch(
                 CreateAppPayload(
-                    prompt="Build Python CLI", template="nextjs", web_app=False
+                    prompt="Build Python CLI", template="nextjs", web_app=False,
+                    provider="antigravity", model="gemini-helium",
                 )
             )
             res_noweb = coord.execute_launch_request(req_noweb.request_id)

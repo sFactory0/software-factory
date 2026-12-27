@@ -6,7 +6,7 @@ from typing import Any
 
 from ._plan import InvalidFile
 
-SCHEMA_VERSION = 4
+SCHEMA_VERSION = 5
 KIND = "software-factory-settings-export"
 MAX_DOCUMENT_BYTES = 1_000_000
 
@@ -68,14 +68,14 @@ def _migrate_v2(document: dict[str, Any]) -> dict[str, Any]:
 
 
 def _migrate_v3(document: dict[str, Any]) -> dict[str, Any]:
-    """Turn a full ``models.writing`` copy into the version 4 per-entry delta (ADR 0235 decisions 4 and 7).
+    """Turn a full ``models.writing`` copy into the per-entry delta (ADR 0235 decisions 4 and 7).
 
     The copy is converted once by migrate_writing_entries, which never hides a built-in ID the copy lacks, so
-    that entry follows the new Built-in Default. A ``models`` record that is not a full copy is left for the reader.
+    that entry follows the new Built-in Default. Retired Builder catalog content is dropped.
     """
     from pydantic import ValidationError
 
-    from sandbox.agent_config._core import canonical, load_default, migrate_writing_entries
+    from sandbox.agent_config._core import load_default, migrate_writing_entries
     from sandbox.agent_config._models import ModelEntry
 
     sections = dict(document["sections"])
@@ -84,25 +84,43 @@ def _migrate_v3(document: dict[str, Any]) -> dict[str, Any]:
         defaults = load_default()["models"]
         customized, following = dict(spec["customized"]), list(spec["following"])
         delta = {"overrides": [], "additions": [], "hidden": []}
-        stored = customized.get("models")
-        try:
-            entries = [ModelEntry.model_validate(row).model_dump(mode="json") for row in stored["writing"]]
-        except (TypeError, KeyError, ValidationError):
-            entries = None  # not a full copy: the reader reports it as a skipped section
-        if entries is not None:
-            delta = migrate_writing_entries(entries, defaults["writing"])
-            builder = stored.get("builder", defaults["builder"])
-            del customized["models"]
-            if canonical(builder) != canonical(defaults["builder"]) or any(delta.values()):
-                customized["models"] = {"builder": builder}
+        stored = customized.pop("models", None)
+        if isinstance(stored, dict) and isinstance(stored.get("writing"), list):
+            raw_entries = stored["writing"]
+            try:
+                entries = [ModelEntry.model_validate(row).model_dump(mode="json") for row in raw_entries]
+            except (TypeError, KeyError, ValidationError):
+                # Report the malformed section as skipped by preserving invalid delta content for the reader.
+                delta = {"overrides": raw_entries, "additions": [], "hidden": []}
             else:
-                following.append("models")
+                delta = migrate_writing_entries(entries, defaults["writing"])
         sections["orchestration_spec"] = {**spec, "customized": customized, "following": following, "writing_delta": delta}
     return {**document, "schema_version": 4, "sections": sections}
 
 
+def _migrate_v4(document: dict[str, Any]) -> dict[str, Any]:
+    """Drop the retired Builder catalog and ``models`` section bookkeeping for schema version 5 (ADR 0239 decision 4)."""
+    sections = dict(document["sections"])
+    spec = sections.get("orchestration_spec")
+    if isinstance(spec, dict):
+        updated = dict(spec)
+        customized = updated.get("customized")
+        following = updated.get("following")
+        delta = updated.get("writing_delta")
+        if isinstance(following, list) and "models" in following and isinstance(delta, dict) and any(delta.values()):
+            raise InvalidFile("The Orchestration Spec lists models as following, so it cannot carry a writing_delta.")
+        if isinstance(customized, dict) and "models" in customized:
+            updated["customized"] = {name: value for name, value in customized.items() if name != "models"}
+        if isinstance(following, list) and "models" in following:
+            updated["following"] = [name for name in following if name != "models"]
+        sections["orchestration_spec"] = updated
+    return {**document, "schema_version": 5, "sections": sections}
+
+
 # MIGRATIONS[n] turns a version-n document into version n+1.
-MIGRATIONS: dict[int, Callable[[dict[str, Any]], dict[str, Any]]] = {1: _migrate_v1, 2: _migrate_v2, 3: _migrate_v3}
+MIGRATIONS: dict[int, Callable[[dict[str, Any]], dict[str, Any]]] = {
+    1: _migrate_v1, 2: _migrate_v2, 3: _migrate_v3, 4: _migrate_v4,
+}
 
 
 def build(sections: dict[str, dict]) -> dict:
