@@ -106,7 +106,7 @@ def test_cli_removed_kind_and_fingerprint_options_and_missing_commit_are_refused
     assert error.value.code == 2
 
 
-def test_remote_host_operation_uses_docker_exec_inside_the_factory_backend(monkeypatch):
+def test_remote_host_operation_uses_installed_host_service_module(monkeypatch):
     calls = []
 
     def runner(command, **kwargs):
@@ -127,7 +127,11 @@ def test_remote_host_operation_uses_docker_exec_inside_the_factory_backend(monke
     assert result == {"available": True}
     command, kwargs = calls[0]
     assert command[0] == "ssh"
-    assert command[-1] == "docker exec -i factory-backend python -m sandbox.host_operations serve dashboards"
+    script = command[-1]
+    assert "docker exec" not in script and "docker compose" not in script
+    assert "/opt/factory-backend/live/current/.venv/bin/python" in script
+    assert "--env-file /opt/factory-backend/live/current/.env" in script
+    assert "--module sandbox.host_operations -- serve dashboards" in script
     assert json.loads(kwargs["input"]) == {"operation": "dashboards", "payload": {"action": "status"}}
     assert kwargs["timeout"] == host_operations.OPERATION_TIMEOUT_SECONDS
 
@@ -185,3 +189,33 @@ def test_services_read_project_id_from_current_root_env_over_stale_container_env
     service = cli._services()
 
     assert service.env["FACTORY_DASHBOARD_VERCEL_PROJECT_ID"] == "prj_root"
+
+
+def test_remote_host_operation_reads_host_service_role_and_root_from_root_dotenv(tmp_path, monkeypatch):
+    import sandbox.config as config_module
+
+    calls = []
+
+    def runner(command, **kwargs):
+        calls.append(command)
+        return SimpleNamespace(
+            returncode=0, stderr=b"",
+            stdout=json.dumps({"ok": True, "result": {"available": True}}).encode(),
+        )
+
+    for name in ("FACTORY_HOST_SERVICE_ROLE", "FACTORY_HOST_SERVICE_ROOT"):
+        monkeypatch.delenv(name, raising=False)
+    (tmp_path / ".env").write_text(
+        "FACTORY_HOST_SERVICE_ROLE=staging\nFACTORY_HOST_SERVICE_ROOT=/srv/factory-host\n",
+        encoding="utf-8",
+    )
+    monkeypatch.setattr(config_module, "resolve_factory_root", lambda: tmp_path)
+    monkeypatch.setattr(host_operations, "_local_mode", lambda *_a, **_kw: False)
+    monkeypatch.setattr(host_operations, "_build_ssh", lambda config, script: ["ssh", "host", script])
+    result = host_operations.run_host_operation(
+        "dashboards", {"action": "status"}, config=SimpleNamespace(host="host"), runner=runner,
+    )
+    assert result == {"available": True}
+    script = calls[0][-1]
+    assert "/srv/factory-host/staging/current/.venv/bin/python" in script
+    assert "--env-file /srv/factory-host/staging/current/.env" in script

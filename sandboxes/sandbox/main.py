@@ -334,6 +334,10 @@ def main():
         from sandbox.agent_sessions._cli import main as agent_session_main
         sys.exit(agent_session_main(sys.argv[2:]))
 
+    if len(sys.argv) > 1 and sys.argv[1] == "host-service":
+        from sandbox.host_service._cli import main as host_service_main
+        sys.exit(host_service_main(sys.argv[2:]))
+
     parser = create_parser()
     args = parser.parse_args()
     validate_args(parser, args)

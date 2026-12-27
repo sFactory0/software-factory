@@ -197,11 +197,42 @@ def test_cli_starts_and_ends_a_local_workflow_without_the_password(monkeypatch, 
     assert sessions.verify(exchanged.token) is None
 
 
-def test_remote_cli_uses_the_factory_host_container_module(monkeypatch):
+def test_remote_cli_uses_the_installed_host_service_module(monkeypatch):
     from sandbox.agent_sessions import _cli
 
-    monkeypatch.setenv("FACTORY_HOST_DASHBOARD_DIR", "/opt/sandbox-dashboard")
+    for name in ("FACTORY_HOST_SERVICE_ROLE", "FACTORY_HOST_SERVICE_ROOT"):
+        monkeypatch.delenv(name, raising=False)
     command = _cli._remote_command(["end", "workflow-1"])
-    assert "cd /opt/sandbox-dashboard" in command
-    assert "docker compose -f docker-compose.stack.yml exec -T factory-backend" in command
-    assert "python -m sandbox.agent_sessions._cli end workflow-1 --local" in command
+    assert "docker compose" not in command and "docker exec" not in command
+    assert "/opt/factory-backend/live/current/.venv/bin/python" in command
+    assert "--env-file /opt/factory-backend/live/current/.env" in command
+    assert "sandbox.host_service._runtime" in command
+    assert "--module sandbox.agent_sessions._cli -- end workflow-1 --local" in command
+    assert "FACTORY_STATE_DB_PATH" not in command
+
+    monkeypatch.setenv("FACTORY_HOST_SERVICE_ROLE", "staging")
+    staged = _cli._remote_command(["end", "workflow-1"])
+    assert "/opt/factory-backend/staging/current/.venv/bin/python" in staged
+
+
+def test_remote_cli_keeps_shell_sensitive_workflow_ids_quoted(monkeypatch):
+    from sandbox.agent_sessions import _cli
+
+    monkeypatch.delenv("FACTORY_HOST_SERVICE_ROLE", raising=False)
+    command = _cli._remote_command(["end", "wf;$(rm -rf /)"])
+    assert "end 'wf;$(rm -rf /)' --local" in command
+
+
+def test_remote_cli_reads_host_service_role_and_root_from_root_dotenv(tmp_path, monkeypatch):
+    from sandbox.agent_sessions import _cli
+
+    for name in ("FACTORY_HOST_SERVICE_ROLE", "FACTORY_HOST_SERVICE_ROOT"):
+        monkeypatch.delenv(name, raising=False)
+    (tmp_path / ".env").write_text(
+        "FACTORY_HOST_SERVICE_ROLE=staging\nFACTORY_HOST_SERVICE_ROOT=/srv/factory-host\n",
+        encoding="utf-8",
+    )
+    monkeypatch.setattr(_cli, "resolve_factory_root", lambda: tmp_path)
+    command = _cli._remote_command(["end", "workflow-1"])
+    assert "/srv/factory-host/staging/current/.venv/bin/python" in command
+    assert "--env-file /srv/factory-host/staging/current/.env" in command

@@ -1,6 +1,6 @@
 # Remove the Core Deployment Stack
 
-**Status**: Accepted (operator-confirmed decisions Q1–Q4, 2026-12-27; issue #1028); implemented in the repository.
+**Status**: Accepted (operator-confirmed decisions Q1–Q4, 2026-12-27; issue #1028); implemented in the repository. **Amended by [ADR 0248](0248-factory-backend-host-service.md)**: host-service packaging does not restore the removed Core Deployment Stack, jobs, accepted-deployment record, or automatic rollback; `factory-backend` remains in the manifest until cutover.
 
 The **Core Deployment Stack** is the separate deployment machinery Software Factory used to deploy itself and its other targets: the Deployment Backend at `/opt/deployment-backend`, the Vercel Deployment Dashboard at `deploy.<APPS_BASE_DOMAIN>`, the `deployment-backend-api` and `deployment-backend-worker` images, the Host Ingress Proxy routes for `deploy.` and `/deployment-api`, and the deployment job queue, waiting checkpoints, UI, CLI commands, and accepted-deployment record.
 
@@ -27,3 +27,8 @@ Remove the Core Deployment Stack end to end and make `modal-sandbox infra` the o
 ## Amendments
 
 This record amends ADRs 0099, 0100, 0105, 0107, 0112, 0130, 0151, 0184, 0185, 0188, 0199, 0200, 0203, 0212, 0213, 0215, 0218, 0220, 0221, 0225, 0233, 0242 and 0244 where they describe the Core Deployment Stack, its templates, jobs, checkpoints, links, release set or acceptance record.
+
+
+## Amendment (2026-12-27, #880): host service does not restore the stack
+
+[ADR 0248](0248-factory-backend-host-service.md) packages the Factory Backend as a host service without restoring any removed Core Deployment Stack component. The Deployment Backend, Deployment Dashboard, deployment jobs, waiting checkpoints, accepted-deployment record and automatic rollback stay removed, and `factory-backend` stays in the Core Factory Stack/Official Release manifest until Preview/Production acceptance (#723/#901) and explicit operator cutover. Host-service state holds only active/previous release pointers for explicit rollback.

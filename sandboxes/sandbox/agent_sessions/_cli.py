@@ -7,17 +7,13 @@ from datetime import datetime, timezone
 import json
 import os
 from pathlib import Path
-import shlex
 import subprocess
 import sys
 import urllib.parse
 
 from sandbox import host_ssh
 from sandbox.config import parse_env_file, resolve_factory_root
-
-DEFAULT_HOST_DIR = "/opt/sandbox-dashboard"
-DEFAULT_SERVICE = "factory-backend"
-DEFAULT_COMPOSE_FILE = "docker-compose.stack.yml"
+from sandbox.host_service import installed_module_command
 
 
 def _iso(timestamp: float) -> str:
@@ -105,15 +101,18 @@ def _end_local(args: argparse.Namespace) -> dict:
     }
 
 
-def _remote_command(arguments: list[str]) -> str:
-    host_dir = (os.environ.get("FACTORY_HOST_DASHBOARD_DIR") or DEFAULT_HOST_DIR).strip()
-    service = (os.environ.get("FACTORY_HOST_BACKEND_SERVICE") or DEFAULT_SERVICE).strip()
-    compose_file = (os.environ.get("FACTORY_HOST_COMPOSE_FILE") or DEFAULT_COMPOSE_FILE).strip()
-    inner = ["python", "-m", "sandbox.agent_sessions._cli", *arguments, "--local"]
-    quoted = " ".join(shlex.quote(part) for part in inner)
-    return (
-        f"cd {shlex.quote(host_dir)} && "
-        f"docker compose -f {shlex.quote(compose_file)} exec -T {shlex.quote(service)} {quoted}"
+def _service_environment() -> dict[str, str]:
+    root = resolve_factory_root()
+    dotenv = parse_env_file(root / ".env") if (root / ".env").is_file() else {}
+    return {**dotenv, **os.environ}
+
+
+def _remote_command(arguments: list[str], environ: dict[str, str] | None = None) -> str:
+    """Run the CLI inside the installed host-service release over strict SSH, with --local."""
+    return installed_module_command(
+        "sandbox.agent_sessions._cli",
+        [*arguments, "--local"],
+        environ=_service_environment() if environ is None else environ,
     )
 
 
@@ -124,7 +123,7 @@ def _run_remote(arguments: list[str]) -> dict:
     root = resolve_factory_root()
     dotenv = parse_env_file(root / ".env") if (root / ".env").is_file() else {}
     config = resolve_vps_ssh_config(dotenv=dotenv)
-    command = _remote_command(arguments)
+    command = _remote_command(arguments, environ={**dotenv, **os.environ})
     try:
         result = subprocess.run(
             build_ssh_cmd(config, command),

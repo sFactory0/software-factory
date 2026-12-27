@@ -145,8 +145,8 @@ def sync_backend_sources_to_vps(
     *,
     timeout: int = 240,
 ) -> bool:
-    """Uploads sandboxes/, scripts/, app-template/, pyproject.toml, GLOSSARY.md into .backend-src for --local-build."""
-    items = ["pyproject.toml", "GLOSSARY.md", "sandboxes", "scripts", "app-template"]
+    """Uploads sandboxes/, scripts/, app-template/, pyproject.toml, requirements-host.lock, GLOSSARY.md into .backend-src for --local-build."""
+    items = ["pyproject.toml", "requirements-host.lock", "GLOSSARY.md", "sandboxes", "scripts", "app-template"]
     for item in items:
         if not (factory_root / item).exists():
             print(f"❌ Missing required backend build input '{item}' in {factory_root}", file=sys.stderr)
