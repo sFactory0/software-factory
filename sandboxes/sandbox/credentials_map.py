@@ -51,7 +51,7 @@ CREDENTIALS: tuple[Credential, ...] = (
     Credential(
         group=GROUPS[0],
         names=host_ssh.names(host_ssh.HOST),
-        purpose="Hostname or IP that `modal-sandbox infra`, `deploy-app` and `projects verify` SSH to.",
+        purpose="Hostname or IP that `modal-sandbox infra` and `deploy-app` SSH to.",
         location="Factory-root `.env` for bootstrap; after activation, the Factory Host connection in Factory Settings.",
         holders="Factory Host and factory-repository Development Sandboxes. Never a project sandbox.",
         problem_when_missing=True,
@@ -268,7 +268,7 @@ CREDENTIALS: tuple[Credential, ...] = (
         group=GROUPS[2],
         names=("RESOURCE_PLANE_ADMIN_TOKEN", "RESOURCE_PLANE_TOKEN", "DB_HOST_TOKEN"),
         label="RESOURCE_PLANE_ADMIN_TOKEN",
-        purpose="Bearer token for Resource Plane administration (`create-db`, `create-s3`, `projects provision`).",
+        purpose="Bearer token for Resource Plane administration (`create-db`, `create-s3`).",
         location="Host Configuration key `resource_plane_admin_token`; an existing `.env` value seeds it once. "
         "The other names are retired aliases the doctor still recognises.",
         holders="Factory Host and factory-repository Development Sandboxes only. Never a project sandbox.",

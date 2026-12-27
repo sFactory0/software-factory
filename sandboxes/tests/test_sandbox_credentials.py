@@ -1,4 +1,4 @@
-"""A Development Sandbox credential reaches only its own Project Records, never the Dashboard."""
+"""A Development Sandbox credential reaches only its own repository environment records, never the Dashboard."""
 
 from __future__ import annotations
 
@@ -8,8 +8,8 @@ import pytest
 from fastapi.testclient import TestClient
 
 from sandbox.factory_db import FactoryDatabase
-from sandbox.projects import _record_routes
-from sandbox.projects._record_store import ProjectRecordStore
+from sandbox.environment_records import _record_routes
+from sandbox.environment_records._record_store import ProjectRecordStore
 from sandbox.sandbox_credentials import _routes as credential_routes
 from sandbox.sandbox_credentials._store import SandboxCredentialStore
 from sandbox.web import create_app
@@ -53,22 +53,27 @@ def _write(operator: TestClient, path: str, content: bytes) -> None:
 
 def test_scoped_credential_reads_its_own_project_records_only(harness):
     operator, sandbox, _ = harness
-    _write(operator, "projects/my-app/features.yml", b"mine")
-    _write(operator, "projects/other-app/features.yml", b"theirs")
+    _write(operator, "env/my-app/default.env", b"mine")
+    _write(operator, "env/other-app/default.env", b"theirs")
+    removed = operator.put(
+        "/api/project-records/projects/my-app/features.yml",
+        json={"content": base64.b64encode(b"removed").decode("ascii")},
+    )
+    assert removed.status_code == 400
     token = _issue(operator)["credential"]
     headers = {"Authorization": f"Bearer {token}"}
 
-    own = sandbox.get("/api/project-records/projects/my-app/features.yml", headers=headers)
-    other = sandbox.get("/api/project-records/projects/other-app/features.yml", headers=headers)
+    own = sandbox.get("/api/project-records/env/my-app/default.env", headers=headers)
+    other = sandbox.get("/api/project-records/env/other-app/default.env", headers=headers)
     tree = sandbox.get("/api/project-records/tree", headers=headers)
-    roots = sandbox.get("/api/project-records", params={"directory": "projects"}, headers=headers)
+    roots = sandbox.get("/api/project-records", params={"directory": "env"}, headers=headers)
+    removed_route = sandbox.get("/api/project-records/projects/my-app/features.yml", headers=headers)
 
     assert own.status_code == 200
     assert base64.b64decode(own.json()["content"]) == b"mine"
     assert other.status_code == 403
-    assert {entry["path"] for entry in tree.json()["entries"]} == {
-        "projects/my-app/features.yml"
-    }
+    assert removed_route.status_code in (400, 403)
+    assert {entry["path"] for entry in tree.json()["entries"]} == {"env/my-app/default.env"}
     assert roots.json()["entries"] == [{"name": "my-app", "type": "dir"}]
 
 

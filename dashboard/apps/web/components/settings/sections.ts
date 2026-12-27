@@ -150,7 +150,7 @@ export const SETTINGS_SECTIONS: readonly SettingsSectionMeta[] = [
     id: "factory-test-user",
     group: "workspace",
     label: "Factory Test User",
-    description: "One local-only sign-in identity that run-project uses on local sandboxes. Every connected Factory Project shares it, and it is never created in staging or production.",
+    description: "One local-only sign-in identity that run-project uses on local sandboxes. Every project shares it, and it is never created in staging or production.",
     entries: [
       {
         id: "settings-factory-test-user-enabled",
@@ -192,9 +192,9 @@ export const SETTINGS_SECTIONS: readonly SettingsSectionMeta[] = [
       },
       {
         id: "settings-vercel",
-        label: "Vercel hosting",
-        description: "Sign in to Vercel and choose the team used for on-request Factory Project deployments.",
-        keywords: ["vercel", "sign-in", "login", "team", "deploy", "hosting", "production"],
+        label: "Vercel deployments",
+        description: "Sign in to Vercel and choose the team used for the Factory Dashboard and Factory Docs releases.",
+        keywords: ["vercel", "sign-in", "login", "team", "deploy", "dashboard", "docs"],
       },
       {
         id: "settings-opencode",

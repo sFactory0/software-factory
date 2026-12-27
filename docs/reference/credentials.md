@@ -13,7 +13,7 @@ Factory Settings > Connections also shows a **Credential health** card for these
 
 | Credential | Purpose | Lives in | Who may hold it |
 | :--- | :--- | :--- | :--- |
-| `FACTORY_HOST_SSH_HOST` (fallback `DEPLOYMENT_HOST_SSH_HOST`, `RESOURCE_PLANE_SSH_HOST`) | Hostname or IP that `modal-sandbox infra`, `deploy-app` and `projects verify` SSH to. | Factory-root `.env` for bootstrap; after activation, the Factory Host connection in Factory Settings. | Factory Host and factory-repository Development Sandboxes. Never a project sandbox. |
+| `FACTORY_HOST_SSH_HOST` (fallback `DEPLOYMENT_HOST_SSH_HOST`, `RESOURCE_PLANE_SSH_HOST`) | Hostname or IP that `modal-sandbox infra` and `deploy-app` SSH to. | Factory-root `.env` for bootstrap; after activation, the Factory Host connection in Factory Settings. | Factory Host and factory-repository Development Sandboxes. Never a project sandbox. |
 | `FACTORY_HOST_SSH_USER` (fallback `DEPLOYMENT_HOST_SSH_USER`, `RESOURCE_PLANE_SSH_USER`) | SSH user for Factory Host commands. | Factory-root `.env` for bootstrap; after activation, the Factory Host connection in Factory Settings. Defaults to `root`. | Factory Host and factory-repository Development Sandboxes. Never a project sandbox. |
 | `FACTORY_HOST_SSH_PORT` (fallback `DEPLOYMENT_HOST_SSH_PORT`, `RESOURCE_PLANE_SSH_PORT`) | SSH port for Factory Host commands. | Factory-root `.env` for bootstrap; after activation, the Factory Host connection in Factory Settings. Defaults to `22`. | Factory Host and factory-repository Development Sandboxes. Never a project sandbox. |
 | `FACTORY_HOST_SSH_KEY` (fallback `FACTORY_HOST_SSH_PRIVATE_KEY`, `DEPLOYMENT_HOST_SSH_KEY`, `RESOURCE_PLANE_SSH_KEY`, `RESOURCE_PLANE_SSH_PRIVATE_KEY`) | Path to the Factory Host SSH private key; `FACTORY_HOST_SSH_PRIVATE_KEY` is the resolved key material deployment commands read. | Factory-root `.env` for the bootstrap path, normally `.secrets/resource_plane_ssh`; after activation, the write-only Factory Host connection in Factory Settings. | The Factory Backend, Factory Host deployment commands and factory-repository Development Sandboxes. Never a project sandbox. |
@@ -46,7 +46,7 @@ Factory Settings > Connections also shows a **Credential health** card for these
 | Credential | Purpose | Lives in | Who may hold it |
 | :--- | :--- | :--- | :--- |
 | `RESOURCE_PLANE_DOMAIN` (fallback `RESOURCE_PLANE_URL`, `DB_HOST_URL`) | Resource Plane API hostname; derived from `APPS_BASE_DOMAIN` when unset. | Factory-root `.env`; Host Configuration key `resource_plane_domain` on a Factory Host. | Factory Host and Development Sandboxes. Not a secret. |
-| `RESOURCE_PLANE_ADMIN_TOKEN` (fallback `RESOURCE_PLANE_TOKEN`, `DB_HOST_TOKEN`) | Bearer token for Resource Plane administration (`create-db`, `create-s3`, `projects provision`). | Host Configuration key `resource_plane_admin_token`; an existing `.env` value seeds it once. The other names are retired aliases the doctor still recognises. | Factory Host and factory-repository Development Sandboxes only. Never a project sandbox. |
+| `RESOURCE_PLANE_ADMIN_TOKEN` (fallback `RESOURCE_PLANE_TOKEN`, `DB_HOST_TOKEN`) | Bearer token for Resource Plane administration (`create-db`, `create-s3`). | Host Configuration key `resource_plane_admin_token`; an existing `.env` value seeds it once. The other names are retired aliases the doctor still recognises. | Factory Host and factory-repository Development Sandboxes only. Never a project sandbox. |
 
 ### Host-held runtime credentials
 
@@ -78,7 +78,7 @@ LLM Sign-in credentials are never baked into an image or a snapshot, and no repo
 
 ### Factory Test User sign-in
 
-The Factory Test User is one local-only sign-in identity that `run-project` signs connected Factory Projects in as ([ADR 0234](../adr/0234-factory-test-user.md)). Its password has no environment name, so the generated map above and `modal-sandbox doctor credentials` do not list it. This table is maintained by hand. Factory Settings shows only whether each value is saved.
+The Factory Test User is one local-only sign-in identity that `run-project` signs a project's local app in as ([ADR 0234](../adr/0234-factory-test-user.md)). Its password has no environment name, so the generated map above and `modal-sandbox doctor credentials` do not list it. This table is maintained by hand. Factory Settings shows only whether each value is saved.
 
 | Credential | Purpose | Lives in | Who may hold it |
 | :--- | :--- | :--- | :--- |
@@ -104,4 +104,4 @@ These variables belong to the Core Secrets Stack ([ADR 0241](../adr/0241-core-se
 
 ## Where a credential may be used
 
-Never copy a Factory Host credential into a project's sandbox, repository or deployed runtime. `modal-sandbox projects verify` may run on the Factory Host or from a factory-repository Development Sandbox through the Factory Host; project sandboxes remain refused. Staged and Live deploys run only on the Factory Host or from a factory-repository Development Sandbox through the Factory Host ([ADR 0220](../adr/0220-live-verification-runs-from-factory-repository-sandboxes-through-the-factory-host.md)).
+Never copy a Factory Host credential into a project's sandbox, repository or deployed runtime. `deploy-app` and Staged and Live deploys run only on the Factory Host or from a factory-repository Development Sandbox through the Factory Host ([ADR 0220](../adr/0220-live-verification-runs-from-factory-repository-sandboxes-through-the-factory-host.md)); project sandboxes remain refused.

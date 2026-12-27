@@ -24,7 +24,7 @@ from sandbox.host_api import _grants
 from sandbox.host_api._grants import direct_route_allowed
 from sandbox.host_api._origin import host_api_domain, validate_host_api_origin
 from sandbox.host_api._routes import create_router
-from sandbox.projects import _record_routes
+from sandbox.environment_records import _record_routes
 from sandbox.web_app import dashboard_origins
 
 
@@ -81,7 +81,7 @@ def test_only_bulk_and_stream_routes_are_grantable():
     assert direct_route_allowed("GET", "/api/modal-launches/abc/stream")
     assert direct_route_allowed("POST", "/api/sandboxes/stream")
     assert not direct_route_allowed("GET", "/api/settings")
-    assert not direct_route_allowed("POST", "/api/projects")
+    assert not direct_route_allowed("POST", "/api/project-records/import")
     assert not direct_route_allowed("GET", "/api/drive-backup/archives/a/download/extra")
 
 

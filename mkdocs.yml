@@ -75,10 +75,9 @@ nav:
   - Secrets & Security: architecture/secrets.md
 - User Guides:
   - Local Factory (installed): guides/local-factory.md
-  - Factory Project Workflows: guides/project-workflows.md
+  - Project Workflows: guides/project-workflows.md
   - CLI Reference: guides/cli.md
   - Application Creation & Deployment: guides/applications.md
-  - Adopting Existing Projects: guides/connecting-projects.md
   - Factory Backend: guides/control-plane.md
   - Deploying the Factory: guides/deployment-backend.md
   - Vercel Dashboard Releases: guides/vercel-dashboards.md
@@ -302,6 +301,7 @@ nav:
     - '0242: Live Verification Is a Separate Operator-Invoked Skill': adr/0242-complete-live-verification-deploys-and-verifies.md
     - '0243: Each Agent-Skill Rule Has One Owner, and Skill Checks Are Mechanical': adr/0243-one-owner-per-agent-skill-rule-and-mechanical-skill-checks.md
     - '0244: Operator Actions Are Approved Once, and Blocked Means Nothing Can Start': adr/0244-operator-actions-are-approved-once-and-blocked-means-nothing-can-start.md
+    - '0246: Remove Project Adoption and the Factory Feature Ownership Model': adr/0246-remove-project-adoption-and-factory-feature-ownership.md
     - '0247: Remove the Core Deployment Stack': adr/0247-remove-the-core-deployment-stack.md
 - Agent Guidelines:
   - Domain Documentation: agents/domain.md

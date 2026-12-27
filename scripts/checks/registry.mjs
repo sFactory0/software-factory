@@ -157,7 +157,6 @@ export const PREREQUISITES = Object.freeze({
   node: "Node.js 20 or newer",
   pnpm: "pnpm 10 or newer on PATH (the repository's packageManager is pnpm 10.31.0)",
   "pnpm-12": "pnpm 12.25.1 through scripts/checks/pnpm12/pnpm, which needs npx (the first run downloads pnpm 12 from the npm registry)",
-  "npm-11": "npm 11 on PATH (the App Template URL-install test)",
   docker: "a reachable Docker daemon (`docker info` succeeds)",
   "python-venv":
     "the repository `.venv` with pytest and pytest-xdist (Development Sandbox worktree: `repo-bootstrap --include python`; contributor host: `python3 -m venv .venv && .venv/bin/python -m pip install -r requirements.txt`)",
@@ -168,13 +167,8 @@ export const PREREQUISITES = Object.freeze({
   "secrets-dashboard-dependencies": "Secrets Dashboard dependencies (`pnpm install` at the repository root)",
 });
 
-/**
- * Test files that the frozen Clean-Room Run (ADR 0144 amendment) keeps out of the sandbox suite. Each file stays in the
- * repository, and the check output names it. It is not skipped, because a skip makes the check incomplete (ADR 0187 decision 3).
- */
-export const FROZEN_TESTS = Object.freeze([
-  {path: "sandboxes/tests/test_projects/test_clean_room_docker.py", reason: "frozen by the ADR 0144 amendment; not run while the Clean-Room Run is frozen"},
-]);
+/** Test files kept out of the sandbox suite (empty: the Clean-Room Run and Project Adoption were removed by ADR 0246). */
+export const FROZEN_TESTS = Object.freeze([]);
 
 /** Expands `dir/*suffix` patterns (one `*` in the final segment) to sorted repository-relative paths. */
 export function expandPattern(repoRoot, pattern) {
@@ -203,13 +197,12 @@ export function scriptDirectories(repoRoot) {
     .sort();
 }
 
-/** The App Template checks also depend on the factory CLI that packages the template and the Python code that scaffolds projects. */
+/** The App Template checks also depend on the Python code that scaffolds project-owned source. */
 const appTemplatePaths = Object.freeze([
   "app-template/",
   "sandboxes/sandbox/app_scaffolder/",
-  "sandboxes/sandbox/projects/",
   "sandboxes/sandbox/template_node.py",
-  "sandboxes/tests/test_app_template",
+  "sandboxes/tests/test_app_template_auth_styling.py",
   "sandboxes/tests/test_app_scaffolder/",
 ]);
 
@@ -243,7 +236,7 @@ const slowSandboxPaths = Object.freeze([
   "sandboxes/sandbox/launch_options/",
   "sandboxes/sandbox/launcher.py",
   "sandboxes/sandbox/openshell/",
-  "sandboxes/sandbox/projects/",
+  "sandboxes/sandbox/environment_records/",
   "sandboxes/sandbox/quotas/",
   "sandboxes/sandbox/release_channel/",
   "sandboxes/sandbox/sandbox_credentials/",
@@ -300,12 +293,9 @@ export function developerChecks(repoRoot) {
     ...anonymousDocker,
   };
   // The sandbox suite pins the factory's default timezone, so an operator's TZ or DEFAULT_TIMEZONE is removed for its steps.
-  // The frozen Clean-Room test file is left out by name and named in the output; a skip would make the check incomplete.
+  // Any file listed in FROZEN_TESTS is ignored by name and named in the check output; a skip would make the check incomplete.
   const sandboxEnv = {TZ: null, DEFAULT_TIMEZONE: null, ...anonymousDocker};
   const sandboxIgnores = FROZEN_TESTS.map((item) => `--ignore=${item.path}`);
-  // Three sandbox tests read the App Template release tags and skip without them, and a skip makes the check incomplete.
-  // A fresh Development Sandbox clone is shallow and has none, so the check fetches them first (ADR 0187, amended 2026-12-18).
-  const releaseTags = {cwd: repoRoot, argv: [process.execPath, at("scripts", "checks", "app-template-tags.mjs"), repoRoot]};
   const pytestStep = (markerExpression, extraArgv = []) => ({
     cwd: repoRoot,
     argv: [python, "-m", "pytest", "-q", "-rs", "-m", markerExpression, ...extraArgv, ...sandboxIgnores],
@@ -338,7 +328,6 @@ export function developerChecks(repoRoot) {
       label: "Sandbox Python suite, regular tier (also runs the dev runner's Node tests and the documentation contracts)",
       requires: ["python-venv"],
       group: sandboxGroup,
-      prepare: [releaseTags],
       steps: [pytestStep(regularExpression)],
       excluded: FROZEN_TESTS,
       reportsSkips: true,
@@ -500,8 +489,8 @@ export function developerChecks(repoRoot) {
       subsystem: "app-template",
       tier: "ondemand",
       group: ["app-template", "docker"],
-      label: "App Template integration suite (packs, installs, builds, migrates and health-checks an app)",
-      requires: ["pnpm-12", "npm-11", "docker", "python-venv"],
+      label: "App Template integration suite (scaffolds, installs, builds, builds the Docker image, migrates and health-checks an app)",
+      requires: ["pnpm-12", "docker", "python-venv"],
       steps: [
         {cwd: at("app-template", "integration"), argv: ["pnpm", "install", "--frozen-lockfile"], env: appTemplateEnv},
         {cwd: at("app-template", "integration"), argv: ["pnpm", "run", "typecheck"], env: appTemplateEnv},

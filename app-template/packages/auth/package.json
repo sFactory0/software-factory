@@ -1,13 +1,8 @@
 {
-  "name": "@software-factory/auth",
-  "version": "1.1.0",
-  "description": "Software Factory authentication feature: Better Auth on the Drizzle adapter with a closed sign-up allowlist, and its tables and migrations in the factory schema. Prebuilt: compiled JavaScript, type declarations and migrations only.",
+  "name": "@repo/auth",
+  "version": "0.1.0",
+  "description": "Better Auth integration with the sign-up allowlist and shared-schema authentication migrations.",
   "license": "MIT",
-  "repository": {
-    "type": "git",
-    "url": "git+https://github.com/YoungMahesh/software-factory.git",
-    "directory": "app-template/packages/auth"
-  },
   "type": "module",
   "sideEffects": false,
   "main": "./dist/index.js",
@@ -19,16 +14,11 @@
     },
     "./package.json": "./package.json"
   },
-  "files": [
-    "dist",
-    "migrations"
-  ],
   "engines": {
     "node": ">=20.9.0"
   },
   "scripts": {
     "build": "node -e \"require('node:fs').rmSync('dist',{recursive:true,force:true})\" && tsc -p tsconfig.build.json",
-    "prepack": "pnpm run build",
     "typecheck": "tsc --noEmit",
     "test": "vitest run",
     "db:generate": "drizzle-kit generate"
@@ -47,5 +37,6 @@
     "pg": "^8.23.0",
     "typescript": "^5",
     "vitest": "^5.0.0"
-  }
+  },
+  "private": true
 }

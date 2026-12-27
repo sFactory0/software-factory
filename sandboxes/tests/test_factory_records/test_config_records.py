@@ -10,7 +10,7 @@ from fastapi.testclient import TestClient
 from sandbox.config_store import ConfigStoreHTTPError, StoredFile
 from sandbox.factory_db import FactoryDatabase
 from sandbox.factory_records import KNOWN_HOSTS_PATH, ConfigRecordStore
-from sandbox.projects._record_store import ProjectRecordStore
+from sandbox.environment_records._record_store import ProjectRecordStore
 from sandbox.web import app
 
 
@@ -39,15 +39,15 @@ def config(database) -> ConfigRecordStore:
 
 
 def test_each_area_sees_only_its_own_roots(database, config):
-    projects = ProjectRecordStore(database)
+    records = ProjectRecordStore(database)
     config.write("raw/note.md", b"raw", "add")
     config.write(KNOWN_HOSTS_PATH, b"pin", "add")
-    projects.write("projects/app/features.yml", b"features", "create")
+    records.write("env/app/default.env", b"ciphertext", "create")
 
     assert sorted(entry["path"] for entry in config.list_tree()) == ["factory-host/known_hosts", "raw/note.md"]
-    assert [entry["path"] for entry in projects.list_tree()] == ["projects/app/features.yml"]
+    assert [entry["path"] for entry in records.list_tree()] == ["env/app/default.env"]
     assert config.list_directory("raw") == [{"name": "note.md", "type": "file"}]
-    assert projects.list_directory("projects") == [{"name": "app", "type": "dir"}]
+    assert records.list_directory("env") == [{"name": "app", "type": "dir"}]
 
 
 @pytest.mark.parametrize("path", ["projects/app/features.yml", "env/app/default.env", "../raw/x.md", "raw/../x.md", "/raw/x.md", "raw"])

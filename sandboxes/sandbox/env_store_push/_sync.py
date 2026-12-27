@@ -1,4 +1,4 @@
-"""Manifest-driven and single-file Project Store (env/) push orchestration."""
+"""Manifest-driven and single-file repository environment record (env/) push orchestration."""
 
 from __future__ import annotations
 
@@ -26,8 +26,8 @@ from sandbox.env_store_push._transport import (
 
 
 _STAGING_PUSH_REFUSED = (
-    f"{STAGING_ENV_NAME} holds Staging Credentials (ADR 0136) and is written only by "
-    "'modal-sandbox projects provision', never by push-repo-env or env.map."
+    f"{STAGING_ENV_NAME} holds Staging Credentials (ADR 0136) and is managed as an operator "
+    "record, never pushed by push-repo-env or env.map."
 )
 
 
@@ -92,7 +92,7 @@ def _prompt_user_for_file(rel_path: str, vault_path: str) -> bool:
         )
     while True:
         try:
-            answer = input(f"Push '{rel_path}' -> '{vault_path}' to the Project Store? [y/N]: ").strip().lower()
+            answer = input(f"Push '{rel_path}' -> '{vault_path}' to the repository environment record store? [y/N]: ").strip().lower()
         except EOFError:
             return False
         if answer in ("y", "yes"):
@@ -109,7 +109,7 @@ def _fetch_and_parse_env_map(
     repo_name: str,
     token: str,
 ) -> tuple[str | None, list[tuple[str, str]]]:
-    """Fetches env.map from the Project Store and parses plaintext entries, failing on encrypted manifests."""
+    """Fetches env.map from the repository environment record store and parses plaintext entries, failing on encrypted manifests."""
     from sandbox.env_store import ENV_STORE_PREFIX, is_encrypted_sops_payload, parse_env_map
 
     map_path = f"{ENV_STORE_PREFIX}/{repo_name}/env.map"
@@ -220,7 +220,7 @@ def _push_single_file(
                 "",
                 message=(
                     f"Source environment file '{rel_dest}' is not mapped in env.map and is not root '.env'. "
-                    "You must pass -d/--dest to define its destination in the Project Store."
+                    "You must pass -d/--dest to define its destination in the repository environment record store."
                 ),
                 org_name=final_org,
             )
@@ -402,7 +402,7 @@ def push_repo_env(
     fetch_fn: Any = None,
     prompt_fn: Any = None,
 ) -> PushResult:
-    """Encrypts local .env file(s), writes to the Project Store, and maintains env.map."""
+    """Encrypts local .env file(s), writes to the repository environment record store, and maintains env.map."""
     from sandbox.env_store import DEFAULT_VAULT_REPO, read_project_record
 
     if push_all and (env_file is not None or dest_name is not None):

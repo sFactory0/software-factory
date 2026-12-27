@@ -1,6 +1,6 @@
 # Retire Decisions From the Core Factory Stack
 
-**Status**: Accepted and implemented on 2026-12-20. Supersedes [ADR 0158](0158-operator-decisions-live-in-the-factory-dashboard.md), and amends [ADR 0180](0180-factory-project-records-live-in-the-host-project-store.md), [ADR 0194](0194-sandbox-access-is-repository-scoped.md), and [ADR 0225](0225-retire-automations-and-testing-from-the-core-factory-stack.md).
+**Status**: Accepted and implemented on 2026-12-20. Supersedes [ADR 0158](0158-operator-decisions-live-in-the-factory-dashboard.md), and amends [ADR 0180](0180-factory-project-records-live-in-the-host-project-store.md), [ADR 0194](0194-sandbox-access-is-repository-scoped.md), and [ADR 0225](0225-retire-automations-and-testing-from-the-core-factory-stack.md). **Amended by**: [ADR 0246](0246-remove-project-adoption-and-factory-feature-ownership.md) — App Template source is project-owned, removed adoption/feature/Vercel-hosting behavior is superseded, and repository environment records remain.
 
 ## Context
 

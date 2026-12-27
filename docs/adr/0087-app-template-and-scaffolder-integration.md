@@ -1,6 +1,6 @@
 # App Template and Python App Scaffolder Integration
 
-**Status**: Accepted (Amends [ADR 0081](0081-monorepo-architecture-for-execution-and-resource-planes.md)); amended 2026-12-20: `app-template/skills.json` explicitly allowlists factory-owned skills (`factorySkills`) beside the upstream lock-backed list, and `detailed-questions` replaces `grilling`; amended 2026-12-25: `pr` is factory-owned.
+**Status**: Accepted (Amends [ADR 0081](0081-monorepo-architecture-for-execution-and-resource-planes.md)); amended 2026-12-20: `app-template/skills.json` explicitly allowlists factory-owned skills (`factorySkills`) beside the upstream lock-backed list, and `detailed-questions` replaces `grilling`; amended 2026-12-25: `pr` is factory-owned. **Amended by**: [ADR 0246](0246-remove-project-adoption-and-factory-feature-ownership.md) — App Template source is project-owned, removed adoption/feature/Vercel-hosting behavior is superseded, and repository environment records remain.
 
 ## Context
 

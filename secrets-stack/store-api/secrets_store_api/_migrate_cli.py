@@ -1,4 +1,4 @@
-"""The one-time migration from the Project Store's env records into the Secrets Store (ADR 0241).
+"""The one-time migration from the repository environment record store's env records into the Secrets Store (ADR 0241).
 
 Run on the Factory Host, as an operator step, with the Secrets Store API stopped or idle:
 
@@ -6,7 +6,7 @@ Run on the Factory Host, as an operator step, with the Secrets Store API stopped
         --factory-db /opt/sandbox-dashboard/.data/factory.db --organization <org> \\
         --legacy-key-file <default age key> [--legacy-key-file <Staging Key>] --dry-run
 
-The Project Store holds SOPS documents, so each file is opened with the factory's SOPS helper and a legacy
+The repository environment record store holds SOPS documents, so each file is opened with the factory's SOPS helper and a legacy
 key. The factory database is opened read-only: this command never writes to it (ADR 0175). A dry run decrypts
 every file and reports names and conflicts without writing to the Secrets Store. Output names files, never values.
 """
@@ -28,7 +28,7 @@ from sandbox.factory_db import FactoryDatabase
 
 
 def sops_decryptor(legacy_keys: Sequence[str]):
-    """Opens a Project Store file with the factory's SOPS helper, trying each legacy key in turn."""
+    """Opens a repository environment record store file with the factory's SOPS helper, trying each legacy key in turn."""
     from sandbox.env_map import is_encrypted_sops_payload
     from sandbox.env_store import decrypt_sops_payload
 
@@ -49,7 +49,7 @@ def sops_decryptor(legacy_keys: Sequence[str]):
 
 
 def read_env_files(factory_db: Path) -> list[LegacyFile]:
-    """Every env/ record of the Project Store, read without writing to the database."""
+    """Every env/ record of the repository environment record store, read without writing to the database."""
     connection = sqlite3.connect(f"file:{factory_db}?mode=ro", uri=True)
     try:
         rows = connection.execute(
@@ -61,11 +61,11 @@ def read_env_files(factory_db: Path) -> list[LegacyFile]:
 
 
 def main(argv: Sequence[str] | None = None) -> int:
-    parser = argparse.ArgumentParser(description="Migrate the Project Store's env records into the Secrets Store.")
+    parser = argparse.ArgumentParser(description="Migrate the repository environment record store's env records into the Secrets Store.")
     parser.add_argument("--factory-db", type=Path, required=True)
     parser.add_argument("--organization", required=True, help="the factory's GitHub organization (ADR 0219)")
     parser.add_argument("--legacy-key-file", type=Path, action="append", required=True,
-                        help="an age identity that opened the Project Store files (default key, Staging Key)")
+                        help="an age identity that opened the repository environment record store files (default key, Staging Key)")
     parser.add_argument("--dry-run", action="store_true", help="decrypt and report; write nothing")
     args = parser.parse_args(argv)
 

@@ -5,8 +5,6 @@ description: Report a failure in a factory workflow without leaking a project or
 
 # Report a Bug
 
-**Instruction contract: 1.** If the failure came from a project workflow, run `modal-sandbox projects status <repo> --dir .` and include the source and `unknown` facts in the report. If it reports incompatible instructions, use the refresh action it prints.
-
 Use this at the end of `create-project`, `run-project`, or `deploy-project`, or whenever a factory command fails where it should have worked. It produces a short, safe report for the operator.
 
 Boundary with Agent Feedback:
@@ -21,14 +19,13 @@ Report a problem that should not have failed:
 - a command exits non-zero with an unexpected error;
 - a documented step does not work as written;
 - the same workaround was needed more than once;
-- a factory-owned file, package, or message is wrong or stale.
+- a factory-supplied template file, starter source, command, or message is wrong or stale.
 
 Do not report a normal gate. These are expected outcomes, not bugs:
 
 - "Project sandboxes are refused";
 - "awaiting operator approval";
 - a closed sign-up;
-- a declined adoption;
 - a user choice to stop.
 
 ## What to include
@@ -38,8 +35,8 @@ Do not report a normal gate. These are expected outcomes, not bugs:
    - Never paste `.env`, `staging.env`, a token, a password, a private URL, or raw command output that might contain one.
 2. **The cause.** What actually happened, separated from what was expected. If the cause is unknown, say so; do not guess.
 3. **The owner.** Exactly one of:
-   - **Project** — application code, project tables, migrations, or project-owned glue.
-   - **Factory** — a package, payload file, CLI command, image, or documentation.
+   - **Project** — application code, project tables, migrations, local workspace modules, or project-owned glue.
+   - **Factory** — the App Template blueprint, a CLI command, sandbox tooling, image, or documentation.
    - **Environment** — Modal, Docker, the network, a missing operator credential, or a stopped service.
    - **Skill** — the instructions in `run-project`, `create-project`, `deploy-project`, or another shared skill.
 4. **The proposed change**, when the owner is the factory or a skill. State the file or table that would change and the behavior that would improve.

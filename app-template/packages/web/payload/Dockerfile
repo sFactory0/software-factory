@@ -1,5 +1,4 @@
-# Factory-owned (ADR 0137): synced into the project by `modal-sandbox projects sync`,
-# never edited by hand. Expects the workspace layout of the App Template: the web
+# Project-owned starter file. Expects the workspace layout of the App Template: the web
 # app in apps/web, a committed pnpm-lock.yaml, and `output: "standalone"` in its
 # Next config. Per-project values arrive through the runtime environment, never
 # as edits to this file. The Node major follows the shared sandbox image.
@@ -16,9 +15,9 @@ ENV NEXT_TELEMETRY_DISABLED=1
 
 RUN pnpm install --frozen-lockfile
 ENV NODE_ENV=production
-RUN pnpm --filter ./apps/web build
+RUN pnpm build
 RUN mkdir -p /app/apps/web/public /app/apps/web/scripts /app/apps/web/drizzle
-# Trace the migration entry point with Next's bundled nft tracer. The factory
+# Trace the migration entry point with Next's bundled nft tracer. The shared
 # migration SQL is loaded from a URL relative to @repo/db at runtime, so include
 # that package's migrations explicitly as well as the traced imports.
 RUN node --input-type=module <<'NODE'
@@ -54,7 +53,7 @@ COPY --from=builder /app/apps/web/.next/static ./apps/web/.next/static
 COPY --from=builder /app/apps/web/public ./apps/web/public
 # Next's standalone trace follows the web server, not the separately invoked
 # migration command. Add only the migration entry point's traced files, plus
-# the factory SQL folder and the project's SQL folder.
+# the shared SQL folder and the project's SQL folder.
 COPY --from=builder /tmp/migrate-files.tar /tmp/migrate-files.tar
 RUN tar -xf /tmp/migrate-files.tar -C /app && rm /tmp/migrate-files.tar
 COPY --from=builder /app/apps/web/drizzle ./apps/web/drizzle

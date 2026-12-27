@@ -2,6 +2,8 @@
 
 The apex **Factory Dashboard** is one Vercel project (`FACTORY_DASHBOARD_VERCEL_PROJECT_ID`) released by `modal-sandbox infra dashboards` at one pinned commit. **Factory Docs** has its own Vercel project and prebuilt release through `modal-sandbox infra docs`; both share the host-side Vercel connection in `factory.db`. There is no Deployment Dashboard or second dashboard project (ADR 0247). Releases are explicit: `infra dashboards --deploy` submits, `--record` adopts a manual Vercel CLI release, `--refresh` checks the provider state and the live production commit, and `--status` reads the saved record without contacting Vercel. There is no job queue or waiting checkpoint. This guide records the release path and the Vercel quota and limits that apply to it.
 
+The Vercel connection serves only the Factory Dashboard and Factory Docs; per-app Vercel hosting for generated projects is retired.
+
 > **Provider facts verified 2026-12-13.** The values and links below were checked against Vercel's official documentation on that date. Re-check them before relying on them later; provider limits change.
 
 ## What a release does

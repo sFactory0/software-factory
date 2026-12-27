@@ -34,13 +34,6 @@ def test_every_workflow_is_manual_dispatch_only() -> None:
         )
 
 
-def test_the_release_workflow_takes_the_tag_as_an_input() -> None:
-    triggers = _triggers(WORKFLOWS / "app-template-release.yml")
-    inputs = triggers["workflow_dispatch"]["inputs"]
-    assert set(inputs) == {"tag"}
-    assert inputs["tag"]["required"] is True
-
-
 def test_the_local_factory_image_release_promotes_sha_tags_without_rebuilding() -> None:
     path = WORKFLOWS / "images-release.yml"
     workflow = yaml.safe_load(path.read_text(encoding="utf-8"))

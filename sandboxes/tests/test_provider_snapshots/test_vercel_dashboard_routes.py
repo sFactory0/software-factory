@@ -28,7 +28,7 @@ class FakeDashboards:
 
 def _client(dashboards):
     app = FastAPI()
-    app.include_router(create_router(object(), object(), dashboards=dashboards))
+    app.include_router(create_router(object(), dashboards=dashboards))
     return TestClient(app)
 
 

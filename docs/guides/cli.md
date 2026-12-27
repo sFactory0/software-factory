@@ -151,261 +151,12 @@ claudeprofile status
 
 `current` prints the Claude Sign-in leased to this sandbox, or `none`. `login` runs Claude Code sign-in and saves it to the sandbox's leased working copy; without a lease, sign-in stays local to the sandbox. `status` reports local authentication. Sign-ins are leased through the Factory Backend, and the CLI never receives a credential. See [Claude Sign-ins](ai-tooling.md#claude-sign-ins) for dashboard login and [ADR 0214](../adr/0214-sign-ins-are-held-on-the-factory-host-and-leased.md) for the lease rules.
 
-## Project Store CLI Utilities (`env/`)
+## Repository Environment Records (`env/`)
 
-### `modal-sandbox projects`
-
-For the operator workflow that adopts an existing repository, see [Adopting an Existing Project](connecting-projects.md).
-
-Registers repositories explicitly in the Factory Host's Project Store at `projects/<repo>/features.yml`, retries pending inventory writes, reports what a repository's code uses, syncs factory payload files into a project checkout, verifies a merged project and records its features, stores a project's private Comparison Report and the operator's decisions on its proposals, and translates legacy manifest entries. A connected project can have an empty `features` mapping until a factory capability has been verified. Every entry is keyed by a feature id from `app-template/features.json` and carries a `version` and a `verified_commit`.
-
-```bash
-# Explicitly connect one existing repository in GH_ORG_NAME
-modal-sandbox projects connect my-app
-
-# Retry only an inventory write after scaffolding or registration reported a receipt
-modal-sandbox projects retry a1b2c3d4e5f6
-
-# Read-only: which services the default branch's code uses, which features are recorded, and which entries are stale or behind
-modal-sandbox projects detect my-app
-modal-sandbox projects detect my-app --json
-
-# Read-only: instructions, recorded features, GitHub head, local checkout, installed packages, payload, deployment
-modal-sandbox projects status my-app --dir ./my-app
-modal-sandbox projects status my-app --json
-# Without a repository: report the installed instruction contract only
-modal-sandbox projects status
-
-# One-time: rewrite legacy `app-template` entries into feature entries (all connected projects, or the named ones)
-modal-sandbox projects migrate-manifests --dry-run
-modal-sandbox projects migrate-manifests
-
-# Create Resource Plane resources for a connected project and record its Staging Credentials
-# Run from the Factory Host or a software-factory sandbox.
-modal-sandbox projects provision my-app database object-storage --confirm <sha256>
-modal-sandbox projects provision my-app database auth --signup-email owner@example.com --confirm <sha256>
-
-# In the project checkout, after installing its dependencies: copy the factory packages' payload files (explicit; never run on install)
-modal-sandbox projects sync my-app --dir ./my-app
-modal-sandbox projects sync my-app --dir ./my-app --check
-# A project's own file at a payload path stops the run; replace it only by naming it (repeat the flag per file)
-modal-sandbox projects sync my-app --dir ./my-app --overwrite docker-compose.yml
-
-# From a machine with deploy credentials, after the project's pull request is merged: verify, deploy to staging, then record
-modal-sandbox projects verify my-app
-modal-sandbox projects verify my-app database object-storage
-# The Implementation Comparison step of Project Adoption: the checklist, then the private Comparison Report the agent wrote
-modal-sandbox projects compare areas
-modal-sandbox projects compare areas --json
-modal-sandbox projects compare save my-app comparison-report.yml
-modal-sandbox projects compare show my-app
-modal-sandbox projects compare show my-app --json
-
-# The operator's decision on a proposal (never inside a sandbox)
-modal-sandbox projects compare decide my-app auth-revoke-sessions-on-password-change declined
-
-# Check a proposal's public text for leaks, then file it as a public issue (file never runs in a sandbox)
-modal-sandbox projects compare check my-app auth-revoke-sessions-on-password-change
-modal-sandbox projects compare file my-app auth-revoke-sessions-on-password-change
-modal-sandbox projects compare file my-app auth-revoke-sessions-on-password-change --confirm <sha256>
-
-# Show the exact adoption text and sha256, then provision with the reviewed sha256
-modal-sandbox projects preview my-app --feature database --signup-email owner@example.com
-modal-sandbox projects provision my-app database auth --confirm <sha256>
-
-# One-time: copy the old projects/ and env/ files into the host stores
-modal-sandbox projects import
-```
-
-`detect` downloads the default branch's current commit through the GitHub API, reads every `package.json` and the non-test source, and writes nothing to GitHub or the Project Store. A service (`database`, `auth` or `object-storage`) counts as evidenced only when a client library listed for it in `app-template/features.json` is declared in a `package.json` and imported by non-test source (test files and directories such as `*.test.ts`, `__tests__/` and `tests/` are skipped). Placeholder variables, compose services and dependencies that nothing imports are not evidence. An adopted feature's `@repo/<service>` package counts the same way. The report lists the evidenced services, the adopted features, entries that are **stale** (recorded, but no evidence in code) or **behind** (older than the registry), and libraries that look like a database, authentication or storage client but are not in the registry, for the operator to classify. `styling`, `mobile` and `agent-skills` cannot be detected from code and are never reported as stale. `--json` prints the same report with the keys `repository`, `connected`, `default_branch`, `commit`, `services`, `adopted`, `stale`, `behind`, `unrecognized_libraries`, `legacy_entries` and `unknown_entries`.
-
-`migrate-manifests` replaces each `app-template` entry with one entry for every feature that template release contained (`web`, `styling`, `auth`, `database`, `mobile` and `agent-skills` for `1.0.0`), derived from the release's immutable `app-template/v<version>` tag tree in the factory repository, so the tag must be present locally (`git fetch --tags`). Each new entry keeps the old entry's `verified_commit` and takes the release version. It writes one conditional update per project, leaves every other entry and every project without an `app-template` entry untouched, never overwrites an existing entry of the same id, and is a no-op when repeated. `--dry-run` shows what would change.
-
-`connect` requires the organization and GitHub repository-write access: on a Factory Host these come from the **GitHub Organization Connection** (a short-lived installation token), while direct contributor CLI use accepts `GH_ORG_NAME` and a token via `GH_TOKEN`/`--token`. Existing project names are bare repository names in that organization. Retry receipts live under `$XDG_STATE_HOME/software-factory/project-retries/` (default `~/.local/state/software-factory/project-retries/`) and contain no GitHub token. App Template retry verifies that the default branch still points to the checked commit; rerun verification if it changed.
-
-| Option | Command | Description |
-| :--- | :--- | :--- |
-| `--org` | `connect`, `detect`, `status`, `migrate-manifests`, `provision`, `verify`, `compare save`, `compare show`, `compare decide`, `compare check`, `compare file`, `preview`, `import` | Organization containing the selected repository (defaults to `GH_ORG_NAME`). |
-| `--token` | `connect`, `retry`, `detect`, `status`, `migrate-manifests`, `provision`, `verify`, `compare save`, `compare show`, `compare decide`, `compare check`, `compare file`, `preview`, `import` | GitHub token (defaults to `GH_TOKEN`). |
-| `--json` | `detect`, `status`, `compare areas`, `compare show`, `preview` | Print the report as JSON. |
-| `--dry-run` | `migrate-manifests` | Show the translation without writing. |
-| `--feature <id>` | `preview` | A Factory Feature to include; repeatable. Required dependencies are added automatically. |
-| `--signup-email` | `provision`, `preview` | Email allowed to sign up when sign-up is closed; repeatable and written to `SIGNUP_ALLOWLIST`. |
-| `--signup-open / --no-signup-open` | `provision`, `preview` | Open sign-up to any email in staging (default for new auth: open; an existing setting is preserved). `--no-signup-open` uses `SIGNUP_ALLOWLIST`. |
-| `--overwrite` | `provision` | Replace existing `staging.env` values for the keys this run provisions (never `BETTER_AUTH_SECRET`). |
-| `--rotate-auth-secret` | `provision` | Generate a new `BETTER_AUTH_SECRET`, replacing the existing one and ending every session. |
-| `--dir` | `sync`, `status` | The project checkout (default: `./<repo>` if that directory exists, otherwise the current directory). |
-| `--offline` | `status` | Skip the GitHub and Hosted App reads; report both as `unknown`. |
-| `--check` | `sync` | Change nothing; list every payload file that differs from its package version or is missing, and exit non-zero if there is any. |
-| `[feature...]` | `verify` | Features to verify and record. Default: every factory package the project has installed. |
-| `<report-file>` | `compare save` | The Comparison Report, as YAML or JSON. |
-| `<proposal-id> declined\|deferred` | `compare decide` | The proposal's id (printed by `compare save` and `compare show`) and the operator's decision. |
-| `<proposal-id>` | `compare check`, `compare file` | The proposal in the latest saved report whose public text is checked or filed. |
-| `--confirm <sha256>` | `provision`, `compare file` | The sha256 digest printed for the exact confirmation text; required by both, and a changed digest is refused. |
-| `--record-filed <issue-url>` | `compare file` | Only record an issue that was already created, when a run filed it but could not record it. Checks nothing and calls no GitHub API. |
-
-#### `projects status`
-
-`status [repo] [--dir <path>] [--json] [--offline]` prints one read-only report for a new agent or operator. Each section names its source: the installed instruction contract (`contract.json` in the shared skill bundle), the Project Store records, the GitHub default branch, the local checkout's branch/head/working tree, the factory packages installed in `node_modules`, the payload check, and the deployed app. A Factory Host deployment reports the Hosted App's `/api/health`; a Vercel-hosted project reports its linked project, the latest deployment's commit, state and URL, and, once the deployment is ready, `/api/health` with the recorded features' required checks. Deployment history is read on the Factory Host; a Development Sandbox reports the link but says where to read the latest deployment. A fact that cannot be read is printed as `unknown` with a value-free reason; the report never guesses and never prints a secret. It writes nothing.
-
-With no repository, it reports only the instruction contract. An instruction bundle that declares no contract is `undeclared` and remains usable; one that declares a contract this CLI does not support is incompatible and prints the refresh action. `--offline` skips GitHub and the health request. `--json` returns the same sections and `next_action`.
-
-#### `projects provision`
-
-`provision <repo> <feature>... --confirm <sha256>` supports `database`, `object-storage` and `auth` ([ADR 0138](../adr/0138-connecting-an-existing-repository-to-the-factory.md) step 3). The `--confirm` digest must equal the sha256 of the exact adoption text printed by `projects preview` for the same features and sign-up options; the Factory Backend recomputes the text and refuses a changed sha256 before provisioning. The repository must already be connected. It ensures a Resource Plane Project named after the repository, then creates, or returns if they already exist, the database (repository name with hyphens changed to underscores) and the bucket (repository name) through the same internals as `create-db` and `create-s3`. A repository name that cannot be a database or bucket name is refused rather than changed. It creates empty resources and moves no data. It needs the Resource Plane domain and admin token that `create-db` uses.
-
-The guided skill may run this command from any Development Sandbox: the CLI sends it to the Factory Backend, which performs the work with the Resource Plane admin token. The token never enters the sandbox.
-
-Credentials go only to `env/<repo>/staging.env` in the Project Store, SOPS-encrypted to the Staging Key and written conditionally (create-only, or replacing the exact version it read), and never to a local `.env`. Host Configuration supplies `staging_age_private_key` on the Factory Host; factory-repository sandboxes receive it as `STAGING_AGE_PRIVATE_KEY`. The recipient is derived from that key; `AGE_RECIPIENT` and `SOPS_AGE_RECIPIENT` do not apply. A missing Staging Key fails closed. The variable names are those of [ADR 0139](../adr/0139-service-contracts-health-database-and-object-storage.md): `DATABASE_URL` for `database` (its certificate path is the Resource Plane's relative `ca.crt`; `deploy-app` supplies the container path and `RESOURCE_PLANE_CA_CERT`); `AWS_ACCESS_KEY_ID`, `AWS_SECRET_ACCESS_KEY`, `AWS_ENDPOINT_URL_S3`, `AWS_REGION` and `S3_BUCKET_NAME` for `object-storage`; and `SIGNUP_OPEN`, `SIGNUP_ALLOWLIST` plus a generated `BETTER_AUTH_SECRET` for `auth`. Under [ADR 0178](../adr/0178-staging-sign-up-is-open-by-default.md), new auth provisioning writes `SIGNUP_OPEN=true` and ignores the allowlist; an existing setting is preserved until `--signup-open` or `--no-signup-open` changes it, and `--no-signup-open` restricts sign-up to `SIGNUP_ALLOWLIST`. `--signup-email` is optional, and `auth` still needs `database` provisioned in the same run or already present in `staging.env`.
-
-It is idempotent. A second run reports the existing resources and writes nothing. Existing `staging.env` values, including entries an operator added, are never changed unless `--overwrite` names them, and an existing `BETTER_AUTH_SECRET` is replaced only by `--rotate-auth-secret`. Output lists resource names and variable names only; no value, token or connection string is printed, and errors from the services it calls are scrubbed. If the write fails after resources were created, run it again.
-
-`staging.env` is not delivered to sandboxes: `ghclone`, `pull-repo-env` without `--name`, environment-map delivery and sandbox launches skip it, and `push-repo-env` refuses to write it. `deploy-app --repo` reads it on top of the project's default environment. To read it yourself, use `pull-repo-env --name staging.env --dest <file>`.
-
-#### `projects sync`
-
-`sync <repo> [--dir <path>] [--check] [--overwrite <path>]...` copies the payload files of the factory packages a project has installed into its checkout ([ADR 0137](../adr/0137-factory-services-are-delivered-as-prebuilt-packages.md) decision 3, [ADR 0138](../adr/0138-connecting-an-existing-repository-to-the-factory.md) step 4). It is a local command: it reads no credentials, calls neither GitHub nor the Central Config Store, and never runs on install. Install the project's dependencies first.
-
-A package's `payload/<path>` file is copied to `<path>` in the project. The packages and their files are the `payload` lists of `app-template/features.json`; `payloadIntroducedIn` names a file that an older installed version does not ship, so the check uses the installed version's contract (`web`'s `.github/workflows/factory-image.yml` starts at `1.3.0`):
-
-| Feature | Files |
-| :--- | :--- |
-| `web` | `Dockerfile`, `.dockerignore`, `docker-compose.yml` (portable web and migrate services), `pnpm-workspace.yaml`, `.github/workflows/factory-image.yml` (builds the commit image in CI) |
-| `database` | `apps/web/drizzle.config.ts`, `docker-compose.db.yml` (local PostgreSQL 16, the Resource Plane's major version) |
-| `object-storage` | `docker-compose.storage.yml` (local SeaweedFS) |
-
-The packages are found by reading every `package.json` in the checkout (skipping `node_modules`): a dependency named `@repo/<service>` that is not a `workspace:` link and resolves, from the declaring `package.json` upward, to an installed package with the registry's name (`@software-factory/<service>`). The payload comes from that installed package, so a project is synced to the version it has installed, and the output shows when it is older or newer than the registry's. Only the files that installed version's contract lists are required and copied; other files in a package's `payload/` are reported and left alone, and a file added in a later registry version is not demanded from an older package. Files are written atomically and only below the checkout, a symlink in `node_modules` or the project is never followed outside it, and every file is read before the first write, so an error such as a declared package that is not installed, a package that lacks a listed file, or two versions of one package in a workspace leaves the project unchanged.
-
-```text
-$ modal-sandbox projects sync my-app --dir ./my-app
-Factory packages: web 1.0.0, database 1.0.0
-  added    Dockerfile (web)
-  updated  pnpm-workspace.yaml (web)
-  added    apps/web/drizzle.config.ts (database)
-Synced 3 of 6 payload files.
-```
-
-It is idempotent: a second run reports that nothing changed and does not rewrite a file. `--check` changes nothing, prints each file that `differs`, is `missing` or is `not-factory`, and exits 1 when there is any (exit 0 and "All N payload files match their package versions." otherwise), which is how a project is shown to be up to date. A project with no factory packages installed prints that and exits 0.
-
-**A project's own files are never replaced silently** ([ADR 0144](../adr/0144-a-factory-project-carries-a-portable-core-and-runs-without-the-factory.md) decision 4). Each payload file that already exists in the project is sorted first:
-
-| Existing file | Result |
-| :--- | :--- |
-| identical to the factory's | nothing to do (`same`) |
-| differs and starts with the `Factory-owned` header (a leading `#` or `//` comment block that contains that word) | the factory's older copy: updated, as in any upgrade (`updated`) |
-| differs, and is exactly a version the factory released without a header (`.dockerignore` and `pnpm-workspace.yaml` of `web` 1.0.0, recognized by their SHA-256 digests) | the factory's older copy, so a project that was already synced is not blocked: updated |
-| differs and has no header (or is a symlink) | the project's own file: **refused** |
-
-No marker file is added to the project; the header and the digests are the only signals. The whole run is decided before anything is written, so one refused file means that no file is written, not even the ones that would have been fine. The refusal goes to stderr, exits 1, names each file and shows what to do:
-
-```text
-$ modal-sandbox projects sync my-app --dir ./my-app
-Error: sync stopped before writing anything. These existing files differ from the factory's version and do not start with the "Factory-owned" header, so they are the project's own:
-  docker-compose.yml
-Move the project's own content into its own file, then run sync again:
-  modal-sandbox projects sync my-app
-To replace them with the factory's version anyway (the project's content in them is lost unless it is committed):
-  modal-sandbox projects sync my-app --overwrite docker-compose.yml
-```
-
-Move the project's own content (for example an extra compose service) into a file of its own, commit it, and run sync again. To replace the file with the factory's version without keeping the content, pass `--overwrite <path>` once for each file (the payload path, such as `docker-compose.yml`); the output then shows `overwritten`. The flag is per file rather than one switch so that the operator accepts each loss by name, and so that a file that a later package version starts to ship cannot be replaced without being named. `--overwrite` with a path that is not a payload file is an error, and `--overwrite` does nothing with `--check`. `projects verify` fails on a `not-factory` file with the same advice.
-
-#### `projects verify`
-
-`verify <repo> [feature...]` checks a merged project and then records its features ([ADR 0138](../adr/0138-connecting-an-existing-repository-to-the-factory.md) step 5, [ADR 0135](../adr/0135-app-template-as-separately-versioned-factory-features.md) decisions 2 and 4). Its preflight reads and decrypts an existing `staging.env` before checkout and the gate; no file yet is allowed through preflight and is reported if needed at deploy. The gate installs from the lockfile, type-checks and makes a production build; it does not run project tests. The Clean-Room Run is frozen by [ADR 0144](../adr/0144-a-factory-project-carries-a-portable-core-and-runs-without-the-factory.md); the report shows `clean-room SKIPPED frozen (ADR 0144 amendment)`. Docker is not required. For a project linked to [Vercel hosting](../adr/0196-vercel-hosting-deploys-only-when-requested.md), `verify` needs GitHub access but not the Factory Host's deploy credentials, and steps 7 and 8 are reported as skipped because deployment is requested from the Factory Dashboard. Otherwise it needs the Factory Host's deploy credentials and may run on the Factory Host or in a factory-repository Development Sandbox through the Factory Host. Project sandboxes are refused. Preflight fails at once for missing deploy credentials; when an existing `staging.env` needs decryption, a missing Staging Key (`staging_age_private_key` / `STAGING_AGE_PRIVATE_KEY`) or unreadable file is reported before checkout. The repository must already be connected, and its `staging.env` should already hold the credentials of the resource-backed features (`projects provision`).
-
-It always works on the head of the repository's default branch, takes no branch or commit argument, and records that commit. The stages run in this order, and the first failure stops the run:
-
-1. **Checkout.** The head commit's tree is downloaded through the GitHub API into a scratch directory.
-2. **Install.** The project's own package manager and lockfile decide: `pnpm-lock.yaml` installs with `pnpm install --frozen-lockfile` and needs pnpm 12 or newer; `package-lock.json` installs with `npm ci` and needs npm 11 or newer ([ADR 0141](../adr/0141-factory-packages-are-distributed-as-release-tarballs.md)). No lockfile, several lockfiles, Yarn or Bun are refused. A failed pnpm install says plainly that a lockfile written by pnpm 10 or older cannot reinstall the factory's URL tarballs and has to be regenerated with pnpm 12.
-3. **Payload files.** The equivalent of `sync --check`: any payload file that differs from, or is missing against, its installed package version refuses to record.
-4. **Features.** With no `feature` argument, every factory package the project has installed is verified, plus every recorded package-less feature (`mobile`, `agent-skills`) whose presence markers exist; otherwise exactly the features named. A package feature must be installed. `mobile` and `agent-skills` have no package: their registry `markers` prove the adopted content is present, and they record the version already in the manifest or the registry version on a first verification. Each package feature's version is the version installed in the project, which is what `sync` reads from `node_modules`, so a project that is behind records the older version it has actually applied, never the registry's newer one. That version must be one the registry knows: a plain `major.minor.patch` that is not newer than the registry's, whose dependency line in `package.json` is exactly the release tarball URL the registry computes for it.
-5. **Typecheck and build.** The root `package.json` must define `typecheck` and `build` scripts, and they run as `<manager> run typecheck` and `<manager> run build`. The gate does not run the project's own tests; run them during development. The project's commands run with a minimal environment (tool paths and proxy settings, a throwaway `HOME`, `CI=1`, `COREPACK_ENABLE_DOWNLOAD_PROMPT=0`) and never see the operator's GitHub token, SSH key, age key or Staging Credentials. Corepack keeps its downloaded package managers in `$XDG_CACHE_HOME/software-factory/corepack` (default `~/.cache/software-factory/corepack`, created with mode 0700 and holding no credentials), so a run does not download pnpm again; a `COREPACK_HOME` you set yourself is used instead. The package manager's version is read from the last line of `<manager> --version`, so a first-run download notice before it is ignored. They are still the project's own code running on this machine, so verify only projects you trust.
-6. **Clean-Room Run.** Frozen by [ADR 0144](../adr/0144-a-factory-project-carries-a-portable-core-and-runs-without-the-factory.md). `verify` reports `clean-room` as `SKIPPED` with `frozen (ADR 0144 amendment)` and does not run it. Docker is no longer required by `verify`.
-7. **Deploy.** The default branch's head is checked again, then `deploy-app --repo <org>/<repo> --branch <default branch> --commit <checked commit>` deploys the exact commit the gate checked to the Staging Environment; a branch that moves during the deploy cannot change what is deployed. A project that records no `auth` feature is told its Staging Environment is publicly reachable. A Vercel-hosted project reports this step as `SKIPPED  Vercel hosting; deploy on request from the Factory Dashboard`.
-8. **Health.** `GET /api/health` over HTTPS (redirects are not followed) must answer a JSON body ([ADR 0139](../adr/0139-service-contracts-health-database-and-object-storage.md)). Each resource-backed feature's check must be `ok`: `database` needs `checks.database`, `object-storage` needs `checks.storage`. `checks.database` is also `unavailable` while the database's factory migrations are not applied (`db` 1.1.0 and later), and the failure then says to run the app's compose `migrate` service. A `degraded` status caused by an unrelated check does not block. A just-started app gets about a minute of retries. Only check names and statuses are printed. A Vercel-hosted project reports this step as `SKIPPED  not probed because this project uses Vercel hosting`.
-9. **Record.** The default branch is checked a final time. If it moved (or was renamed) the run stops and records nothing. Otherwise `version` and `verified_commit` of exactly the verified features are written in one conditional write through the manifest writer, merging with other features' entries and refusing to overwrite a feature that changed since the run began.
-
-Every failure before the write leaves the manifest as it was. If the write fails for a reason such as an outage or repeated write contention, nothing is written, one retry receipt per feature is saved ([ADR 0180](../adr/0180-factory-project-records-live-in-the-host-project-store.md)), the exit code is 2, and the output prints `modal-sandbox projects retry <receipt>` for each; a retry checks that the default branch still points at the verified commit. The output always ends with a per-feature result, for example:
-
-```text
-$ modal-sandbox projects verify my-app
-Verification of example-org/my-app @ 3f9c1e0a7b2d (main)
-  install    PASSED   pnpm install --frozen-lockfile
-  payload    PASSED   6 payload files match their package versions
-  typecheck  PASSED   pnpm run typecheck
-  build      PASSED   pnpm run build
-  clean-room SKIPPED  frozen (ADR 0144 amendment)
-  deploy     PASSED   https://my-app.apps.example.com (3f9c1e0a7b2d)
-  health     PASSED   checks.database
-Staging Environment: https://my-app.apps.example.com
-Per-feature result:
-  web              RECORDED         1.0.0
-  database         RECORDED         1.0.0
-```
-
-Exit codes: 0 when every selected feature is recorded (or already was), 1 when a stage failed and nothing was recorded, 2 when verification passed but the manifest write is pending a retry. `deploy-app` deploys the commit verification checked, and the deploy step confirms that exact commit was reported; a push that lands during a run is caught by the head checks before the deploy and before the write rather than recorded.
-
-#### `projects compare`
-
-The Implementation Comparison step of Project Adoption ([ADR 0142](../adr/0142-the-factory-absorbs-better-practices-from-the-projects-it-connects.md)): before the operator confirms which features to adopt, the agent compares the project's own implementation of what the factory owns with the factory's and writes a **Comparison Report**. These commands list the checklist, validate and store the report, read it back and record the operator's decisions. The agent does the comparing; the commands own the format and the record. The report is private factory knowledge about a project: it is stored only in the Factory Host Project Store at `projects/<repo>/comparison.yml`, next to the project's manifest, and never in the project's repository or the public one. A project must be connected before its first report is saved.
-
-`areas [--json]` prints the checklist: ten fixed area ids, what each covers, and for a package area the registry's package and version. The package areas are `web`, `db`, `auth`, `storage` and `styling` (the packages in `app-template/features.json`); the others are `template` (the starter template), `payload` (Dockerfile, compose files, workspace file), `skills`, `docs` and `tooling` (package manager, scripts, linting, typechecking, testing, CI). It reads only the local registry, so it needs no credentials.
-
-`save <repo> <report-file>` validates the report, then writes it conditionally on the version it read. The report file is YAML or JSON:
-
-```yaml
-compared_commit: "<full SHA of the default-branch commit that was compared>"
-areas:                       # one finding per area that has a counterpart in the project
-  - area: auth               # one of the area ids; each at most once
-    verdict: project-better  # same | factory-better | project-better | differs-equal
-    reason: "Sessions are revoked on password change."   # required, at most 300 characters
-    evidence: "Optional: a scenario or test, at most 1000 characters."
-proposals:                   # at most 5
-  - area: auth               # needs a finding with verdict project-better or differs-equal
-    title: "Revoke sessions on password change"          # at most 80 characters
-    criterion: safer-default # removes-dependency | safer-default | tests | contracts
-    evidence: "What shows it: a scenario or test, at most 2000 characters."
-    generality: "Why it helps every project that adopts the feature, not only this one (at most 600 characters)."
-```
-
-Every field is strict: an unknown field, a value outside its list, a missing required field or an over-long text is refused, and all problems are listed at once. A proposal's id is derived from its area and title (`auth-revoke-sessions-on-password-change`), so it stays the same in every later Implementation Comparison of the project; leave `id` out (if given, it must equal the derived id). A report never carries a proposal's status: it is `draft` until the tool records a decision (`status` may be left out or be `draft`, and `issue_url` is not accepted). More than five proposals are refused; keep the rest as notes in the area findings. A report with the same content as the stored one is a no-op.
-
-The stored file keeps exactly two things: the `latest` Comparison Report, and a `decisions` mapping of every decision ever recorded, keyed by proposal id (`declined`, `deferred` or `filed`, the last with the public issue URL). A later `save` replaces `latest` and never changes `decisions`, so a decision survives every later Implementation Comparison. A proposal whose id was **declined** is refused with the reason and nothing is written; a **deferred** one may be proposed again; one already **filed** is refused too, because it is public. A proposal's status in `show` always comes from `decisions`.
-
-`show <repo> [--json]` prints the latest report with each proposal's recorded status, and the decisions on proposals that the latest report no longer contains (`--json` keys: `repository`, `latest`, `decisions`). It exits 1 when no Implementation Comparison is saved.
-
-`decide <repo> <proposal-id> declined|deferred` records the operator's decision on a proposal in the latest report or in the decisions. It never runs inside a sandbox (it refuses when `SANDBOX_NAME` is set), because the decision is the operator's and not the agent's say-so. An operator may change a recorded `declined` or `deferred` decision with `decide`; a `filed` proposal's record never changes. `save`, `show` and `areas` do run in a sandbox.
-
-Writes follow the manifest store's rules ([ADR 0180](../adr/0180-factory-project-records-live-in-the-host-project-store.md)): they are conditional on the version read. A concurrent change to decisions is merged (and, for `save`, checked again against the report); a concurrent save of another Implementation Comparison, or a concurrent decision on the same proposal, is a conflict and nothing is written (run `show`, then repeat). Every refusal, whether an invalid report, a proposal over the cap, a declined proposal proposed again or a conflict, leaves the stored file unchanged.
-
-##### Checking and filing a proposal
-
-`check <repo> <proposal-id>` and `file <repo> <proposal-id> [--confirm <sha256>]` turn a proposal in the latest report into a public Project Absorption Proposal on the factory repository ([ADR 0142](../adr/0142-the-factory-absorbs-better-practices-from-the-projects-it-connects.md) decisions 4 and 5): the project is private and the method is public, so a proposal is filed only through these commands, which check it for leaks first.
-
-The public text is composed from the stored proposal and nothing else: its `title`, `area`, `criterion`, `evidence` and `generality`, filled into a fixed template (the headings of `.github/ISSUE_TEMPLATE/absorption-proposal.md`: Area, Practice, Criterion, Evidence, Why it applies to every project). There is no separate draft file: the text the guard checks, the operator approves and GitHub receives is this one text. An agent whose proposal is refused edits the proposal in its report and runs `save` again.
-
-**Hard refusals** (nothing is filed and no text is printed):
-
-| Rule | What it refuses |
-| :--- | :--- |
-| `project-name` | The repository name in any spelling: hyphen, underscore, space, dot, camel, Pascal and run-together, in any case, also inside a longer word and across a line break. Hidden characters (zero-width, soft hyphen), markdown escapes, HTML comments and tags (`<wbr>` included) and common cross-script look-alike letters are removed or folded before matching; a name written inside tag-like angle brackets is also refused. |
-| `organization-name` | The organization's name, the same way, when it is project-specific: it is checked unless it is the owner of the repository named in `distribution.repository` of `app-template/features.json`. |
-| `copied-line` | A line of 40 characters or more (whitespace collapsed, spacing around punctuation ignored) that appears in any text file of the project's default branch: code, comments, docs, config, tests, SQL and string literals. Also when the draft line holds a whole project line or sits inside a longer one. |
-| `copied-run` | A run of 8 consecutive words (case and punctuation ignored, across line breaks) that appears in any text file of the default branch. |
-| `secret-value` | Any value of 6 characters or more from the project's decrypted environment files in the Project Store (`env/<repo>/`, `staging.env` included, in env, JSON, YAML and other formats; `env.map` holds no secrets), and the GitHub token in use. Hidden characters, markdown escapes and HTML comments and tags (`<wbr>` included) are removed, matching ignores case, and a value split by a line break and its indentation is joined. |
-| `env-unreadable` | An environment file that exists but cannot be decrypted or read (no age key, a folder, a name that cannot be read). The guard fails closed: it refuses rather than skip the file. Inside a sandbox `staging.env` is never decrypted ([ADR 0136](../adr/0136-staging-credentials-are-delivered-only-to-the-staging-environment.md)), so a project that has one is refused there; run `check` from your machine or a Factory Host. |
-
-Text that also appears in the factory's own public repository (the default branch of `distribution.repository`) is not copied project text, so a line or run found there is allowed; the rest of a draft is still checked. The thresholds are the constants `MIN_LINE_CHARS`, `MIN_TOKEN_RUN` and `MIN_SECRET_CHARS` in `sandboxes/sandbox/projects/_leak_text.py` and `_leak_secrets.py`, and `MAX_PROPOSALS` in `_comparison.py`. They were reviewed after the pilot and kept at 40 characters, 8 tokens and 5 proposals: the pilot's single proposal passed at those values, and lowering them without a larger sample would add harmless refusals rather than catch a known leak. A refusal names the rule, the draft line and the field it came from, and for a copied match the project's file and line; it shows at most 8 characters of a matched line (none when the line holds a secret value) and never a secret value. The guard cannot catch a paraphrase that reveals a project's unique business logic: the operator reading the exact text is the real control.
-
-A **warning** never blocks: `project-vocabulary` lists words in the draft that the project's files use and the factory's public repository does not (table, route and component names, for example), so the operator can judge them.
-
-`check` runs the guard, prints the exact text and its sha256 and files nothing. It runs in a sandbox. `file` re-runs every check, prints the exact text and its sha256, and creates the issue only when `--confirm` equals that sha256 and every check passed. The sha256 covers the printed text as it is: the repository, the labels, the title and the body, so changing one character changes it (`sha256sum` of the text between the two lines of dashes gives the same value). The usual run is therefore two steps: `file <repo> <proposal-id>` prints the text and the sha256 and files nothing; the operator reads the text and runs it again with `--confirm <sha256>`. The issue is created on the repository named in `distribution.repository` of `app-template/features.json` with the labels `enhancement` and `absorption-proposal`, and the proposal is recorded as `filed` with the issue's URL in the private report. `file` only ever creates a new issue: it never edits or comments on an existing one. Like `decide`, it never runs inside a project's sandbox (it refuses when `SANDBOX_NAME` is set, before it reads any credential): the agent drafts and checks, the operator files. A `declined` proposal is not filed (reopen it with `decide <proposal-id> deferred` first), and a `filed` one is not filed again.
-
-If the issue is created but recording it fails, `file` says so, prints the issue URL, exits with 2 and tells you to finish with `file <repo> <proposal-id> --record-filed <issue-url>`. Do not run `file` again for that proposal: nothing records that the issue exists until the record is written. If the request to GitHub itself fails in a way that leaves it unknown whether the issue was created, look for it under the `absorption-proposal` label before filing again. `check` and `file` exit 0 when the checks pass (and the issue is filed or `file` is only showing the text), 1 when a rule refuses or the confirmation does not match, and 2 when the filing happened but could not be recorded.
+Repository environment records live in the Factory Host's `factory.db` under `env/<repo>/` (and in the Secrets Store when enabled, ADR 0241). They hold a repository's `default.env`, mapped environment files, `env.map`, `staging.env` and Git authorship. The low-level `/api/project-records` API serves only `env/<repo>/` paths and refuses removed `projects/` feature, comparison and per-app Vercel paths; the removed `modal-sandbox projects` command group is no longer installed. Resource Plane resources are created with `create-db` and `create-s3` below, and repository environments move with `push-repo-env` and `pull-repo-env`.
 
 ### `push-repo-env`
-Encrypts and writes repository secrets or Git authorship into the Project Store under `env/<repo>/` without leaving sensitive unencrypted keys in the workspace. Checks `env/<repo>/env.map` in the Project Store before pushing so monorepo `.env` files at paths other than `.env` are discovered and synchronized cleanly.
+Encrypts and writes repository secrets or Git authorship into the repository environment records under `env/<repo>/` without leaving sensitive unencrypted keys in the workspace. Checks `env/<repo>/env.map` in the repository environment records before pushing so monorepo `.env` files at paths other than `.env` are discovered and synchronized cleanly.
 
 When a declared Resource Plane credential points at the configured Resource Plane host or its S3 endpoint, or `DATABASE_URL` contains the `sslrootcert=ca.crt` marker, `push-repo-env` refuses to write it to any destination other than `staging.env` (which `push-repo-env` already refuses outright). The refusal names the credential key and destination file, never its value; external database URLs without the marker continue to pass.
 
@@ -433,10 +184,10 @@ push-repo-env git --name "Jane Doe" --email "jane@example.com" [-r <repo>] [-o <
 | Flag | Type | Default | Description |
 | :--- | :--- | :--- | :--- |
 | `-r, --repo` | string | Origin remote | Target repository name. |
-| `-o, --org` | string | `GH_ORG_NAME` | Retained for compatibility; the Project Store addresses the repository by name. |
-| `-t, --token` | string | `GH_TOKEN` | Retained for compatibility; environment writes use the Project Store. |
+| `-o, --org` | string | `GH_ORG_NAME` | Retained for compatibility; repository environment records address the repository by name. |
+| `-t, --token` | string | `GH_TOKEN` | Retained for compatibility; environment writes use the repository environment records API. |
 | `-e, --env` | path | — | Push a single local source environment file (if omitted, checks `env/<repo>/env.map`). |
-| `-d, --dest` | string | Mapped or `default.env` | Destination filename in the Project Store for single-file push. **Required for new unmapped files other than repo-root `.env`**. Automatically creates or updates `env/<repo>/env.map` in the Project Store. |
+| `-d, --dest` | string | Mapped or `default.env` | Destination filename in the repository environment records for single-file push. **Required for new unmapped files other than repo-root `.env`**. Automatically creates or updates `env/<repo>/env.map` in the repository environment records. |
 | `--all` | flag | `False` | Push all existing local files mapped in `env/<repo>/env.map` (plus unmapped root `.env`) without prompting. Mutually exclusive with `-e` and `-d`. |
 | `--allow-binary` | flag | `False` | Allow encrypting new destination files with unknown/binary extensions (existing `env.map` entries are allowed implicitly). |
 | `--recipient` | string | `AGE_RECIPIENT` / `AGE_PRIVATE_KEY` | Age public recipient key for SOPS encryption. |
@@ -448,12 +199,12 @@ push-repo-env git --name "Jane Doe" --email "jane@example.com" [-r <repo>] [-o <
 | `--name` | string | `GIT_AUTHOR_NAME` | Git author and committer name (or configured `git config user.name`). |
 | `--email` | string | `GIT_AUTHOR_EMAIL` | Git author and committer email (or configured `git config user.email`). |
 | `-r, --repo` | string | Origin remote | Target repository name. |
-| `-o, --org` | string | `GH_ORG_NAME` | Retained for compatibility; the Project Store addresses the repository by name. |
-| `-t, --token` | string | `GH_TOKEN` | Retained for compatibility; environment writes use the Project Store. |
+| `-o, --org` | string | `GH_ORG_NAME` | Retained for compatibility; repository environment records address the repository by name. |
+| `-t, --token` | string | `GH_TOKEN` | Retained for compatibility; environment writes use the repository environment records API. |
 | `--recipient` | string | `AGE_RECIPIENT` / `AGE_PRIVATE_KEY` | Age public recipient key for SOPS encryption. |
 
 ### `pull-repo-env`
-Pulls and decrypts environment secrets from the Project Store (`env/<repo>/`) into the local directory (mode `0600`) and applies repository Git authorship locally to `.git/config`.
+Pulls and decrypts environment secrets from the repository environment records (`env/<repo>/`) into the local directory (mode `0600`) and applies repository Git authorship locally to `.git/config`.
 
 ```bash
 # Pull application secrets into .env and configure local Git authorship
@@ -468,9 +219,9 @@ pull-repo-env -r <repo> --name staging.env --dest ./staging.env
 | Option | Default | Description |
 | :--- | :--- | :--- |
 | `-r, --repo` | Git origin repository | Vault repository scope. |
-| `-o, --org` | Detected owner / `GH_ORG_NAME` | Retained for compatibility; environment records are addressed by repository name on the Project Store. |
-| `-t, --token` | GitHub credential resolution | Retained for compatibility; environment reads use the Project Store. |
-| `-k, --key` | Age key resolution | Explicit Project Store Age decryption key; ignored when `--name staging.env` because that file always uses the Staging Key. |
+| `-o, --org` | Detected owner / `GH_ORG_NAME` | Retained for compatibility; environment records are addressed by repository name on the repository environment records. |
+| `-t, --token` | GitHub credential resolution | Retained for compatibility; environment reads use the repository environment records API. |
+| `-k, --key` | Age key resolution | Explicit repository environment records Age decryption key; ignored when `--name staging.env` because that file always uses the Staging Key. |
 | `-d, --dest` | `.env` | Root environment destination; other mapped files use manifest destinations. |
 | `-n, --name` | None | Pull one named file from `env/<repo>/` (for example `staging.env`) to `--dest` only: no `.env`, no environment cache, no Git authorship. Pulling `staging.env` uses the Staging Key (`staging_age_private_key` / `STAGING_AGE_PRIVATE_KEY`); other files keep the Configuration Store Age key. Requires `--dest`. |
 | `--force` | `False` | With `--name`, replace an existing destination file (otherwise it is kept and the command fails). |
@@ -570,7 +321,7 @@ modal-sandbox t3-usage prune --days 92
 
 ## Factory Host SSH Key and Credentials Check (`modal-sandbox host`, `modal-sandbox doctor`)
 
-Every SSH command to the Factory Host (`deploy-app`, `projects verify`, `infra deploy` and the other `infra` subcommands, the admin-token sync, Host Ingress) checks the host's key strictly against a **Pinned Host Key** ([ADR 0143](../adr/0143-the-factory-hosts-ssh-key-is-pinned-once-in-the-central-config-store.md)). Pin it once; every machine then gets the pin from the Factory Config Store on the Factory Host (ADR 0211).
+Every SSH command to the Factory Host (`deploy-app`, `infra deploy` and the other `infra` subcommands, the admin-token sync, Host Ingress) checks the host's key strictly against a **Pinned Host Key** ([ADR 0143](../adr/0143-the-factory-hosts-ssh-key-is-pinned-once-in-the-central-config-store.md)). Pin it once; every machine then gets the pin from the Factory Config Store on the Factory Host (ADR 0211).
 
 Every CLI command uses the pinned key and fails without changing the pin if the host key differs.
 
@@ -612,7 +363,7 @@ Lists each credential in the [Factory Host credentials map](../reference/credent
 modal-sandbox doctor credential-locations
 ```
 
-Reads the Project Store and reports declared Resource Plane credential keys in any repository file outside `staging.env`, plus Builder apps that still have a database name. It decrypts files only in memory, compares values using the same Resource Plane host and `sslrootcert=ca.crt` rule as `push-repo-env`, and never prints values, connection strings or hostnames. The report writes and deletes nothing. Exit status is `1` when it finds a credential location or Builder database, `0` when it finds none, and `1` when the store or a file cannot be inspected safely.
+Reads the repository environment records and reports declared Resource Plane credential keys in any repository file outside `staging.env`, plus Builder apps that still have a database name. It decrypts files only in memory, compares values using the same Resource Plane host and `sslrootcert=ca.crt` rule as `push-repo-env`, and never prints values, connection strings or hostnames. The report writes and deletes nothing. Exit status is `1` when it finds a credential location or Builder database, `0` when it finds none, and `1` when the store or a file cannot be inspected safely.
 
 Example output on fake data:
 
@@ -901,14 +652,14 @@ create-app . -y
 # Full-stack web + mobile app with local defaults
 create-app my-app --mobile-app -y
 
-# GitHub repo + Resource Plane DB in staging.env
-create-app my-app --github --provision-db
+# Create and push a GitHub repository
+create-app my-app --github -y
 
-# Add an S3 bucket and mobile client
-create-app my-app --mobile-app --github --provision-db --provision-s3
+# Push and directly deploy a mobile app
+create-app my-app --mobile-app --github --deploy -y
 
 # Equivalent subcommand alias via modal-sandbox
-modal-sandbox create-app my-app --github --provision-db
+modal-sandbox create-app my-app --github -y
 ```
 
 #### `create-app` Options
@@ -917,32 +668,30 @@ modal-sandbox create-app my-app --github --provision-db
 | :--- | :--- | :--- | :--- |
 | `dir` | string | `my-base-app` | Target directory or application name (supports `.` inside empty/standalone sandbox workspaces). |
 | `--mobile-app / --no-mobile-app` | flag | `False` | Include React Native / Expo mobile client (`apps/mobile`) with parameterized identifiers. |
-| `--db / --no-db` | flag | `True` | Adopt the `database` feature: `@repo/db`, the Drizzle config, the migrate script and the local PostgreSQL 16 compose file. |
-| `--auth / --no-auth` | flag | `True` with `--db` | Adopt the `auth` feature: `@repo/auth` on Better Auth, a freshly generated `BETTER_AUTH_SECRET`, `SIGNUP_OPEN=true` and an empty `SIGNUP_ALLOWLIST`. Requires `--db`; `--auth --no-db` is an error. |
+| `--db / --no-db` | flag | `True` | Include the database starter: local workspace module `packages/db`, the Drizzle config, the migrate script and the local PostgreSQL 16 compose file. |
+| `--auth / --no-auth` | flag | `True` with `--db` | Include the auth starter: local workspace module `packages/auth` on Better Auth, a freshly generated `BETTER_AUTH_SECRET`, `SIGNUP_OPEN=true` and an empty `SIGNUP_ALLOWLIST`. Requires `--db`; `--auth --no-db` is an error. |
 | `--skills / --no-skills` | flag | `True` | Include allowlisted agent skills from `app-template/skills.json` and `docs/agents/`. |
-| `--install / --no-install` | flag | `True` | Run `pnpm install` after scaffolding, which downloads the factory packages from GitHub Releases, then sync their payload files. Without it, or when github.com cannot be reached, the scaffold is still complete and a message says how to finish. |
+| `--install / --no-install` | flag | `True` | Run ordinary `pnpm install` after scaffolding, which installs dependencies and compiles the local workspace modules. Without it, the scaffold is still complete and a message says how to finish. |
 | `--git / --no-git` | flag | `True` | Initialize Git repository (or reuse existing `.git` in standalone sandboxes) and create initial commit. |
 | `--force` | flag | `False` | Allow scaffolding into a non-empty existing directory. |
-| `--resume` | flag | `False` | Continue an existing committed scaffold: verify it, push it, and register the Factory Project without regenerating or committing project files. Requires `--github`; the feature options are read from the checkout. |
+| `--resume` | flag | `False` | Push (and optionally deploy) an existing committed scaffold without regenerating or committing project files. Requires `--github`; options are inferred from the checkout. |
 | `-y, --default` | flag | `False` | Skip interactive prompts and apply default template options. |
 | `--github` | flag | `False` | Create repository in `GH_ORG_NAME` (private by default) and push initial commit. |
 | `--public` | flag | `False` | Create public GitHub repository when `--github` is enabled. |
 | `--repo-name` | string | Application name | Override GitHub target repository (`<repo>` or `<owner>/<repo>`). |
-| `--provision-db` | flag | `False` | Provision a Resource Plane PostgreSQL database through `projects provision` into the connected project's `staging.env`. Requires `--github`. |
-| `--provision-s3` | flag | `False` | Provision a Resource Plane S3 bucket through `projects provision` into the connected project's `staging.env`. Requires `--github`. |
 | `--deploy` | flag | `False` | Deploy the pushed GitHub repository to `/root/<repo-name>` on the VPS with wildcard HTTPS; requires `--github`. |
 | `--subdomain` | string | Repo slug | Override subdomain label under `APPS_BASE_DOMAIN` when used with `--deploy`. |
 | `--base-domain` | string | `APPS_BASE_DOMAIN` | Override `APPS_BASE_DOMAIN` when used with `--deploy`. |
 | `--skip-migrate` | flag | `False` | Skip the compose `migrate` service when used with `--deploy`; the deploy prints that it skipped. |
 
-`create-app` adopts Factory Features as release-tarball dependencies under `@repo/*` aliases (`web` and `styling` always, `database`, `auth`, `mobile` and `agent-skills` per the options above) and, with `--github`, records locally verified `web`, `styling`, `mobile` and `agent-skills` entries with their Feature Version and the pushed commit after install, package version/URL, payload, typecheck and build checks. Database and authentication remain pending until the printed `projects verify` command passes deployment and Preview Factory health on the Factory Host or from a factory-repository Development Sandbox through the Factory Host; project sandboxes are refused. Verification does not run project tests, the Clean-Room Run is frozen by [ADR 0144](../adr/0144-a-factory-project-carries-a-portable-core-and-runs-without-the-factory.md), and Docker is no longer required. `--deploy` alone does not record them. See [Application creation](applications.md#factory-packages).
+`create-app` copies the selected starter source, glue, compose, Dockerfile, workspace and skill files into the generated project as ordinary project-owned files. `@repo/web`, `@repo/styling` and selected `@repo/db`/`@repo/auth` are local pnpm workspace modules (`workspace:*`), compiled by the root `postinstall` script; there are no release tarballs, feature manifests or project-record writes. See [Application creation](applications.md#project-owned-files).
 
 ---
 
 ## Deploying Hosted Apps (`deploy-app`)
 
 ### `deploy-app` / `modal-sandbox deploy-app`
-Deploys a GitHub repository from the host workstation over SSH (`FACTORY_HOST_SSH_KEY`) to `/root/<repo-name>` on the Resource Plane VPS, runs its container on `dbhost-network` through the Host Overlay, and exposes `https://<repo-name>.<APPS_BASE_DOMAIN>` through Caddy. By default it pulls the GHCR image for the selected branch's head commit; `--build-on-host` selects the explicit host-build fallback. Run `modal-sandbox projects sync` to install the factory-owned image workflow. The owner defaults to `GH_ORG_NAME`; deployments require `--repo`.
+Deploys a GitHub repository from the host workstation over SSH (`FACTORY_HOST_SSH_KEY`) to `/root/<repo-name>` on the Resource Plane VPS, runs its container on `dbhost-network` through the Host Overlay, and exposes `https://<repo-name>.<APPS_BASE_DOMAIN>` through Caddy. By default it pulls the GHCR image for the selected branch's head commit; `--build-on-host` selects the explicit host-build fallback. The project ships `.github/workflows/factory-image.yml` as an ordinary project-owned file; add it from the App Template if missing. The owner defaults to `GH_ORG_NAME`; deployments require `--repo`.
 
 ```bash
 # Deploy a pushed repository and its selected branch
@@ -971,7 +720,7 @@ deploy-app down my-app --purge
 | `target` | None | Used only for teardown: `down <app-name>` or `--down <app-name>`. |
 | `--repo` | Required for deployment | GitHub repository (`<name>` or `<owner>/<name>`); owner defaults to `GH_ORG_NAME`. |
 | `-b, --branch` | `main` | Git branch to deploy. |
-| `--commit` | Branch head | Deploy exactly this full 40-character commit SHA instead of resolving the branch head again. `projects verify` passes the commit it checked. |
+| `--commit` | Branch head | Deploy exactly this full 40-character commit SHA instead of resolving the branch head again. Pass the exact 40-character commit SHA to deploy. |
 | `--subdomain` | Repository slug | Hosted App label under the base domain. |
 | `--base-domain` | `APPS_BASE_DOMAIN` | Override wildcard base domain. |
 | `--cf-dns-token` | Factory DNS token variables | Token used if wildcard setup is needed. |

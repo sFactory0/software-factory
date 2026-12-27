@@ -4,7 +4,9 @@
   "private": true,
   "scripts": {
     "dev": "pnpm --filter ./apps/web dev",
-    "build": "pnpm --filter ./apps/web build",
+    "build": "pnpm run build:packages && pnpm --filter ./apps/web build",
+    "build:packages": "pnpm --filter './packages/*' run build",
+    "postinstall": "pnpm run build:packages",
     "start": "pnpm --filter ./apps/web start",
     "lint": "pnpm --filter ./apps/web lint",
     "typecheck": "pnpm -r run typecheck",

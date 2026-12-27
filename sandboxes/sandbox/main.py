@@ -242,7 +242,7 @@ def run_sandbox_launch(
 def _build_infra_help_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(
         prog="modal-sandbox infra",
-        description="Manage Resource Plane, Factory Backend, Vercel dashboards and docs, Factory Host T3, and Host Ingress Proxy.",
+        description="Manage Resource Plane, Factory Backend, the Vercel Factory Dashboard and Factory Docs, Factory Host T3, and Host Ingress Proxy.",
     )
     subparsers = parser.add_subparsers(dest="subcommand", metavar="<subcommand>")
     subparsers.add_parser("deploy", help="Deploy Resource Plane (PostgreSQL & S3) and Resources Dashboard to the VPS via SSH.")
@@ -287,10 +287,6 @@ def run_infra_cli(argv: list[str]) -> int:
 
 
 def main():
-    if len(sys.argv) > 1 and sys.argv[1] == "projects":
-        from sandbox.projects._cli import main as projects_main
-        sys.exit(projects_main(sys.argv[2:]))
-
     if len(sys.argv) > 1 and sys.argv[1] == "create-app":
         from scripts.create_app import main as create_app_main
         sys.exit(create_app_main(sys.argv[2:]))

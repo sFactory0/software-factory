@@ -82,7 +82,7 @@ export function FactoryHostCard() {
       setPrivateKey("");
     } catch (err) {
       setCandidate(null);
-      setError(err instanceof Error ? err.message : "The Project Store environment could not be loaded.");
+      setError(err instanceof Error ? err.message : "The saved factory host environment could not be loaded.");
     } finally {
       setBusy(null);
     }
@@ -216,7 +216,7 @@ export function FactoryHostCard() {
         <h4 className="text-base font-semibold text-ink">Factory Host</h4>
         <p className="text-xs sm:text-sm text-muted">
           The address, SSH user, port, and private key this Factory uses for its host. You can load the values from the
-          Project Store; the private key stays on the backend and is write-only. It is delivered only to sandboxes
+          saved environment; the private key stays on the backend and is write-only. It is delivered only to sandboxes
           launched for the software-factory repository.
         </p>
       </div>
@@ -241,7 +241,7 @@ export function FactoryHostCard() {
       <div className="rounded-lg border border-hairline bg-surface-card p-3 sm:p-4 space-y-2" data-factory-host-candidate={candidate ? "loaded" : "idle"}>
         <div className="flex flex-col sm:flex-row sm:items-start sm:justify-between gap-2">
           <div className="space-y-1">
-            <p className="text-xs sm:text-sm font-semibold text-ink">Load from the Project Store</p>
+            <p className="text-xs sm:text-sm font-semibold text-ink">Load from the saved environment</p>
             <p className="text-xs text-muted">
               Fill the host, SSH user, and port from the software-factory environment. The private key stays on the
               backend; nothing is saved until you confirm a fingerprint and activate.
@@ -255,7 +255,7 @@ export function FactoryHostCard() {
             onClick={() => void runLoadCandidate()}
           >
             {busy === "load" && <Loader2 className="w-4 h-4 animate-spin" />}
-            {busy === "load" ? "Loading…" : "Load from Project Store"}
+            {busy === "load" ? "Loading…" : "Load from saved environment"}
           </button>
         </div>
         {candidate && (

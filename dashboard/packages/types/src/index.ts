@@ -27,6 +27,5 @@ export * from "./factory-database";
 
 export * from "./credentials-transfer";
 
-export * from "./projects";
 export * from "./vercel";
 export * from "./timezones";
