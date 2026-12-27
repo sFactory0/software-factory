@@ -142,7 +142,9 @@ class TestLaunchCoordinator(unittest.TestCase):
 
             dispatched: list[str] = []
             _, req = coord.create_and_dispatch(
-                CreateAppPayload(prompt="Habit tracker", thought_level="high"),
+                CreateAppPayload(
+                    prompt="Habit tracker", provider="antigravity", model="gemini-helium", thought_level="high",
+                ),
                 dispatch_fn=dispatched.append,
             )
             self.assertEqual(dispatched, [req.request_id])
@@ -199,7 +201,10 @@ class TestLaunchCoordinator(unittest.TestCase):
             coord = LaunchCoordinator(store=store, launch_fn=mock_launch, env={})
 
             _, req = coord.create_and_dispatch(
-                CreateAppPayload(prompt="Static HTML game", name="scratch", template="blank")
+                CreateAppPayload(
+                    prompt="Static HTML game", name="scratch", template="blank",
+                    provider="antigravity", model="gemini-helium",
+                )
             )
             res = coord.execute_launch_request(req.request_id)
             self.assertEqual(res.request.status, "ready")
@@ -224,7 +229,9 @@ class TestLaunchCoordinator(unittest.TestCase):
             )
             coord = LaunchCoordinator(store=store, launch_fn=mock_launch, env={})
 
-            _, req = coord.create_and_dispatch(CreateAppPayload(prompt="Retry app", template="blank"))
+            _, req = coord.create_and_dispatch(CreateAppPayload(
+                prompt="Retry app", template="blank", provider="antigravity", model="gemini-helium",
+            ))
             res = coord.execute_launch_request(req.request_id)
             self.assertEqual(res.request.status, "ready")
             self.assertEqual(res.app.thread_id, "thread:recovered-1")
@@ -250,7 +257,9 @@ class TestLaunchCoordinator(unittest.TestCase):
                 terminate_fn=mock_terminate,
                 env={},
             )
-            app, req = coord.create_and_dispatch(CreateAppPayload(prompt="Superseded app", template="blank"))
+            app, req = coord.create_and_dispatch(CreateAppPayload(
+                prompt="Superseded app", template="blank", provider="antigravity", model="gemini-helium",
+            ))
             res = coord.execute_launch_request(req.request_id)
             self.assertEqual(res.request.status, "failed")
             self.assertEqual(store.get_app(app.app_id).latest_request_id, "req_newer")
@@ -306,7 +315,9 @@ class TestLaunchCoordinator(unittest.TestCase):
                 env={},
             )
 
-            app, req = coord.create_and_dispatch(CreateAppPayload(prompt="Resume app"))
+            app, req = coord.create_and_dispatch(CreateAppPayload(
+                prompt="Resume app", provider="antigravity", model="gemini-helium",
+            ))
             failed = coord.execute_launch_request(req.request_id)
             self.assertEqual(failed.request.status, "failed")
             self.assertEqual(failed.request.failed_step, "starting_thread")
@@ -351,6 +362,8 @@ class TestLaunchCoordinator(unittest.TestCase):
                 workspace_ready=True,
                 sandbox_id="sb-dead",
                 t3_url="https://ta-dead-3775.w.modal.host",
+                provider="antigravity",
+                model="gemini-helium",
             )
             store.save_app(app)
             mock_launch = MagicMock(

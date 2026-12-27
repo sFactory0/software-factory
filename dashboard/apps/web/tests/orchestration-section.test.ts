@@ -260,18 +260,16 @@ describe("Orchestration Spec controls", () => {
 
   it("builds one combined General request and omits writing_model when only the catalog changed", () => {
     const writingCatalog = [{ id: "codex-luna", provider: "codex", model: "gpt-6-luna", label: "Codex · Luna" }];
-    const builderCatalog = [{ provider: "codex", model: "gpt-5.4", label: "Codex · Default" }];
     expect(buildGeneralAgentConfigWrite({
       writingModelChanged: true,
       catalogChanged: true,
       writingModel: "codex-luna",
       writingEffort: "high",
       writingCatalog,
-      builderCatalog,
       writingBaseHash: "H0",
     })).toEqual({
       sections: {
-        models: { builder: builderCatalog, writing: writingCatalog },
+        models: { writing: writingCatalog },
         writing_model: { selected: "codex-luna", effort: "high" },
       },
       baseWritingHash: "H0",
@@ -282,10 +280,9 @@ describe("Orchestration Spec controls", () => {
       writingModel: "codex-luna",
       writingEffort: "high",
       writingCatalog,
-      builderCatalog,
       writingBaseHash: "H0",
     })).toEqual({
-      sections: { models: { builder: builderCatalog, writing: writingCatalog } },
+      sections: { models: { writing: writingCatalog } },
       baseWritingHash: "H0",
     });
     expect(buildGeneralAgentConfigWrite({
@@ -323,7 +320,6 @@ describe("Orchestration Spec controls", () => {
       catalogChanged: true,
       writingModel: "codex-luna",
       writingCatalog: catalog,
-      builderCatalog: [{ provider: "codex", model: "gpt-5.4", label: "Codex · Default" }],
       writingBaseHash: "H0",
       options: [{
         id: "codex-luna", provider: "codex", model: "gpt-6-luna", label: "Codex · Luna",
@@ -336,12 +332,7 @@ describe("Orchestration Spec controls", () => {
     expect(calls).toHaveLength(1);
     expect(calls[0]?.url).toBe("/api/agent-config");
     expect(calls[0]?.body).toEqual({
-      sections: {
-        models: {
-          builder: [{ provider: "codex", model: "gpt-5.4", label: "Codex · Default" }],
-          writing: catalog,
-        },
-      },
+      sections: { models: { writing: catalog } },
       replace: false,
       base_writing_hash: "H0",
     });
@@ -354,7 +345,7 @@ describe("Orchestration Spec controls", () => {
     vi.stubGlobal("fetch", vi.fn(async () => Response.json({ detail: "catalog changed" }, { status: 409 })));
     let caught: unknown;
     try {
-      await saveAgentConfigSections({ models: { builder: [], writing: [] } }, false, "old");
+      await saveAgentConfigSections({ models: { writing: [] } }, false, "old");
     } catch (reason) {
       caught = reason;
     }

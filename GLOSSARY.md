@@ -508,7 +508,7 @@ A successful Quota Ping for which the provider has not yet reported the five-hou
 Editor and agent settings supplied to Development Sandboxes, compiled from the Orchestration Spec.
 
 **Orchestration Spec**:
-The single operator-editable document, kept in Factory Settings, that declares the shared agent runtime configuration, model catalogs, prompts, and Writing Model. It never holds a credential, and it deliberately carries no factory-wide Subagent Model default.
+The single operator-editable document, kept in Factory Settings, that declares the shared agent runtime configuration, the Writing Model catalog, prompts, and Writing Model selection. It never holds a credential, and it deliberately carries no factory-wide Subagent Model default.
 _Avoid_: Agent config file, Orchestration config
 
 **Subagent Model**:

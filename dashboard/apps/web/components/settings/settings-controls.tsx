@@ -135,10 +135,10 @@ export function RawYamlEditor({
       <div>
         <h3 className="text-lg font-semibold text-ink">Raw YAML editor</h3>
         <p className="text-sm text-muted">
-          This advanced editor holds the complete Orchestration Spec: T3 defaults, Writing Model catalog and
-          selection, Prompts, and OpenCode settings. <code>models.writing</code> is shown as its stored delta:
-          overrides, additions and hides. Edit the merged Writing Model catalog in Workspace → General; this
-          editor remains read-only for that merged list.
+          This advanced editor holds the complete Orchestration Spec: T3 defaults, the Writing Model catalog
+          (<code>models</code>) and selection, Prompts, and OpenCode settings. <code>models.writing</code> is
+          shown as its stored delta: overrides, additions and hides. Edit the merged Writing Model catalog in
+          Workspace → General; this editor remains read-only for that merged list.
         </p>
       </div>
       <textarea

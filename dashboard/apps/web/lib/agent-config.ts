@@ -323,8 +323,6 @@ export interface GeneralAgentConfigWrite {
   writingEffort?: string;
   /** The full merged Writing Model catalog; the backend converts it to its stored delta (ADR 0235). */
   writingCatalog?: WritingCatalogEntry[];
-  /** The current Builder catalog, sent unchanged while #1038 Slice B keeps models.builder. */
-  builderCatalog?: unknown[];
   /** The writing_base_hash the catalog draft was edited against. */
   writingBaseHash?: string | null;
 }
@@ -341,10 +339,7 @@ export interface GeneralAgentConfigPayload {
 export function buildGeneralAgentConfigWrite(input: GeneralAgentConfigWrite): GeneralAgentConfigPayload {
   const sections: Record<string, unknown> = {};
   if (input.catalogChanged) {
-    sections.models = {
-      builder: Array.isArray(input.builderCatalog) ? input.builderCatalog : [],
-      writing: input.writingCatalog ?? [],
-    };
+    sections.models = { writing: input.writingCatalog ?? [] };
   }
   if (input.writingModelChanged) {
     const writingModel: Record<string, string> = { selected: input.writingModel };
@@ -534,14 +529,4 @@ export function writingEntryProblem(
     if (!String(entry[field] ?? "").trim()) return `Enter a ${field}.`;
   }
   return null;
-}
-
-/**
- * The `builder` half of a `models` section's YAML. The drift notice compares Builder catalogs only,
- * because Writing Model entries are per-entry deltas (ADR 0235). The backend writes the section with
- * `builder` first and `writing` after, so the Builder text ends before the top-level `writing:` key.
- */
-export function builderSectionYaml(sectionYaml: string): string {
-  const index = sectionYaml.search(/^  writing:$/m);
-  return index < 0 ? sectionYaml : sectionYaml.slice(0, index).trimEnd();
 }

@@ -76,8 +76,8 @@ export const SETTINGS_SECTIONS: readonly SettingsSectionMeta[] = [
       {
         id: "settings-default-repository",
         label: "Default Repository",
-        description: "Preselected in the Builder, Launch Sandbox form, and new Issue Drafts.",
-        keywords: ["repository", "repo", "catalog", "builder", "default"],
+        description: "Preselected in the Launch Sandbox form and new Issue Drafts.",
+        keywords: ["repository", "repo", "catalog", "default"],
       },
       {
         id: "settings-apply-btn",

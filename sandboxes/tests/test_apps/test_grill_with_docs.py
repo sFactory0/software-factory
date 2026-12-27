@@ -101,7 +101,10 @@ class TestTheThreadsFirstMessage(unittest.TestCase):
                 sandbox_from_id_fn=lambda _sid, **_kw: sb, env={}, sandbox_wait_timeout_secs=10.0, sandbox_poll_interval_secs=0.02,
             )
 
-            _, launch = coord.create_and_dispatch(CreateAppPayload(prompt="Build CRM", web_app=False, grill_with_docs=True))
+            _, launch = coord.create_and_dispatch(CreateAppPayload(
+                prompt="Build CRM", web_app=False, grill_with_docs=True,
+                provider="antigravity", model="gemini-helium",
+            ))
             result = coord.execute_launch_request(launch.request_id)
 
             self.assertEqual(result.request.status, "ready")

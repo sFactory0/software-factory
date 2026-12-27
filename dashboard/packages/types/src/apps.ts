@@ -78,8 +78,8 @@ export const CreateAppPayloadSchema = z
     mobile_app: z.boolean().default(false),
     testing: z.boolean().optional().default(false),
     sandbox_id: z.string().nullable().optional(),
-    provider: z.string().default("antigravity"),
-    model: z.string().default("gemini-helium"),
+    provider: z.string().nullable().optional(),
+    model: z.string().nullable().optional(),
     thought_level: z.string().nullable().optional(),
   })
   .extend(LaunchOptionValuesSchema.shape)
@@ -133,8 +133,8 @@ export const FactoryAppRecordSchema = z.object({
   xfce_password: z.string().nullable().optional(),
   profile: z.string().nullable().optional(),
   provider_instance_id: z.string().nullable().optional(),
-  provider: z.string().optional().default("antigravity"),
-  model: z.string().optional().default("gemini-helium"),
+  provider: z.string().nullable().optional(),
+  model: z.string().nullable().optional(),
   thought_level: z.string().nullable().optional(),
   imported: z.boolean().default(false),
   status: z.enum(["provisioning", "ready", "failed"]),

@@ -12,7 +12,7 @@ import yaml
 from pydantic import ValidationError
 from shared.yaml_loader import load_yaml_file, load_yaml_text
 
-from ._models import REGISTRY, RETIRED_PROMPT_KEYS, RETIRED_SECTIONS, SECTION_MODELS, WritingDelta
+from ._models import REGISTRY, RETIRED_MODEL_KEYS, RETIRED_PROMPT_KEYS, RETIRED_SECTIONS, SECTION_MODELS, WritingDelta
 
 DEFAULT_PATH = Path(__file__).resolve().parents[2] / "shared" / "agent-config.yaml"
 _EFFORT_OPTION_IDS = ("reasoningEffort", "effort", "thought_level", "variant")
@@ -89,11 +89,14 @@ def _validate_secret_refs(value: Any, path: str = "opencode") -> None:
 
 
 def without_retired(data: dict[str, Any]) -> dict[str, Any]:
-    """Drop retired sections and prompt keys (ADR 0239 decision 6). A save or import ignores them; it never fails."""
+    """Drop retired sections, prompt keys, and models.builder (ADR 0239 decisions 4 and 6). A save or import ignores them; it never fails."""
     kept = {name: value for name, value in data.items() if name not in RETIRED_SECTIONS}
     prompts = kept.get("prompts")
     if isinstance(prompts, dict) and any(key in prompts for key in RETIRED_PROMPT_KEYS):
         kept["prompts"] = {key: value for key, value in prompts.items() if key not in RETIRED_PROMPT_KEYS}
+    models = kept.get("models")
+    if isinstance(models, dict) and any(key in models for key in RETIRED_MODEL_KEYS):
+        kept["models"] = {key: value for key, value in models.items() if key not in RETIRED_MODEL_KEYS}
     return kept
 
 
@@ -135,15 +138,6 @@ def validate_document(data: Any) -> dict[str, dict[str, Any]]:
     if writing_effort is None:
         result["writing_model"].pop("effort", None)
     return result
-
-
-def stored_view(name: str, section: dict[str, Any]) -> dict[str, Any]:
-    """The part of a section that a Customized Section stores as a full copy (ADR 0235 decision 3).
-
-    ``models.writing`` is stored as a per-entry delta instead, so the ``models`` record holds only
-    the Builder catalog, which stays section-level.
-    """
-    return {"builder": section["builder"]} if name == "models" else section
 
 
 def writing_delta_from(
@@ -201,7 +195,7 @@ def _has_writing_delta(delta: dict[str, Any]) -> bool:
 
 def raw_view(document: dict[str, Any], writing_delta: dict[str, Any]) -> dict[str, Any]:
     """The raw YAML view: ``models.writing`` is the stored delta, and the merged catalog stays in the structured table (#716 Q2)."""
-    return {**document, "models": {**document["models"], "writing": writing_delta}}
+    return {**document, "models": {"writing": writing_delta}}
 
 
 def read_raw_document(parsed: Any, defaults: dict[str, Any]) -> tuple[dict[str, Any], dict[str, Any] | None]:
@@ -249,10 +243,9 @@ def resolve(
     for name, built_in in default.items():
         record = stored.get(name)
         if name == "models":
-            builder = record["content"].get("builder", built_in["builder"]) if record else built_in["builder"]
-            effective[name] = {"builder": builder, "writing": merge_writing(built_in["writing"], delta)}
-            customized = bool(record) or _has_writing_delta(delta)
-            default_changed = bool(record) and record["default_hash"] != section_hash(stored_view(name, built_in))
+            effective[name] = {"writing": merge_writing(built_in["writing"], delta)}
+            customized = _has_writing_delta(delta)
+            default_changed = False
         else:
             effective[name] = record["content"] if record else built_in
             customized = bool(record)

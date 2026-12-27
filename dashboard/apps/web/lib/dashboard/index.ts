@@ -1,7 +1,6 @@
 import { windowBrowser, type BrowserPort } from "./browser";
 import { createInventory, type Inventory, type InventoryState } from "./inventory";
 import { createModalProfile, type ModalProfile, type ModalProfileState } from "./modal-profile";
-import { createModelCatalog, type ModelCatalog } from "./launches";
 import { createFactorySettings, type FactorySettings, type FactorySettingsState } from "./factory-settings";
 import { createConnections, type Connections, type ModalProfilesState } from "./connections";
 import { createModalApps, type ModalApps, type ModalAppsState } from "./modal-apps";
@@ -29,8 +28,6 @@ export interface Dashboard {
   route: Route;
   modalProfile: ModalProfile;
   inventory: Inventory;
-  /** The model picker's catalog. */
-  modelCatalog: ModelCatalog;
   issueEditor: IssueEditor;
   t3Connect: T3Connect;
   factorySettings: FactorySettings;
@@ -127,7 +124,6 @@ export function createDashboard({
     { notify: feedback.notify, confirm: feedback.confirm },
     initial.driveBackup,
   );
-  const modelCatalog = createModelCatalog();
   const scratchpadNotes = createScratchpadNotes(
     { notify: feedback.notify, confirm: feedback.confirm },
     initial.scratchpadNotes,
@@ -139,9 +135,9 @@ export function createDashboard({
 
   /**
    * First load, in this order: restore the remembered Modal Profile (before anything asks for
-   * profile-scoped data), load profiles, the model catalog, Factory Settings with the Repository
-   * Catalog and the Scratchpad catalog together, and finally Inventory. Host Configuration loads
-   * alongside, but nothing waits for it: the Setup Checklist it feeds never holds the dashboard back.
+   * profile-scoped data), load profiles, Factory Settings with the Repository Catalog and the
+   * Scratchpad catalog together, and finally Inventory. Host Configuration loads alongside, but
+   * nothing waits for it: the Setup Checklist it feeds never holds the dashboard back.
    */
   async function bootstrap() {
     void hostConfig.load();
@@ -152,7 +148,6 @@ export function createDashboard({
     void driveBackup.load();
     await Promise.all([
       modalProfile.load(),
-      modelCatalog.load().catch((err: unknown) => console.error("Failed fetching models:", err)),
       factorySettings.load(),
       scratchpadNotes.load(),
     ]);
@@ -164,7 +159,6 @@ export function createDashboard({
     route,
     modalProfile,
     inventory,
-    modelCatalog,
     issueEditor,
     t3Connect,
     factorySettings,
