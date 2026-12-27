@@ -1,4 +1,4 @@
-"""Pinned Factory Host key carried in Deployment Backend snapshots."""
+"""Pinned Factory Host key carried in host deployment state."""
 
 from __future__ import annotations
 

@@ -26,10 +26,7 @@ export interface ModelCatalogState {
   models: ModelChoice[];
 }
 
-/**
- * The model picker's catalog from `/api/models`. The Builder and the Projects integration launcher
- * read the same list, so the dashboard loads it once and hands it to both.
- */
+/** The model picker's catalog from `/api/models`. */
 export interface ModelCatalog extends Observable<ModelCatalogState> {
   /**
    * Fetch the catalog and publish it. Resolves the models loaded, or null when the response holds
@@ -60,7 +57,7 @@ async function fetchLaunchStatus(requestId: string, signal: AbortSignal): Promis
 
 /**
  * Follows Launch Requests by polling `/api/launches/{id}`. Each surface that follows one creates its
- * own follower, so a Builder launch and an integration launch never share progress.
+ * own follower, so separate launches never share progress.
  */
 export function createLaunchFollower(deps: Omit<LaunchObserverDeps, "request">): LaunchObserver {
   return createLaunchObserver({ ...deps, request: fetchLaunchStatus });

@@ -14,14 +14,11 @@ def include_routers(router) -> None:
     from sandbox.context7_login import router as context7_login_router
     from sandbox.costs import costs_router
     from sandbox.credentials_transfer import router as credentials_transfer_router
-    from sandbox.deployments._api import router as dashboard_deploy_router
     from sandbox.device_signins import create_router as create_device_signins_router
     from sandbox.docker._api import router as docker_launches_router
     from sandbox.docker._login_routes import router as docker_login_router
     from sandbox.docker._usage import DockerUsageService
     from sandbox.docker._usage_routes import create_router as create_docker_usage_router
-    from sandbox.docs_deploy import docs_deploy_router
-    from sandbox.deployment_stack import create_router as create_deployment_stack_router
     from sandbox.host_config import modal_profiles_router
     from sandbox.github_app._routes import management_router as github_app_router
     from sandbox.host_config import router as host_config_router
@@ -39,10 +36,7 @@ def include_routers(router) -> None:
     from sandbox.modal_launches._api import router as modal_launches_router
     from sandbox.modal_apps import create_router as create_modal_apps_router
     from sandbox.openshell._api import router as openshell_launches_router
-    from sandbox.projects._comparison_routes import router as project_comparison_router
-    from sandbox.projects._method_routes import router as project_method_router
-    from sandbox.projects._record_routes import router as project_records_router
-    from sandbox.projects._routes import router as projects_router
+    from sandbox.environment_records._record_routes import router as project_records_router
     from sandbox.providers import router as providers_router
     from sandbox.quotas import quota_router
     from sandbox.sandbox_credentials import router as sandbox_credentials_router
@@ -53,7 +47,7 @@ def include_routers(router) -> None:
     from sandbox.workstation._installed_context import installed_context_router
     from sandbox.trusted_devices import management_router as trusted_devices_router
     from sandbox.vercel import create_router as create_vercel_router
-    from sandbox.vercel import VercelDashboardsService, VercelHostingStore, VercelService, VercelStore, VercelUsageService
+    from sandbox.vercel import VercelDashboardsService, VercelService, VercelStore, VercelUsageService
     from sandbox.vercel._source_store import SourceArchiveStore
     from sandbox.provider_snapshots import ProviderSnapshotStore
     from sandbox.writing_model import settings_router
@@ -63,13 +57,8 @@ def include_routers(router) -> None:
 
         return VercelStore(get_default_store().database)
 
-    def vercel_hosting():
-        from sandbox.projects._record_store import default_project_record_store
-
-        return VercelHostingStore(default_project_record_store())
-
     def vercel_token():
-        return VercelService(vercel_store(), vercel_hosting()).access_token()
+        return VercelService(vercel_store()).access_token()
 
     def vercel_usage():
         from sandbox.apps._store import get_default_store
@@ -119,9 +108,6 @@ def include_routers(router) -> None:
         project_records_router,
         config_records_router,
         factory_database_router,
-        project_method_router,
-        project_comparison_router,
-        projects_router,
         sandbox_credentials_router,
         settings_router,
         openshell_launches_router,
@@ -148,15 +134,12 @@ def include_routers(router) -> None:
         trusted_devices_router,
         create_t3_connect_router(),
         create_device_signins_router(),
-        dashboard_deploy_router,
-        docs_deploy_router,
         create_sign_ins_router(before_read=reconcile_on_read),
         create_sign_in_volumes_router(),
         create_vercel_router(
-            vercel_store, vercel_hosting, usage=vercel_usage, dashboards=vercel_dashboards, previews=vercel_previews,
+            vercel_store, usage=vercel_usage, dashboards=vercel_dashboards, previews=vercel_previews,
             sources=SourceArchiveStore(),
         ),
-        create_deployment_stack_router(vercel_dashboards_getter=vercel_dashboards),
         create_commit_status_router(),
     ):
         router.include_router(feature)

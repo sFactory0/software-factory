@@ -355,13 +355,13 @@ def main(argv: list[str], **deps: Any) -> int:
 
         store = deps.pop("store", None)
         if store is None:
-            from sandbox.projects._remote_store import open_project_record_store
+            from sandbox.environment_records._remote_store import open_project_record_store
 
             try:
                 store = open_project_record_store()
             except Exception as exc:  # noqa: BLE001 - store errors may contain response content
                 print(
-                    f"Project Store could not be opened ({type(exc).__name__}).",
+                    f"repository environment record store could not be opened ({type(exc).__name__}).",
                     file=sys.stderr,
                 )
                 return 1

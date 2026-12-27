@@ -43,7 +43,7 @@ The Resources Dashboard's file explorer for inspecting and managing the contents
 The management credential authorizing access to the Resources API.
 
 **Resources Dashboard Credentials**:
-The shared browser sign-in credentials for the Resources Dashboard, Factory Dashboard, and Deployment Dashboard, separate from application database and storage credentials.
+The shared browser sign-in credentials for the Resources Dashboard and Factory Dashboard, separate from application database and storage credentials.
 _Avoid_: Resource Plane Console Credentials, Control Plane Credentials, unqualified dashboard login
 
 **Master Database Credentials**:

@@ -36,6 +36,7 @@ def test_dashboard_ingress_uses_selected_checkout_outside_worker_source(ingress,
     monkeypatch.setattr(dashboard_stack_deploy, "_write_remote_b64", lambda *_, **__: (True, "ok"))
     monkeypatch.setattr(dashboard_stack_deploy, "execute_remote_dashboard_deploy", lambda *_, **__: (0, ""))
     monkeypatch.setattr(dashboard_stack_deploy, "cleanup_legacy_staging_dashboard", lambda *_, **__: None)
+    monkeypatch.setattr(dashboard_stack_deploy, "cleanup_legacy_deployment_stack", lambda *_, **__: False)
     monkeypatch.setattr(dashboard_deploy, "setup_reverse_proxy", lambda **kwargs:
         setup_reverse_proxy(caddy_config=ingress.config, **kwargs))
     values = {"APPS_BASE_DOMAIN": "apps.example.com", "CLOUDFLARE_DNS_API_TOKEN": "dns-test-token",
@@ -51,4 +52,4 @@ def test_dashboard_ingress_uses_selected_checkout_outside_worker_source(ingress,
     assert "sandbox-dashboard-web:3000" not in wildcard
     host_api = ingress.state()["active"]["conf/apps/factory-host-api.caddy"]
     assert "@factory_host_api host api.apps.example.com" in host_api
-    assert "uri strip_prefix /deployment-api" in host_api
+    assert "/deployment-api" not in host_api

@@ -1,11 +1,10 @@
 """The verified Factory Host connection saved in Factory Settings (ADR 0185).
 
 One record holds the address, SSH user and port, the private key, and the public host keys the operator confirmed in
-the Dashboard. It is stored as a secret Host Configuration value, launched only into factory-repository sandboxes,
-and pushed to the Deployment Backend's active snapshot when it is activated. The bootstrap environment remains the
-source for first installation and explicit recovery, and a saved record always wins over it. A candidate may also be
-loaded from the Project Store on explicit operator action; it is not stored until the operator confirms a fingerprint
-and the SSH test passes.
+the Dashboard. It is stored as a secret Host Configuration value and launched only into factory-repository sandboxes.
+The bootstrap environment remains the source for first installation and explicit recovery, and a saved record always
+wins over it. A candidate may also be loaded from the repository environment record store on explicit operator action;
+it is not stored until the operator confirms a fingerprint and the SSH test passes.
 """
 
 from __future__ import annotations
@@ -18,7 +17,6 @@ from datetime import datetime, timezone
 from pathlib import Path
 from typing import Callable, Mapping
 
-import httpx
 from pydantic import BaseModel, Field
 
 from . import _state, _validators as validators
@@ -26,10 +24,8 @@ from ._errors import Rejected, Unavailable
 from ._service import HostConfig
 from .. import host_ssh
 from .._masking import mask_hint
-from ..backend_addresses import DEFAULT_DEPLOYMENT_BACKEND_URL
 
 SECRET_NAME = "factory_host_connection"
-DEFAULT_DEPLOYMENT_URL = DEFAULT_DEPLOYMENT_BACKEND_URL
 _SSH_VARIABLES = (*host_ssh.ALL_NAMES, "FACTORY_HOST_KNOWN_HOSTS")
 
 logger = logging.getLogger(__name__)
@@ -129,7 +125,7 @@ def view(config: HostConfig | None = None) -> dict:
 
 
 def _project_store_bundle() -> dict | None:
-    """Read the software-factory environment bundle from the Project Store (ADR 0182)."""
+    """Read the software-factory environment bundle from the repository environment records (ADR 0182)."""
     from ..env_store import fetch_vault_env_bundle
     from ..provenance import FACTORY_REPOSITORY_NAME
 
@@ -152,23 +148,23 @@ def _project_store_key(env: dict[str, str], files: dict[str, str], mappings: lis
 
 
 def _candidate_values(*, load_bundle: Callable | None = None) -> tuple[dict, str | None]:
-    """The non-secret candidate view and, internally only, the private key loaded from the Project Store."""
+    """The non-secret candidate view and, internally only, the private key loaded from the saved environment."""
     from ..env_store import parse_env_text
 
     try:
         bundle = (load_bundle or _project_store_bundle)()
     except Exception:  # noqa: BLE001 - store and decryption errors may carry secret material
-        raise Unavailable("The Project Store environment could not be read.") from None
+        raise Unavailable("The saved environment could not be read.") from None
     files = (bundle or {}).get("files") or {}
     env_text = files.get("default.env")
     if not env_text:
         raise Rejected(
-            "The Project Store has no software-factory environment. Import the project records or enter the connection manually."
+            "The saved environment has no software-factory environment. Import the repository environment records or enter the connection manually."
         )
     env = parse_env_text(env_text)
     host = host_ssh.read(env, host_ssh.HOST).strip()
     if not host:
-        raise Rejected("The Project Store environment has no SSH host. Enter the connection manually.")
+        raise Rejected("The saved environment has no SSH host. Enter the connection manually.")
     user = host_ssh.read(env, host_ssh.USER, "root").strip()
     port = host_ssh.read(env, host_ssh.PORT, "22").strip()
     host, user, port = validators.ssh_host(host), validators.ssh_user(user), validators.ssh_port(port)
@@ -178,7 +174,7 @@ def _candidate_values(*, load_bundle: Callable | None = None) -> tuple[dict, str
             key_value = validators.ssh_private_key(key_value)
         except Rejected:
             key_value = None
-    warning = None if key_value else "The Project Store has no readable private key. Paste a key to activate."
+    warning = None if key_value else "The saved environment has no readable private key. Paste a key to activate."
     return {
         "source": "project-store",
         "host": host,
@@ -186,7 +182,7 @@ def _candidate_values(*, load_bundle: Callable | None = None) -> tuple[dict, str
         "port": port,
         "private_key_hint": _private_key_hint(key_value) if key_value else None,
         "key_available": bool(key_value),
-        "detail": "Loaded from the Project Store environment for software-factory.",
+        "detail": "Loaded from the saved environment for software-factory.",
         "warning": warning,
     }, key_value
 
@@ -272,43 +268,13 @@ def _confirmed_keys(scanned: list, fingerprints: set[str]) -> list[HostKey]:
     return keys
 
 
-def sync_deployment(connection: Connection, *, post: Callable | None = None) -> dict:
-    """Update the Deployment Backend's active snapshot, which workers keep after this backend is unavailable."""
-    origin = (os.environ.get("DEPLOYMENT_BACKEND_URL") or "").strip().rstrip("/")
-    if not origin and os.environ.get("FACTORY_LOCAL_FACTORY") == "1":
-        return {"synced": False, "state": "unavailable", "detail": "No Deployment Backend is configured."}
-    origin = origin or DEFAULT_DEPLOYMENT_URL
-    auth = (os.environ.get("WEB_UI_USERNAME", ""), os.environ.get("WEB_UI_PASSWORD", ""))
-    payload = {
-        "host": connection.host, "user": connection.user, "port": connection.port,
-        "private_key": connection.private_key, "known_hosts": known_hosts_text(connection),
-    }
-    try:
-        result = (post or httpx.post)(f"{origin}/api/config/connection", json=payload, auth=auth, timeout=30)
-        if result.status_code == 200:
-            return {"synced": True, "state": "synced", "detail": "Deployment Backend configuration updated."}
-        detail = "Deployment Backend refused the update."
-        try:
-            body = result.json()
-            if isinstance(body, dict) and isinstance(body.get("detail"), str):
-                detail = body["detail"][:300]
-        except ValueError:
-            pass
-        return {"synced": False, "state": "refused", "detail": detail}
-    except httpx.HTTPError:
-        return {
-            "synced": False, "state": "unavailable",
-            "detail": "Deployment Backend could not be reached; its active snapshot is unchanged.",
-        }
-
-
 def activate(
     host: str, user: str, port: int | str, fingerprints: list[str], private_key: str | None = None,
     *, config: HostConfig | None = None, scan: Callable | None = None,
-    verify: Callable | None = None, sync: Callable | None = None,
+    verify: Callable | None = None,
     use_project_store_key: bool = False, load_bundle: Callable | None = None,
 ) -> dict:
-    """Verify a replacement in full, then store and deliver it. A failure leaves the working connection untouched."""
+    """Verify a replacement in full, then store it. A failure leaves the working connection untouched."""
     from ..host_key._scan import ScanError, scan_host_keys
 
     config = config or HostConfig()
@@ -317,14 +283,14 @@ def activate(
     if not confirmed:
         raise Rejected("Confirm at least one host key fingerprint before activating the connection.")
     if use_project_store_key and private_key and private_key.strip():
-        raise Rejected("Choose either the loaded Project Store key or a pasted private key.")
+        raise Rejected("Choose either the loaded saved-environment key or a pasted private key.")
     existing = load(config)
     if use_project_store_key:
         loaded, key_value = _candidate_values(load_bundle=load_bundle)
         if not key_value:
-            raise Rejected("The Project Store has no readable private key. Paste one to activate.")
+            raise Rejected("The saved environment has no readable private key. Paste one to activate.")
         if (host, user, port) != (loaded["host"], loaded["user"], int(loaded["port"])):
-            raise Rejected("The loaded key belongs to the Project Store host. Paste a key to use a different host.")
+            raise Rejected("The loaded key belongs to the saved host environment. Paste a key to use a different host.")
     else:
         key_value = validators.ssh_private_key(private_key) if private_key and private_key.strip() else (
             existing.private_key if existing else None
@@ -339,14 +305,7 @@ def activate(
     (verify or verify_ssh)(host, user, port, key_value, keys)
     connection = Connection(host=host, user=user, port=port, private_key=key_value, keys=keys)
     _store(config, connection)
-    try:
-        deployment = (sync or sync_deployment)(connection)
-    except Exception:  # noqa: BLE001 - the connection is saved; deployment delivery is reported separately
-        deployment = {
-            "synced": False, "state": "unavailable",
-            "detail": "Deployment Backend could not be updated; its active snapshot is unchanged.",
-        }
-    return {"item": view(config), "deployment": deployment}
+    return {"item": view(config)}
 
 
 def test_saved(*, config: HostConfig | None = None, verify: Callable | None = None) -> dict:

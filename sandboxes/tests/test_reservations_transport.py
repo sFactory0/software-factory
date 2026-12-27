@@ -2,8 +2,10 @@
 
 import io
 import json
+import os
 from pathlib import Path
 import subprocess
+import sys
 
 import pytest
 
@@ -12,7 +14,6 @@ from sandbox.factory_reservations import (
     LEDGER_FILE,
     ReservationConflict,
     ReservationLedger,
-    ReservationNotInstalled,
     ReservationRefused,
     ReservationUnavailable,
 )
@@ -105,10 +106,11 @@ def test_the_remote_ledger_sends_the_token_on_stdin_and_never_on_the_command_lin
     command, kwargs = calls[0]
     assert b"secret-token-value" in kwargs["input"]
     assert not any("secret-token-value" in part for part in command)
-    assert any("sandbox.factory_reservations._operator" in part for part in command)
-    remote = next(part for part in command if "docker compose" in part)
-    assert "run -T --rm --no-deps --entrypoint python dashboard-worker" in remote
-    assert "/opt/deployment-backend/compose.yml" in remote
+    assert any("python3 -c" in part for part in command)
+    assert "factory_reservations_host" in " ".join(command)
+    payload = json.loads(kwargs["input"])
+    assert payload["request"]["token"] == "secret-token-value"
+    assert payload["ledger_path"].endswith("/opt/factory-reservations/factory-reservations.sqlite3")
 
 
 def test_status_noise_before_the_json_answer_is_ignored():
@@ -137,31 +139,6 @@ def test_an_answer_that_never_arrives_is_unavailable_and_says_why():
 
     with pytest.raises(ReservationUnavailable, match="Docker daemon"):
         _remote.RemoteLedger(CONFIG, runner=run).status()
-
-
-def test_the_operator_command_stops_with_a_distinct_status_when_the_backend_is_not_installed():
-    command = _remote.operator_command()
-
-    assert command.startswith("test -f /opt/deployment-backend/compose.yml || {")
-    assert f"exit {_remote.NOT_INSTALLED_EXIT_STATUS}" in command
-
-
-def test_the_operator_command_treats_a_backend_that_predates_reservations_as_not_installed():
-    command = _remote.operator_command()
-
-    assert "factory-reservations.sqlite3" in command
-    assert "import sandbox.factory_reservations" in command
-    assert "</dev/null" in command
-    assert "Deployment Backend predates Factory Reservations" in command
-
-
-def test_a_host_without_the_deployment_backend_reports_no_ledger_not_a_generic_failure():
-    run, _ = _runner("", returncode=_remote.NOT_INSTALLED_EXIT_STATUS, stderr=b"Deployment Backend is not installed")
-
-    with pytest.raises(ReservationNotInstalled, match="not installed") as raised:
-        _remote.RemoteLedger(CONFIG, runner=run).acquire(scope="live", owner="a", purpose="p", ttl_seconds=600)
-
-    assert isinstance(raised.value, ReservationUnavailable)
 
 
 def test_a_timed_out_answer_is_unavailable_not_a_free_scope():
@@ -239,30 +216,6 @@ def test_run_reserved_returns_one_when_the_ledger_cannot_be_reached(monkeypatch,
     assert "did not answer" in capsys.readouterr().err
 
 
-def test_the_backend_install_runs_when_the_host_has_no_ledger_yet(monkeypatch, capsys):
-    run, _ = _runner("", returncode=_remote.NOT_INSTALLED_EXIT_STATUS, stderr=b"not installed")
-    monkeypatch.setattr(_remote, "resolve_transport", lambda config=None: _remote.RemoteLedger(CONFIG, runner=run))
-
-    status = _remote.run_reserved(
-        "host", "Deployment Backend bootstrap", lambda: 0, allow_not_installed=True,
-    )
-
-    assert status == 0
-    assert "Running without a Factory Reservation" in capsys.readouterr().err
-
-
-def test_a_host_without_the_backend_refuses_other_commands_with_exit_one_and_the_bootstrap_hint(monkeypatch, capsys):
-    run, _ = _runner("", returncode=_remote.NOT_INSTALLED_EXIT_STATUS, stderr=b"not installed")
-    monkeypatch.setattr(_remote, "resolve_transport", lambda config=None: _remote.RemoteLedger(CONFIG, runner=run))
-    ran = []
-
-    status = _remote.run_reserved("live", "Live Factory deploy", lambda: ran.append(True) or 0)
-
-    assert status == 1
-    assert ran == []
-    assert "infra deployment-backend bootstrap" in capsys.readouterr().err
-
-
 def test_run_reserved_without_a_scope_needs_no_ledger(monkeypatch):
     monkeypatch.setattr(_remote, "resolve_transport", lambda config=None: pytest.fail("no ledger for docs work"))
 
@@ -285,3 +238,47 @@ def test_report_refusal_distinguishes_a_blocked_scope_from_a_broken_ledger(capsy
     assert _remote.report_refusal(ReservationUnavailable("down")) == 1
     assert "busy" in capsys.readouterr().err
 
+
+
+def test_the_sent_host_sources_run_without_the_sandbox_package(tmp_path):
+    """The SSH transport sends stdlib-only source that a bare host Python 3.10+ executes on a clean host."""
+    scopes_source, ledger_source = _remote._ledger_sources()
+    ledger_path = tmp_path / "factory-reservations" / LEDGER_FILE
+    request = {
+        "scopes": scopes_source,
+        "ledger": ledger_source,
+        "ledger_path": str(ledger_path),
+        "request": {
+            "op": "acquire", "scope": "host", "owner": "agent-a", "purpose": "first guarded command",
+            "ttl_seconds": 600,
+        },
+    }
+    completed = subprocess.run(
+        [sys.executable, "-I", "-S", "-c", _remote._remote_script()],
+        input=json.dumps(request), capture_output=True, text=True, cwd=tmp_path,
+        env={"PATH": os.environ.get("PATH", "")}, timeout=30, check=False,
+    )
+    assert completed.returncode == 0, completed.stderr
+    answer = json.loads(completed.stdout)
+    assert answer["ok"] is True
+    assert answer["result"]["state"] == "active"
+    assert ledger_path.is_file()
+    assert ledger_path.parent.stat().st_mode & 0o777 == 0o700
+    assert ledger_path.stat().st_mode & 0o777 == 0o600
+
+
+def test_the_host_command_reports_missing_python3_with_install_guidance(tmp_path):
+    empty_bin = tmp_path / "bin"
+    empty_bin.mkdir()
+    completed = subprocess.run(
+        ["/bin/sh", "-c", _remote._remote_command()], input="{}", capture_output=True, text=True,
+        env={"PATH": str(empty_bin)}, timeout=30, check=False,
+    )
+    assert completed.returncode == 127
+    assert _remote.HOST_PYTHON_HELP in completed.stderr
+
+
+def test_a_host_exit_127_is_reported_with_the_python_requirement():
+    run, _ = _runner("", returncode=127, stderr=b"python3 not found")
+    with pytest.raises(ReservationUnavailable, match="Python 3.10 or newer"):
+        _remote.RemoteLedger(CONFIG, runner=run).status()

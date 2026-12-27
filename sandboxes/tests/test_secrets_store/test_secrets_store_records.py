@@ -13,7 +13,7 @@ from pyrage import x25519
 
 from sandbox import secrets_store
 from sandbox.env_store_push import _transport
-from sandbox.projects._record_routes import router
+from sandbox.environment_records._record_routes import router
 from sandbox.secrets_store import _records
 from sandbox.secrets_store._client import SecretsStoreError
 

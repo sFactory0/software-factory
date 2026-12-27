@@ -10,7 +10,6 @@ ROOT = Path(__file__).resolve().parents[3]
 WORKFLOW = ROOT / ".github" / "workflows" / "openshell-image.yml"
 IMAGES = ROOT / ".github" / "workflows" / "images.yml"
 ACTION = ROOT / ".github" / "actions" / "environment-image" / "action.yml"
-DOCKERFILE = ROOT / "deployment-backend" / "Dockerfile"
 
 
 def _workflow(path: Path = WORKFLOW) -> dict:
@@ -74,17 +73,10 @@ def test_the_container_images_workflow_builds_the_factory_stack_with_the_environ
     stacks = _triggers(images)["workflow_dispatch"]["inputs"]["stack"]["options"]
     assert "factory" in stacks
     jobs = images["jobs"]
-    for job in ("dashboard", "deployment-backend", "environment"):
+    for job in ("dashboard", "environment"):
         assert "factory" in jobs[job]["if"], job
     environment = jobs["environment"]
     assert {entry["name"]: entry["layer"] for entry in environment["strategy"]["matrix"]["variant"]} == {
         "default": "", "modal": "modal_tooling",
     }
     assert any(step.get("uses") == "./.github/actions/environment-image" for step in environment["steps"])
-
-
-def test_the_deployment_backend_images_are_built_with_their_revision():
-    build = [step for step in _workflow(IMAGES)["jobs"]["deployment-backend"]["steps"]
-             if step.get("uses", "").startswith("docker/build-push-action")][0]
-    assert build["with"]["build-args"] == "FACTORY_REVISION=${{ inputs.commit }}"
-    assert "ARG FACTORY_REVISION=unknown" in DOCKERFILE.read_text(encoding="utf-8")

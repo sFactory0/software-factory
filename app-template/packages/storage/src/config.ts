@@ -1,4 +1,4 @@
-/** Connection settings for one S3 bucket, read from the AWS SDK variables `modal-sandbox projects provision <repo> object-storage` records in `staging.env`. */
+/** Connection settings for one S3 bucket, read from the AWS SDK variables recorded in staging.env by an operator Staging Credential action. */
 export interface StorageConfig {
   accessKeyId: string;
   secretAccessKey: string;

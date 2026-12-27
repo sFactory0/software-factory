@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 from sandbox.factory_db import FactoryDatabase
-from sandbox.projects._record_store import ProjectRecordStore
+from sandbox.environment_records._record_store import ProjectRecordStore
 from scripts.push_repo_env import write_project_record
 
 

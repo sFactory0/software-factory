@@ -22,7 +22,7 @@ The default `docker-compose.yml` contains only PostgreSQL and SeaweedFS. It does
 
 ## Authentication and API
 
-The Resources Dashboard enforces HTTP Basic Authentication strictly against `WEB_UI_USERNAME` and `WEB_UI_PASSWORD` (shared with Factory Dashboard and Deployment Dashboard, with no legacy credential fallback and fail-closed `500` in production if unset). `modal-sandbox infra deploy` synchronizes `WEB_UI_USERNAME` and `WEB_UI_PASSWORD` from the factory `.env` into `/opt/resource-plane/.env`; local development must configure them in `resource-plane/apps/web/.env.local` to require Basic authentication. See [ADR 0103](../adr/0103-factory-ui-consolidation-and-resources-dashboard-auth.md).
+The Resources Dashboard enforces HTTP Basic Authentication strictly against `WEB_UI_USERNAME` and `WEB_UI_PASSWORD` (shared with the Factory Dashboard, with no legacy credential fallback and fail-closed `500` in production if unset). `modal-sandbox infra deploy` synchronizes `WEB_UI_USERNAME` and `WEB_UI_PASSWORD` from the factory `.env` into `/opt/resource-plane/.env`; local development must configure them in `resource-plane/apps/web/.env.local` to require Basic authentication. See [ADR 0103](../adr/0103-factory-ui-consolidation-and-resources-dashboard-auth.md).
 
 The Resources API endpoints `POST /api/mcp` and the compatibility `POST /mcp` route use the server's `ADMIN_TOKEN` (fallback `NEON_ADMIN_TOKEN`). Factory clients supply that value through `RESOURCE_PLANE_ADMIN_TOKEN` or the legacy `DB_HOST_ADMIN_TOKEN`.
 

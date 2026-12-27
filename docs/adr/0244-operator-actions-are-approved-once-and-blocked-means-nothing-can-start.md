@@ -1,6 +1,6 @@
 # Operator Actions Are Approved Once, and Blocked Means Nothing Can Start
 
-**Status**: Accepted (operator design confirmation through Align Design, 2026-12-26); implemented in the pending-work skills, the shared contract, the triage labels and the claim helper. Amends [ADR 0237](0237-pending-work-counts-bound-the-queue-and-labels-are-the-handoff.md), [ADR 0242](0242-complete-live-verification-deploys-and-verifies.md), [ADR 0233](0233-core-factory-stack-acceptance-drives-redeployment-and-rollback.md) and [ADR 0199](0199-manual-external-data-refresh-and-direct-bulk-transfers.md), and the meaning of `blocked` in [ADR 0228](0228-blocked-issues-carry-a-blocked-label.md). [ADR 0238](0238-agents-never-terminate-sandboxes-they-did-not-create.md) is unchanged.
+**Status**: Accepted (operator design confirmation through Align Design, 2026-12-26); implemented in the pending-work skills, the shared contract, the triage labels and the claim helper. Amends [ADR 0237](0237-pending-work-counts-bound-the-queue-and-labels-are-the-handoff.md), [ADR 0242](0242-complete-live-verification-deploys-and-verifies.md), [ADR 0233](0233-core-factory-stack-acceptance-drives-redeployment-and-rollback.md) and [ADR 0199](0199-manual-external-data-refresh-and-direct-bulk-transfers.md), and the meaning of `blocked` in [ADR 0228](0228-blocked-issues-carry-a-blocked-label.md). [ADR 0238](0238-agents-never-terminate-sandboxes-they-did-not-create.md) is unchanged. **Amended by** [ADR 0247](0247-remove-the-core-deployment-stack.md) (Core Deployment Stack removal).
 
 ## Context
 

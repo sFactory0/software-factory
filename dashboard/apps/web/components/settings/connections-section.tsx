@@ -26,7 +26,7 @@ export function ConnectionsSection() {
       id={CONNECTIONS_SECTION_ID}
       title="Connections"
       groupLabel="Integrations"
-      description="Credentials the factory uses for external services, such as Vercel hosting, Modal Profiles, Modal Apps cleanup, the GitHub Organization Connection, the Factory Host connection, the Cloudflare tunnel, the configuration store, the Staging Key, and the Resource Plane. They are never shown again after saving."
+      description="Credentials the factory uses for external services, such as Vercel deployments, Modal Profiles, Modal Apps cleanup, the GitHub Organization Connection, the Factory Host connection, the Cloudflare tunnel, the configuration store, the Staging Key, and the Resource Plane. They are never shown again after saving."
     >
       <CredentialHealthCard />
       <VercelCard />

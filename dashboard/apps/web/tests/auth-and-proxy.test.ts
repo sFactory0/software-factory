@@ -555,7 +555,7 @@ describe("Control Plane BFF proxy", () => {
     expect(body.detail).toContain("ECONNREFUSED");
   });
 
-  it("derives Resources, Deployer, and Docs links strictly from APPS_BASE_DOMAIN", () => {
+  it("derives Resources and Docs links strictly from APPS_BASE_DOMAIN", () => {
     expect(buildFactoryExternalLinks(undefined)).toEqual([]);
     expect(buildFactoryExternalLinks("")).toEqual([]);
     expect(buildFactoryExternalLinks("localhost")).toEqual([]);
@@ -566,12 +566,6 @@ describe("Control Plane BFF proxy", () => {
         label: "Resources",
         title: "Resources Dashboard (resources.apps.example.com)",
         href: "https://resources.apps.example.com",
-      },
-      {
-        id: "deployer",
-        label: "Deployer",
-        title: "Deployment Dashboard (deploy.apps.example.com)",
-        href: "https://deploy.apps.example.com",
       },
       {
         id: "docs",

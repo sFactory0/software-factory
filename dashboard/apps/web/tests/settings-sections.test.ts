@@ -85,7 +85,7 @@ beforeEach(() => {
 });
 
 describe("Factory Settings section registry, routing, and search", () => {
-  it("defines the twelve sections under Workspace, Integrations, and Data", () => {
+  it("defines the ten sections under Workspace, Integrations, and Data", () => {
     expect(SETTINGS_GROUPS.map((g) => g.label)).toEqual(["Workspace", "Integrations", "Data"]);
     expect(SETTINGS_SECTIONS.map((s) => [s.group, s.id, s.label])).toEqual([
       ["workspace", "general", "General"],
@@ -97,7 +97,6 @@ describe("Factory Settings section registry, routing, and search", () => {
       ["integrations", "devices", "Devices"],
       ["integrations", "providers", "Providers"],
       ["integrations", "quota-refresher", "Quota Refresher"],
-      ["data", "deployment", "Deployment"],
       ["data", "backup-transfer", "Backup & Transfer"],
     ]);
   });
@@ -124,8 +123,6 @@ describe("Factory Settings section registry, routing, and search", () => {
     expect(resolveSettingsSection(null, "#settings-host-ssh_public_key")).toBe("host-defaults");
     expect(resolveSettingsSection(null, "#settings-issue-improvement")).toBe("prompts");
     expect(resolveSettingsSection(null, "#settings-backup-transfer")).toBe("backup-transfer");
-    expect(resolveSettingsSection(null, "#settings-deployment")).toBe("deployment");
-    expect(resolveSettingsSection(null, "#settings-deployment-stack")).toBe("deployment");
     expect(resolveSectionFromHash("#unrecognized")).toBeNull();
     expect(settingsSectionHref("prompts", "settings-issue-improvement")).toBe(
       "/settings?section=prompts#settings-issue-improvement",
@@ -133,7 +130,7 @@ describe("Factory Settings section registry, routing, and search", () => {
   });
 
   it("filters sections and sub-entries by keywords", () => {
-    expect(filterSettingsSections("")).toHaveLength(11);
+    expect(filterSettingsSections("")).toHaveLength(10);
     const ssh = filterSettingsSections("ssh key");
     expect(ssh.map((r) => r.section.id)).toEqual(["host-defaults", "connections"]);
     expect(ssh[0].matchingEntries.map((e) => e.id)).toEqual(["settings-host-ssh_public_key"]);
@@ -212,7 +209,6 @@ describe("Factory Settings single-section layout", () => {
     connections: 'id="settings-connections"',
     providers: 'id="settings-providers"',
     "quota-refresher": 'id="settings-quota-refresher"',
-    deployment: 'id="settings-deployment"',
     "backup-transfer": 'id="settings-backup-transfer"',
   };
 
@@ -252,7 +248,6 @@ describe("Factory Settings single-section layout", () => {
       devices: false,
       providers: false,
       "quota-refresher": false,
-      deployment: false,
       "backup-transfer": false,
     };
     const unfiltered = renderToStaticMarkup(
@@ -298,7 +293,6 @@ describe("Factory Settings single-section layout", () => {
         devices: false,
         providers: false,
         "quota-refresher": false,
-        deployment: false,
         "backup-transfer": false,
       },
       onSearchChange,
@@ -454,7 +448,6 @@ describe("Factory Settings search: deep links and index completeness", () => {
       "settings-devices",
       "settings-providers",
       "settings-quota-refresher",
-      "settings-deployment",
       "settings-backup-transfer",
     ]);
     // Layout wrappers, read-only status panels, and the OpenCode Go pointer inside its card (the card's entry leads there).

@@ -72,7 +72,7 @@ flowchart TD
 
 ## 5. Deploy
 
-1. When a runnable task needs a deployment that no action already performed, or an approved action depends on the rollout, read and follow [`deploy-core-factory-stack`](../deploy-core-factory-stack/SKILL.md) for the run's one coordinated rollout, with the commit the [rollout rules](../../../docs/agents/pending-work.md#running-live-verification) give.
+1. When a runnable task needs a deployment that no action already performed, or an approved action depends on the rollout, read and follow [`deploy-core-factory-stack`](../deploy-core-factory-stack/SKILL.md) for the run's one coordinated CLI rollout, with the commit the [rollout rules](../../../docs/agents/pending-work.md#running-live-verification) give.
 2. Deploy only what the tasks and actions require and reuse healthy matching deployments.
 3. Handle a failed deployment under that skill's [caller contract](../deploy-core-factory-stack/SKILL.md#caller-contract).
 4. Right after the rollout and before step 6, run the approved actions that depend on it, under step 4's rules.

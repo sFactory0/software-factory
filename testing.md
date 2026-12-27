@@ -81,6 +81,5 @@ Keep subsystem command details with their owners rather than copying them here:
 
 - [Root setup and verification](https://github.com/YoungMahesh/software-factory/blob/main/readme.md#verification-and-documentation) and [contribution workflow](https://github.com/YoungMahesh/software-factory/blob/main/CONTRIBUTING.md).
 - [Factory Dashboard](https://github.com/YoungMahesh/software-factory/blob/main/dashboard/README.md).
-- [Deployment Dashboard](https://github.com/YoungMahesh/software-factory/blob/main/dashboard-deployer/README.md).
 - [Resource Plane](https://github.com/YoungMahesh/software-factory/blob/main/resource-plane/README.md).
-- [App Template packages and integration checks](https://github.com/YoungMahesh/software-factory/blob/main/app-template/README.md#developing-and-releasing); this blueprint is outside the root pnpm workspace.
+- [App Template starter modules and integration checks](https://github.com/YoungMahesh/software-factory/blob/main/app-template/README.md#developing-and-testing-the-template); this blueprint is outside the root pnpm workspace.

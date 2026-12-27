@@ -10,7 +10,6 @@ export type SettingsSectionId =
   | "devices"
   | "providers"
   | "quota-refresher"
-  | "deployment"
   | "backup-transfer";
 
 /** Query parameters that select the sub-tab holding an entry: `provider`, `schema`, or `sandbox`. */
@@ -151,7 +150,7 @@ export const SETTINGS_SECTIONS: readonly SettingsSectionMeta[] = [
     id: "factory-test-user",
     group: "workspace",
     label: "Factory Test User",
-    description: "One local-only sign-in identity that run-project uses on local sandboxes. Every connected Factory Project shares it, and it is never created in staging or production.",
+    description: "One local-only sign-in identity that run-project uses on local sandboxes. Every project shares it, and it is never created in staging or production.",
     entries: [
       {
         id: "settings-factory-test-user-enabled",
@@ -193,9 +192,9 @@ export const SETTINGS_SECTIONS: readonly SettingsSectionMeta[] = [
       },
       {
         id: "settings-vercel",
-        label: "Vercel hosting",
-        description: "Sign in to Vercel and choose the team used for on-request Factory Project deployments.",
-        keywords: ["vercel", "sign-in", "login", "team", "deploy", "hosting", "production"],
+        label: "Vercel deployments",
+        description: "Sign in to Vercel and choose the team used for the Factory Dashboard and Factory Docs releases.",
+        keywords: ["vercel", "sign-in", "login", "team", "deploy", "dashboard", "docs"],
       },
       {
         id: "settings-opencode",
@@ -360,20 +359,6 @@ export const SETTINGS_SECTIONS: readonly SettingsSectionMeta[] = [
     ],
   },
   {
-    id: "deployment",
-    group: "data",
-    label: "Deployment",
-    description: "Upgrade the Core Deployment Stack — Deployment Backend, Deployment Dashboard and deployment workers/images — so the Deployment Dashboard and deployment jobs stay current.",
-    entries: [
-      {
-        id: "settings-deployment-stack",
-        label: "Core Deployment Stack",
-        description: "Deploy one pinned commit of the Deployment Backend and Deployment Dashboard (Vercel) and update deployment workers/images.",
-        keywords: ["deployment", "deployer", "deployment stack", "backend", "core deployment stack", "upgrade", "workers", "images", "vercel"],
-      },
-    ],
-  },
-  {
     id: "backup-transfer",
     group: "data",
     label: "Backup & Transfer",
@@ -461,8 +446,6 @@ const HASH_TO_SECTION: Record<string, SettingsSectionId> = {
   "settings-resource-plane": "connections",
   "settings-credential-health": "connections",
   "settings-quota-refresher": "quota-refresher",
-  "settings-deployment": "deployment",
-  "settings-deployment-stack": "deployment",
   "settings-backup-transfer": "backup-transfer",
   "settings-drive-backup": "backup-transfer",
   "settings-drive-restore": "backup-transfer",

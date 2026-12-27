@@ -51,8 +51,8 @@ CREDENTIALS: tuple[Credential, ...] = (
     Credential(
         group=GROUPS[0],
         names=host_ssh.names(host_ssh.HOST),
-        purpose="Hostname or IP that `modal-sandbox infra`, `deploy-app` and `projects verify` SSH to.",
-        location="Factory-root `.env` for bootstrap; after activation, the Factory Host connection in Factory Settings. Copied into the Deployment Backend's protected configuration snapshot.",
+        purpose="Hostname or IP that `modal-sandbox infra` and `deploy-app` SSH to.",
+        location="Factory-root `.env` for bootstrap; after activation, the Factory Host connection in Factory Settings.",
         holders="Factory Host and factory-repository Development Sandboxes. Never a project sandbox.",
         problem_when_missing=True,
     ),
@@ -82,11 +82,10 @@ CREDENTIALS: tuple[Credential, ...] = (
             "RESOURCE_PLANE_SSH_PRIVATE_KEY",
         ),
         purpose="Path to the Factory Host SSH private key; `FACTORY_HOST_SSH_PRIVATE_KEY` is the resolved key "
-        "material a Deployment Backend worker reads.",
+        "material deployment commands read.",
         location="Factory-root `.env` for the bootstrap path, normally `.secrets/resource_plane_ssh`; after activation, "
-        "the write-only Factory Host connection in Factory Settings. Key material is also in the Deployment Backend's "
-        "protected configuration snapshot.",
-        holders="The Factory Backend, Factory Host deployment workers and factory-repository Development Sandboxes. Never a project sandbox.",
+        "the write-only Factory Host connection in Factory Settings.",
+        holders="The Factory Backend, Factory Host deployment commands and factory-repository Development Sandboxes. Never a project sandbox.",
         problem_when_missing=True,
     ),
     Credential(
@@ -101,8 +100,7 @@ CREDENTIALS: tuple[Credential, ...] = (
     Credential(
         group=GROUPS[1],
         names=("WEB_UI_USERNAME",),
-        purpose="Shared Basic-auth user for the Factory Dashboard, Deployment Dashboard, Factory Backend and "
-        "Resources Dashboard.",
+        purpose="Shared Basic-auth user for the Factory Dashboard, Factory Backend and Resources Dashboard.",
         location="Factory-root `.env`; `/opt/*/.env` on the Factory Host; the Vercel dashboard project's Production "
         "target.",
         holders="Factory Host and the Vercel Production target only. Never a Development Sandbox or a project's deployed "
@@ -111,8 +109,7 @@ CREDENTIALS: tuple[Credential, ...] = (
     Credential(
         group=GROUPS[1],
         names=("WEB_UI_PASSWORD",),
-        purpose="Shared Basic-auth password for the Factory Dashboard, Deployment Dashboard, Factory Backend and "
-        "Resources Dashboard.",
+        purpose="Shared Basic-auth password for the Factory Dashboard, Factory Backend and Resources Dashboard.",
         location="Factory-root `.env`; `/opt/*/.env` on the Factory Host; the Vercel dashboard project's Production "
         "target (encrypted).",
         holders="Factory Host and the Vercel Production target only. Never a Development Sandbox or a project's deployed "
@@ -122,7 +119,7 @@ CREDENTIALS: tuple[Credential, ...] = (
         group=GROUPS[1],
         names=("STAGING_WEB_UI_USERNAME",),
         purpose="Basic-auth user for the Preview Factory (the staging stack); Deploy Preview Factory requires it and never falls back to `WEB_UI_USERNAME`.",
-        location="Factory-root `.env`; copied into `/opt/factory-staging/.env` on the Factory Host and into the Deployment Backend's protected configuration snapshot; the Vercel dashboard project's Preview target. Preview-only values; the Factory Host keeps a copy in `/opt/factory-preview/web-ui.env` (mode 600).",
+        location="Factory-root `.env`; copied into `/opt/factory-staging/.env` on the Factory Host; the Vercel dashboard project's Preview target. Preview-only values; the Factory Host keeps a copy in `/opt/factory-preview/web-ui.env` (mode 600).",
         holders="Factory Host and the Vercel Preview target. Never a project's deployed runtime.",
         note="optional; staging-specific override",
     ),
@@ -130,15 +127,14 @@ CREDENTIALS: tuple[Credential, ...] = (
         group=GROUPS[1],
         names=("STAGING_WEB_UI_PASSWORD",),
         purpose="Basic-auth password for the Preview Factory (the staging stack); Deploy Preview Factory requires it and never falls back to `WEB_UI_PASSWORD`.",
-        location="Factory-root `.env`; copied into `/opt/factory-staging/.env` on the Factory Host and into the Deployment Backend's protected configuration snapshot; the Vercel dashboard project's Preview target. Preview-only values; the Factory Host keeps a copy in `/opt/factory-preview/web-ui.env` (mode 600).",
+        location="Factory-root `.env`; copied into `/opt/factory-staging/.env` on the Factory Host; the Vercel dashboard project's Preview target. Preview-only values; the Factory Host keeps a copy in `/opt/factory-preview/web-ui.env` (mode 600).",
         holders="Factory Host and the Vercel Preview target. Never a project's deployed runtime.",
         note="optional; staging-specific override",
     ),
     Credential(
         group=GROUPS[1],
         names=("APPS_BASE_DOMAIN",),
-        purpose="Root DNS domain for `https://<domain>` and the `deploy.`, `docs.`, `resources.` and hosted-app "
-        "subdomains.",
+        purpose="Root DNS domain for `https://<domain>` and the `docs.`, `resources.` and hosted-app subdomains.",
         location="Factory-root `.env`.",
         holders="Factory Host. Not a secret.",
     ),
@@ -154,12 +150,12 @@ CREDENTIALS: tuple[Credential, ...] = (
     Credential(
         group=GROUPS[1],
         names=("GH_TOKEN", "GITHUB_TOKEN"),
-        purpose="GitHub access for deployment workers using the contributor/fork Source Deployment Mode (building images, "
+        purpose="GitHub access for deployment commands using the contributor/fork Source Deployment Mode (building images, "
         "source checkout and workflow dispatch). Runtime Repository Catalog, Issues, clones and automation access uses "
         "the Factory's GitHub Organization Connection, never a broad PAT; Consumer Deployment Mode requires no token.",
         location="Factory-root `.env` only for Source Deployment Mode; not a Host Configuration key and not required in "
         "Consumer Deployment Mode.",
-        holders="Factory Host deployment workers using Source Deployment Mode. Never a sandbox "
+        holders="Factory Host deployment commands using Source Deployment Mode. Never a sandbox "
         "or project runtime.",
         problem_when_missing=False,
     ),
@@ -169,7 +165,7 @@ CREDENTIALS: tuple[Credential, ...] = (
         purpose="Default GitHub organization for Source Deployment Mode and contributor shorthand repository names. "
         "A Factory Host's runtime organization comes from its GitHub Organization Connection.",
         location="Factory-root `.env` for Source Deployment Mode and contributor CLI use; not a Host Configuration key.",
-        holders="Factory Host deployment workers and the contributor CLI. Not a secret and never a "
+        holders="Factory Host deployment commands and the contributor CLI. Not a secret and never a "
         "sandbox launch variable.",
         problem_when_missing=False,
     ),
@@ -180,16 +176,16 @@ CREDENTIALS: tuple[Credential, ...] = (
         purpose="Optional GitHub Container Registry token for private images in Source Deployment Mode; `GH_TOKEN` is "
         "the fallback. Consumer Deployment Mode and Official Releases pull only anonymously accessible digest-pinned "
         "images and need no registry credential. `GHCR_USERNAME` names the registry user.",
-        location="Factory-root `.env`; used by Source Deployment Mode workers for image pulls.",
-        holders="Factory Host deployment workers using Source Deployment Mode. Never a sandbox.",
+        location="Factory-root `.env`; used by Source Deployment Mode deployments for image pulls.",
+        holders="Factory Host deployment commands using Source Deployment Mode. Never a sandbox.",
         note="optional; falls back to GH_TOKEN",
     ),
     Credential(
         group=GROUPS[1],
         names=("GHCR_USERNAME",),
         purpose="Optional GitHub Container Registry user for private image pulls in Source Deployment Mode.",
-        location="Factory-root `.env`; used with `GHCR_TOKEN` or `GH_TOKEN` by Source Deployment Mode workers.",
-        holders="Factory Host deployment workers using Source Deployment Mode. Never a sandbox. "
+        location="Factory-root `.env`; used with `GHCR_TOKEN` or `GH_TOKEN` by Source Deployment Mode deployments.",
+        holders="Factory Host deployment commands using Source Deployment Mode. Never a sandbox. "
         "Consumer Deployment Mode needs no registry login.",
         note="optional; defaults to `x-access-token`",
     ),
@@ -200,7 +196,7 @@ CREDENTIALS: tuple[Credential, ...] = (
         "(`docker.io/<namespace>/software-factory-environment`); defaults to the public official namespace "
         "`youngmahesh`. Consumer Deployment Mode uses the release manifest's pinned repository.",
         location="Factory-root `.env` for Source Deployment Mode; not a Host Configuration key.",
-        holders="Factory Host deployment workers and Development Sandbox launch resolution. Not a secret.",
+        holders="Factory Host deployment commands and Development Sandbox launch resolution. Not a secret.",
         note="optional; defaults to `youngmahesh`",
     ),
     Credential(
@@ -218,8 +214,8 @@ CREDENTIALS: tuple[Credential, ...] = (
         purpose="Deployment mode: `official-release` selects the Consumer Deployment Mode that installs verified "
         "Official Release manifests, digest-pinned anonymous GHCR images and the checksummed source archive. `source` "
         "is the default contributor/fork deployment path that builds images and reads GitHub with deployment tokens.",
-        location="Factory-root `.env` or the Factory Host environment; written into Deployment Backend snapshots.",
-        holders="Factory Host deployment workers. Not a secret.",
+        location="Factory-root `.env` or the Factory Host environment.",
+        holders="Factory Host deployment commands. Not a secret.",
         note="optional; defaults to `source`",
     ),
     Credential(
@@ -229,7 +225,7 @@ CREDENTIALS: tuple[Credential, ...] = (
         purpose="Optional Official Release manifest URL override (for example a mirror or pinned release) used by "
         "Consumer Deployment Mode and `modal-sandbox onboard`.",
         location="Factory-root `.env` or the onboarding process environment.",
-        holders="Factory Host deployment workers and fresh-host onboarding. Never a credential.",
+        holders="Factory Host deployment commands and fresh-host onboarding. Never a credential.",
         note="optional; Consumer Deployment Mode only",
     ),
     Credential(
@@ -239,7 +235,7 @@ CREDENTIALS: tuple[Credential, ...] = (
         purpose="Optional local directory for the verified Official Release manifest, checksummed source archive and "
         "applied-release marker used by Consumer Deployment Mode and `modal-sandbox onboard`; holds no credential.",
         location="Factory-root `.env` or the onboarding process environment; defaults to `<FACTORY_DATA_DIR>/release-cache`.",
-        holders="Factory Host deployment workers and fresh-host onboarding. Never a credential.",
+        holders="Factory Host deployment commands and fresh-host onboarding. Never a credential.",
         note="optional; Consumer Deployment Mode only",
     ),
     Credential(
@@ -272,7 +268,7 @@ CREDENTIALS: tuple[Credential, ...] = (
         group=GROUPS[2],
         names=("RESOURCE_PLANE_ADMIN_TOKEN", "RESOURCE_PLANE_TOKEN", "DB_HOST_TOKEN"),
         label="RESOURCE_PLANE_ADMIN_TOKEN",
-        purpose="Bearer token for Resource Plane administration (`create-db`, `create-s3`, `projects provision`).",
+        purpose="Bearer token for Resource Plane administration (`create-db`, `create-s3`).",
         location="Host Configuration key `resource_plane_admin_token`; an existing `.env` value seeds it once. "
         "The other names are retired aliases the doctor still recognises.",
         holders="Factory Host and factory-repository Development Sandboxes only. Never a project sandbox.",
@@ -367,9 +363,7 @@ NON_CREDENTIAL_DEPLOYMENT_KEYS = frozenset(
         "CADDY_STORE_PROFILE",
         "CLOUDFLARE_PAGES_BRANCH",
         "CLOUDFLARE_PAGES_PROJECT",
-        "DEPLOYMENT_BACKEND_URL",
         "FACTORY_DASHBOARD_VERCEL_PROJECT_ID",
-        "FACTORY_DEPLOYER_VERCEL_PROJECT_ID",
         "FACTORY_DOCS_VERCEL_PROJECT_ID",
         "FACTORY_DEPLOYMENT_CHANNEL",
         "FACTORY_RELEASE_CACHE_DIR",

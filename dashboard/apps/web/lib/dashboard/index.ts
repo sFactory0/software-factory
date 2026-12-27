@@ -29,7 +29,7 @@ export interface Dashboard {
   route: Route;
   modalProfile: ModalProfile;
   inventory: Inventory;
-  /** The model picker's catalog, read by the Projects integration launcher. */
+  /** The model picker's catalog. */
   modelCatalog: ModelCatalog;
   issueEditor: IssueEditor;
   t3Connect: T3Connect;

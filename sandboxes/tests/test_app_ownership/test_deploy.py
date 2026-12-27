@@ -51,7 +51,7 @@ def test_image_resolver_explains_missing_workflow(monkeypatch):
     monkeypatch.setattr(_image, "_resolve_commit", lambda *args: "d" * 40)
     monkeypatch.setattr(_image, "_workflow_run", lambda *args: None)
     monkeypatch.setattr(_image, "_image_exists", lambda *args: False)
-    with pytest.raises(RuntimeError, match="projects sync.*--build-on-host"):
+    with pytest.raises(RuntimeError, match="factory-image.yml.*--build-on-host"):
         _image.resolve_hosted_image("owner", "repo", "main", "token")
 
 

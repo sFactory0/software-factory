@@ -116,6 +116,7 @@ class TestResourcesDashboardUnification(unittest.TestCase):
         )
         with (
             patch("sandbox.infra_deploy.resolve_factory_root", return_value=self.tmp_path),
+            patch("sandbox.infra_deploy.cleanup_legacy_deployment_stack", return_value=False),
             patch.dict(os.environ, {}, clear=True),
         ):
             code = deploy_resource_plane(self.vps_config, stream=False, sync_env=True)
@@ -125,7 +126,7 @@ class TestResourcesDashboardUnification(unittest.TestCase):
         self.assertIn('RESOURCE_PLANE_DOMAIN="resources.apps.example.com"', content)
         self.assertIn('RESOURCE_PLANE_ADMIN_TOKEN="admin-tok"', content)
 
-    def test_resources_dashboard_and_deployer_branding_and_no_legacy_auth_fallback(self):
+    def test_resources_dashboard_branding_and_no_legacy_auth_fallback(self):
         repo_root = Path(__file__).resolve().parents[2]
         rp_web = repo_root / "resource-plane" / "apps" / "web"
         for rel in ("app/layout.tsx", "components/Header.tsx", "app/dashboard-home.tsx", "middleware.ts"):
@@ -147,14 +148,3 @@ class TestResourcesDashboardUnification(unittest.TestCase):
         self.assertIn("${CADDY_DIR:-/opt/caddy}:/opt/caddy", compose_text)
         self.assertNotIn("CONTROL_PLANE_USERNAME", compose_text)
         self.assertNotIn("BASIC_AUTH_USERNAME", compose_text)
-
-        deployer_src = (repo_root / "dashboard-deployer" / "components" / "deployer-console.tsx").read_text(
-            encoding="utf-8"
-        )
-        self.assertIn("Factory Dashboard", deployer_src)
-        self.assertIn("Resources Dashboard", deployer_src)
-        self.assertIn("Factory Docs", deployer_src)
-        self.assertIn("Deployment Dashboard", deployer_src)
-        self.assertNotIn("Dashboard Deployer", deployer_src)
-        self.assertNotIn("Sandbox Web Dashboard", deployer_src)
-        self.assertNotIn("Documentation Web App", deployer_src)

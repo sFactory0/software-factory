@@ -8,7 +8,6 @@ import {
   KeyRound,
   Link2,
   MonitorSmartphone,
-  Rocket,
   SlidersHorizontal,
   Terminal,
   UserRound,
@@ -33,7 +32,6 @@ const SECTION_ICONS: Record<SettingsSectionId, ComponentType<{ className?: strin
   devices: MonitorSmartphone,
   providers: KeyRound,
   "quota-refresher": Gauge,
-  deployment: Rocket,
   "backup-transfer": Archive,
 };
 

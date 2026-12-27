@@ -12,7 +12,6 @@ import zipfile
 import pytest
 
 from sandbox.release_channel import (
-    CORE_DEPLOYMENT_IMAGES,
     CORE_FACTORY_IMAGES,
     IMAGE_ENV_VARS,
     OfficialReleaseChannel,
@@ -59,15 +58,8 @@ def _source_archive(files: dict[str, bytes] | None = None) -> tuple[bytes, str]:
 
 def _manifest_payload(version="v1.2.3", commit=COMMIT_NEW, source_sha="0" * 64, **overrides):
     images = {}
-    for component in (
-        "factory-backend", "t3-host",
-        "deployment-backend-api", "deployment-backend-worker", "resources-web",
-    ):
-        repository = (
-            "ghcr.io/youngmahesh/software-factory-resources-web"
-            if component == "resources-web"
-            else f"ghcr.io/youngmahesh/software-factory-{component}"
-        )
+    for component in ("factory-backend", "t3-host", "resources-web"):
+        repository = f"ghcr.io/youngmahesh/software-factory-{component}"
         images[component] = {
             "repository": repository, "tag": f"sha-{commit}", "digest": "sha256:" + "1" * 64,
         }
@@ -146,7 +138,7 @@ def test_resolve_fetches_latest_anonymously_verifies_every_image_and_pins_digest
 
     assert verified.manifest.commit == COMMIT_NEW
     assert verified.manifest_url == "https://example.com/latest.json"
-    assert len(channel.checked) == 7
+    assert len(channel.checked) == 5
     assert verified.image_vars["FACTORY_BACKEND_IMAGE"] == (
         "ghcr.io/youngmahesh/software-factory-factory-backend@sha256:" + "1" * 64
     )
@@ -173,25 +165,24 @@ def test_release_requires_every_core_manifest_image(tmp_path):
         channel.resolve(verify_images=True)
 
 
-def test_manifest_without_retired_dashboard_images_is_the_required_seven(tmp_path):
-    # ADR 0215 / 0218 amendments: dashboard-web and deployer-web are not required by a consumer any more.
+def test_manifest_without_retired_dashboard_images_is_the_required_five(tmp_path):
+    # ADR 0215 / 0218 / 0247 amendments: dashboard-web and the retired deployment images are not required.
     payload = _manifest_payload()
-    assert "dashboard-web" not in payload["images"] and "deployer-web" not in payload["images"]
+    assert set(payload["images"]) == {
+        "factory-backend", "t3-host", "resources-web", "environment-default", "environment-modal",
+    }
     channel = _channel(tmp_path, {"https://example.com/latest.json": json.dumps(payload).encode()})
     assert channel.resolve(verify_images=False).manifest.version == "v1.2.3"
 
 
 def test_legacy_nine_image_manifest_still_validates_for_consumers(tmp_path):
-    # A release published before the 7-image contract still carries the two retired images; it must still resolve.
+    # A release published before the 5-image contract still carries retired images; extra images still resolve.
     payload = _manifest_payload()
-    payload["images"]["dashboard-web"] = {
-        "repository": "ghcr.io/youngmahesh/software-factory-dashboard-web", "tag": "sha-" + COMMIT_NEW,
-        "digest": "sha256:" + "3" * 64,
-    }
-    payload["images"]["deployer-web"] = {
-        "repository": "ghcr.io/youngmahesh/software-factory-deployer-web", "tag": "sha-" + COMMIT_NEW,
-        "digest": "sha256:" + "4" * 64,
-    }
+    for name in ("deployment-backend-api", "deployment-backend-worker", "dashboard-web", "deployer-web"):
+        payload["images"][name] = {
+            "repository": f"ghcr.io/youngmahesh/software-factory-{name}", "tag": "sha-" + COMMIT_NEW,
+            "digest": "sha256:" + "3" * 64,
+        }
     channel = _channel(tmp_path, {"https://example.com/latest.json": json.dumps(payload).encode()})
     assert channel.resolve(verify_images=False).manifest.version == "v1.2.3"
 
@@ -322,8 +313,8 @@ def test_deployment_mode_is_explicit_and_release_plan_vars_are_digest_pinned():
     assert plan["official_release"] is True
     assert plan["release_version"] == "v1.2.3"
     assert plan["commit"] == COMMIT_NEW
-    assert plan["groups"]["deployment-backend"] == release_markers(manifest)["DEPLOYMENT_BACKEND_FINGERPRINT"]
-    for stack, expected in (("core-factory", CORE_FACTORY_IMAGES), ("core-deployment", CORE_DEPLOYMENT_IMAGES)):
+    assert "deployment-backend" not in plan["groups"] and "vercel-deployer" not in plan["groups"]
+    for stack, expected in (("core-factory", CORE_FACTORY_IMAGES),):
         vars_map = release_image_vars_for(release_type(manifest), stack=stack)
         expected_env = {IMAGE_ENV_VARS[component] for component in expected if component in IMAGE_ENV_VARS}
         actual_env = {name for name in vars_map if name.endswith("_IMAGE")}
@@ -383,7 +374,7 @@ def test_publisher_builds_an_anonymous_digest_pinned_manifest_for_all_images(tmp
         assert manifest["images"][component]["repository"] == "docker.io/youngmahesh/software-factory-environment"
     assert manifest["images"]["factory-backend"]["repository"] == "ghcr.io/youngmahesh/software-factory-factory-backend"
     heads = [call for call in calls if call[0] == "HEAD"]
-    assert len(heads) == 7
+    assert len(heads) == 5
     assert all(call[2]["headers"]["Authorization"] == "Bearer anonymous-token" for call in heads)
     assert all("Authorization" not in call[2].get("headers", {}) for call in calls if call[0] == "GET")
 

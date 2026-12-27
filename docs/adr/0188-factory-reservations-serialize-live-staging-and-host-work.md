@@ -1,6 +1,6 @@
 # ADR 0188: Factory Reservations Serialize Live, Staging, and Factory Host Work
 
-**Status**: Accepted; implemented on 2026-12-11 for the command-line and Deployment Backend entry points listed under Decisions (builds on [ADR 0112](0112-factory-host-deployment-backend.md), [ADR 0151](0151-deploy-jobs-are-declared-by-kind.md), [ADR 0175](0175-factory-db-has-one-owner.md), and [ADR 0184](0184-a-staging-factory-runs-beside-the-live-factory.md); applies principles 8, 9, and 12 of `VISION.md`).
+**Status**: Accepted; implemented on 2026-12-11 for the command-line and Deployment Backend entry points listed under Decisions (builds on [ADR 0112](0112-factory-host-deployment-backend.md), [ADR 0151](0151-deploy-jobs-are-declared-by-kind.md), [ADR 0175](0175-factory-db-has-one-owner.md), and [ADR 0184](0184-a-staging-factory-runs-beside-the-live-factory.md); applies principles 8, 9, and 12 of `VISION.md`). **Amended by** [ADR 0247](0247-remove-the-core-deployment-stack.md) (Core Deployment Stack removal).
 
 Several agents now work on one Factory Host at once. The Live Factory and the Staging Factory are isolated stacks, but they share one VPS, one Caddy, one Docker daemon, and one Deployment Backend. Before this decision, a deployment serialized only against other deployments of the same target, and only for the moment a remote command ran. Nothing reserved a factory while an agent deployed, verified, and cleaned up. Another agent could redeploy the same factory, reload shared ingress, or restore its database in the middle of that session.
 

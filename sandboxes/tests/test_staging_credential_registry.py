@@ -24,8 +24,8 @@ def test_resource_plane_credential_key_names_are_declared_once_and_consumed_from
     assert names == expected
 
     sources = [
-        ROOT / "sandboxes/sandbox/projects/_provision.py",
         ROOT / "sandboxes/sandbox/s3_host.py",
+        ROOT / "sandboxes/sandbox/env_store.py",
     ]
     literals = re.compile(r"\b(?:DATABASE_URL|AWS_ACCESS_KEY_ID|AWS_SECRET_ACCESS_KEY|AWS_ENDPOINT_URL_S3|AWS_REGION|S3_BUCKET_NAME)\b")
     for source in sources:

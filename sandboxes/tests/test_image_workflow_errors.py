@@ -17,9 +17,7 @@ import pytest
 
 from sandbox import t3_host_deploy
 from sandbox.deployments import _ghcr
-from sandbox.deployments._artifact_resolution import check_build_wait
 from sandbox.deployments._ghcr import ensure_stack_images
-from sandbox.deployments._progress import WaitingCheckpoint
 from sandbox.deployments._workflow import (
     WorkflowDispatchError,
     WorkflowPollingError,
@@ -228,27 +226,6 @@ def test_an_elapsed_wait_is_a_named_timeout_under_a_fake_clock():
             )
 
 
-@pytest.mark.parametrize(
-    "poll",
-    [_poll_500, _raise_connect],
-    ids=["http-500", "connect-error"],
-)
-def test_a_refresh_poll_failure_keeps_the_build_waiting_with_the_named_error(poll):
-    """Explicit Refresh build status reports a poll failure as waiting, never as a raw traceback."""
-    plan = {"owner": "Acme", "repo": "software-factory", "commit": COMMIT,
-            "components": {"factory-backend": {"name": "factory-backend"}}}
-    checkpoint = WaitingCheckpoint.create(
-        wait_kind="build", kind="dashboard", stack="factory", commit=COMMIT, plan=plan,
-        workflow_file="images.yml", workflow_run_id=77, provider_state="in_progress",
-        workflow_dispatched_at="2026-12-27T00:00:00+00:00",
-    )
-    with httpx.Client(transport=httpx.MockTransport(poll)) as client:
-        outcome, updated, resolution = check_build_wait(checkpoint, gh_token=TOKEN, env={}, http_client=client)
-    assert (outcome, resolution) == ("waiting", None)
-    assert updated.error.startswith("Could not refresh GitHub build status:")
-    assert TOKEN not in updated.error
-
-
 def _run_main(monkeypatch, workflow_handler, *, token_source: str = "process-env"):
     """Runs infra t3-host through the real token selection and image path; only the GitHub transport is offline.
 
@@ -284,6 +261,7 @@ def _run_main(monkeypatch, workflow_handler, *, token_source: str = "process-env
         patch.object(t3_host_deploy, "check_ssh_connection", return_value=True),
         patch.object(t3_host_deploy, "check_remote_docker", return_value=(True, "ok")),
         patch.object(t3_host_deploy, "caddy_preflight", return_value=None),
+        patch.object(t3_host_deploy, "cleanup_legacy_deployment_stack", return_value=False),
         patch.object(t3_host_deploy, "_sync_sources", return_value=True) as sync,
     ):
         code = t3_host_deploy.main(["--host", "host.example", "--commit", COMMIT])

@@ -1,7 +1,0 @@
-# pnpm 12 reads build-script decisions from here, not from package.json.
-# pnpm 12.25.1 lists undecided scripts under "Packages awaiting approval",
-# exits 0 and skips them. None of these needs to run.
-allowBuilds:
-  esbuild: false
-  sharp: false
-  unrs-resolver: false

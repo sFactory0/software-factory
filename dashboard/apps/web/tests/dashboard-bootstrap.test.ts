@@ -55,7 +55,7 @@ describe("first load", () => {
     stop();
   });
 
-  it("loads the model catalog for the Projects launcher, then waits for settings before it loads Inventory", async () => {
+  it("loads the model catalog, then waits for settings before it loads Inventory", async () => {
     const settings = deferred<Response>();
     const calls = backend({ "/api/settings": () => settings.promise });
     const dashboard = createDashboard({ path: "/", browser: fakeBrowser().browser });

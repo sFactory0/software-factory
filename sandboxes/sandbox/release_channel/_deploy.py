@@ -1,4 +1,4 @@
-"""Deployment-mode helpers shared by the deployment stack, workers, CLI, and onboarding."""
+"""Deployment-mode helpers shared by the Factory Host CLI and onboarding."""
 
 from __future__ import annotations
 
@@ -6,7 +6,7 @@ from collections.abc import Mapping
 from pathlib import Path
 from typing import Any
 
-from sandbox.stack_images import CORE_DEPLOYMENT_IMAGES, CORE_FACTORY_IMAGES
+from sandbox.stack_images import CORE_FACTORY_IMAGES
 
 from ._channel import OfficialReleaseChannel
 from ._plan import (
@@ -92,8 +92,6 @@ def release_image_vars_for(release: Any, stack: str | None = None) -> dict[str, 
     markers = release_markers(manifest)
     if stack == "core-factory":
         image_vars = pick_release_images(manifest, CORE_FACTORY_IMAGES)
-    elif stack == "core-deployment":
-        image_vars = pick_release_images(manifest, CORE_DEPLOYMENT_IMAGES)
     image_vars.update({key: markers[key] for key in markers if key not in image_vars})
     return image_vars
 

@@ -46,7 +46,7 @@ pnpm --dir secrets-stack/dashboard build
 
 ## Cutover runbook
 
-The cutover moves repository secrets from the Project Store to the Secrets Store. Each step is an operator action; none runs automatically.
+The cutover moves repository secrets from the repository environment record store to the Secrets Store. Each step is an operator action; none runs automatically.
 
 1. **Install the Store API** from `store-api/deploy/`. Create its own virtualenv and install the packages it imports: `python3 -m venv /opt/secrets-stack/venv`, then `/opt/secrets-stack/venv/bin/pip install "fastapi>=0.100.0" "uvicorn>=0.30.0" "pyrage>=1.4.0"`. Install the environment file (mode 0600) at `/opt/secrets-stack/secrets-store-api.env`, the systemd unit and the Caddy route. The unit runs `/opt/secrets-stack/venv/bin/uvicorn` and binds the `dbhost-network` bridge address `172.24.0.1:8790`, not loopback, and the Caddy route reverse-proxies to that same address. Start the service and check `GET /health` on `http://172.24.0.1:8790/health` from the Factory Host.
 2. **Create the Vercel project** for `secrets-stack/dashboard` with these production variables: `WEB_UI_USERNAME`, `WEB_UI_PASSWORD` (the Factory Dashboard's values), `SECRETS_API_ORIGIN` (`https://api.<APPS_BASE_DOMAIN>/secrets-api`) and `SECRETS_API_PUBLIC_ORIGIN` (the same origin).
@@ -61,9 +61,9 @@ The cutover moves repository secrets from the Project Store to the Secrets Store
 
    Read the output. It names files, never values. Fix any file it cannot open before going further.
 5. **Run the migration** without `--dry-run`. It is idempotent, so a rerun is safe. A conflict stops the run and names the file.
-6. **Set the Factory Backend's flags**: `SECRETS_STORE_URL` (`http://127.0.0.1:8790`), `SECRETS_STORE_TOKEN` (the Store's token), and `SECRETS_STORE_ENABLED=1`. Restart the Factory Backend. From here on the Project Store routes env paths to the Secrets Store.
-7. **Verify** with a launch of a test sandbox for a migrated repository: its env files, prompts and scripts should arrive. Verify a push from the sandbox, then a staging write, and the Projects panel's names.
-8. **Retire the migrated rows** with the operator-only route `POST /api/project-records/retire-env` (operator login). It deletes the Project Store's `env/` rows only when the Store holds every one.
+6. **Set the Factory Backend's flags**: `SECRETS_STORE_URL` (`http://127.0.0.1:8790`), `SECRETS_STORE_TOKEN` (the Store's token), and `SECRETS_STORE_ENABLED=1`. Restart the Factory Backend. From here on `/api/project-records` env paths are served by the Secrets Store.
+7. **Verify** with a launch of a test sandbox for a migrated repository: its env files, prompts and scripts should arrive. Verify a push from the sandbox, then a staging write, and read the repository environment record names from the Secrets Dashboard.
+8. **Retire the migrated rows** with the operator-only route `POST /api/project-records/retire-env` (operator login). It deletes the repository environment record store's `env/` rows only when the Store holds every one.
 9. **Remove the retired keys** `age_private_key` and `staging_age_private_key` from Host Configuration in Factory Settings. They are unused once the flag is set. Removing them from the typed registry is a follow-up change.
 
-Rollback before step 8 is to unset `SECRETS_STORE_ENABLED`; the Project Store rows are still there. After step 8 the Secrets Store is the only copy, so back it up before retiring the rows.
+Rollback before step 8 is to unset `SECRETS_STORE_ENABLED`; the repository environment record store rows are still there. After step 8 the Secrets Store is the only copy, so back it up before retiring the rows.
