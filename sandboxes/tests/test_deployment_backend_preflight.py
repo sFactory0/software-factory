@@ -5,8 +5,8 @@ file is waived for the rollback baseline until an accepted record names the pinn
 2026-12-24). The functional files and the maintenance route stay required.
 """
 
-from contextlib import nullcontext
 import re
+from contextlib import nullcontext
 from pathlib import Path
 
 import pytest
@@ -308,6 +308,17 @@ def test_pipeline_requires_the_previous_compose_file_after_an_accepted_pinned_re
 
 def test_accepted_record_for_the_previous_release_keeps_the_waiver(store, monkeypatch):
     # The live state in #834: the accepted record names the previous release, not the pinned commit.
+    _accept_commit(store, EARLIER, monkeypatch)
+    deploy_id = _queue_rollout(store)
+
+    result = _run_rollout(store, deploy_id)
+
+    assert result.error == STOP
+
+
+def test_superseded_accepted_record_keeps_the_waiver(store, monkeypatch):
+    # The pinned commit was accepted earlier, but the most recent accepted record (the rollback target) names another.
+    _accept_commit(store, TARGET, monkeypatch)
     _accept_commit(store, EARLIER, monkeypatch)
     deploy_id = _queue_rollout(store)
 
