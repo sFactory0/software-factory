@@ -118,6 +118,7 @@ describe("Factory Settings section registry, routing, and search", () => {
     expect(resolveSettingsSection(null, "#settings-exa")).toBe("connections");
     expect(resolveSettingsSection(null, "#settings-context7")).toBe("connections");
     expect(resolveSettingsSection(null, "#settings-modal-profiles")).toBe("connections");
+    expect(resolveSettingsSection(null, "#settings-modal-apps")).toBe("connections");
     expect(resolveSettingsSection(null, "#settings-quota-refresher")).toBe("quota-refresher");
     expect(resolveSettingsSection(null, "#settings-host-defaults")).toBe("host-defaults");
     expect(resolveSettingsSection(null, "#settings-host-ssh_public_key")).toBe("host-defaults");
@@ -153,6 +154,13 @@ describe("Factory Settings section registry, routing, and search", () => {
 
     // Model Fallback is retired (ADR 0239): no section, entry or Orchestration tab still answers to its name.
     expect(filterSettingsSections("fallback")).toEqual([]);
+
+    const modalApps = filterSettingsSections("modal apps");
+    expect(modalApps.map((r) => r.section.id)).toEqual(["connections"]);
+    expect(modalApps[0].matchingEntries.map((e) => e.id)).toEqual(["settings-modal-apps"]);
+    expect(searchSettings("modal apps").map((result) => result.href)).toEqual([
+      "/settings?section=connections#settings-modal-apps",
+    ]);
 
     const rawYaml = filterSettingsSections("raw yaml");
     expect(rawYaml.map((r) => r.section.id)).toEqual(["orchestration"]);

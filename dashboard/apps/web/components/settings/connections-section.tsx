@@ -5,6 +5,7 @@ import { CredentialHealthCard } from "@/components/settings/credential-health-ca
 import { DockerConnectionCard } from "@/components/settings/docker-connection-card";
 import { FactoryHostCard } from "@/components/settings/factory-host-card";
 import { GitHubAccessCard } from "@/components/settings/github-access-card";
+import { ModalAppsCard } from "@/components/settings/modal-apps-card";
 import { ModalProfilesCard } from "@/components/settings/modal-profiles-card";
 import { OpenCodeConnectionsCard } from "@/components/settings/opencode-connections-card";
 import { ResourcePlaneCard } from "@/components/settings/resource-plane-card";
@@ -25,7 +26,7 @@ export function ConnectionsSection() {
       id={CONNECTIONS_SECTION_ID}
       title="Connections"
       groupLabel="Integrations"
-      description="Credentials the factory uses for external services, such as Vercel hosting, Modal Profiles, the GitHub Organization Connection, the Factory Host connection, the Cloudflare tunnel, the configuration store, the Staging Key, and the Resource Plane. They are never shown again after saving."
+      description="Credentials the factory uses for external services, such as Vercel hosting, Modal Profiles, Modal Apps cleanup, the GitHub Organization Connection, the Factory Host connection, the Cloudflare tunnel, the configuration store, the Staging Key, and the Resource Plane. They are never shown again after saving."
     >
       <CredentialHealthCard />
       <VercelCard />
@@ -33,6 +34,7 @@ export function ConnectionsSection() {
       <DockerConnectionCard />
       <FactoryHostCard />
       <ModalProfilesCard />
+      <ModalAppsCard />
       <GitHubAccessCard />
       <CloudflareTunnelCard />
       <ConfigStoreCard />

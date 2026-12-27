@@ -4,6 +4,7 @@ import { createModalProfile, type ModalProfile, type ModalProfileState } from ".
 import { createModelCatalog, type ModelCatalog } from "./launches";
 import { createFactorySettings, type FactorySettings, type FactorySettingsState } from "./factory-settings";
 import { createConnections, type Connections, type ModalProfilesState } from "./connections";
+import { createModalApps, type ModalApps, type ModalAppsState } from "./modal-apps";
 import { createHostConfig, type HostConfig, type HostConfigState } from "./host-config";
 import { createGithubConnection, type GithubConnection, type GithubConnectionState } from "./github-connection";
 import { createToolsReport, type ToolsReport, type ToolsReportState } from "./tools-report";
@@ -39,6 +40,8 @@ export interface Dashboard {
   githubConnection: GithubConnection;
   /** Stored Modal Profiles (the Connections section); also feeds the Setup Checklist. */
   connections: Connections;
+  /** Saved live Modal Apps per Profile in Connections, with explicit refresh and stop cleanup. */
+  modalApps: ModalApps;
   /** The Local Factory's startup tool report; feeds the Setup Checklist. */
   toolsReport: ToolsReport;
   /** Settings Export and import (ADR 0132). */
@@ -74,6 +77,7 @@ export interface DashboardOptions {
     hostConfig?: Partial<HostConfigState>;
     githubConnection?: Partial<GithubConnectionState>;
     connections?: Partial<ModalProfilesState>;
+    modalApps?: Partial<ModalAppsState>;
     toolsReport?: Partial<ToolsReportState>;
     settingsTransfer?: Partial<SettingsTransferState>;
     driveBackup?: Partial<DriveBackupState>;
@@ -116,6 +120,7 @@ export function createDashboard({
     { notify: feedback.notify, confirm: feedback.confirm, reloadSelector: modalProfile.load },
     initial.connections,
   );
+  const modalApps = createModalApps({ notify: feedback.notify, confirm: feedback.confirm }, initial.modalApps);
   const toolsReport = createToolsReport(initial.toolsReport);
   const settingsTransfer = createSettingsTransfer({ notify: feedback.notify, download }, initial.settingsTransfer);
   const driveBackup = createDriveBackup(
@@ -142,6 +147,7 @@ export function createDashboard({
     void hostConfig.load();
     void githubConnection.load();
     void connections.load();
+    void modalApps.load();
     void toolsReport.load();
     void driveBackup.load();
     await Promise.all([
@@ -165,6 +171,7 @@ export function createDashboard({
     hostConfig,
     githubConnection,
     connections,
+    modalApps,
     toolsReport,
     settingsTransfer,
     driveBackup,

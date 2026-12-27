@@ -165,6 +165,7 @@ entries:
       - "dashboard/apps/web/app/settings/page.tsx"
       - "dashboard/apps/web/lib/dashboard/factory-settings.ts"
       - "dashboard/apps/web/lib/dashboard/connections.ts"
+      - "dashboard/apps/web/lib/dashboard/modal-apps.ts"
       - "dashboard/apps/web/lib/dashboard/host-config.ts"
       - "dashboard/apps/web/lib/dashboard/modal-profile.ts"
       - "dashboard/apps/web/lib/dashboard/settings-transfer.ts"
@@ -415,9 +416,10 @@ entries:
   - id: ui-settings-connection-components
     name: Factory Settings connection cards
     kind: component-family
-    summary: "Connection cards in Factory Settings for Modal Profiles, the GitHub Organization Connection, Docker, the Factory Host, Cloudflare, Resource Plane, Vercel, Tailscale, OpenCode, Staging Keys and transfers."
+    summary: "Connection cards in Factory Settings for Modal Profiles, Modal Apps, the GitHub Organization Connection, Docker, the Factory Host, Cloudflare, Resource Plane, Vercel, Tailscale, OpenCode, Staging Keys and transfers."
     code:
       - "dashboard/apps/web/components/settings/modal-profiles-card.tsx"
+      - "dashboard/apps/web/components/settings/modal-apps-card.tsx"
       - "dashboard/apps/web/components/settings/github-access-card.tsx"
       - "dashboard/apps/web/components/settings/factory-host-card.tsx"
       - "dashboard/apps/web/components/settings/config-store-card.tsx"
