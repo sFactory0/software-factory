@@ -3,9 +3,15 @@ import test from "node:test";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
+import { fileURLToPath } from "node:url";
 import { blockingFailures, checkNode, checkPython, checkSops, checkVersioned, findExecutable, formatReport, isWsl, runDoctor, writeToolsReport } from "./doctor.mjs";
 import { toolsReportPath } from "./data-dir.mjs";
 import { atLeast, compareVersions, parseVersion } from "./versions.mjs";
+
+// The Image Manifest is the one pin authority; the doctor hint repeats its OpenCode version and digest.
+const REPO_ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "../..");
+const IMAGE_MANIFEST = path.resolve(REPO_ROOT, "sandboxes/shared/image/manifest.yaml");
+const IMAGE_VERSIONS = path.resolve(REPO_ROOT, "sandboxes/shared/image/_versions.py");
 
 test("parseVersion reads the version out of real --version outputs", () => {
   assert.equal(parseVersion("codex-cli 0.171.0\n"), "0.171.0");
@@ -87,8 +93,27 @@ test("runDoctor gates detected tools and passes required ones", () => {
   assert.equal(by.antigravity.tier, "detected");
   assert.equal(by.antigravity.status, "missing");
   assert.match(by.antigravity.hint, /sandboxes\/Dockerfile/);
-  assert.match(by.opencode.hint, /opencode\.ai/);
   assert.deepEqual(blockingFailures(results), []);
+});
+
+test("the OpenCode hint installs the manifest's pinned tarball and verifies its sha512 before extracting", () => {
+  const manifest = fs.readFileSync(IMAGE_MANIFEST, "utf8");
+  const version = manifest.match(/^\s*opencode_version: "([^"]+)"/m)?.[1];
+  const sha512 = manifest.match(/^\s*opencode_sha512: "([0-9a-f]{128})"/m)?.[1];
+  assert.ok(version && sha512, "the image manifest must pin opencode_version and opencode_sha512");
+  const hint = runDoctor(base()).find((r) => r.name === "opencode").hint;
+  assert.ok(hint.includes(`OpenCode ${version} `), "the hint must name the pinned version");
+  const download = `https://registry.npmjs.org/@opencode/cli-linux-x64/-/cli-linux-x64-${version}.tgz`;
+  // _versions.py builds the Image Manifest's tarball URL from the same version; the hint must name that URL too.
+  const built = fs.readFileSync(IMAGE_VERSIONS, "utf8").match(/OPENCODE_TARBALL_URL = \(\s*f"([^"{]+)\{OPENCODE_VERSION\}([^"]*)"/);
+  assert.ok(built, "_versions.py must build OPENCODE_TARBALL_URL from OPENCODE_VERSION");
+  assert.equal(`${built[1]}${version}${built[2]}`, download, "_versions.py must build the URL the hint names");
+  const verify = `echo '${sha512}  /tmp/opencode.tgz' | sha512sum -c -`;
+  const extract = "tar -xzf /tmp/opencode.tgz -C /tmp package/bin/opencode";
+  const positions = [download, verify, extract, "install -D -m 0755 /tmp/package/bin/opencode ~/.opencode/bin/opencode"].map((step) => hint.indexOf(step));
+  assert.ok(positions.every((position) => position >= 0), `the hint must contain each step: ${positions}`);
+  assert.deepEqual([...positions].sort((a, b) => a - b), positions);
+  assert.doesNotMatch(hint, /opencode\.ai|\|\s*(?:ba|z)?sh\b/, "the hint must not pipe a remote installer into a shell");
 });
 
 test("antigravity is unsupported off linux x64", () => {
