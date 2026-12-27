@@ -81,7 +81,7 @@ A writing subagent may read and execute **this PREPARE portion only** as its ass
    - Repair an existing PR on its branch and reuse it.
    - Preserve unrelated work and existing decision records.
    - Record routine choices and concise rationale/evidence.
-2. Run focused tests during implementation and repairs, and affected `pnpm check` on the PR's final reviewed and synced head, per [ADR 0187](../../../docs/adr/0187-developer-checks-and-prepared-test-run-builds.md); fix failures caused by the change within scope.
+2. Run focused tests or affected `pnpm check` during implementation and repairs; final required verification on the PR's final reviewed and synced head is affected `pnpm check` per [ADR 0187](../../../docs/adr/0187-developer-checks-and-prepared-test-run-builds.md); fix failures caused by the change within scope.
    - Run `pnpm check --all` only when the change is broad or uncertain, shared configuration changes, or the check runner changes; do not run `--all` after every repair or clean sync.
    - Reuse a passing verification result when a later follow-up changes only docs or screenshots and invalidates no code; run the affected docs check when a docs-only follow-up needs verification.
    - Report failed, skipped or unavailable evidence accurately.

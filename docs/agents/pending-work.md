@@ -702,7 +702,7 @@ Claims let parallel runs in one sandbox take disjoint work ([ADR 0237](../adr/02
 
 - Merge one at a time, newest by `createdAt` first unless a [resolved conflict](#conflict-check) sets another order.
 - Follow [`save-changes`](https://github.com/YoungMahesh/software-factory/blob/main/.agents/skills/save-changes/SKILL.md) step 5, which runs `gh pr merge --merge` under the [merge lock](#work-claims).
-- Merge only once the coordinator has reviewed the actual diff against its agreed scope and ADRs, required checks pass, unresolved review findings are addressed, and no pending operator decision affects the change.
+- Merge only once the coordinator has reviewed the actual diff against its agreed scope and ADRs, required checks pass, blocking review findings are addressed, and no pending operator decision affects the change.
 - When `main` moved, a writing child repeats the sync-and-retry rule once as its PREPARE, outside the merge lock. A clean sync does not restart full review; a conflicting resolution that changes code gets a focused delta review from the coordinator, not a new full review round. Final required verification on the new head is affected `pnpm check` per [ADR 0187](../adr/0187-developer-checks-and-prepared-test-run-builds.md); `pnpm check --all` only when the change is broad or uncertain, shared configuration changes, or the check runner changes, never after every repair or clean sync. Reuse passing verification for a docs/screenshot-only follow-up that invalidates no code and run the affected docs check when needed. The coordinator checks that result before retrying the merge; it never syncs, resolves conflicts or commits the merge itself.
 
 **Sync conflicts:**
