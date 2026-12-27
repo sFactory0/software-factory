@@ -30,6 +30,7 @@ from sandbox.deployments._ghcr import (
 )
 from sandbox.deployments._workflow import WorkflowError, WorkflowTimeoutError
 from sandbox.factory_reservations._remote import run_reserved
+from sandbox.host_cleanup import cleanup_legacy_deployment_stack
 from sandbox.infra_deploy import (
     VpsSshConfig,
     build_ssh_cmd,
@@ -134,6 +135,14 @@ def deploy_t3_host(
     caddy_refusal = caddy_preflight(vps_config)
     if caddy_refusal:
         log(f"❌ {caddy_refusal}", err=True)
+        return 1
+    try:
+        cleanup_legacy_deployment_stack(
+            config, factory_root=root, dotenv=env_map,
+            log_cb=lambda message: log(f"   ✓ {message}"),
+        )
+    except RuntimeError as exc:
+        log(f"❌ {exc}", err=True)
         return 1
 
     resolved_image = _resolve_image(

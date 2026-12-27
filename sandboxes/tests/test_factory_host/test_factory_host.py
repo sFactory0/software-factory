@@ -34,7 +34,7 @@ def config(tmp_path, monkeypatch):
     set_default_store(None)
 
 
-def activate(config, *, host=HOST, user="root", port=22, keys=None, verify=None, sync=None, private_key=PRIVATE_KEY, use_project_store_key=False, load_bundle=None):
+def activate(config, *, host=HOST, user="root", port=22, keys=None, verify=None, private_key=PRIVATE_KEY, use_project_store_key=False, load_bundle=None):
     keys = keys or KEYS
     calls = []
     result = _factory_host.activate(
@@ -42,7 +42,6 @@ def activate(config, *, host=HOST, user="root", port=22, keys=None, verify=None,
         config=config,
         scan=lambda _host, _port: keys,
         verify=verify or (lambda *args: calls.append(args)),
-        sync=sync or (lambda connection: {"synced": True, "state": "synced", "detail": "ok"}),
         use_project_store_key=use_project_store_key,
         load_bundle=load_bundle,
     )
@@ -68,7 +67,7 @@ def bundle(*, host=HOST, user=None, port=None, key=PRIVATE_KEY, extra="", legacy
 
 def test_activation_stores_only_the_confirmed_keys_and_never_returns_the_key(config):
     result, calls = activate(config)
-    assert result["item"]["configured"] is True and result["deployment"]["synced"] is True
+    assert result["item"]["configured"] is True and "deployment" not in result
     assert len(calls) == 1 and calls[0][3] == PRIVATE_KEY.strip() + "\n"
     assert PRIVATE_KEY.strip() not in json.dumps(result)
     saved = _factory_host.load(config)
@@ -93,7 +92,7 @@ def test_a_changed_fingerprint_is_refused_before_verification(config):
     with pytest.raises(host_config.Rejected, match="fingerprint changed"):
         _factory_host.activate(
             HOST, "root", 22, ["SHA256:not-the-same"], PRIVATE_KEY, config=config,
-            scan=lambda *_: KEYS, verify=fail, sync=lambda _: {},
+            scan=lambda *_: KEYS, verify=fail,
         )
     assert _factory_host.load(config) is None
 
@@ -243,7 +242,6 @@ def test_the_routes_require_auth_and_never_echo_the_private_key(client, monkeypa
     probe = client.post("/api/factory-host/probe", json={"host": HOST, "port": 22})
     assert probe.status_code == 200 and probe.json()["keys"][0]["fingerprint"] == KEYS[0].fingerprint
     monkeypatch.setattr(_factory_host, "verify_ssh", lambda *args: None)
-    monkeypatch.setattr(_factory_host, "sync_deployment", lambda connection: {"synced": True, "state": "synced", "detail": "ok"})
     saved = client.post("/api/factory-host/activate", json={
         "host": HOST, "user": "root", "port": 22, "private_key": PRIVATE_KEY,
         "fingerprints": [KEYS[0].fingerprint],
@@ -269,7 +267,6 @@ def test_activation_can_use_the_candidate_key(client, monkeypatch):
     monkeypatch.setattr(_factory_host, "_project_store_bundle", lambda: bundle())
     monkeypatch.setattr("sandbox.host_key._scan.scan_host_keys", lambda *args, **kwargs: KEYS)
     monkeypatch.setattr(_factory_host, "verify_ssh", lambda *args: None)
-    monkeypatch.setattr(_factory_host, "sync_deployment", lambda connection: {"synced": True, "state": "synced", "detail": "ok"})
     saved = client.post("/api/factory-host/activate", json={
         "host": HOST, "user": "root", "port": 22,
         "fingerprints": [KEYS[0].fingerprint], "use_project_store_key": True,
@@ -281,7 +278,6 @@ def test_activation_can_use_the_candidate_key(client, monkeypatch):
 def test_the_routes_report_a_refusal_and_keep_the_connection(client, monkeypatch):
     monkeypatch.setattr("sandbox.host_key._scan.scan_host_keys", lambda *args, **kwargs: KEYS)
     monkeypatch.setattr(_factory_host, "verify_ssh", lambda *args: None)
-    monkeypatch.setattr(_factory_host, "sync_deployment", lambda connection: {"synced": True, "state": "synced", "detail": "ok"})
     client.post("/api/factory-host/activate", json={
         "host": HOST, "user": "root", "port": 22, "private_key": PRIVATE_KEY,
         "fingerprints": [KEYS[0].fingerprint],
@@ -293,41 +289,3 @@ def test_the_routes_report_a_refusal_and_keep_the_connection(client, monkeypatch
     })
     assert failed.status_code == 422 and "denied" in failed.json()["detail"]
     assert client.get("/api/factory-host").json()["host"] == HOST
-
-
-def test_deployment_sync_sends_the_connection_and_reports_a_refusal(config, monkeypatch):
-    from sandbox.host_config._factory_host import Connection, HostKey, sync_deployment
-
-    monkeypatch.setenv("DEPLOYMENT_BACKEND_URL", "http://deployment-backend-api:8000")
-    monkeypatch.setenv("WEB_UI_USERNAME", "operator")
-    monkeypatch.setenv("WEB_UI_PASSWORD", "secret")
-    connection = Connection(host=HOST, user="root", port=22, private_key=PRIVATE_KEY, keys=[
-        HostKey(key_type=KEYS[0].key_type, public_key=KEYS[0].key, fingerprint=KEYS[0].fingerprint),
-    ])
-    seen = {}
-
-    class Response:
-        status_code = 200
-
-        def json(self):
-            return {"config_id": "factory-config-new"}
-
-    def post(url, **kwargs):
-        seen.update(url=url, **kwargs)
-        return Response()
-
-    assert sync_deployment(connection, post=post)["synced"] is True
-    assert seen["url"].endswith("/api/config/connection")
-    assert seen["auth"] == ("operator", "secret")
-    assert seen["json"]["private_key"] == PRIVATE_KEY
-    assert lines_for(seen["json"]["known_hosts"], HOST, 22)
-    assert "known_hosts" in seen["json"] and "host" in seen["json"]
-
-    class Refused(Response):
-        status_code = 409
-
-        def json(self):
-            return {"detail": "Deployment configuration has not been activated"}
-
-    result = sync_deployment(connection, post=lambda *a, **kw: Refused())
-    assert result["synced"] is False and result["state"] == "refused" and "not been activated" in result["detail"]

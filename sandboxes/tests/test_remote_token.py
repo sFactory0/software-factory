@@ -177,6 +177,7 @@ class DeployReportsTokenSkipTests(unittest.TestCase):
             patch("sandbox.infra_deploy.prepare_resource_plane_deploy_env", return_value={}),
             patch("sandbox.infra_deploy.check_ssh_connection", return_value=True),
             patch("sandbox.infra_deploy.check_remote_docker", return_value=(True, "ok")),
+            patch("sandbox.infra_deploy.cleanup_legacy_deployment_stack", return_value=False),
             patch("sandbox.infra_deploy.sync_resource_plane_to_vps", return_value=True),
             patch("sandbox.infra_deploy.execute_remote_deploy", return_value=(0, "")),
             patch("sandbox.infra_deploy.read_remote_admin_token", return_value=result),

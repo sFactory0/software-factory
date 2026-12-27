@@ -45,16 +45,8 @@ export const FactoryHostProbeSchema = z.object({
 });
 export type FactoryHostProbe = z.infer<typeof FactoryHostProbeSchema>;
 
-export const FactoryHostDeploymentSchema = z.object({
-  synced: z.boolean(),
-  state: z.enum(["synced", "refused", "unavailable"]),
-  detail: z.string(),
-});
-export type FactoryHostDeployment = z.infer<typeof FactoryHostDeploymentSchema>;
-
 export const FactoryHostActivateSchema = z.object({
   item: FactoryHostViewSchema,
-  deployment: FactoryHostDeploymentSchema,
 });
 export type FactoryHostActivate = z.infer<typeof FactoryHostActivateSchema>;
 

@@ -14,14 +14,11 @@ def include_routers(router) -> None:
     from sandbox.context7_login import router as context7_login_router
     from sandbox.costs import costs_router
     from sandbox.credentials_transfer import router as credentials_transfer_router
-    from sandbox.deployments._api import router as dashboard_deploy_router
     from sandbox.device_signins import create_router as create_device_signins_router
     from sandbox.docker._api import router as docker_launches_router
     from sandbox.docker._login_routes import router as docker_login_router
     from sandbox.docker._usage import DockerUsageService
     from sandbox.docker._usage_routes import create_router as create_docker_usage_router
-    from sandbox.docs_deploy import docs_deploy_router
-    from sandbox.deployment_stack import create_router as create_deployment_stack_router
     from sandbox.host_config import modal_profiles_router
     from sandbox.github_app._routes import management_router as github_app_router
     from sandbox.host_config import router as host_config_router
@@ -146,15 +143,12 @@ def include_routers(router) -> None:
         trusted_devices_router,
         create_t3_connect_router(),
         create_device_signins_router(),
-        dashboard_deploy_router,
-        docs_deploy_router,
         create_sign_ins_router(before_read=reconcile_on_read),
         create_sign_in_volumes_router(),
         create_vercel_router(
             vercel_store, vercel_hosting, usage=vercel_usage, dashboards=vercel_dashboards, previews=vercel_previews,
             sources=SourceArchiveStore(),
         ),
-        create_deployment_stack_router(vercel_dashboards_getter=vercel_dashboards),
         create_commit_status_router(),
     ):
         router.include_router(feature)

@@ -1,5 +1,5 @@
 section: ui
-description: "Where the browser UI code lives for the Factory Dashboard (dashboard/apps/web), the Deployment Dashboard (dashboard-deployer) and the Resources Dashboard (resource-plane/apps/web), grouped by page family, component family and shell. Entries point to code, docs and decisions rather than restating them."
+description: "Where the browser UI code lives for the Factory Dashboard (dashboard/apps/web) and the Resources Dashboard (resource-plane/apps/web), grouped by page family, component family and shell. Entries point to code, docs and decisions rather than restating them."
 entries:
   # ---------------------------------------------------------------
   # Factory Dashboard: page families (one per route group under app/)
@@ -76,7 +76,7 @@ entries:
       - "docs/guides/connecting-projects.md"
       - "docs/guides/project-workflows.md"
       - "dashboard/README.md"
-    adrs: ["0180", "0181", "0182", "0194", "0198", "0208", "0211", "0216", "0219", "0220", "0226", "0241"]
+    adrs: ["0180", "0181", "0182", "0194", "0198", "0208", "0211", "0216", "0219", "0220", "0226", "0241", "0247"]
     terms: ["Factory Project", "Project Adoption", "Implementation Comparison", "Project Store"]
     related: ["ui-projects-components"]
 
@@ -110,7 +110,7 @@ entries:
       - "dashboard/apps/web/lib/issue-editor.ts"
     docs:
       - "dashboard/README.md"
-    adrs: ["0093", "0095", "0110", "0111", "0112", "0115", "0123", "0128", "0131", "0156", "0169", "0176", "0185", "0199", "0200", "0203", "0211", "0215", "0218", "0220", "0221", "0225", "0226", "0233", "0239", "0240", "0241", "0242", "0244"]
+    adrs: ["0093", "0095", "0110", "0111", "0112", "0115", "0123", "0128", "0131", "0156", "0169", "0176", "0185", "0199", "0200", "0203", "0211", "0215", "0218", "0220", "0221", "0225", "0226", "0233", "0239", "0240", "0241", "0242", "0244", "0247"]
     terms: ["Scratchpad", "Raw Note", "Issue Draft", "Repository Catalog"]
     related: ["ui-scratchpad-components"]
 
@@ -174,7 +174,7 @@ entries:
     docs:
       - "dashboard/README.md"
       - "docs/guides/control-plane.md"
-    adrs: ["0130", "0132", "0145", "0172", "0173", "0185", "0211", "0219", "0220", "0235", "0239", "0241"]
+    adrs: ["0130", "0132", "0145", "0172", "0173", "0185", "0211", "0219", "0220", "0235", "0239", "0241", "0247"]
     terms: ["Factory Settings", "Connection", "Modal Profile", "Settings Export", "Credentials Transfer", "GitHub Organization Connection"]
     related: ["ui-settings-shell-components", "ui-settings-section-components", "ui-settings-connection-components"]
 
@@ -190,7 +190,7 @@ entries:
     docs:
       - "dashboard/README.md"
       - "docs/guides/control-plane.md"
-    adrs: ["0046", "0096", "0103", "0107", "0111", "0112", "0131", "0156", "0169", "0185", "0199", "0200", "0203", "0211", "0215", "0218", "0220", "0221", "0225", "0226", "0233", "0241", "0242", "0244"]
+    adrs: ["0046", "0096", "0103", "0107", "0111", "0112", "0131", "0156", "0169", "0185", "0199", "0200", "0203", "0211", "0215", "0218", "0220", "0221", "0225", "0226", "0233", "0241", "0242", "0244", "0247"]
     terms: ["Factory Backend", "Factory Dashboard"]
     related: ["ui-factory-shell"]
 
@@ -206,7 +206,7 @@ entries:
     docs:
       - "docs/guides/cli.md"
       - "docs/guides/deployment-backend.md"
-    adrs: ["0218", "0221", "0225", "0226"]
+    adrs: ["0218", "0221", "0225", "0226", "0247"]
     terms: ["Official Release Onboarding Wizard", "Official Release Channel"]
     related: ["official-release-onboarding-wizard", "modal-sandbox-cli"]
 
@@ -236,8 +236,8 @@ entries:
     docs:
       - "dashboard/README.md"
       - "docs/guides/control-plane.md"
-    adrs: ["0096", "0103", "0107", "0111", "0112", "0131", "0145", "0156", "0169", "0185", "0199", "0200", "0203", "0211", "0213", "0215", "0218", "0220", "0221", "0225", "0226", "0233", "0241", "0242", "0244"]
-    terms: ["Factory Dashboard", "Resources Dashboard", "Deployment Dashboard", "Factory Docs"]
+    adrs: ["0096", "0103", "0107", "0111", "0112", "0131", "0145", "0156", "0169", "0185", "0199", "0200", "0203", "0211", "0213", "0215", "0218", "0220", "0221", "0225", "0226", "0233", "0241", "0242", "0244", "0247"]
+    terms: ["Factory Dashboard", "Resources Dashboard", "Factory Docs"]
     related: ["ui-factory-state-modules", "ui-factory-dialog-feedback-hosts", "ui-factory-design-tokens", "ui-factory-components"]
 
   - id: ui-factory-state-modules
@@ -252,7 +252,7 @@ entries:
       - "dashboard/apps/web/lib/host-direct.ts"
     docs:
       - "dashboard/README.md"
-    adrs: ["0096", "0111", "0112", "0119", "0121", "0131", "0156", "0169", "0185", "0199", "0200", "0203", "0211", "0215", "0218", "0220", "0221", "0225", "0226", "0233", "0239", "0241", "0242", "0244"]
+    adrs: ["0096", "0111", "0112", "0119", "0121", "0131", "0156", "0169", "0185", "0199", "0200", "0203", "0211", "0215", "0218", "0220", "0221", "0225", "0226", "0233", "0239", "0241", "0242", "0244", "0247"]
     terms: ["Factory Dashboard", "Host API origin", "Direct-transfer grant"]
     related: ["ui-factory-shell", "ui-factory-components"]
 
@@ -277,7 +277,7 @@ entries:
   - id: ui-factory-design-tokens
     name: Factory Dashboard design tokens
     kind: shell
-    summary: "The Tailwind `@theme` colour and radius tokens that Factory Dashboard components read, declared in `app/globals.css`. The Deployment Dashboard and the App Template web base keep byte-identical copies, which `sandboxes/tests/test_stylesheet_copies.py` holds equal."
+    summary: "The Tailwind `@theme` colour and radius tokens that Factory Dashboard components read, declared in `app/globals.css`. The App Template web base keeps a byte-identical copy, which `sandboxes/tests/test_stylesheet_copies.py` holds equal."
     code:
       - "dashboard/apps/web/app/globals.css"
       - "sandboxes/tests/test_stylesheet_copies.py"
@@ -391,7 +391,7 @@ entries:
   - id: ui-settings-section-components
     name: Factory Settings section panels
     kind: component-family
-    summary: "The Factory Settings panels for general settings, prompts, host defaults, orchestration, quota refresher, providers, devices, backup, connections, and the Deployment section with its waiting checkpoint and kind-scoped Refresh actions."
+    summary: "The Factory Settings panels for general settings, prompts, host defaults, orchestration, quota refresher, providers, devices, backup, and connections."
     code:
       - "dashboard/apps/web/components/settings/general-section.tsx"
       - "dashboard/apps/web/components/settings/prompts-section.tsx"
@@ -405,11 +405,10 @@ entries:
       - "dashboard/apps/web/components/settings/devices-section.tsx"
       - "dashboard/apps/web/components/settings/backup-transfer-section.tsx"
       - "dashboard/apps/web/components/settings/connections-section.tsx"
-      - "dashboard/apps/web/components/settings/deployment-stack-section.tsx"
     docs:
       - "dashboard/README.md"
-    adrs: ["0111", "0112", "0115", "0123", "0127", "0128", "0131", "0145", "0146", "0156", "0169", "0185", "0199", "0200", "0203", "0211", "0215", "0218", "0220", "0221", "0225", "0226", "0233", "0239", "0240", "0241", "0242", "0244"]
-    terms: ["Writing Model", "Default Repository", "Orchestration Spec", "Issue Improvement Prompt", "Quota Refresher", "Providers", "GitHub Organization Connection", "Core Deployment Stack", "Waiting Checkpoint"]
+    adrs: ["0111", "0112", "0115", "0123", "0127", "0128", "0131", "0145", "0146", "0156", "0169", "0185", "0199", "0200", "0203", "0211", "0215", "0218", "0220", "0221", "0225", "0226", "0233", "0239", "0240", "0241", "0242", "0244", "0247"]
+    terms: ["Writing Model", "Default Repository", "Orchestration Spec", "Issue Improvement Prompt", "Quota Refresher", "Providers", "GitHub Organization Connection"]
     related: ["ui-factory-settings-page", "ui-provider-sign-in-components", "ui-quota-usage-components"]
 
   - id: ui-settings-connection-components
@@ -440,7 +439,7 @@ entries:
       - "dashboard/apps/web/components/settings/devices-section.tsx"
     docs:
       - "dashboard/README.md"
-    adrs: ["0111", "0112", "0130", "0131", "0132", "0145", "0156", "0169", "0172", "0173", "0185", "0199", "0200", "0203", "0205", "0210", "0211", "0215", "0219", "0218", "0220", "0221", "0225", "0226", "0227", "0233", "0235", "0239", "0241", "0242", "0244"]
+    adrs: ["0111", "0112", "0130", "0131", "0132", "0145", "0156", "0169", "0172", "0173", "0185", "0199", "0200", "0203", "0205", "0210", "0211", "0215", "0219", "0218", "0220", "0221", "0225", "0226", "0227", "0233", "0235", "0239", "0241", "0242", "0244", "0247"]
     terms: ["Connection", "Modal Profile", "Docker Connection", "Factory Host Connection", "Central Config Store", "Cloudflare Tunnel", "Staging Key", "Credentials Transfer", "Vercel Hosting", "Tailscale Connection", "GitHub Organization Connection"]
     related: ["ui-factory-settings-page", "ui-t3-connect-components"]
 
@@ -460,7 +459,7 @@ entries:
       - "dashboard/apps/web/components/projects/project-vercel-panel.tsx"
     docs:
       - "docs/guides/connecting-projects.md"
-    adrs: ["0180", "0181", "0182", "0194", "0208", "0211", "0216", "0219", "0220", "0226", "0241"]
+    adrs: ["0180", "0181", "0182", "0194", "0208", "0211", "0216", "0219", "0220", "0226", "0241", "0247"]
     terms: ["Factory Project", "Project Adoption", "Implementation Comparison", "Comparison Report", "Project Absorption Proposal", "Vercel Hosting"]
     related: ["ui-factory-projects-page"]
 
@@ -474,7 +473,7 @@ entries:
       - "dashboard/apps/web/components/scratchpad/open-issues-panel.tsx"
     docs:
       - "dashboard/README.md"
-    adrs: ["0110", "0111", "0112", "0115", "0123", "0128", "0131", "0156", "0169", "0176", "0185", "0199", "0200", "0203", "0211", "0215", "0218", "0220", "0221", "0225", "0226", "0233", "0239", "0240", "0241", "0242", "0244"]
+    adrs: ["0110", "0111", "0112", "0115", "0123", "0128", "0131", "0156", "0169", "0176", "0185", "0199", "0200", "0203", "0211", "0215", "0218", "0220", "0221", "0225", "0226", "0233", "0239", "0240", "0241", "0242", "0244", "0247"]
     terms: ["Issue Draft", "Repository Catalog", "Issue Improvement Prompt"]
     related: ["ui-factory-scratchpad-page"]
 
@@ -508,7 +507,7 @@ entries:
       - "dashboard/apps/web/components/modals/snapshot-launch-modal.tsx"
     docs:
       - "dashboard/README.md"
-    adrs: ["0049", "0118", "0150", "0161", "0166", "0205", "0210", "0217", "0220", "0221", "0239"]
+    adrs: ["0049", "0118", "0150", "0161", "0166", "0205", "0210", "0217", "0220", "0221", "0239", "0247"]
     terms: ["Launch Option", "Launch Request", "Sandbox Launch Configuration", "Filesystem Snapshot"]
     related: ["ui-factory-sandboxes-page", "ui-factory-snapshots-page", "ui-factory-dialog-feedback-hosts"]
 
@@ -523,7 +522,7 @@ entries:
     docs:
       - "dashboard/README.md"
       - "docs/guides/ai-tooling.md"
-    adrs: ["0189", "0190", "0206", "0214", "0220"]
+    adrs: ["0189", "0190", "0206", "0214", "0220", "0247"]
     terms: ["Workstation Context", "Development Sandbox"]
     related: ["ui-factory-sandboxes-page", "ui-sandbox-dialog-components"]
 
@@ -542,87 +541,6 @@ entries:
     related: ["ui-factory-sandboxes-page"]
 
   # ---------------------------------------------------------------
-  # Deployment Dashboard (dashboard-deployer)
-  # ---------------------------------------------------------------
-  - id: ui-deployment-console-page
-    name: Deployment console
-    kind: page-family
-    summary: "The Deployment Dashboard's `/` console, which triggers and watches GitHub `main` deployments of the Factory Dashboard, Resources Dashboard and Factory Docs, shows durable waiting checkpoints honestly, stops polling waiting jobs, and exposes kind-scoped Refresh build/deployment status actions."
-    code:
-      - "dashboard-deployer/app/page.tsx"
-      - "dashboard-deployer/components/deployer-console.tsx"
-      - "dashboard-deployer/lib/deployment-controls.ts"
-      - "dashboard-deployer/lib/commit-comparison.ts"
-      - "dashboard-deployer/lib/deploy-types.ts"
-      - "dashboard-deployer/lib/webmcp"
-    docs:
-      - "dashboard-deployer/README.md"
-      - "docs/guides/deployment-backend.md"
-    adrs: ["0099", "0107", "0111", "0112", "0131", "0151", "0156", "0159", "0169", "0184", "0185", "0199", "0200", "0203", "0211", "0212", "0215", "0218", "0220", "0221", "0225", "0226", "0233", "0241", "0242", "0244"]
-    terms: ["Deployment Dashboard", "Deploy Kind", "Commit Comparison", "Latest Main Commit", "Commits Behind Main", "Waiting Checkpoint"]
-    related: ["ui-deployment-components", "ui-deployment-api-routes"]
-
-  - id: ui-deployment-api-routes
-    name: Deployment Dashboard API routes
-    kind: page-family
-    summary: "Same-origin route handlers under the Deployment Dashboard's `/api` that proxy status, deploy, retry, explicit kind-scoped Refresh build/deployment status, and commit requests to the Deployment Backend."
-    code:
-      - "dashboard-deployer/app/api"
-      - "dashboard-deployer/lib/control-plane.ts"
-      - "dashboard-deployer/lib/auth.ts"
-    docs:
-      - "dashboard-deployer/README.md"
-      - "docs/guides/deployment-backend.md"
-    adrs: ["0099", "0100", "0111", "0112", "0151", "0184", "0185", "0199", "0200", "0203", "0211", "0212", "0215", "0218", "0220", "0221", "0131", "0156", "0169", "0225", "0226", "0233", "0241", "0242", "0244"]
-    terms: ["Deployment Backend", "Factory Docs", "Commit Comparison", "Waiting Checkpoint"]
-    related: ["ui-deployment-console-page"]
-
-  - id: ui-deployment-shell
-    name: Deployment Dashboard shell
-    kind: shell
-    summary: "The root layout, Basic-auth middleware, PWA manifest, icons, offline service worker and install affordance, and environment wiring of the Deployment Dashboard, run as a Factory Host container or hosted on Vercel."
-    code:
-      - "dashboard-deployer/app/layout.tsx"
-      - "dashboard-deployer/app/manifest.ts"
-      - "dashboard-deployer/middleware.ts"
-      - "dashboard-deployer/lib/env.ts"
-      - "dashboard-deployer/lib/auth.ts"
-      - "dashboard-deployer/components/pwa"
-      - "dashboard-deployer/lib/pwa"
-      - "dashboard-deployer/public"
-    docs:
-      - "dashboard-deployer/README.md"
-    adrs: ["0099", "0103", "0107", "0111", "0112", "0131", "0156", "0169", "0184", "0185", "0199", "0200", "0203", "0211", "0212", "0213", "0215", "0218", "0220", "0221", "0225", "0226", "0233", "0241", "0242", "0244"]
-    terms: ["Deployment Dashboard", "App Base Domain"]
-    related: ["ui-deployment-design-tokens", "ui-deployment-console-page"]
-
-  - id: ui-deployment-design-tokens
-    name: Deployment Dashboard design tokens
-    kind: shell
-    summary: "The Tailwind `@theme` colour and radius tokens that Deployment Dashboard components read, declared in `app/globals.css`, a byte-identical copy of the Factory Dashboard's file (`sandboxes/tests/test_stylesheet_copies.py` keeps them equal)."
-    code:
-      - "dashboard-deployer/app/globals.css"
-      - "sandboxes/tests/test_stylesheet_copies.py"
-    docs:
-      - "dashboard-deployer/README.md"
-    adrs: ["0145", "0148", "0207"]
-    terms: ["Deployment Dashboard"]
-    related: ["ui-deployment-shell"]
-
-  - id: ui-deployment-components
-    name: Deployment Dashboard components
-    kind: component-family
-    summary: "The Deployment Dashboard's component library: the deployer console with waiting-checkpoint and kind-scoped Refresh panels, the Commit Comparison panel, and the PWA install affordance and service-worker registration."
-    code:
-      - "dashboard-deployer/components"
-    docs:
-      - "dashboard-deployer/README.md"
-    adrs: ["0099", "0159", "0184", "0212", "0213", "0225", "0226"]
-    terms: ["Deployment Dashboard", "Commit Comparison"]
-    related: ["ui-deployment-console-page"]
-
-  # ---------------------------------------------------------------
-  # Resources Dashboard (resource-plane/apps/web)
   # ---------------------------------------------------------------
   - id: ui-resources-home-page
     name: Resources Dashboard home
@@ -634,7 +552,7 @@ entries:
     docs:
       - "resource-plane/README.md"
       - "docs/architecture/resource-plane.md"
-    adrs: ["0078", "0081", "0107"]
+    adrs: ["0078", "0081", "0107", "0247"]
     terms: ["Resources Dashboard", "Resource Plane Project"]
     related: ["ui-resources-components", "ui-resources-project-page"]
 
@@ -681,7 +599,7 @@ entries:
     docs:
       - "resource-plane/README.md"
       - "resource-plane/docs/adr/0007-dual-mcp-transport.md"
-    adrs: ["0103", "0107", "0111", "0112", "0131", "0156", "0169", "0185", "0199", "0200", "0203", "0211", "0215", "0218", "0220", "0221", "0225", "0226", "0233", "0241", "0242", "0244"]
+    adrs: ["0103", "0107", "0111", "0112", "0131", "0156", "0169", "0185", "0199", "0200", "0203", "0211", "0215", "0218", "0220", "0221", "0225", "0226", "0233", "0241", "0242", "0244", "0247"]
     terms: ["Resources API", "Admin Token"]
     related: ["ui-resources-api-routes"]
 
@@ -716,7 +634,7 @@ entries:
       - "resource-plane/apps/web/lib/auth-middleware.ts"
     docs:
       - "resource-plane/README.md"
-    adrs: ["0103", "0107", "0111", "0112", "0131", "0156", "0169", "0185", "0199", "0200", "0203", "0211", "0215", "0218", "0220", "0221", "0225", "0226", "0233", "0241", "0242", "0244"]
+    adrs: ["0103", "0107", "0111", "0112", "0131", "0156", "0169", "0185", "0199", "0200", "0203", "0211", "0215", "0218", "0220", "0221", "0225", "0226", "0233", "0241", "0242", "0244", "0247"]
     terms: ["Resources Dashboard", "Resources Dashboard Credentials", "App Base Domain"]
     related: ["ui-resources-design-tokens", "ui-resources-components"]
 
@@ -728,7 +646,7 @@ entries:
       - "resource-plane/apps/web/app/globals.css"
     docs:
       - "resource-plane/AGENTS.md"
-    adrs: ["0081", "0107"]
+    adrs: ["0081", "0107", "0247"]
     terms: ["Resources Dashboard"]
     related: ["ui-resources-shell"]
 
@@ -743,7 +661,7 @@ entries:
       - "resource-plane/apps/web/components"
     docs:
       - "resource-plane/README.md"
-    adrs: ["0081", "0107"]
+    adrs: ["0081", "0107", "0247"]
     terms: ["Resources Dashboard", "SQL Scratchpad", "Object Browser"]
     related: ["ui-resources-shell", "ui-resources-ingress-components", "ui-resources-project-panels"]
 
@@ -774,6 +692,6 @@ entries:
     docs:
       - "resource-plane/docs/adr/0006-in-dashboard-scratchpad-and-browser.md"
       - "resource-plane/docs/adr/0016-hydration-affordance-and-bundle-splitting.md"
-    adrs: ["0081", "0107"]
+    adrs: ["0081", "0107", "0247"]
     terms: ["SQL Scratchpad", "Object Browser", "Object Storage", "Database"]
     related: ["ui-resources-project-page"]

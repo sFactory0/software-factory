@@ -7,7 +7,7 @@ import tomllib
 from .repository import path_problem, string_list, walk
 
 MCP_SERVER = "resource-plane/apps/web/mcp/server.ts"
-COMPONENT_ROOTS = ("dashboard", "dashboard-deployer", "resource-plane")
+COMPONENT_ROOTS = ("dashboard", "resource-plane")
 
 
 def coverage_problems(root, items):
