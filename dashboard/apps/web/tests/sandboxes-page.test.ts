@@ -59,6 +59,42 @@ describe("Sandboxes page", () => {
     const html=renderWithDashboard(createElement(SandboxesPage),createDashboard({path:"/sandboxes",initial:{inventory:{sandboxes},t3Connect:{view:signedIn,devices,deviceRemovalErrors:{"factory-env":"Removal failed"}}}}));
     expect(html).toContain('role="alert"'); expect(html).toContain("Removal failed"); expect(html).toContain("Retry");
   });
+  it("shows a failed profile in the All Profiles listing with its status and message, never as absence", () => {
+    const profiles = [
+      { profile: "alpha", status: "ok", error: null, rows: 1 },
+      { profile: "beta", status: "error", error: "token rejected", rows: 0 },
+    ];
+    const allView = renderWithDashboard(
+      createElement(SandboxesPage),
+      createDashboard({ path: "/sandboxes", initial: { inventory: { sandboxes, sandboxProfiles: profiles } } }),
+    );
+    expect(allView).toContain('role="alert"');
+    expect(allView).toContain("1 Modal Profile could not be listed");
+    expect(allView).toContain("beta");
+    expect(allView).toContain("error: token rejected");
+
+    const namedView = renderWithDashboard(
+      createElement(SandboxesPage),
+      createDashboard({
+        path: "/sandboxes",
+        initial: { inventory: { sandboxes, sandboxProfiles: profiles }, modalProfile: { selected: "alpha" } },
+      }),
+    );
+    expect(namedView).not.toContain("could not be listed");
+    expect(namedView).not.toContain("token rejected");
+  });
+
+  it("shows no profile notice when every profile in the All Profiles listing is ok", () => {
+    const html = renderWithDashboard(
+      createElement(SandboxesPage),
+      createDashboard({
+        path: "/sandboxes",
+        initial: { inventory: { sandboxes, sandboxProfiles: [{ profile: "alpha", status: "ok", error: null, rows: 1 }] } },
+      }),
+    );
+    expect(html).not.toContain("could not be listed");
+  });
+
   it("lists only running sandboxes from Inventory", () => {
     const html = renderWithDashboard(
       createElement(SandboxesPage),

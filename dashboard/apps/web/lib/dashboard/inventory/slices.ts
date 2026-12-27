@@ -1,6 +1,6 @@
 import { createStaleGuard, fetchSlice, type StaleGuard } from "./guard";
 import type { Costs } from "./costs";
-import type { Core, InventoryState, Slice } from "./types";
+import type { Core, InventoryState, Slice, SandboxProfileStatus } from "./types";
 
 export const SLICES: readonly Slice[] = ["apps", "sandboxes", "snapshots"];
 
@@ -14,6 +14,23 @@ function sandboxRows(body: unknown): unknown {
     return body.sandboxes;
   }
   return body;
+}
+
+function isProfileStatus(value: unknown): value is SandboxProfileStatus {
+  return (
+    typeof value === "object" &&
+    value !== null &&
+    "profile" in value &&
+    "status" in value &&
+    typeof value.profile === "string" &&
+    typeof value.status === "string"
+  );
+}
+
+/** The per-profile outcomes of a status-carrying response; a bare row list carries none. */
+function profileStatuses(body: unknown): SandboxProfileStatus[] {
+  if (body === null || typeof body !== "object" || Array.isArray(body) || !("profiles" in body)) return [];
+  return Array.isArray(body.profiles) ? body.profiles.filter(isProfileStatus) : [];
 }
 
 /** Where each list lives, which query shape it takes, and whether its refresh also refreshes costs. */
@@ -60,7 +77,9 @@ export function createSlices({ store, deps }: Core, costs: Costs): Slices {
     }
     // A response without an array of rows is not a sandbox list: keep the list as it was.
     const rows = sandboxRows(data);
-    if (Array.isArray(rows)) store.set({ sandboxes: rows } as Partial<InventoryState>);
+    if (Array.isArray(rows)) {
+      store.set({ sandboxes: rows, sandboxProfiles: profileStatuses(data) } as Partial<InventoryState>);
+    }
   };
 
   const fetchOne = (slice: Slice, listUrl: string, startedUnder?: number) =>

@@ -6,6 +6,7 @@ import { Camera, Copy, FileText, Link2, Power, RefreshCw } from "lucide-react";
 import { useDialogs } from "@/hooks/use-dialogs";
 import { useInstanceRole } from "@/components/instance-role";
 import { useSearchQuery } from "@/components/search-query";
+import type { SandboxProfileStatus } from "@/lib/dashboard/inventory";
 import { useInventory, useModalProfile, useNotify, useT3Connect } from "@/hooks/use-dashboard";
 import { T3ConnectAccountControls, T3ConnectSandboxControl } from "@/components/t3-connect-controls";
 import { T3ConnectDevicesPanel } from "@/components/t3-connect-devices-panel";
@@ -183,6 +184,29 @@ function DockerExpiry({
   );
 }
 
+/** The All Profiles listing's failed profiles, each with its message: a failure is never shown as absence. */
+function ProfileListingNotice({ profiles }: { profiles: SandboxProfileStatus[] }) {
+  const failed = profiles.filter((profile) => profile.status !== "ok");
+  if (failed.length === 0) return null;
+  const count = failed.length === 1 ? "1 Modal Profile" : `${failed.length} Modal Profiles`;
+  return (
+    <div role="alert" className="rounded-xl border border-warning/40 bg-warning/5 px-4 py-3 text-xs text-ink space-y-1.5">
+      <p className="font-medium">
+        {count} could not be listed. Their sandboxes are unknown, not absent, so this list is incomplete.
+      </p>
+      <ul className="space-y-0.5 font-mono text-[11px]">
+        {failed.map((profile) => (
+          <li key={profile.profile}>
+            <span className="font-semibold">{profile.profile === "all" ? "Profile list" : profile.profile}</span>{" "}
+            {profile.status}
+            {profile.error ? `: ${profile.error}` : ""}
+          </li>
+        ))}
+      </ul>
+    </div>
+  );
+}
+
 export default function SandboxesPage() {
   const { openSnapshot, openT3Links, openSandboxContext, openHostT3Links } = useDialogs();
   const instanceRole = useInstanceRole();
@@ -190,6 +214,7 @@ export default function SandboxesPage() {
   const {
     sandboxes,
     sandboxesRefreshing,
+    sandboxProfiles,
     sandboxCosts,
     costsLoading,
     costsFetchedAt,
@@ -312,6 +337,7 @@ export default function SandboxesPage() {
         </div>
       </div>
       <FactoryCommitStatusError view={factoryCommitStatus.sandboxes} />
+      {selectedProfile === "all" && <ProfileListingNotice profiles={sandboxProfiles} />}
 
       <div className="md:hidden space-y-3">
         {filteredSandboxes.map((sb) => (

@@ -14,6 +14,14 @@ import type { Store } from "../store";
 /** The three lists the Factory Backend serves per Modal Profile. */
 export type Slice = "apps" | "sandboxes" | "snapshots";
 
+/** One profile's outcome in the All Profiles sandbox listing: `ok`, or a failure with its message. */
+export interface SandboxProfileStatus {
+  profile: string;
+  status: string;
+  error: string | null;
+  rows: number;
+}
+
 export interface InventoryState {
   /** Builder Workspaces (the API still calls them Factory Apps). */
   apps: FactoryAppView[];
@@ -21,6 +29,8 @@ export interface InventoryState {
   /** Development Sandboxes, with the Sandbox Features the Builder filters on. */
   sandboxes: SandboxSummary[];
   sandboxesRefreshing: boolean;
+  /** Each profile's listing outcome, from the All Profiles listing only; empty for a named profile. */
+  sandboxProfiles: SandboxProfileStatus[];
   /** Filesystem Snapshots. */
   snapshots: SnapshotSummary[];
   snapshotsRefreshing: boolean;

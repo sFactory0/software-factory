@@ -147,17 +147,19 @@ describe("sandbox listing and the profile status", () => {
   });
 
   it.each([
-    ["the bare row list", [{ id: "sb-1" }]],
+    ["the bare row list", [{ id: "sb-1" }], []],
     [
       "the status object, with its rows",
       { sandboxes: [{ id: "sb-1" }], profiles: [{ profile: "alpha", status: "error", error: "down", rows: 0 }] },
+      [{ profile: "alpha", status: "error", error: "down", rows: 0 }],
     ],
-  ])("shows the rows of %s and keeps the statuses out of the list", async (_label, body) => {
+  ])("shows the rows of %s and records each profile's status", async (_label, body, statuses) => {
     backend((url) => (url.startsWith("/api/sandboxes?") ? Response.json(body) : undefined));
     const { inventory, stop } = setup({ profile: "all" });
     await inventory.refresh("sandboxes");
     stop();
     expect(inventory.snapshot().sandboxes).toEqual([{ id: "sb-1" }]);
+    expect(inventory.snapshot().sandboxProfiles).toEqual(statuses);
   });
 
   it("keeps the list as it was when the status object carries no row list", async () => {
