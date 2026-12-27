@@ -100,8 +100,13 @@ def find_workflow_run_once(
     run_id: int | None = None,
     prefer_run_id: int | None = None,
 ) -> dict | None:
-    """Queries GitHub once for the run, matching the first dispatched at or after ``dispatched_at``."""
+    """Queries GitHub once for the run, matching the first dispatched at or after ``dispatched_at``.
+
+    Any answer that is not a usable run object or run list raises WorkflowPollingError, never a raw
+    httpx, ValueError or AttributeError.
+    """
     headers = github_headers(gh_token)
+    label = f"GitHub run status for '{workflow_file}'"
     try:
         if run_id is not None:
             response = client.get(
@@ -113,19 +118,29 @@ def find_workflow_run_once(
                 return None
             response.raise_for_status()
             body = response.json()
-            return body if isinstance(body, dict) else None
-        response = client.get(
-            f"https://api.github.com/repos/{owner}/{repo}/actions/workflows/{workflow_file}/runs"
-            "?event=workflow_dispatch&per_page=10",
-            headers=headers,
-            timeout=30,
-        )
-        response.raise_for_status()
+        else:
+            response = client.get(
+                f"https://api.github.com/repos/{owner}/{repo}/actions/workflows/{workflow_file}/runs"
+                "?event=workflow_dispatch&per_page=10",
+                headers=headers,
+                timeout=30,
+            )
+            response.raise_for_status()
+            body = response.json()
     except httpx.HTTPError as exc:
-        raise WorkflowPollingError(
-            f"GitHub run status for '{workflow_file}' could not be read ({_transport_detail(exc)})."
-        ) from exc
-    runs = response.json().get("workflow_runs") or []
+        raise WorkflowPollingError(f"{label} could not be read ({_transport_detail(exc)}).") from exc
+    except ValueError as exc:
+        raise WorkflowPollingError(f"{label} was not JSON.") from exc
+    if not isinstance(body, dict):
+        raise WorkflowPollingError(f"{label} returned an unexpected body ({type(body).__name__}).")
+    if run_id is not None:
+        return body
+    runs = body.get("workflow_runs") or []
+    # Each run is an object whose created_at parse_gh_timestamp can read (a string, or absent or empty).
+    if not isinstance(runs, list) or not all(
+        isinstance(item, dict) and isinstance(item.get("created_at") or "", str) for item in runs
+    ):
+        raise WorkflowPollingError(f"{label} returned a malformed run list.")
     if prefer_run_id is not None:
         for item in runs:
             if item.get("id") == prefer_run_id:

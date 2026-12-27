@@ -8,12 +8,15 @@ from __future__ import annotations
 
 from datetime import datetime, timezone
 from pathlib import Path
+import sys
+from types import SimpleNamespace
 from unittest.mock import patch
 
 import httpx
 import pytest
 
 from sandbox import t3_host_deploy
+from sandbox.deployments import _ghcr
 from sandbox.deployments._artifact_resolution import check_build_wait
 from sandbox.deployments._ghcr import ensure_stack_images
 from sandbox.deployments._progress import WaitingCheckpoint
@@ -60,6 +63,22 @@ def _poll_read_timeout(_request: httpx.Request) -> httpx.Response:
 
 def _poll_failed_run(_request: httpx.Request) -> httpx.Response:
     return httpx.Response(200, json={"workflow_runs": [_run()]})
+
+
+def _poll_json_list(_request: httpx.Request) -> httpx.Response:
+    return httpx.Response(200, json=[_run()])
+
+
+def _poll_html(_request: httpx.Request) -> httpx.Response:
+    return httpx.Response(200, text="<html>maintenance</html>", headers={"content-type": "text/html"})
+
+
+def _poll_runs_not_a_list(_request: httpx.Request) -> httpx.Response:
+    return httpx.Response(200, json={"workflow_runs": "oops"})
+
+
+def _poll_run_item_not_object(_request: httpx.Request) -> httpx.Response:
+    return httpx.Response(200, json={"workflow_runs": [1]})
 
 
 def _poll_in_progress(_request: httpx.Request) -> httpx.Response:
@@ -157,6 +176,24 @@ def test_a_run_id_that_is_not_found_still_reports_no_run():
         assert _find(client, run_id=77) is None
 
 
+@pytest.mark.parametrize("run_id", [None, 77], ids=["run-list", "run-id"])
+@pytest.mark.parametrize("answer", [_poll_json_list, _poll_html], ids=["json-list", "html"])
+def test_a_200_answer_that_is_not_a_run_object_is_a_named_polling_error(run_id, answer):
+    """A 200 JSON list or an HTML page is a polling failure on both lookups, never AttributeError or ValueError."""
+    with httpx.Client(transport=httpx.MockTransport(answer)) as client:
+        with pytest.raises(WorkflowPollingError, match=r"returned an unexpected body|was not JSON"):
+            _find(client, run_id=run_id)
+
+
+@pytest.mark.parametrize(
+    "answer", [_poll_runs_not_a_list, _poll_run_item_not_object], ids=["runs-not-a-list", "run-not-an-object"],
+)
+def test_a_200_run_list_with_a_malformed_shape_is_a_named_polling_error(answer):
+    with httpx.Client(transport=httpx.MockTransport(answer)) as client:
+        with pytest.raises(WorkflowPollingError, match="returned a malformed run list"):
+            _find(client)
+
+
 def test_a_failed_run_is_a_named_run_failure_with_the_run_url():
     with httpx.Client(transport=httpx.MockTransport(_poll_failed_run)) as client:
         now, sleep = _clock()
@@ -212,28 +249,41 @@ def test_a_refresh_poll_failure_keeps_the_build_waiting_with_the_named_error(pol
     assert TOKEN not in updated.error
 
 
-def _run_main(monkeypatch, workflow_handler):
-    """Runs infra t3-host through the real image path; the workflow handler decides the GitHub answers."""
+def _run_main(monkeypatch, workflow_handler, *, token_source: str = "process-env"):
+    """Runs infra t3-host through the real token selection and image path; only the GitHub transport is offline.
+
+    token_source places GH_TOKEN in the process environment or in the dotenv file, the two places
+    resolve_or_build_stack_images reads it from in production.
+    """
     monkeypatch.delenv("GHCR_TOKEN", raising=False)
     monkeypatch.delenv("GH_TOKEN", raising=False)
+    dotenv = {"APPS_BASE_DOMAIN": "apps.example"}
+    if token_source == "process-env":
+        monkeypatch.setenv("GH_TOKEN", TOKEN)
+    else:
+        dotenv["GH_TOKEN"] = TOKEN
     now, sleep = _clock()
 
-    def resolve_images_through_workflow(stack, commit, *, env, log, **_unused):
+    def ensure_stack_images_offline(stack, commit, **kwargs):
         with httpx.Client(transport=httpx.MockTransport(workflow_handler)) as client:
             return ensure_stack_images(
-                stack, commit, gh_token=TOKEN, env=env, log=log, http_client=client,
-                timeout_secs=5, poll_interval=2.0, clock_fn=lambda: now["t"], sleep_fn=sleep,
+                stack, commit, http_client=client, timeout_secs=5, poll_interval=2.0,
+                clock_fn=lambda: now["t"], sleep_fn=sleep, **kwargs,
             )
 
+    # resolve_or_build_stack_images leaves the workflow out while pytest is loaded; this run lifts that guard
+    # only, so the production token selection and the image path run against the offline transport.
+    guard_free_modules = {name: module for name, module in sys.modules.items() if name != "pytest"}
+    monkeypatch.setattr(_ghcr, "ensure_stack_images", ensure_stack_images_offline)
+    monkeypatch.setattr(_ghcr, "sys", SimpleNamespace(modules=guard_free_modules))
     config = VpsSshConfig(host="host.example", user="root", port=22, key_path=Path("/key"), remote_dir="/root")
     with (
         patch.object(t3_host_deploy, "resolve_factory_root", return_value=ROOT),
-        patch.object(t3_host_deploy, "parse_env_file", return_value={"APPS_BASE_DOMAIN": "apps.example"}),
+        patch.object(t3_host_deploy, "parse_env_file", return_value=dotenv),
         patch.object(t3_host_deploy, "resolve_vps_ssh_config", return_value=config),
         patch.object(t3_host_deploy, "check_ssh_connection", return_value=(True, "ok")),
         patch.object(t3_host_deploy, "check_remote_docker", return_value=(True, "ok")),
         patch.object(t3_host_deploy, "caddy_preflight", return_value=None),
-        patch.object(t3_host_deploy, "resolve_or_build_stack_images", side_effect=resolve_images_through_workflow),
         patch.object(t3_host_deploy, "_sync_sources", return_value=True) as sync,
     ):
         code = t3_host_deploy.main(["--host", "host.example", "--commit", COMMIT])
@@ -253,8 +303,13 @@ def _run_main(monkeypatch, workflow_handler):
          "GitHub run status for 'images.yml' could not be read (HTTP 503)"),
         (_image_handler(poll=_poll_in_progress),
          "Timed out after 5s waiting for images.yml run for aaaaaaa"),
+        (_image_handler(poll=_poll_json_list),
+         "GitHub run status for 'images.yml' returned an unexpected body (list)"),
+        (_image_handler(poll=_poll_html),
+         "GitHub run status for 'images.yml' was not JSON"),
     ],
-    ids=["dispatch-refused", "dispatch-unreachable", "run-failed", "poll-503", "timeout"],
+    ids=["dispatch-refused", "dispatch-unreachable", "run-failed", "poll-503", "timeout",
+         "poll-json-list", "poll-html"],
 )
 def test_infra_t3_host_prints_one_named_line_and_exits_one_when_the_workflow_breaks(
     monkeypatch, capsys, workflow_handler, expected
@@ -268,4 +323,23 @@ def test_infra_t3_host_prints_one_named_line_and_exits_one_when_the_workflow_bre
     assert len(lines) == 1 and lines[0].startswith("❌")
     assert expected in lines[0]
     assert "Traceback" not in err
+    assert TOKEN not in err
+
+
+@pytest.mark.parametrize("token_source", ["process-env", "dotenv"])
+def test_the_dispatch_carries_the_selected_token_and_the_token_is_never_printed(monkeypatch, capsys, token_source):
+    authorizations: list[str | None] = []
+
+    def dispatch(request: httpx.Request) -> httpx.Response:
+        authorizations.append(request.headers.get("authorization"))
+        return httpx.Response(204)
+
+    code, _sync = _run_main(
+        monkeypatch, _image_handler(dispatch=dispatch, poll=_poll_failed_run), token_source=token_source,
+    )
+
+    assert code == 1
+    assert authorizations == [f"Bearer {TOKEN}"]
+    err = capsys.readouterr().err
+    assert RUN_URL in err
     assert TOKEN not in err
