@@ -74,7 +74,7 @@ class Runtime:
     def stop_backend(self):
         self.events.append(("stop",))
 
-    def preflight_backend(self, root, rollback_baseline=False):
+    def preflight_backend(self, root, rollback_baseline=False, pinned_commit_accepted=False):
         self.events.append(("preflight",))
         if self.fail_preflight:
             raise RuntimeError("Maintenance protocol missing")

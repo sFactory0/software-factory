@@ -26,6 +26,15 @@ def _supports(runtime, name: str) -> bool:
     return callable(getattr(type(runtime), name, None))
 
 
+def _pinned_commit_accepted(store, commit: str) -> bool:
+    """True when the most recent accepted Core Factory Stack record names the pinned commit (ADR 0215, 2026-12-24)."""
+    # Local import: deployment_host reaches this package through _execution, so a top-level import would form a cycle.
+    from sandbox.deployment_host._acceptance import accepted_target
+
+    accepted = accepted_target(store)
+    return accepted is not None and accepted["commit"] == commit
+
+
 def _close_gates(store, runtime, deploy_id: str) -> None:
     store.close_admission(deploy_id)
     if _supports(runtime, "close_maintenance"):
@@ -265,12 +274,15 @@ def execute(deploy_id, store, *, runtime_factory=DeploymentRuntime, clock=time.m
                     config_secret=new_secret, control_plane_url=runtime.origin,
                 )
                 previous_source = runtime.checkout(root / "previous", previous["commit"])
+                pinned_accepted = _pinned_commit_accepted(store, record.commit)
                 for directory, rollback_baseline in ((source, False), (previous_source, True)):
                     if not (directory / "sandboxes/sandbox/server.py").is_file():
                         if rollback_baseline:
                             raise RuntimeError("Previous release checkout is missing the backend deployment definition.")
                         raise RuntimeError("Pinned backend deployment definition is missing.")
-                    runtime.preflight_backend(directory, rollback_baseline=rollback_baseline)
+                    runtime.preflight_backend(
+                        directory, rollback_baseline=rollback_baseline, pinned_commit_accepted=pinned_accepted,
+                    )
                 if _supports(runtime, "ensure_images"):
                     if _supports(runtime, "require_free_space"):
                         progress.phase("storage-check", runtime.require_free_space)
