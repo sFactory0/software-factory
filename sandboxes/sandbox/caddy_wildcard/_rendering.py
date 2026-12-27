@@ -6,8 +6,9 @@ import os
 import re
 import urllib.parse
 
+from sandbox.backend_addresses import DEFAULT_FACTORY_BACKEND_UPSTREAM
+
 DEFAULT_WEB_UPSTREAM = "resources-web:3000"
-DEFAULT_FACTORY_BACKEND_UPSTREAM = "factory-backend:8000"
 DEFAULT_S3_UPSTREAM = "resources-seaweedfs:8333"
 DEFAULT_RESOURCES_SUBDOMAIN = "resources"
 # Public paths served by the Factory Backend rather than the Next.js dashboard. Sandboxes and trusted devices

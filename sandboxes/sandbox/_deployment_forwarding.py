@@ -7,6 +7,8 @@ from urllib.parse import urlparse
 from fastapi import HTTPException
 import httpx
 
+from sandbox.backend_addresses import deployment_backend_origin
+
 
 def is_unconfigured_local_factory() -> bool:
     """A Local Factory (`pnpm run dev`, ADR 0131) with no Deployment Backend to forward to."""
@@ -29,7 +31,7 @@ def forward_deployment(path: str, *, method: str = "GET", payload=None):
             503,
             "No Factory Host configured. A Local Factory does not deploy; bootstrap a Factory Host with the CLI to deploy.",
         )
-    origin = os.environ.get("DEPLOYMENT_BACKEND_URL", "http://deployment-backend-api:8000").rstrip("/")
+    origin = deployment_backend_origin()
     parsed = urlparse(origin)
     if parsed.scheme not in ("http", "https") or not parsed.netloc or parsed.path or parsed.query or parsed.fragment:
         raise HTTPException(503, "DEPLOYMENT_BACKEND_URL must be an HTTP origin")

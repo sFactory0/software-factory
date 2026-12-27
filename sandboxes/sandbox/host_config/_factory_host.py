@@ -26,9 +26,10 @@ from ._errors import Rejected, Unavailable
 from ._service import HostConfig
 from .. import host_ssh
 from .._masking import mask_hint
+from ..backend_addresses import DEFAULT_DEPLOYMENT_BACKEND_URL
 
 SECRET_NAME = "factory_host_connection"
-DEFAULT_DEPLOYMENT_URL = "http://deployment-backend-api:8000"
+DEFAULT_DEPLOYMENT_URL = DEFAULT_DEPLOYMENT_BACKEND_URL
 _SSH_VARIABLES = (*host_ssh.ALL_NAMES, "FACTORY_HOST_KNOWN_HOSTS")
 
 logger = logging.getLogger(__name__)

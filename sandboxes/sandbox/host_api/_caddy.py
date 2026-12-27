@@ -2,22 +2,34 @@
 
 from __future__ import annotations
 
-from sandbox.caddy_wildcard import normalize_base_domain
+from sandbox.backend_addresses import (
+    DEFAULT_DEPLOYMENT_BACKEND_UPSTREAM,
+    factory_backend_upstream,
+    staging_backend_upstream,
+)
+from sandbox.caddy_wildcard import normalize_base_domain, normalize_dashboard_upstream
 
 from ._origin import host_api_domain, validate_host_api_origin
 
 HOST_API_APP_SLUG = "factory-host-api"
 DEPLOYMENT_API_PREFIX = "/deployment-api"
 PREVIEW_API_LABEL = "preview-api"
-PREVIEW_API_UPSTREAM = "factory-staging-backend:8000"
+
+
+def _host_header_line(upstream: str) -> str:
+    """An https upstream keeps its own Host header, as the wildcard and split routes do (caddy_wildcard/_rendering.py)."""
+    if upstream.strip().lower().startswith("https://"):
+        return "\t\theader_up Host {upstream_hostport}\n"
+    return ""
 
 
 def render_host_api_route(
     origin: str,
     *,
-    factory_upstream: str = "factory-backend:8000",
-    deployment_upstream: str = "deployment-backend-api:8000",
+    factory_upstream: str | None = None,
+    deployment_upstream: str = DEFAULT_DEPLOYMENT_BACKEND_UPSTREAM,
     secrets_store_upstream: str | None = None,
+    base_domain: str | None = None,
 ) -> str:
     """Render ``conf/apps/factory-host-api.caddy``.
 
@@ -26,8 +38,14 @@ def render_host_api_route(
     through ``/deployment-api`` so one browser-facing origin serves both dashboards.
     When ``secrets_store_upstream`` is set (ADR 0241), ``/secrets-api`` reaches the Secrets Store API
     with the prefix stripped; the route is omitted otherwise, so the rendered file is unchanged.
+
+    The factory upstream goes through the apex route's normalizer, with the same base domain check, so a bare hostname
+    renders as https in both routes (issue #880, S1).
     """
     host = host_api_domain(validate_host_api_origin(origin))
+    factory_upstream = normalize_dashboard_upstream(
+        factory_upstream or factory_backend_upstream(), base_domain=base_domain,
+    )
     matcher = "factory_host_api"
     secrets_block = ""
     if secrets_store_upstream and secrets_store_upstream.strip():
@@ -58,6 +76,7 @@ def render_host_api_route(
         "}\n"
         f"handle @{matcher}_factory {{\n"
         f"\treverse_proxy {factory_upstream.strip()} {{\n"
+        f"{_host_header_line(factory_upstream)}"
         "\t\tflush_interval -1\n"
         "\t}\n"
         "}\n"
@@ -68,7 +87,7 @@ def render_host_api_route(
     )
 
 
-def render_preview_api_route(base_domain: str, *, upstream: str = PREVIEW_API_UPSTREAM) -> str:
+def render_preview_api_route(base_domain: str, *, upstream: str | None = None) -> str:
     """Render the Preview backend's API host, ``preview-api.<App Base Domain>`` (ADR 0184).
 
     The Preview dashboard on Vercel calls this origin, and an agent's Agent Session login exchange and validation
@@ -76,6 +95,7 @@ def render_preview_api_route(base_domain: str, *, upstream: str = PREVIEW_API_UP
     own bearer and session checks guard it. The browser pages stay behind the dashboard's Basic Auth gate.
     """
     host = f"{PREVIEW_API_LABEL}.{normalize_base_domain(base_domain)}"
+    upstream = normalize_dashboard_upstream(upstream or staging_backend_upstream())
     matcher = "factory_preview_api"
     return (
         f"@{matcher}_factory {{\n"
@@ -84,6 +104,7 @@ def render_preview_api_route(base_domain: str, *, upstream: str = PREVIEW_API_UP
         "}\n"
         f"handle @{matcher}_factory {{\n"
         f"\treverse_proxy {upstream.strip()} {{\n"
+        f"{_host_header_line(upstream)}"
         "\t\tflush_interval -1\n"
         "\t}\n"
         "}\n"

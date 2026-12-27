@@ -12,6 +12,7 @@ import sys
 from types import SimpleNamespace
 
 from sandbox import host_ssh
+from sandbox.backend_addresses import DEFAULT_DEPLOYMENT_BACKEND_URL
 from sandbox.infra_deploy import build_ssh_cmd, resolve_vps_ssh_config
 from sandbox.config import parse_env_file, resolve_factory_root
 from sandbox.app_deploy._config import serialize_dotenv
@@ -116,7 +117,7 @@ def _run(args: argparse.Namespace, remote_dir: str) -> int:
             values[host_ssh.PRIVATE_KEY_B64] = base64.b64encode(private_key.encode()).decode("ascii")
             values.pop(host_ssh.PRIVATE_KEY, None)
             values.pop(host_ssh.KEY, None)
-        values["DEPLOYMENT_BACKEND_URL"] = "http://deployment-backend-api:8000"
+        values["DEPLOYMENT_BACKEND_URL"] = DEFAULT_DEPLOYMENT_BACKEND_URL
         content = serialize_dotenv(values).encode()
         target = remote_dir + "/.data/snapshots/.refresh-env"
         cleanup = shlex.quote("rm -f " + shlex.quote(target))

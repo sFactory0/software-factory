@@ -12,6 +12,7 @@ import tempfile
 
 from dotenv import dotenv_values
 from sandbox import host_ssh
+from sandbox.backend_addresses import DEFAULT_DEPLOYMENT_BACKEND_URL
 from sandbox.deployment_host import DeploymentStore, SnapshotStore, create_backup, import_archive, restore_backup
 from sandbox.deployments import _handoff
 from sandbox.factory_reservations import ReservationLedger
@@ -103,7 +104,7 @@ def main(argv: list[str] | None = None) -> int:
                 encoded_key = candidate
         if encoded_key:
             values[host_ssh.PRIVATE_KEY] = base64.b64decode(encoded_key, validate=True).decode("utf-8")
-        values["DEPLOYMENT_BACKEND_URL"] = "http://deployment-backend-api:8000"
+        values["DEPLOYMENT_BACKEND_URL"] = DEFAULT_DEPLOYMENT_BACKEND_URL
         from sandbox.bootstrap_config import deployment_values
         identity = snapshots.put(deployment_values(values))
         store.activate_config(identity)
