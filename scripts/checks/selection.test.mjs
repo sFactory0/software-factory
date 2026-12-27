@@ -595,6 +595,7 @@ test("the real setup selection preserves genuine image/startup tests without sha
     "sandboxes/tests/test_sandbox/test_t3_startup.py",
     "sandboxes/tests/test_sandbox/test_claude_runtime.py",
     "sandboxes/tests/test_openshell/test_image.py",
+    "sandboxes/tests/test_sandbox/test_startup_git_identity.py",
     "sandboxes/tests/test_sandbox/test_startup_stages.py",
     "sandboxes/tests/test_sandbox/test_image_tools.py",
   ]) {

@@ -127,6 +127,7 @@ const ENVIRONMENT_IMAGE_TESTS = Object.freeze([
   "sandboxes/tests/test_sandbox/test_snapshots_startup.py",
   "sandboxes/tests/test_sandbox/test_startup_dependencies.py",
   "sandboxes/tests/test_sandbox/test_startup_dispatch.py",
+  "sandboxes/tests/test_sandbox/test_startup_git_identity.py",
   "sandboxes/tests/test_sandbox/test_startup_in_image.py",
   "sandboxes/tests/test_sandbox/test_startup_readiness.py",
   "sandboxes/tests/test_sandbox/test_startup_split_proof.py",
