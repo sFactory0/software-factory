@@ -189,3 +189,33 @@ def test_services_read_project_id_from_current_root_env_over_stale_container_env
     service = cli._services()
 
     assert service.env["FACTORY_DASHBOARD_VERCEL_PROJECT_ID"] == "prj_root"
+
+
+def test_remote_host_operation_reads_host_service_role_and_root_from_root_dotenv(tmp_path, monkeypatch):
+    import sandbox.config as config_module
+
+    calls = []
+
+    def runner(command, **kwargs):
+        calls.append(command)
+        return SimpleNamespace(
+            returncode=0, stderr=b"",
+            stdout=json.dumps({"ok": True, "result": {"available": True}}).encode(),
+        )
+
+    for name in ("FACTORY_HOST_SERVICE_ROLE", "FACTORY_HOST_SERVICE_ROOT"):
+        monkeypatch.delenv(name, raising=False)
+    (tmp_path / ".env").write_text(
+        "FACTORY_HOST_SERVICE_ROLE=staging\nFACTORY_HOST_SERVICE_ROOT=/srv/factory-host\n",
+        encoding="utf-8",
+    )
+    monkeypatch.setattr(config_module, "resolve_factory_root", lambda: tmp_path)
+    monkeypatch.setattr(host_operations, "_local_mode", lambda *_a, **_kw: False)
+    monkeypatch.setattr(host_operations, "_build_ssh", lambda config, script: ["ssh", "host", script])
+    result = host_operations.run_host_operation(
+        "dashboards", {"action": "status"}, config=SimpleNamespace(host="host"), runner=runner,
+    )
+    assert result == {"available": True}
+    script = calls[0][-1]
+    assert "/srv/factory-host/staging/current/.venv/bin/python" in script
+    assert "--env-file /srv/factory-host/staging/current/.env" in script

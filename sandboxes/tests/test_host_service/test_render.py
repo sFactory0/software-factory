@@ -240,3 +240,38 @@ def test_runtime_helper_loads_env_file_into_environment_and_runs_module(tmp_path
         "argv": ["sandbox.agent_sessions._cli", "end", "wf-1", "--local"],
         "env": {"FACTORY_STATE_DB_PATH": "/tmp/state/factory.db", "WEB_UI_PASSWORD": "secret-password"},
     }
+
+
+def test_local_build_source_sync_includes_host_service_lock(tmp_path, monkeypatch):
+    from types import SimpleNamespace
+
+    from sandbox import _dashboard_env
+
+    for name in ("pyproject.toml", "requirements-host.lock", "GLOSSARY.md"):
+        (tmp_path / name).write_text("x\n", encoding="utf-8")
+    for name in ("sandboxes", "scripts", "app-template"):
+        (tmp_path / name).mkdir()
+    captured = {}
+
+    def fake_stream(tar_cmd, ssh_cmd, *, timeout):
+        captured["tar"] = list(tar_cmd)
+        captured["ssh"] = list(ssh_cmd)
+        captured["timeout"] = timeout
+
+    monkeypatch.setattr(_dashboard_env, "stream_source_archive", fake_stream)
+    monkeypatch.setattr(_dashboard_env, "build_ssh_cmd", lambda config, script: ["ssh", script])
+    assert _dashboard_env.sync_backend_sources_to_vps(
+        SimpleNamespace(remote_dir="/opt/sandbox-dashboard"), tmp_path
+    )
+    assert captured["tar"][-6:] == [
+        "pyproject.toml", "requirements-host.lock", "GLOSSARY.md", "sandboxes", "scripts", "app-template",
+    ]
+    assert captured["timeout"] == 240
+    assert ".backend-src" in captured["ssh"][-1]
+
+    (tmp_path / "requirements-host.lock").unlink()
+    captured.clear()
+    assert not _dashboard_env.sync_backend_sources_to_vps(
+        SimpleNamespace(remote_dir="/opt/sandbox-dashboard"), tmp_path
+    )
+    assert captured == {}

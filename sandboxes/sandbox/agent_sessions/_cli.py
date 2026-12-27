@@ -101,12 +101,18 @@ def _end_local(args: argparse.Namespace) -> dict:
     }
 
 
-def _remote_command(arguments: list[str]) -> str:
+def _service_environment() -> dict[str, str]:
+    root = resolve_factory_root()
+    dotenv = parse_env_file(root / ".env") if (root / ".env").is_file() else {}
+    return {**dotenv, **os.environ}
+
+
+def _remote_command(arguments: list[str], environ: dict[str, str] | None = None) -> str:
     """Run the CLI inside the installed host-service release over strict SSH, with --local."""
     return installed_module_command(
         "sandbox.agent_sessions._cli",
         [*arguments, "--local"],
-        environ=os.environ,
+        environ=_service_environment() if environ is None else environ,
     )
 
 
@@ -117,7 +123,7 @@ def _run_remote(arguments: list[str]) -> dict:
     root = resolve_factory_root()
     dotenv = parse_env_file(root / ".env") if (root / ".env").is_file() else {}
     config = resolve_vps_ssh_config(dotenv=dotenv)
-    command = _remote_command(arguments)
+    command = _remote_command(arguments, environ={**dotenv, **os.environ})
     try:
         result = subprocess.run(
             build_ssh_cmd(config, command),

@@ -327,3 +327,54 @@ def test_install_is_idempotent_when_active_release_matches_requested_latest(tmp_
     assert result["action"] == "update" and result["unchanged"] is True
     assert result["active"]["version"] == VERSION_1
     assert [call for call in h.host.calls if call[0] != "read"] == mutating_before
+
+
+def test_existing_release_directory_is_not_removed_when_upload_refuses_it(tmp_path):
+    h = Harness(tmp_path)
+    release_dir = f"/opt/factory-backend/live/releases/{VERSION_1}-{COMMIT_1[:12]}"
+    h.host.dirs.add(release_dir)
+    h.host.files[f"{release_dir}/keep.txt"] = "pre-existing release data"
+    with pytest.raises(HostServiceError, match="destination exists"):
+        h.manager.install()
+
+    assert release_dir in h.host.dirs
+    assert h.host.files[f"{release_dir}/keep.txt"] == "pre-existing release data"
+    assert not any(call[0] == "remove" and call[1] == release_dir for call in h.host.calls)
+    assert h.active() is None
+    assert h.host.files[DATA_SENTINEL] == "existing-data"
+    h.data_untouched()
+
+
+def test_fresh_install_cleanup_failure_keeps_release_tree_for_operator(tmp_path):
+    h = Harness(tmp_path)
+    h.host.fail_verify_commits = {COMMIT_1}
+    h.host.fail_stop_service = True
+    with pytest.raises(HostServiceError, match="cleanup after failed install failed") as caught:
+        h.manager.install()
+
+    release_dir = f"/opt/factory-backend/live/releases/{VERSION_1}-{COMMIT_1[:12]}"
+    assert release_dir in h.host.dirs
+    assert h.host.current[LAYOUT.role_dir("live")] == f"{VERSION_1}-{COMMIT_1[:12]}"
+    assert "failed release directory removed" not in str(caught.value)
+    assert "systemctl stop failed" in str(caught.value)
+    assert h.host.files[DATA_SENTINEL] == "existing-data"
+    h.data_untouched()
+
+
+def test_archive_without_pyproject_refuses_lock_agreement_before_upload(tmp_path):
+    h = Harness(tmp_path, ReleaseFixture(omit_pyproject=True))
+    with pytest.raises(HostServiceError, match="pyproject.toml"):
+        h.manager.install()
+    assert [call[0] for call in h.host.calls] == ["read"]
+    assert h.host.uploads == {}
+
+
+def test_archive_with_lock_pin_outside_pyproject_constraint_is_refused(tmp_path):
+    bad_pyproject = b'[project]\nname = "software-factory"\ndependencies = ["modal>=99.0"]\n'
+    fixture = ReleaseFixture(extra_files={"pyproject.toml": bad_pyproject})
+    h = Harness(tmp_path, fixture)
+    with pytest.raises(HostServiceError, match="does not satisfy pyproject requirement") as caught:
+        h.manager.install()
+    assert "modal" in str(caught.value)
+    assert [call[0] for call in h.host.calls] == ["read"]
+    assert h.host.uploads == {}

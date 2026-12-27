@@ -166,9 +166,14 @@ class SshHost:
             "set -euo pipefail; umask 077; "
             f"target={shlex.quote(target)}; "
             "if [ -e \"$target\" ]; then printf '%s\\n' \"host-service release directory already exists: $target\" >&2; exit 4; fi; "
-            "mkdir -p -- \"$target\"; "
-            "tar -xzf - -C \"$target\" --no-same-owner; "
-            "chmod 0700 -- \"$target\""
+            "mkdir -p -- \"$(dirname -- \"$target\")\"; "
+            "staging=$(mktemp -d -- \"${target}.tmp.XXXXXX\"); "
+            "trap 'rm -rf -- \"$staging\"' EXIT; "
+            "tar -xzf - -C \"$staging\" --no-same-owner; "
+            "chmod 0700 -- \"$staging\"; "
+            "if [ -e \"$target\" ]; then printf '%s\\n' \"host-service release directory already exists: $target\" >&2; exit 4; fi; "
+            "mv -T -- \"$staging\" \"$target\"; "
+            "trap - EXIT"
         )
         self._must_run(
             script, input_bytes=archive.getvalue(), action=f"Upload release to {target}"

@@ -51,6 +51,22 @@ def test_every_pyproject_runtime_and_docs_requirement_has_a_hashed_exact_pin():
         )
 
 
+def test_lock_agreement_checks_specifiers_and_requires_pyproject(tmp_path):
+    lock = tmp_path / LOCK_FILENAME
+    lock.write_bytes(LOCK.read_bytes())
+    too_new = tmp_path / "pyproject-newer.toml"
+    too_new.write_text('[project]\nname = "x"\ndependencies = ["modal>=99.0"]\n', encoding="utf-8")
+    problem = lock_agreement_problem(lock, too_new)
+    assert problem is not None and "does not satisfy pyproject requirement" in problem and "modal" in problem
+
+    missing = tmp_path / "missing.toml"
+    assert "missing" in (lock_agreement_problem(lock, missing) or "")
+
+    malformed = tmp_path / "pyproject-malformed.toml"
+    malformed.write_text('[project]\nname = "x"\ndependencies = ["modal=>=1"]\n', encoding="utf-8")
+    assert "Unverifiable pyproject specifier" in (lock_agreement_problem(lock, malformed) or "")
+
+
 def test_host_lock_validation_refuses_unpinned_or_unhashed_requirements():
     with pytest.raises(HostLockError, match="exact == pin"):
         parse_lock_text("modal>=1.6.4\n")

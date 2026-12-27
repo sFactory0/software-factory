@@ -46,13 +46,19 @@ def manifest_payload(version: str, commit: str, source_sha: str) -> dict:
     }
 
 
-def source_archive(extra: dict[str, bytes] | None = None, *, omit_lock: bool = False) -> tuple[bytes, str]:
+def source_archive(
+    extra: dict[str, bytes] | None = None,
+    *,
+    omit_lock: bool = False,
+    omit_pyproject: bool = False,
+) -> tuple[bytes, str]:
     files = {
         "README.md": b"factory\n",
         "sandboxes/__init__.py": b"",
     }
     if not omit_lock:
         files["requirements-host.lock"] = (REPO_ROOT / "requirements-host.lock").read_bytes()
+    if not omit_pyproject:
         files["pyproject.toml"] = (REPO_ROOT / "pyproject.toml").read_bytes()
     if extra:
         files.update(extra)
@@ -67,10 +73,20 @@ def source_archive(extra: dict[str, bytes] | None = None, *, omit_lock: bool = F
 
 
 class ReleaseFixture:
-    def __init__(self, version: str = VERSION_1, commit: str = COMMIT_1, *, omit_lock: bool = False):
+    def __init__(
+        self,
+        version: str = VERSION_1,
+        commit: str = COMMIT_1,
+        *,
+        omit_lock: bool = False,
+        omit_pyproject: bool = False,
+        extra_files: dict[str, bytes] | None = None,
+    ):
         self.version = version
         self.commit = commit
-        self.archive, self.sha = source_archive(omit_lock=omit_lock)
+        self.archive, self.sha = source_archive(
+            extra_files, omit_lock=omit_lock, omit_pyproject=omit_pyproject
+        )
         self.payload = manifest_payload(version, commit, self.sha)
         self.requests: list[str] = []
 
@@ -117,6 +133,7 @@ class FakeHost:
         self.fail_verify_commits: set[str] = set()
         self.fail_environment = False
         self.fail_restart = False
+        self.fail_stop_service = False
 
     def read_file(self, path: str) -> str | None:
         self.calls.append(("read", path))
@@ -176,6 +193,8 @@ class FakeHost:
 
     def stop_service(self, unit_name: str) -> None:
         self.calls.append(("stop", unit_name))
+        if self.fail_stop_service:
+            raise HostServiceError("systemctl stop failed")
 
     def verify_backend(self, bind: str, env_file: str) -> dict:
         path = Path(env_file)

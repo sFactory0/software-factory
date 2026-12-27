@@ -221,3 +221,18 @@ def test_remote_cli_keeps_shell_sensitive_workflow_ids_quoted(monkeypatch):
     monkeypatch.delenv("FACTORY_HOST_SERVICE_ROLE", raising=False)
     command = _cli._remote_command(["end", "wf;$(rm -rf /)"])
     assert "end 'wf;$(rm -rf /)' --local" in command
+
+
+def test_remote_cli_reads_host_service_role_and_root_from_root_dotenv(tmp_path, monkeypatch):
+    from sandbox.agent_sessions import _cli
+
+    for name in ("FACTORY_HOST_SERVICE_ROLE", "FACTORY_HOST_SERVICE_ROOT"):
+        monkeypatch.delenv(name, raising=False)
+    (tmp_path / ".env").write_text(
+        "FACTORY_HOST_SERVICE_ROLE=staging\nFACTORY_HOST_SERVICE_ROOT=/srv/factory-host\n",
+        encoding="utf-8",
+    )
+    monkeypatch.setattr(_cli, "resolve_factory_root", lambda: tmp_path)
+    command = _cli._remote_command(["end", "workflow-1"])
+    assert "/srv/factory-host/staging/current/.venv/bin/python" in command
+    assert "--env-file /srv/factory-host/staging/current/.env" in command

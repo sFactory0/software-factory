@@ -1,9 +1,10 @@
-"""Run a Factory Host Vercel operation locally or inside the Factory Backend over strict SSH (ADR 0247).
+"""Run a Factory Host Vercel operation locally or in the installed host service over strict SSH (ADR 0248).
 
 A Factory Host process runs the operation in-process. A factory-repository Development Sandbox sends one JSON
-request over the strict host-key-checked SSH path and executes the same module inside the running Factory
-Backend container, which already holds `/app/.data/factory.db`, the shared Vercel connection, and the host
-environment. No host credential is copied into the sandbox.
+request over the strict host-key-checked SSH path; the host executes the same module in the installed host-service
+release (`<root>/<role>/current/.venv` with `<root>/<role>/current/.env`) through `sandbox.host_service._runtime`,
+which already holds the active data directory's `factory.db`, the shared Vercel connection, and the host environment.
+No host credential is copied into the sandbox; a container-only host refuses with the host-service install message.
 """
 
 from __future__ import annotations

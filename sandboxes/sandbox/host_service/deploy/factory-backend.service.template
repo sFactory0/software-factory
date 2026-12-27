@@ -2,8 +2,10 @@
 # Runs the backend from a versioned Official Release directory and venv, with its runtime
 # environment in the release's 0600 `.env` (EnvironmentFile). It binds the dbhost-network
 # bridge address because Caddy runs in a container, never loopback or every interface.
-# Boundary: this unit has no Docker socket and no host private-key or credential store;
-# the only credentials are the runtime environment values in that 0600 EnvironmentFile.
+# Boundary: this unit has no Docker socket and no systemd LoadCredential or mounted host key.
+# It runs as the service-manager default user (root, no User=) and its process owns
+# FACTORY_DATA_DIR/factory.db (the Host Configuration credentials record). Runtime
+# environment values come from that 0600 EnvironmentFile.
 [Unit]
 Description=Factory Backend host service ({{role_label}})
 Documentation=https://github.com/YoungMahesh/software-factory

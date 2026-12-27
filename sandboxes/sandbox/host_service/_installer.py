@@ -186,7 +186,7 @@ class HostServiceManager:
             port=entry["port"],
         )
         activation_started = False
-        upload_state = {"started": False}
+        upload_state = {"created": False}
         try:
             with self._source_directory(release) as source:
                 self._prepare_release(source, entry, serialize_dotenv(env), unit_text, upload_state)
@@ -194,7 +194,7 @@ class HostServiceManager:
             self._activate_entry(entry, unit_text)
             self._verify_entry(entry)
         except Exception as exc:  # noqa: BLE001 - roll back on any install, health, or verify failure
-            if not activation_started and not upload_state["started"]:
+            if not activation_started and not upload_state["created"]:
                 raise
             self._fail_deployment(
                 action=action,
@@ -202,7 +202,7 @@ class HostServiceManager:
                 old_active=old_active,
                 state=state,
                 activation_started=activation_started,
-                upload_started=upload_state["started"],
+                upload_created=upload_state["created"],
                 original=exc,
             )
             raise AssertionError("unreachable") from None
@@ -239,12 +239,16 @@ class HostServiceManager:
         except HostLockError as exc:
             raise HostServiceError(str(exc)) from None
         pyproject = source / "pyproject.toml"
-        if pyproject.is_file():
-            problem = lock_agreement_problem(lock_path, pyproject)
-            if problem:
-                raise HostServiceError(problem)
-        upload_state["started"] = True
+        if not pyproject.is_file():
+            raise HostServiceError(
+                "The Official Release source archive has no pyproject.toml; "
+                "host-service lock agreement cannot be verified."
+            )
+        problem = lock_agreement_problem(lock_path, pyproject)
+        if problem:
+            raise HostServiceError(problem)
         self._transport.upload_directory(source, entry["release_dir"])
+        upload_state["created"] = True
         self._transport.write_file(entry["env_file"], env_text, mode="0600")
         self._transport.write_file(entry["unit_file"], unit_text, mode="0644")
         self._transport.install_environment(entry["release_dir"])
@@ -291,7 +295,7 @@ class HostServiceManager:
         old_active: dict[str, Any] | None,
         state: dict[str, Any] | None,
         activation_started: bool,
-        upload_started: bool,
+        upload_created: bool,
         original: Exception,
     ) -> None:
         errors = [str(original)]
@@ -314,9 +318,10 @@ class HostServiceManager:
                 self._transport.remove_tree(self._layout.unit_path(self._role))
                 self._transport.remove_tree(self._layout.current_link(self._role))
             except Exception as cleanup_exc:  # noqa: BLE001
+                target_removable = False
                 errors.append(f"cleanup after failed install failed: {cleanup_exc}")
         retained = [item for item in (old_active, (state or {}).get("previous")) if item]
-        if upload_started and target_removable and not any(
+        if upload_created and target_removable and not any(
             item.get("release_dir") == entry["release_dir"] for item in retained
         ):
             try:

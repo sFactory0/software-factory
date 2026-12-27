@@ -142,3 +142,10 @@ def test_sandbox_main_dispatches_host_service_subcommand(monkeypatch):
         sandbox_main.main()
     assert caught.value.code == 7
     assert seen == [["status", "--role", "live"]]
+
+
+def test_top_level_modal_sandbox_help_mentions_host_service():
+    from sandbox.cli import create_parser
+
+    text = create_parser().format_help()
+    assert "modal-sandbox host-service <install|update|rollback|status>" in text
