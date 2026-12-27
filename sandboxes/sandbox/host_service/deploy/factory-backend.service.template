@@ -4,7 +4,9 @@
 # bridge address because Caddy runs in a container, never loopback or every interface.
 # Boundary: this unit has no Docker socket and no systemd LoadCredential or mounted host key.
 # It runs as the service-manager default user (root, no User=) and its process owns
-# FACTORY_DATA_DIR/factory.db (the Host Configuration credentials record). Runtime
+# FACTORY_DATA_DIR/factory.db, which holds the Host Configuration records (host_settings/
+# host_credentials, including the saved Factory Host connection private key) and separately
+# the Provider Sign-ins tables (provider_accounts/sign_ins/sign_in_leases). Runtime
 # environment values come from that 0600 EnvironmentFile.
 [Unit]
 Description=Factory Backend host service ({{role_label}})
