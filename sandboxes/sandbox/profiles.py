@@ -36,8 +36,9 @@ def get_config_path(override_path: Path | str | None = None) -> Path:
 
 
 class ProfileConfigError(Exception):
-    """A configured profile source cannot be read or parsed. The message names the source and the error's type and
-    position; it never carries file contents, token values or key material."""
+    """A profile cannot be used: a configured source cannot be read or parsed, or a named profile is unknown or has no
+    token credentials. The message names the source or profile and its error's type and position; it never carries
+    file contents, token values or key material."""
 
 
 def _failure_text(exc: Exception) -> str:
@@ -248,11 +249,21 @@ def get_client_for_profile(
     config_path: Path | str | None = None,
     use_cache: bool = True,
 ) -> modal.Client:
-    """Builds or retrieves a cached modal.Client for the given profile name."""
+    """Builds or retrieves a cached modal.Client for the given profile name.
+
+    A named profile is used only with its own credentials: an unknown or credential-less name raises
+    ProfileConfigError and never falls back to the environment client. With no name, the active profile is the default
+    target, which keeps the environment client when it has no usable credentials (ADR 0045 amendment 2026-12-27).
+    The label "default" with no configured profile is the same unnamed target: T3 Connect stores that label on such a
+    host (ADR 0045 line 57, the default-profile label).
+    """
     from sandbox.host_config import on_factory_host
 
+    named = profile_name if profile_name and profile_name != "all" else None
+    if named == "default" and not load_profiles_config(config_path):
+        named = None
     active_profile = get_active_profile_name(config_path)
-    target_profile = profile_name if profile_name and profile_name != "all" else active_profile
+    target_profile = named or active_profile
 
     # The key covers the config source and the profile name. The Factory Host store keeps the bare name, since every
     # change to it clears this cache (_modal_profiles); any other source is keyed by its resolved config file path, so
@@ -278,8 +289,12 @@ def get_client_for_profile(
                 _CLIENT_CACHE[cache_key] = client
             return client
 
-    # Fallback to default client from environment. A named target stays uncached, so a name that gains credentials
-    # later gets them; only the default target keeps its environment client cached.
+    if named is not None:
+        reason = "has no token credentials" if named in profiles else "is not configured"
+        raise ProfileConfigError(f"profile '{named}' {reason}")
+
+    # The default target's environment client. A named target never reaches this point, so only the default target
+    # keeps its environment client cached.
     client = modal.Client.from_env()
     if use_cache and not target_profile:
         _CLIENT_CACHE[cache_key] = client
@@ -290,7 +305,11 @@ def get_all_clients(
     config_path: Path | str | None = None,
     use_cache: bool = True,
 ) -> dict[str, modal.Client]:
-    """Returns authenticated modal.Client instances for all configured profiles."""
+    """Returns authenticated modal.Client instances for the configured profiles whose clients can be built.
+
+    With no configured profile, the environment client is the one target and is returned as "default" (ADR 0045,
+    Ambient Cloud Fallback). With configured profiles, a profile whose client cannot be built is logged and omitted,
+    and the environment client is never returned: each failed profile is named by get_profile_status."""
     profiles = load_profiles_config(config_path)
     clients: dict[str, modal.Client] = {}
 
@@ -300,7 +319,7 @@ def get_all_clients(
         except Exception as exc:
             logger.warning("Could not initialize client for profile %s: %s", name, exc)
 
-    if not clients:
+    if not profiles:
         try:
             clients["default"] = modal.Client.from_env()
         except Exception as exc:
@@ -327,10 +346,9 @@ def get_profile_status(
     config_path: Path | str | None = None,
     use_cache: bool = True,
 ) -> ProfileStatus:
-    """Reports whether a named profile can be used with its own credentials, never falling back to the environment.
+    """Reports whether a named profile can be used with its own credentials, and why when it cannot.
 
-    get_client_for_profile keeps its environment fallback for launch and billing callers. Callers that must not
-    act through the environment client read this status instead of silently receiving it.
+    get_client_for_profile raises for the same cases, so every outcome other than ok carries the error text.
     """
     creds = load_profiles_config(config_path).get(profile_name)
     if creds is None:

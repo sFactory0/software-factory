@@ -64,7 +64,8 @@ def configure(monkeypatch, names, summaries=None):
         )
         for name, workspace in names.items()
     }
-    monkeypatch.setattr(billing, "get_client_for_profile", lambda name: clients[name])
+    # The unnamed default target reaches the resolver as None; the fake maps it to the "default" entry.
+    monkeypatch.setattr(billing, "get_client_for_profile", lambda name: clients["default" if name is None else name])
     lookup = {clients[name]: workspaces[name] for name in names}
     monkeypatch.setattr(
         billing.modal.Workspace, "from_context", lambda *, client: lookup[client]

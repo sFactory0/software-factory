@@ -13,7 +13,6 @@ import modal
 
 from sandbox._profile_listing import _client_or_error
 from sandbox.profiles import (
-    PROFILE_CREDENTIAL_LESS,
     PROFILE_ERROR,
     PROFILE_OK,
     PROFILE_UNKNOWN,
@@ -36,34 +35,50 @@ class _Candidate(NamedTuple):
     error: str | None
 
 
-_STATUS_LABELS = {
-    PROFILE_OK: "ok",
-    PROFILE_UNKNOWN: "not configured, environment client",
-    PROFILE_CREDENTIAL_LESS: "no token credentials, environment client",
-    PROFILE_ERROR: "client could not be built",
-}
+def _status_label(candidate: _Candidate) -> str:
+    """How a profile was reached, in words. Only the unnamed default target uses the environment client."""
+    if candidate.status == PROFILE_OK:
+        return "ok"
+    if candidate.status == PROFILE_ERROR:
+        return "client could not be built"
+    reason = "not configured" if candidate.status == PROFILE_UNKNOWN else "no token credentials"
+    return f"{reason}, environment client" if candidate.client is not None else reason
 
 
-def _lookup_candidates(preferred: str | None) -> list[_Candidate]:
-    """Profiles to ask, the preferred one first. The clients are the ones termination has always used."""
-    clients = get_all_clients()
+def _lookup_candidates(named: str | None) -> list[_Candidate]:
+    """Profiles to ask, the named one (or else the active one) first. A named profile is asked only with its own
+    credentials. With no configured profile, the environment client is the one unnamed target (ADR 0045, Ambient
+    Cloud Fallback), asked under the active name or "default"; a named lookup never uses it."""
+    configured = load_profiles_config()
+    if named is None and not configured:
+        name = get_active_profile_name() or "default"
+        client, error = _client_or_error(None)
+        return [_Candidate(name, get_profile_status(name).outcome, client, error)]
+    preferred = named or get_active_profile_name()
+    clients = get_all_clients() if configured else {}
     names = [preferred] if preferred else []
     names += [name for name in clients if name != preferred]
-    names += [name for name in load_profiles_config() if name not in clients and name != preferred]
+    names += [name for name in configured if name not in clients and name != preferred]
     candidates = []
     for name in names:
         status = get_profile_status(name).outcome
-        if name == preferred or name not in clients:
-            client, error = _client_or_error(name)
-        else:
+        if name == preferred:
+            client, error = _client_or_error(name if named else None)
+        elif name in clients:
             client, error = clients[name], None
+        else:
+            client, error = _client_or_error(name)
         candidates.append(_Candidate(name, status, client, error))
     return candidates
 
 
 def _probe_profile(sandbox_id: str, candidate: _Candidate) -> dict[str, Any]:
     """Asks one profile whether it holds the sandbox. from_id alone is no check; poll() asks Modal, read-only."""
-    report: dict[str, Any] = {"profile": candidate.profile, "status": candidate.status}
+    report: dict[str, Any] = {
+        "profile": candidate.profile,
+        "label": _status_label(candidate),
+        "status": candidate.status,
+    }
     if candidate.client is None:
         return {**report, "outcome": "error", "error": candidate.error}
     try:
@@ -78,7 +93,7 @@ def _probe_profile(sandbox_id: str, candidate: _Candidate) -> dict[str, Any]:
 
 def _describe_probe(probe: dict[str, Any]) -> str:
     detail = {"found": "found", "not_found": "not found"}.get(probe["outcome"]) or f"error: {probe['error']}"
-    return f"{probe['profile']} ({_STATUS_LABELS[probe['status']]}): {detail}"
+    return f"{probe['profile']} ({probe['label']}): {detail}"
 
 
 def _unresolved_message(sandbox_id: str, owner: str | None, probes: list[dict[str, Any]]) -> str:
@@ -109,7 +124,7 @@ def lookup_sandbox(
     """
     named = profile if profile and profile != "all" else None
     try:
-        candidates = _lookup_candidates(named or get_active_profile_name())
+        candidates = _lookup_candidates(named)
     except Exception as exc:
         detail = f"the profile list could not be loaded ({exc}); absence is not proven"
         return None, named, f"Sandbox {sandbox_id} could not be checked: {detail}."
@@ -125,7 +140,7 @@ def lookup_sandbox(
                     "Sandbox %s was found through the environment client under profile %s (%s)",
                     sandbox_id,
                     candidate.profile,
-                    _STATUS_LABELS[candidate.status],
+                    _status_label(candidate),
                 )
             return probe["sandbox"], candidate.profile, None
     owner = next((probe["profile"] for probe in probes[1:] if probe["outcome"] == "found"), None)
