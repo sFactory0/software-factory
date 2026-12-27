@@ -37,9 +37,9 @@ The three backlog skills:
     - It resolves [conflicts](#conflict-check) among them, settles routine engineering choices, asks every answerable operator decision, records clear answers, records each [operator action](#operator-actions), and labels each item by whether [an agent can start any part of it](#labels-and-live-gates).
     - It writes issues, and only labels and one evidence comment on PRs; it changes no repository files or branches and never merges.
 - **`complete-pending-work` coordinates delivery.**
-    - It takes the oldest `count` `ready-for-agent` PRs and issues (FIFO) and checks them for [conflicts](#conflict-check) with every open ready item.
+    - It claims up to `count` oldest `ready-for-agent` PRs and issues (FIFO) through bounded claim rounds, each claiming the oldest free ready items up to the remaining capacity, and checks each round's newly claimed items for [conflicts](#conflict-check) with every open ready item.
     - It uses `implement-work` for implementation and repair through merging, handles bugs under [Bugs found during the run](#bugs-found-during-the-run), moves every pending post-merge live check into one [Live Verification Issue](#live-verification), and records newly discovered operator decisions in one pending decision issue per run.
-    - It never deploys, verifies live, or asks the operator questions.
+    - After each round's merges and closures it labels directly [unblocked items](#selection) and releases relabel-only claims before another round claims remaining capacity. Run-level outcomes stay singular across all rounds: one final work-item update/report phase, at most one new pending decision issue batch, at most one Live Verification Issue, one Agent Feedback submission after the final merge, and one final claim release. It never deploys, verifies live, or asks the operator questions.
 - **`complete-live-verification` runs only when the operator invokes it.**
     - It claims every free Live Verification Issue and every other free item labeled `needs-operator-action`, asks for every approval in one session, runs the approved [operator actions](#operator-actions), deploys pinned `main` once, runs the pending checks, and files an individual ready-for-agent bug issue for each failed check.
     - The only fix it writes is for a [deployment bug](#approval-session-and-action-execution).
@@ -58,7 +58,7 @@ Each procedure has one owner; callers supply scope and authority rather than cop
 | --- | --- | --- |
 | [align-design](https://github.com/YoungMahesh/software-factory/blob/main/.agents/skills/align-design/SKILL.md) | Discuss and confirm the design; obtain the next-action choice | Pass the confirmed design to `create-issue` or `implement-work` |
 | [create-pending-work](https://github.com/YoungMahesh/software-factory/blob/main/.agents/skills/create-pending-work/SKILL.md) | Select work items, classify, resolve decisions, record answers, and update readiness | Use `create-issue` for required new decision issues or ordinary PR-origin routine-choice records; update existing records in place |
-| [complete-pending-work](https://github.com/YoungMahesh/software-factory/blob/main/.agents/skills/complete-pending-work/SKILL.md) | Select ready work, coordinate delivery, move pending live checks into a Live Verification Issue, and maintain final records and the labels of items its merges unblock | Use `implement-work` for delivery and bounded repairs; use `create-issue` for accepted bug, decision and Live Verification Issues |
+| [complete-pending-work](https://github.com/YoungMahesh/software-factory/blob/main/.agents/skills/complete-pending-work/SKILL.md) | Select ready work in bounded claim rounds, coordinate delivery, move pending live checks into a Live Verification Issue, and maintain final records and the labels of items its merges or closures unblock | Use `implement-work` for delivery and bounded repairs; use `create-issue` for accepted bug, decision and Live Verification Issues |
 | [complete-live-verification](https://github.com/YoungMahesh/software-factory/blob/main/.agents/skills/complete-live-verification/SKILL.md) | Run approved operator actions, deploy, run pending live checks, and record results | Follow `deploy-core-factory-stack` for the rollout; use `implement-work` for deployment bug fixes and `create-issue` for bug and decision issues |
 | [implement-work](https://github.com/YoungMahesh/software-factory/blob/main/.agents/skills/implement-work/SKILL.md) | Implement or repair, check, review, and merge assigned settled work | Use `pr` and follow `save-changes`; return evidence and remaining work to the caller |
 | [create-issue](https://github.com/YoungMahesh/software-factory/blob/main/.agents/skills/create-issue/SKILL.md) | Deduplicate and publish ordinary, decision or Live Verification Issues with the appropriate schema and labels | Return the created or matching issue and its state; leave existing-record maintenance to the caller |
@@ -126,7 +126,7 @@ Publication by `create-issue`:
 
 ### Progress report
 
-`complete-pending-work`'s final report also states:
+`complete-pending-work`'s final report covers all claimed items and claim rounds and also states:
 
 - pre-existing work items closed by the run;
 - follow-up issues filed by the run by kind: bug, decision, Live Verification;
@@ -214,20 +214,21 @@ Record each action in the body of the item it gates, and label that item `needs-
 3. Apply each skill's label filter:
     - `create-pending-work` keeps every work item: `blocked`, unlabeled and `ready-for-agent`. An unlabeled item is new and needs triage, and a ready one can conflict with another selected item.
     - `complete-pending-work` keeps `ready-for-agent` work items only.
-4. Take the first `count`. Claimed items are removed from the candidate list before the first `count` is taken, so they take no slot ([work claims](#work-claims)).
+4. `create-pending-work` takes the first `count`. `complete-pending-work` claims in bounded rounds: each round takes the first `remaining` free items, where `remaining` is `count` minus the selected work items already claimed in earlier rounds. Claimed items are removed from the candidate list before the count is taken, so they take no slot ([work claims](#work-claims)).
 
-The selection is fixed:
+The selection is fixed per claim round:
 
-- It is fixed once claimed, before any inspection.
-- Every selected work item counts toward `count`, including one that turns out to be fixed, outdated, duplicate, already settled, or blocked by something found later, and no other item replaces it.
+- Each round's selection is fixed once claimed, before any inspection; all rounds' selected items are the run's selection.
+- Every selected work item counts toward `count`, including one that turns out to be fixed, outdated, duplicate, already settled, or blocked by something found later, and no other item replaces it. A later round claims only remaining capacity; it never replaces an item selected in an earlier round.
 - Never search, reconcile labels for, classify, or update work items outside the selection, apart from the exceptions below.
+- After a round's merges, closures and unblocked-item relabeling, `complete-pending-work` starts another claim round for the remaining capacity when total claimed is below `count` and free `ready-for-agent` items exist. It stops when total claimed reaches `count` or a walk claims nothing. It never waits, sleeps or polls for future ready items. Each claiming round adds at least one claimed item, so a run makes finitely many rounds. Held or failed items take no count slot and are never inspected; report them.
 
 Exceptions:
 
 - **Conflict check.** [The conflict check](#conflict-check) lets `complete-pending-work` read every open ready item and maintain the ones that conflict with a claimed item.
 - **Linked context.** Read a work item directly linked from a selected one (a decision issue, origin, or blocker) only as needed for context. Do not search from it, classify it, or update it.
 - **Answered origins.** `create-pending-work` may change only the labels, with an evidence comment, of the direct origin of a block it answers or resolves, even outside the selection ([Labels](#labels-and-live-gates)).
-- **Unblocked items.** After merging, `complete-pending-work` may change only the labels, with an evidence comment, of the open items its merges directly unblocked: those whose recorded blocker (native `blocked_by`, `Blocked by: #<n>`, or a gate in the body) names a PR it merged or an item it closed. It claims each one first and leaves one held by another run.
+- **Unblocked items.** After a round's merges and closures, `complete-pending-work` may change only the labels, with an evidence comment, of the open items those merges or closures directly unblocked: those whose recorded blocker (native `blocked_by`, `Blocked by: #<n>`, or a gate in the body) names a PR it merged or an item it closed in that round. It claims each one first and leaves one held by another run unchanged. It clears `waiting-on-issue` when no dependency or routed-scope gate remains, and applies `ready-for-agent` only when nothing else gates the item; otherwise it keeps or applies `blocked` with its remaining cause labels. It releases a claim made only to relabel the item after relabeling and before the next walk, so the same run can claim a newly ready item as work and other runs are not blocked; an item already claimed as selected work stays held until the run's final release.
 
 What counts as one work item:
 
@@ -297,14 +298,14 @@ Work items **conflict** when their requested outcomes cannot both hold, one dupl
 
 **When and how:**
 
-- Both backlog skills check after selection and before recording answers or implementing.
+- Both backlog skills check after selection and before recording answers or implementing. `complete-pending-work` checks each claim round's newly claimed items after selection and before recording answers or implementing that round.
 - One read-only subagent compares titles and bodies, reading linked records and code only to confirm a suspected conflict.
-- Every run checks again; no "already checked" marker is kept.
+- Every run and every `complete-pending-work` claim round checks again; no "already checked" marker is kept.
 
 **Scope:**
 
 - `create-pending-work` compares its selected items with each other, so a `count` of `1` compares nothing.
-- `complete-pending-work` compares its claimed items with each other and with every other open `ready-for-agent` PR and issue, listed with `gh issue list` and `gh pr list --label ready-for-agent`.
+- `complete-pending-work` compares each round's newly claimed items with each other and with every other open `ready-for-agent` PR and issue, including items claimed in earlier rounds, listed with `gh issue list` and `gh pr list --label ready-for-agent`.
 - Live Verification Issues are never compared.
 
 **Routine conflicts** are settled by the agent under [decision authority](#decision-authority):
@@ -370,7 +371,7 @@ A triage report with settled work, recorded answers, agent resolutions, or non-d
 
 **Checklist reconciliation:**
 
-- Only the `complete-pending-work` coordinator, in its single final update pass (step 7), may reconcile an ordinary implementation checklist on a selected issue.
+- Only the `complete-pending-work` coordinator, in its single final update pass (step 7) after all claim rounds, may reconcile an ordinary implementation checklist on a selected issue.
 - It may tick a `- [ ]` item to `- [x]` or append a `(merged #<PR>, <sha>)` annotation only when `origin/main` verifies that item and it can cite the merged PR and delivering commit.
 - No merge ticks a live checklist item; [moving a check](#moving-checks) leaves it unticked.
 - These limited edits preserve all other author text and never treat a follow-up decision body or PR body as an issue checklist.
@@ -379,7 +380,7 @@ A triage report with settled work, recorded answers, agent resolutions, or non-d
 
 **Scope and reversions:**
 
-- Apply these rules only to the [selected work items](#selection), their linked decision issues and origins, items in a [conflict](#conflict-check), bug and Live Verification Issues the run files or updates, [re-pointed dependencies](#moving-checks), items a live verification run claimed, and the labels of [unblocked items](#selection).
+- Apply these rules only to the [selected work items](#selection) from every claim round, their linked decision issues and origins, items in a [conflict](#conflict-check), bug and Live Verification Issues the run files or updates, [re-pointed dependencies](#moving-checks), items a live verification run claimed, and the labels of [unblocked items](#selection).
 - Decision reconciliation permits only decision and label updates outside the usual implementation scope.
 - Leave every other issue untouched.
 - Already-merged work is never reverted automatically.
@@ -484,9 +485,9 @@ The labels and live check rules come from [`triage-labels.md`](triage-labels.md)
     - It opens PRs and accepted bug issues as `ready-for-agent` (a bug issue is `blocked` when no agent can start it), and a Live Verification Issue with the labels its tasks give.
     - It applies the cause label matching each gate it records or confirms: a decision issue carries `blocked` and `needs-operator-decision`, each open origin of a new pending block carries `needs-operator-decision`, an item waiting on an operator action carries `needs-operator-action`, and an item gated by an open native blocker or remaining scope routed to an open origin issue carries `waiting-on-issue` with the blocking issue(s) named in the body. It clears each cause label when its gate is gone, including `waiting-on-issue` when no dependency or routed-scope gate remains.
     - After handling an item, if nothing is left that an agent can start, it labels the item `blocked`, so a later run does not select it again.
-    - It relabels outside the selection only for items in a [conflict](#conflict-check) and items its merges [unblocked](#selection).
+    - It relabels outside the selection only for items in a [conflict](#conflict-check) and items its rounds' merges or closures [unblocked](#selection). For an unblocked item it clears `waiting-on-issue` when no dependency or routed-scope gate remains, applies `ready-for-agent` only when nothing else gates the item (otherwise `blocked` with remaining cause labels), records an evidence comment, and releases a relabel-only claim before the next walk.
 - `complete-live-verification` labels the items it claimed, their linked pair (claiming an unclaimed partner first), and the bug and decision issues it files with their open origins. It relabels nothing else.
-- A `blocked` item outside every selection keeps its label until a run with a larger `count` reaches it, unless a merge unblocks it.
+- A `blocked` item outside every selection keeps its label until a run with a larger `count` reaches it, unless a merge or closure unblocks it.
 
 **Clearing a required live check:**
 
@@ -562,7 +563,7 @@ flowchart TD
 
 `complete-pending-work` moves all of an item's post-merge checks, including blocked ones and ones that need an operator action, once everything else the item asks for is done. It then closes the item; a check that still waits does not keep it open.
 
-- A selected item whose only remaining work is a live check counts toward `count` and moves the same way.
+- A selected item whose only remaining work is a live check counts toward `count` and moves the same way in its claim round.
 - An item with remaining work stays open and keeps its checks.
 
 Steps:
@@ -672,10 +673,12 @@ Claims let parallel runs in one sandbox take disjoint work ([ADR 0237](../adr/02
     - `walk --select only-live-verification` claims every free open Live Verification Issue with no count; the other selections skip them.
     - `walk --select needs-operator-action` claims every other free open non-draft PR and issue labeled `needs-operator-action`, also with no count.
     - `walk --order newest|oldest` selects the order (default `newest`); `complete-pending-work` passes `oldest` ([Selection](#selection)).
+    - `complete-pending-work` runs bounded claim rounds, calling `walk --select ready-for-agent --count <remaining> --order oldest` once per round. `remaining` is `count` minus the selected work items already claimed in earlier rounds.
     - A run claims under the sandbox claim lock, an exclusive `flock` on an empty file in `~/.config/software-factory/`.
     - Selection reads labels only: a labeled item is held and is not inspected further.
     - A claim writes the label first and the comment second, and a failed step undoes its own writes.
     - A PR claims the open issues its title or body names as a whole `#<n>`, and a group is claimed all or nothing.
+- **Held claims across rounds.** Selected-item and conflict-check claims from earlier rounds stay held while the run continues. A claim made only to relabel a directly [unblocked item](#selection) is released after relabeling and before the next walk; the run's single final release covers every claim still held, including selected-item and conflict-check claims, complete or not.
 - **Release.**
     - A thread releases only claims whose comment names its own thread. It deletes the comment first and the label last, under the claim lock.
     - Nothing else releases a claim: no agent scans for, checks, or prunes another thread's claim.

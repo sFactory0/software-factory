@@ -253,6 +253,61 @@ def test_triage_labels_use_the_canonical_gate_vocabulary():
     assert not stale, f"stale label or retired skill names: {stale}"
 
 
+def test_complete_pending_work_uses_bounded_claim_rounds_under_one_count_cap():
+    contract = (ROOT / "docs/agents/pending-work.md").read_text()
+    for phrase in (
+        "The selection is fixed per claim round",
+        "`remaining` is `count` minus the selected work items already claimed in earlier rounds",
+        "no other item replaces it",
+        "A later round claims only remaining capacity; it never replaces an item selected in an earlier round",
+        "It never waits, sleeps or polls for future ready items",
+        "walk --select ready-for-agent --count <remaining> --order oldest",
+        "releases a claim made only to relabel the item after relabeling and before the next walk",
+        "clears `waiting-on-issue` when no dependency or routed-scope gate remains",
+        "applies `ready-for-agent` only when nothing else gates the item",
+        "Run-level outcomes stay singular across all rounds",
+    ):
+        assert phrase in contract, f"pending-work.md lost bounded claim-round rule: {phrase}"
+    for relative, phrases in {
+        ".agents/skills/complete-pending-work/SKILL.md": (
+            "bounded claim rounds",
+            "Run-level outcomes remain singular across all claim rounds",
+            "for this round: the round's newly claimed items",
+            "Release each claim made only to relabel the item after relabeling and before the next walk",
+            "remaining = count - total claimed",
+            "## 7. Update, record, report (once after all rounds)",
+            "one final claim release",
+            "never wait, sleep or poll for future ready items",
+        ),
+        ".agents/skills/implement-work/SKILL.md": (
+            "each claim round's fixed selection",
+            "run-wide `count`, per-round selection",
+            "another claim round may fill only unclaimed capacity",
+        ),
+        "readme.md": (
+            "run-wide hard cap",
+            "bounded claim rounds",
+            "relabels the open items its rounds' merges or closures unblock",
+            "releasing relabel-only claims before refilling remaining count capacity",
+        ),
+    }.items():
+        text = (ROOT / relative).read_text()
+        for phrase in phrases:
+            assert phrase in text, f"{relative} lost bounded claim-round rule: {phrase}"
+    adr = (
+        ROOT / "docs/adr/0237-pending-work-counts-bound-the-queue-and-labels-are-the-handoff.md"
+    ).read_text()
+    for phrase in (
+        "## Amendment: bounded claim rounds (2026-12-27)",
+        "run-wide hard cap on total selected work items",
+        "still consume their count slots and are never replaced",
+        "Conflict checks run per round",
+        "Run-level outcomes stay singular across all rounds",
+        "relabel-only claims released before refill",
+    ):
+        assert phrase in adr, f"ADR 0237 lost bounded claim-round amendment: {phrase}"
+
+
 def test_question_tool_is_named_only_in_the_allowlisted_contracts():
     """Restated channel rules drift from their owner, so only the owner, its sandbox copy and the never-ask caller
     may name the tool."""
