@@ -23,7 +23,6 @@ from ._manifest import (
     SkillsSpec,
     SymlinkStep,
     TemplateStep,
-    UvStep,
     UvToolStep,
 )
 
@@ -61,13 +60,10 @@ def render_step(step: InstallStep, context: Mapping[str, str | int]) -> tuple[st
         return _render_download(step, context)
     if isinstance(step, NpmGlobalStep):
         return (_render_npm_global(step, context),)
-    if isinstance(step, UvStep):
-        command = f"curl -fsSL https://astral.sh/uv/install.sh | env UV_INSTALL_DIR='{step.install_dir}' sh"
-        return (command,)
     if isinstance(step, UvToolStep):
         command = (
             f"uv tool install --no-cache --no-python-downloads "
-            f"--python {step.python} {step.name}=={_value(context, step.version)}"
+            f"--python {step.python} {step.wheel}"
         )
         return (command,)
     if isinstance(step, SymlinkStep):
@@ -99,7 +95,12 @@ def _render_download(
         )
     else:
         url = _substitute(step.url or "", context)
-    commands = [f"curl -fsSL {url} -o {step.destination}"]
+    # The digest check runs before the file is used; a mismatch fails the RUN, so no layer keeps the file.
+    if step.sha256:
+        check = f"echo '{_value(context, step.sha256)}  {step.destination}' | sha256sum -c -"
+    else:
+        check = f"echo '{_value(context, step.sha512 or '')}  {step.destination}' | sha512sum -c -"
+    commands = [f"curl -fsSL {url} -o {step.destination}", check]
     if step.chmod:
         commands.append(f"chmod +x {step.destination}")
     return tuple(commands)

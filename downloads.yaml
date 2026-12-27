@@ -34,7 +34,7 @@ policy:
     - archive.ubuntu.com
     - security.ubuntu.com
     - deb.nodesource.com
-    - astral.sh
+    - dl.google.com
     - opencode.ai
   forbidden_hosts:
     - gh-proxy.com
@@ -194,6 +194,24 @@ resources:
     used_by: [sandbox-image, openshell-image]
     notes: Large Google Storage download; usually fast.
 
+  - id: android-cmdline-tools
+    kind: archive
+    name: Android command-line tools 11076708 Linux
+    url: https://dl.google.com/android/repository/commandlinetools-linux-11076708_latest.zip
+    sha256: 2d2d50857e4eb553af5a6dc3ad507a17adf43d115264b1afc116f95c92e5e258
+    size_bytes: 153607504
+    used_by: [sandbox-image]
+    notes: Google's repository index (repository2-3.xml) lists this archive with SHA-1 d313adb7aedccf6cf0cfca51ec180f0059f5f8f8; the SHA-256 is of the verified download.
+
+  - id: android-platform-tools
+    kind: archive
+    name: Android platform-tools 37.0.4 Linux
+    url: https://dl.google.com/android/repository/platform-tools_r37.0.4-linux.zip
+    sha256: dc3b78d8707b2163a510bc6a4715315e7735df71282d5112544fceeb96ad9ec8
+    size_bytes: 9562182
+    used_by: [sandbox-image]
+    notes: Google's repository index (repository2-3.xml) lists this archive with SHA-1 ea47cb02c83c6194957d618fe62c3d68bccd7f38; the SHA-256 is of the verified download.
+
   - id: base-ubuntu
     kind: image
     name: Ubuntu 24.04 base
@@ -239,10 +257,10 @@ registries:
     used_by: [sandbox-image, factory-stacks]
   - id: npm
     host: registry.npmjs.org
-    used_by: [dashboard, sandbox-tools]
+    used_by: [dashboard, sandbox-tools, sandbox-image, factory-backend]
   - id: pypi
     host: pypi.org
-    used_by: [sandbox-tools]
+    used_by: [sandbox-tools, sandbox-image]
   - id: ubuntu
     host: archive.ubuntu.com
     used_by: [sandbox-image, openshell-image]
@@ -255,8 +273,8 @@ registries:
   - id: google-storage
     host: storage.googleapis.com
     used_by: [sandbox-image, openshell-image]
-  - id: astral
-    host: astral.sh
+  - id: google-android
+    host: dl.google.com
     used_by: [sandbox-image]
   # No image downloads from this host any more. Runtime calls use it: the quota ping and key checks run in the
   # Factory Backend (sandboxes/sandbox/quotas/_opencode.py:18, sandboxes/sandbox/opencode/_usage.py:10), and sandboxes

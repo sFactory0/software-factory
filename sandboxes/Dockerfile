@@ -45,8 +45,23 @@ RUN curl -fsSL https://registry.npmjs.org/@opencode/cli-linux-x64/-/cli-linux-x6
     && ln -sf /root/.opencode/bin/opencode /usr/local/bin/opencode \
     && rm -rf /tmp/opencode.tgz /tmp/package
 
-# Provider CLIs for in-process quota refresh and profile login verification
-RUN npm install -g @openai/codex@0.171.0 @anthropic-ai/claude-code@2.1.332 vercel@69.1.0 \
+# Provider CLIs for in-process quota refresh and profile login verification. Each npm tarball is verified against its
+# sha512 (the registry's integrity value) before npm installs it (ADR 0039).
+ARG CODEX_SHA512=d48385ccbd9783cead2ddc3a903a371a829b91010d8108bb4c8eab944bcdd77d91ee7812c3b48d3884284dc9cacd2659f247fd37d1b29c2c1e4a86856ea93612
+ARG CLAUDE_CODE_SHA512=b6f4a1e9b2ef11b77dec03c3df5027a233ab442dc099c463e51f2c17c408422b6edf1dae70e6f590a9939060f0e35923bdaf821897e992dfb0628ba4eb2bf9e9
+ARG VERCEL_SHA512=8061d7bddf8735831613fc5051f16427b812fca02b099b3279ea17d3229cd0c0b25d3901590a33b2f68b85957217e788f716b82289e896a31e14f360fc4564b9
+RUN curl -fsSL https://registry.npmjs.org/@openai/codex/-/codex-0.171.0.tgz -o /tmp/codex.tgz \
+    && echo "${CODEX_SHA512}  /tmp/codex.tgz" | sha512sum -c - \
+    && npm install -g /tmp/codex.tgz \
+    && rm -f /tmp/codex.tgz \
+    && curl -fsSL https://registry.npmjs.org/@anthropic-ai/claude-code/-/claude-code-2.1.332.tgz -o /tmp/claude-code.tgz \
+    && echo "${CLAUDE_CODE_SHA512}  /tmp/claude-code.tgz" | sha512sum -c - \
+    && npm install -g /tmp/claude-code.tgz \
+    && rm -f /tmp/claude-code.tgz \
+    && curl -fsSL https://registry.npmjs.org/vercel/-/vercel-69.1.0.tgz -o /tmp/vercel.tgz \
+    && echo "${VERCEL_SHA512}  /tmp/vercel.tgz" | sha512sum -c - \
+    && npm install -g /tmp/vercel.tgz \
+    && rm -f /tmp/vercel.tgz \
     && curl -fsSL https://storage.googleapis.com/antigravity-public/antigravity-cli/1.5.29-4984632496750592/linux-x64/cli_linux_x64.tar.gz -o /tmp/antigravity.tar.gz \
     && echo "c1a8daa2fba8a7e03d2281c524bf48ff8f76d83d8f91b8dda24d9638b913eed3c98a83bc7b2d3e46ca285ce908bc363ac0d04332a37b53ffa24bab989f892c26  /tmp/antigravity.tar.gz" | sha512sum -c - \
     && tar -xzf /tmp/antigravity.tar.gz -C /usr/local/bin \

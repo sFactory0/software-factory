@@ -43,6 +43,23 @@ class Versions(StrictModel):
     antigravity_sha512: str
     antigravity_bytes: int
     playwright_version: str
+    # Pinned release assets: each digest is the publisher's own checksum or release metadata (ADR 0039).
+    cloudflared_version: str
+    cloudflared_sha256: str
+    yq_sha256: str
+    uv_version: str
+    uv_sha256: str
+    ruff_wheel_sha256: str
+    android_cmdline_tools_sha256: str
+    android_platform_tools_version: str
+    android_platform_tools_sha256: str
+    modal_wheel_sha256: str
+    ngrok_version: str
+    ngrok_sha512: str
+    codex_sha512: str
+    claude_code_sha512: str
+    vercel_version: str
+    vercel_sha512: str
 
 
 class ImageSpec(StrictModel):
@@ -71,6 +88,11 @@ class CorepackStep(StrictModel):
 
 
 class DownloadStep(StrictModel):
+    """A file fetched from an official URL and verified against a digest before the file is used.
+
+    `sha256` and `sha512` name a `versions` entry that holds the expected digest; exactly one is required.
+    """
+
     kind: Literal["download"]
     repo: str | None = None
     version: str | None = None
@@ -78,6 +100,8 @@ class DownloadStep(StrictModel):
     url: str | None = None
     destination: str
     chmod: bool = False
+    sha256: str | None = None
+    sha512: str | None = None
 
     @model_validator(mode="after")
     def exactly_one_source(self):
@@ -85,6 +109,8 @@ class DownloadStep(StrictModel):
             raise ValueError("download needs exactly one of url or repo")
         if self.repo and not (self.version and self.asset):
             raise ValueError("a repo download needs version and asset")
+        if bool(self.sha256) == bool(self.sha512):
+            raise ValueError("download needs exactly one of sha256 or sha512")
         return self
 
 
@@ -99,15 +125,12 @@ class NpmGlobalStep(StrictModel):
     ignore_scripts: bool = False
 
 
-class UvStep(StrictModel):
-    kind: Literal["uv"]
-    install_dir: str
-
-
 class UvToolStep(StrictModel):
+    """Installs a tool from a local wheel that an earlier download step verified."""
+
     kind: Literal["uv_tool"]
     name: str
-    version: str
+    wheel: str
     python: str = "python3"
 
 
@@ -129,7 +152,6 @@ InstallStep = Annotated[
     | CorepackStep
     | DownloadStep
     | NpmGlobalStep
-    | UvStep
     | UvToolStep
     | SymlinkStep
     | PythonConstantStep,
@@ -270,10 +292,9 @@ def _version_references(step: InstallStep) -> tuple[str, ...]:
         return (step.major,)
     if isinstance(step, CorepackStep):
         return (step.pnpm,)
-    if isinstance(step, UvToolStep):
-        return (step.version,)
-    if isinstance(step, DownloadStep) and step.version:
-        return (step.version,)
+    if isinstance(step, DownloadStep):
+        digest = step.sha256 or step.sha512 or ""
+        return tuple(name for name in (step.version, digest) if name)
     if isinstance(step, NpmGlobalStep):
         return tuple(package.version for package in step.packages if package.version)
     return ()

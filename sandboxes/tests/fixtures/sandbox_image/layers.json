@@ -74,14 +74,22 @@
     [
       "run_commands",
       [
-        "npm install -g --ignore-scripts @expo/ngrok",
+        "curl -fsSL https://registry.npmjs.org/@expo/ngrok/-/ngrok-4.1.3.tgz -o /tmp/ngrok.tgz",
+        "echo '004498691386206296c16994c90a145dc6ef6946639a979c0b96ee02b5f1628bbe4480fcd7717c4f46398d0d87518e3d999a587c98b2f68878552377ec682b5c  /tmp/ngrok.tgz' | sha512sum -c -",
+        "npm install -g --ignore-scripts /tmp/ngrok.tgz",
+        "rm -f /tmp/ngrok.tgz",
         "mkdir -p /opt/android-sdk/cmdline-tools",
         "curl -fsSL https://dl.google.com/android/repository/commandlinetools-linux-11076708_latest.zip -o /tmp/cmdline-tools.zip",
+        "echo '2d2d50857e4eb553af5a6dc3ad507a17adf43d115264b1afc116f95c92e5e258  /tmp/cmdline-tools.zip' | sha256sum -c -",
         "unzip -q /tmp/cmdline-tools.zip -d /opt/android-sdk/cmdline-tools",
         "mv /opt/android-sdk/cmdline-tools/cmdline-tools /opt/android-sdk/cmdline-tools/latest",
         "rm -f /tmp/cmdline-tools.zip",
+        "curl -fsSL https://dl.google.com/android/repository/platform-tools_r37.0.4-linux.zip -o /tmp/platform-tools.zip",
+        "echo 'dc3b78d8707b2163a510bc6a4715315e7735df71282d5112544fceeb96ad9ec8  /tmp/platform-tools.zip' | sha256sum -c -",
+        "unzip -q /tmp/platform-tools.zip -d /opt/android-sdk",
+        "rm -f /tmp/platform-tools.zip",
         "yes | /opt/android-sdk/cmdline-tools/latest/bin/sdkmanager --licenses > /dev/null || true",
-        "/opt/android-sdk/cmdline-tools/latest/bin/sdkmanager 'platform-tools' 'platforms;android-34' 'build-tools;34.0.0' 'cmake;3.22.1' 'ndk;26.1.10909125'",
+        "/opt/android-sdk/cmdline-tools/latest/bin/sdkmanager 'platforms;android-34' 'build-tools;34.0.0' 'cmake;3.22.1' 'ndk;26.1.10909125'",
         "mkdir -p /root/.gradle /run/user/0"
       ],
       {}
@@ -127,14 +135,22 @@
     [
       "run_commands",
       [
-        "npm install -g --ignore-scripts @expo/ngrok",
+        "curl -fsSL https://registry.npmjs.org/@expo/ngrok/-/ngrok-4.1.3.tgz -o /tmp/ngrok.tgz",
+        "echo '004498691386206296c16994c90a145dc6ef6946639a979c0b96ee02b5f1628bbe4480fcd7717c4f46398d0d87518e3d999a587c98b2f68878552377ec682b5c  /tmp/ngrok.tgz' | sha512sum -c -",
+        "npm install -g --ignore-scripts /tmp/ngrok.tgz",
+        "rm -f /tmp/ngrok.tgz",
         "mkdir -p /opt/android-sdk/cmdline-tools",
         "curl -fsSL https://dl.google.com/android/repository/commandlinetools-linux-11076708_latest.zip -o /tmp/cmdline-tools.zip",
+        "echo '2d2d50857e4eb553af5a6dc3ad507a17adf43d115264b1afc116f95c92e5e258  /tmp/cmdline-tools.zip' | sha256sum -c -",
         "unzip -q /tmp/cmdline-tools.zip -d /opt/android-sdk/cmdline-tools",
         "mv /opt/android-sdk/cmdline-tools/cmdline-tools /opt/android-sdk/cmdline-tools/latest",
         "rm -f /tmp/cmdline-tools.zip",
+        "curl -fsSL https://dl.google.com/android/repository/platform-tools_r37.0.4-linux.zip -o /tmp/platform-tools.zip",
+        "echo 'dc3b78d8707b2163a510bc6a4715315e7735df71282d5112544fceeb96ad9ec8  /tmp/platform-tools.zip' | sha256sum -c -",
+        "unzip -q /tmp/platform-tools.zip -d /opt/android-sdk",
+        "rm -f /tmp/platform-tools.zip",
         "yes | /opt/android-sdk/cmdline-tools/latest/bin/sdkmanager --licenses > /dev/null || true",
-        "/opt/android-sdk/cmdline-tools/latest/bin/sdkmanager 'platform-tools' 'platforms;android-34' 'build-tools;34.0.0' 'cmake;3.22.1' 'ndk;26.1.10909125'",
+        "/opt/android-sdk/cmdline-tools/latest/bin/sdkmanager 'platforms;android-34' 'build-tools;34.0.0' 'cmake;3.22.1' 'ndk;26.1.10909125'",
         "mkdir -p /root/.gradle /run/user/0"
       ],
       {}
@@ -187,7 +203,10 @@
       "run_commands",
       [
         "python3 -m venv /opt/modal-env",
-        "/opt/modal-env/bin/pip install --upgrade modal",
+        "curl -fsSL https://files.pythonhosted.org/packages/5a/fe/bcc411ecde2ce9bc21e313a30fbc6961ae74e5b72f098c9df771997933a1/modal-1.7.1-py3-none-any.whl -o /tmp/modal-1.7.1-py3-none-any.whl",
+        "echo '12e5827e87753722bae8bd8aa21f07ca1e39cadc07e06c37cf18baadf8ee2fc6  /tmp/modal-1.7.1-py3-none-any.whl' | sha256sum -c -",
+        "/opt/modal-env/bin/pip install /tmp/modal-1.7.1-py3-none-any.whl",
+        "rm -f /tmp/modal-1.7.1-py3-none-any.whl",
         "mkdir -p /root/.modal"
       ],
       {}
@@ -214,7 +233,10 @@
       "run_commands",
       [
         "python3 -m venv /opt/modal-env",
-        "/opt/modal-env/bin/pip install --upgrade modal",
+        "curl -fsSL https://files.pythonhosted.org/packages/5a/fe/bcc411ecde2ce9bc21e313a30fbc6961ae74e5b72f098c9df771997933a1/modal-1.7.1-py3-none-any.whl -o /tmp/modal-1.7.1-py3-none-any.whl",
+        "echo '12e5827e87753722bae8bd8aa21f07ca1e39cadc07e06c37cf18baadf8ee2fc6  /tmp/modal-1.7.1-py3-none-any.whl' | sha256sum -c -",
+        "/opt/modal-env/bin/pip install /tmp/modal-1.7.1-py3-none-any.whl",
+        "rm -f /tmp/modal-1.7.1-py3-none-any.whl",
         "mkdir -p /root/.modal"
       ],
       {}
@@ -286,14 +308,22 @@
     [
       "run_commands",
       [
-        "npm install -g --ignore-scripts @expo/ngrok",
+        "curl -fsSL https://registry.npmjs.org/@expo/ngrok/-/ngrok-4.1.3.tgz -o /tmp/ngrok.tgz",
+        "echo '004498691386206296c16994c90a145dc6ef6946639a979c0b96ee02b5f1628bbe4480fcd7717c4f46398d0d87518e3d999a587c98b2f68878552377ec682b5c  /tmp/ngrok.tgz' | sha512sum -c -",
+        "npm install -g --ignore-scripts /tmp/ngrok.tgz",
+        "rm -f /tmp/ngrok.tgz",
         "mkdir -p /opt/android-sdk/cmdline-tools",
         "curl -fsSL https://dl.google.com/android/repository/commandlinetools-linux-11076708_latest.zip -o /tmp/cmdline-tools.zip",
+        "echo '2d2d50857e4eb553af5a6dc3ad507a17adf43d115264b1afc116f95c92e5e258  /tmp/cmdline-tools.zip' | sha256sum -c -",
         "unzip -q /tmp/cmdline-tools.zip -d /opt/android-sdk/cmdline-tools",
         "mv /opt/android-sdk/cmdline-tools/cmdline-tools /opt/android-sdk/cmdline-tools/latest",
         "rm -f /tmp/cmdline-tools.zip",
+        "curl -fsSL https://dl.google.com/android/repository/platform-tools_r37.0.4-linux.zip -o /tmp/platform-tools.zip",
+        "echo 'dc3b78d8707b2163a510bc6a4715315e7735df71282d5112544fceeb96ad9ec8  /tmp/platform-tools.zip' | sha256sum -c -",
+        "unzip -q /tmp/platform-tools.zip -d /opt/android-sdk",
+        "rm -f /tmp/platform-tools.zip",
         "yes | /opt/android-sdk/cmdline-tools/latest/bin/sdkmanager --licenses > /dev/null || true",
-        "/opt/android-sdk/cmdline-tools/latest/bin/sdkmanager 'platform-tools' 'platforms;android-34' 'build-tools;34.0.0' 'cmake;3.22.1' 'ndk;26.1.10909125'",
+        "/opt/android-sdk/cmdline-tools/latest/bin/sdkmanager 'platforms;android-34' 'build-tools;34.0.0' 'cmake;3.22.1' 'ndk;26.1.10909125'",
         "mkdir -p /root/.gradle /run/user/0"
       ],
       {}
@@ -302,7 +332,10 @@
       "run_commands",
       [
         "python3 -m venv /opt/modal-env",
-        "/opt/modal-env/bin/pip install --upgrade modal",
+        "curl -fsSL https://files.pythonhosted.org/packages/5a/fe/bcc411ecde2ce9bc21e313a30fbc6961ae74e5b72f098c9df771997933a1/modal-1.7.1-py3-none-any.whl -o /tmp/modal-1.7.1-py3-none-any.whl",
+        "echo '12e5827e87753722bae8bd8aa21f07ca1e39cadc07e06c37cf18baadf8ee2fc6  /tmp/modal-1.7.1-py3-none-any.whl' | sha256sum -c -",
+        "/opt/modal-env/bin/pip install /tmp/modal-1.7.1-py3-none-any.whl",
+        "rm -f /tmp/modal-1.7.1-py3-none-any.whl",
         "mkdir -p /root/.modal"
       ],
       {}
@@ -348,14 +381,22 @@
     [
       "run_commands",
       [
-        "npm install -g --ignore-scripts @expo/ngrok",
+        "curl -fsSL https://registry.npmjs.org/@expo/ngrok/-/ngrok-4.1.3.tgz -o /tmp/ngrok.tgz",
+        "echo '004498691386206296c16994c90a145dc6ef6946639a979c0b96ee02b5f1628bbe4480fcd7717c4f46398d0d87518e3d999a587c98b2f68878552377ec682b5c  /tmp/ngrok.tgz' | sha512sum -c -",
+        "npm install -g --ignore-scripts /tmp/ngrok.tgz",
+        "rm -f /tmp/ngrok.tgz",
         "mkdir -p /opt/android-sdk/cmdline-tools",
         "curl -fsSL https://dl.google.com/android/repository/commandlinetools-linux-11076708_latest.zip -o /tmp/cmdline-tools.zip",
+        "echo '2d2d50857e4eb553af5a6dc3ad507a17adf43d115264b1afc116f95c92e5e258  /tmp/cmdline-tools.zip' | sha256sum -c -",
         "unzip -q /tmp/cmdline-tools.zip -d /opt/android-sdk/cmdline-tools",
         "mv /opt/android-sdk/cmdline-tools/cmdline-tools /opt/android-sdk/cmdline-tools/latest",
         "rm -f /tmp/cmdline-tools.zip",
+        "curl -fsSL https://dl.google.com/android/repository/platform-tools_r37.0.4-linux.zip -o /tmp/platform-tools.zip",
+        "echo 'dc3b78d8707b2163a510bc6a4715315e7735df71282d5112544fceeb96ad9ec8  /tmp/platform-tools.zip' | sha256sum -c -",
+        "unzip -q /tmp/platform-tools.zip -d /opt/android-sdk",
+        "rm -f /tmp/platform-tools.zip",
         "yes | /opt/android-sdk/cmdline-tools/latest/bin/sdkmanager --licenses > /dev/null || true",
-        "/opt/android-sdk/cmdline-tools/latest/bin/sdkmanager 'platform-tools' 'platforms;android-34' 'build-tools;34.0.0' 'cmake;3.22.1' 'ndk;26.1.10909125'",
+        "/opt/android-sdk/cmdline-tools/latest/bin/sdkmanager 'platforms;android-34' 'build-tools;34.0.0' 'cmake;3.22.1' 'ndk;26.1.10909125'",
         "mkdir -p /root/.gradle /run/user/0"
       ],
       {}
@@ -364,7 +405,10 @@
       "run_commands",
       [
         "python3 -m venv /opt/modal-env",
-        "/opt/modal-env/bin/pip install --upgrade modal",
+        "curl -fsSL https://files.pythonhosted.org/packages/5a/fe/bcc411ecde2ce9bc21e313a30fbc6961ae74e5b72f098c9df771997933a1/modal-1.7.1-py3-none-any.whl -o /tmp/modal-1.7.1-py3-none-any.whl",
+        "echo '12e5827e87753722bae8bd8aa21f07ca1e39cadc07e06c37cf18baadf8ee2fc6  /tmp/modal-1.7.1-py3-none-any.whl' | sha256sum -c -",
+        "/opt/modal-env/bin/pip install /tmp/modal-1.7.1-py3-none-any.whl",
+        "rm -f /tmp/modal-1.7.1-py3-none-any.whl",
         "mkdir -p /root/.modal"
       ],
       {}

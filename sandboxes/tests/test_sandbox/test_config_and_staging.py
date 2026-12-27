@@ -226,7 +226,10 @@ class TestSandboxImageStaging(unittest.TestCase):
             )
             mock_image.run_commands.assert_any_call(
                 "python3 -m venv /opt/modal-env",
-                "/opt/modal-env/bin/pip install --upgrade modal",
+                "curl -fsSL https://files.pythonhosted.org/packages/5a/fe/bcc411ecde2ce9bc21e313a30fbc6961ae74e5b72f098c9df771997933a1/modal-1.7.1-py3-none-any.whl -o /tmp/modal-1.7.1-py3-none-any.whl",
+                "echo '12e5827e87753722bae8bd8aa21f07ca1e39cadc07e06c37cf18baadf8ee2fc6  /tmp/modal-1.7.1-py3-none-any.whl' | sha256sum -c -",
+                "/opt/modal-env/bin/pip install /tmp/modal-1.7.1-py3-none-any.whl",
+                "rm -f /tmp/modal-1.7.1-py3-none-any.whl",
                 "mkdir -p /root/.modal",
             )
 

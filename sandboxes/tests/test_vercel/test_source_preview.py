@@ -109,7 +109,7 @@ def test_cli_prefers_an_installed_vercel_binary(monkeypatch):
 def test_the_cli_fallback_pin_matches_the_images_that_install_the_cli(dockerfile):
     """The fallback and each image install one CLI version; a drift would change the Preview flags."""
     text = (REPOSITORY_ROOT / dockerfile).read_text(encoding="utf-8")
-    pinned = re.findall(r"vercel@(\d+\.\d+\.\d+)", text)
+    pinned = re.findall(r"vercel(?:@|-)(\d+\.\d+\.\d+)", text)
 
     assert pinned == ["69.1.0"]
     assert _source._CLI_PACKAGE == f"vercel@{pinned[0]}"
