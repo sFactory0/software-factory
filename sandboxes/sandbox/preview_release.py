@@ -145,9 +145,20 @@ def staging_route_snippet(fqdn: str, backend: str, base_domain: str, *, web_upst
         browser = render_dashboard_split_route(fqdn, backend, None, browser_redirect_origin=PREVIEW_DASHBOARD_ORIGIN)
     else:
         browser = render_dashboard_split_route(fqdn, backend, web_upstream)
-    # The API host proxies to the same Preview backend as the browser route. A plain http origin keeps the host:port form
-    # the snippet has always rendered, so the default route is byte-identical; an https origin passes through whole.
-    return browser + "\n" + render_preview_api_route(base_domain, upstream=backend.removeprefix("http://"))
+    return browser + "\n" + render_preview_api_route(base_domain, upstream=_preview_api_upstream(backend))
+
+
+def _preview_api_upstream(backend: str) -> str:
+    """The Preview API host's upstream for the Preview backend origin the browser route proxies to.
+
+    An http origin with an explicit port keeps the host:port form the snippet has always rendered, so the default route
+    is byte-identical. Any other origin, https or http without a port, passes through whole, so the API host uses the
+    same scheme as the browser route.
+    """
+    parts = urlsplit(backend)
+    if parts.scheme == "http" and parts.port is not None:
+        return backend.removeprefix("http://")
+    return backend
 
 
 class HostPreviewPlatform:

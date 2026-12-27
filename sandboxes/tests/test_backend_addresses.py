@@ -261,6 +261,27 @@ def test_a_bare_hostname_preview_upstream_renders_as_https_like_the_browser_rout
     assert snippet.count("header_up Host {upstream_hostport}") == 2
 
 
+def test_a_no_port_http_preview_origin_keeps_http_on_both_preview_hosts(monkeypatch):
+    # An http origin without a port must not become a bare hostname, which the normalizer would render as https.
+    monkeypatch.setenv(addresses.STAGING_BACKEND_UPSTREAM_VAR, "http://preview.example.net")
+    snippet = preview_release.staging_route_snippet(
+        "staging.apps.example.com", addresses.staging_backend_origin(), "apps.example.com", web_upstream=None,
+    )
+    assert snippet.count("reverse_proxy http://preview.example.net {") == 2
+    assert "reverse_proxy https://" not in snippet
+    assert "header_up" not in snippet
+    assert "reverse_proxy preview.example.net {" not in snippet
+
+
+def test_an_http_preview_origin_with_a_port_keeps_the_host_port_api_form(monkeypatch):
+    monkeypatch.setenv(addresses.STAGING_BACKEND_UPSTREAM_VAR, "http://127.0.0.1:18002")
+    snippet = preview_release.staging_route_snippet(
+        "staging.apps.example.com", addresses.staging_backend_origin(), "apps.example.com", web_upstream=None,
+    )
+    assert "\treverse_proxy 127.0.0.1:18002 {\n\t\tflush_interval -1\n" in snippet
+    assert "reverse_proxy http://127.0.0.1:18002 {" in snippet
+
+
 def test_an_https_preview_upstream_keeps_its_own_host_header(monkeypatch):
     block = "\treverse_proxy https://preview.example.net {\n\t\theader_up Host {upstream_hostport}\n\t\tflush_interval -1\n"
     assert block in render_preview_api_route("apps.example.com", upstream="https://preview.example.net")
