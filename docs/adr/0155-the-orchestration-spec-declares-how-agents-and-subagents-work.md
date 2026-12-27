@@ -101,7 +101,7 @@ No credential is baked into an image, a config file, or a build layer. The Antig
 
 ## Amendment: One Models table for model catalogs (2026-12-24)
 
-**Status**: Accepted and implemented under [ADR 0235](0235-per-entry-model-catalog-merge.md) decision 8 (operator decision Q6 on #411). Amends decision 10 for the model catalogs only: the `models.writing` catalog is edited as one table, not through the section-level **Keep current copy** and **Reset to default** drift controls. Decision 10 otherwise stands, including the raw YAML editor and the drift controls of every other section. The body above is unchanged.
+**Status**: Accepted and implemented under [ADR 0235](0235-per-entry-model-catalog-merge.md) decision 8 (operator decision Q6 on #411). Amends decision 10 for the model catalogs only: the `models.writing` catalog is edited as one table, not through the section-level **Keep current copy** and **Reset to default** drift controls. Decision 10 otherwise stands, including the raw YAML editor and the drift controls of every other section. The body above is unchanged. **Amended 2026-12-27**: the Builder catalog reset/drift wording in items 3–4 is historical and superseded by the [Builder catalog retired](#amendment-builder-catalog-retired-2026-12-27) amendment.
 
 Orchestration → Models shows the Writing Model catalog as one table of delta rows, backed by the stored `writing_delta` (ADR 0235 decision 2):
 
@@ -110,11 +110,13 @@ Orchestration → Models shows the Writing Model catalog as one table of delta r
 3. **Reset to default** clears every Writing Model delta: all overrides, custom entries and hides. The backend resets the `models` record as one unit, so the same reset also clears a customized Builder catalog, and its confirmation names both.
 4. The table saves through the section's **Save section** action. The full catalog reaches the backend, and the backend converts it into the delta. The Builder catalog keeps its section-level drift notice (ADR 0235 decision 1), and that notice compares Builder entries only.
 
+Historical note (2026-12-27): the customized Builder catalog, its reset, and its drift notice are retired; only the Writing Model delta remains (see [Builder catalog retired](#amendment-builder-catalog-retired-2026-12-27)).
+
 The reappearance notice of ADR 0235 decision 4 was delivered by #806 and #815.
 
 ## Amendment: Settings ownership moves (2026-12-27)
 
-**Status**: Accepted and implemented. Amends decision 10's dashboard placement and the S4 implementation record for the settings split. Decision 1's Orchestration Spec sections, decisions 2–9 and 12, and the compiled outputs are unchanged.
+**Status**: Accepted and implemented. Amends decision 10's dashboard placement and the S4 implementation record for the settings split. Decision 1's Orchestration Spec sections, decisions 2–9 and 12, and the compiled outputs are unchanged. **Amended 2026-12-27**: the `models.builder` references and Slice B sequencing in items 1 and 5 are historical and superseded by the [Builder catalog retired](#amendment-builder-catalog-retired-2026-12-27) amendment.
 
 The Orchestration Spec document and its backend sections are unchanged; Factory Settings now surfaces them in their owning Workspace sections:
 
@@ -124,9 +126,11 @@ The Orchestration Spec document and its backend sections are unchanged; Factory 
 4. **Orchestration holds T3 and Raw YAML.** **Workspace → Orchestration** shows only the structured **T3 defaults** controls and the advanced whole-spec **Raw YAML editor** with validation, diffs, download, upload, and save. The Models, Writing Model, Prompts, and OpenCode schema tabs and the duplicate Apply section are removed.
 5. **Sequencing with #1025 and #1038 Slice B.** #1025 has merged and removed the Projects integration launcher, but it left `models.builder` and `BuilderCatalog` unchanged. Their retirement remains #1038 Slice B; until then the Builder catalog stays interim-editable through Raw YAML. The detailed placement now in General is recorded by the amendment to [ADR 0235](0235-per-entry-model-catalog-merge.md).
 
+Historical note (2026-12-27): `models.builder` and `BuilderCatalog` are retired in #1038 Slice B and are no longer editable through Raw YAML (see [Builder catalog retired](#amendment-builder-catalog-retired-2026-12-27)).
+
 ## Amendment: Builder catalog retired (2026-12-27)
 
-**Status**: Accepted and implemented under #1038 Slice B. Amends decision 1's `models` section description and decision 10's dashboard/catalog wording; decisions 2–9 and 12 and the Slice A section-placement amendment stand.
+**Status**: Accepted and implemented under #1038 Slice B. Amends decision 1's `models` section description, decision 10's dashboard/catalog wording, the 2026-12-24 amendment's Builder reset/drift items, and the Slice A items 1 and 5 where they mention the interim `models.builder`; decisions 2–9 and 12 and the Slice A section-placement amendment stand except for those Builder references. The earlier Builder catalog confirmation and interim Raw YAML sequencing wording are historical.
 
 1. **Models holds one Writing Model catalog.** The `models` section of the Orchestration Spec declares only `models.writing`; the retired Builder catalog and `models.builder` are gone (ADR 0239 decision 4 amendment; ADR 0235 Builder catalog retirement amendment). Effective resolution returns `models` as `{"writing": merged}` only. A stored legacy full-writing copy still migrates into the delta, while a stored Builder record or incoming `models.builder` is dropped or ignored. `models` is customized when its delta is non-empty and has no section-level `default_changed` state.
 2. **Dashboard and transfer surface.** Workspace → General keeps the Writing Model catalog editor, and the Orchestration Raw YAML editor keeps editing the whole spec with `models.writing` shown as its delta. No Builder catalog is shown, served, or exported: the backend section schema and generated field catalog derive one `models.writing` catalog, and Settings Export version 5 carries only the Writing Model delta while version 4 migration drops Builder catalog bookkeeping (ADR 0132 schema v5 amendment).

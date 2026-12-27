@@ -277,6 +277,39 @@ def test_a_version_3_catalog_copy_that_does_not_validate_is_skipped_and_never_fa
     assert plan["status"] == "unchanged"
 
 
+@pytest.mark.parametrize("models", [
+    "garbage",
+    [],
+    None,
+    {"builder": []},
+    {"writing": "not-a-list"},
+    {"writing": None},
+])
+def test_a_malformed_version_3_models_shape_is_skipped_and_keeps_the_target_delta(target, make_transfer, models):
+    default = load_default()
+    target.save_agent_config({"models": {"writing": [
+        row for row in default["models"]["writing"] if row["id"] != "codex-luna"
+    ]}})
+    before = target.get_writing_delta()
+    assert before["hidden"] == ["codex-luna"]
+    file = {"kind": "software-factory-settings-export", "schema_version": 3, "sections": {ORCHESTRATION: {
+        "customized": {"models": models},
+        "following": [name for name in default if name != "models"],
+    }}}
+
+    plan = section(make_transfer(target).preview(file), ORCHESTRATION)
+    assert "Models" in skipped(plan)
+    assert plan["status"] == "unchanged"
+
+    result = section(make_transfer(target).apply(file, [ORCHESTRATION]), ORCHESTRATION)
+    assert result["outcome"] == "unchanged"
+    assert "Models" in skipped(result)
+    assert target.get_writing_delta() == before
+    assert [row["id"] for row in target.get_agent_config()[0]["models"]["writing"]] == [
+        row["id"] for row in default["models"]["writing"] if row["id"] != "codex-luna"
+    ]
+
+
 def test_an_import_cannot_hide_the_built_in_default_writing_model(target, make_transfer):
     default = load_default()
     spec = {"customized": {}, "following": [name for name in default if name != "models"], "writing_delta": {

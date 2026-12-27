@@ -84,16 +84,21 @@ def _migrate_v3(document: dict[str, Any]) -> dict[str, Any]:
         defaults = load_default()["models"]
         customized, following = dict(spec["customized"]), list(spec["following"])
         delta = {"overrides": [], "additions": [], "hidden": []}
-        stored = customized.pop("models", None)
-        if isinstance(stored, dict) and isinstance(stored.get("writing"), list):
-            raw_entries = stored["writing"]
-            try:
-                entries = [ModelEntry.model_validate(row).model_dump(mode="json") for row in raw_entries]
-            except (TypeError, KeyError, ValidationError):
-                # Report the malformed section as skipped by preserving invalid delta content for the reader.
-                delta = {"overrides": raw_entries, "additions": [], "hidden": []}
+        missing = object()
+        stored = customized.pop("models", missing)
+        if stored is not missing:
+            if isinstance(stored, dict) and isinstance(stored.get("writing"), list):
+                raw_entries = stored["writing"]
+                try:
+                    entries = [ModelEntry.model_validate(row).model_dump(mode="json") for row in raw_entries]
+                except (TypeError, KeyError, ValidationError):
+                    # Report the malformed section as skipped by preserving invalid delta content for the reader.
+                    delta = {"overrides": raw_entries, "additions": [], "hidden": []}
+                else:
+                    delta = migrate_writing_entries(entries, defaults["writing"])
             else:
-                delta = migrate_writing_entries(entries, defaults["writing"])
+                # A malformed models shape must fail validation in the reader, never silently clear the target delta.
+                delta = {"overrides": [{}], "additions": [], "hidden": []}
         sections["orchestration_spec"] = {**spec, "customized": customized, "following": following, "writing_delta": delta}
     return {**document, "schema_version": 4, "sections": sections}
 
