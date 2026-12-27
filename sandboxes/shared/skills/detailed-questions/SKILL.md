@@ -5,8 +5,6 @@ description: Ask the operator clear decision questions with their origin, a diag
 
 # Detailed Questions
 
-**Instruction contract: 1.**
-
 Own the formatting of operator decision questions and interpretation of their answers for the skills that ask them.
 
 - The caller owns decision authority, task scope, discussion diagram rules, action approval, and recording or implementing answers.

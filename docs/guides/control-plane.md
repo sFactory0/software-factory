@@ -15,7 +15,7 @@ There is no implicit dashboard username. Missing credentials stop deployment/sta
 
 Configure provider tokens, `MODAL_TOKENS`, vault decryption, and ingress credentials for the capabilities you intend to expose. `--modal` inside child sandboxes requires valid `MODAL_TOKENS`. The launcher's SSH public key comes from the staged `shared/ssh-key.pub`; operators must provide users with its matching private key separately. See [setup](../getting-started/prerequisites.md) and [environment variables](../reference/environment.md).
 
-Factory App, Launch Request, Sandbox Features, Snapshot registry cache, Repository Catalog, Factory Project records, Factory Config records (Raw Notes and the pinned host key), Issue Draft, Quota, Codex Sign-in and Claude Sign-in reservation, and maintenance-gate state is coordinated by `FactoryStateStore` against a host-local WAL SQLite database (`/opt/sandbox-dashboard/.data/factory.db` on the Factory Host today; `/opt/factory-production/.data/factory.db` after the #765 Production cutover) using `BEGIN IMMEDIATE` write transactions and an in-process lock inside a single-worker uvicorn container (`uvicorn sandbox.server:app --workers 1`). The Factory Project records use the same database through the Project Store, so `state backup` and `restore` cover them. Never place SQLite on a distributed Modal Volume. See [ADR 0111](../adr/0111-factory-host-backend-and-sqlite-state.md) and [ADR 0180](../adr/0180-factory-project-records-live-in-the-host-project-store.md).
+Factory App, Launch Request, Sandbox Features, Snapshot registry cache, Repository Catalog, repository environment records, Factory Config records (Raw Notes and the pinned host key), Issue Draft, Quota, Codex Sign-in and Claude Sign-in reservation, and maintenance-gate state is coordinated by `FactoryStateStore` against a host-local WAL SQLite database (`/opt/sandbox-dashboard/.data/factory.db` on the Factory Host today; `/opt/factory-production/.data/factory.db` after the #765 Production cutover) using `BEGIN IMMEDIATE` write transactions and an in-process lock inside a single-worker uvicorn container (`uvicorn sandbox.server:app --workers 1`). The environment records use the same database, so `state backup` and `restore` cover them. Never place SQLite on a distributed Modal Volume. See [ADR 0111](../adr/0111-factory-host-backend-and-sqlite-state.md) and [ADR 0182](../adr/0182-project-environments-live-in-the-project-store.md).
 
 If upgrading from the retired `factory-state-v1` Modal Volume, export/import records idempotently into SQLite before starting the host container, or use online SQLite hot backups:
 
@@ -82,7 +82,7 @@ modal-sandbox --remote --endpoint-url https://<factory-backend-url> \
 
 Deployment Dashboard and **Factory Settings → Deployment** show a durable `waiting` status and checkpoint for provider waits (GitHub image build, Vercel dashboard, or Factory Docs). Waiting jobs release claims, target locks, and reservations, are excluded from restart-interruption recovery, block only same-kind submissions until explicit Refresh, Retry, or supersede (a Core Deployment Stack run whose Factory Host stack is verified refuses supersede with `409` and advances only through **Refresh deployment status**), and make zero automatic provider calls. Each Refresh routes only its requested kind/scope once: GitHub build Refresh uses the deployment worker's GitHub access, Vercel dashboard Refresh routes through the verified Factory Backend host API, and Factory Docs Refresh uses the docs worker's shared Vercel connection. Maintenance closes only after required images are available and verified. See [Deployment Backend](deployment-backend.md#waiting-checkpoints-and-explicit-refresh).
 
-With `APPS_BASE_DOMAIN` configured, `--remote` uses the Factory Backend endpoint `https://api.<APPS_BASE_DOMAIN>` (the host API). Contributor CLI callers can override it with `MODAL_SANDBOX_ENDPOINT_URL`; `--endpoint-url` takes precedence. The remote CLI run by the operator authenticates with the same `WEB_UI_USERNAME` / `WEB_UI_PASSWORD` as the dashboard. A Development Sandbox never receives that login; Project Record commands and Agent Feedback submissions use the launch-minted `FACTORY_API_TOKEN` instead. A repository launch's token carries `project-records` for that repository, and every launch's token carries `agent-feedback` for the Agent Feedback API that files GitHub issues.
+With `APPS_BASE_DOMAIN` configured, `--remote` uses the Factory Backend endpoint `https://api.<APPS_BASE_DOMAIN>` (the host API). Contributor CLI callers can override it with `MODAL_SANDBOX_ENDPOINT_URL`; `--endpoint-url` takes precedence. The remote CLI run by the operator authenticates with the same `WEB_UI_USERNAME` / `WEB_UI_PASSWORD` as the dashboard. A Development Sandbox never receives that login; repository environment record commands and Agent Feedback submissions use the launch-minted `FACTORY_API_TOKEN` instead. A repository launch's token carries `project-records` for that repository, and every launch's token carries `agent-feedback` for the Agent Feedback API that files GitHub issues.
 
 Cloudflare application ingress requires a configured tunnel token. The enabled flag or displayed hostname alone does not mean that a tunnel was initialized. T3 has its own Modal HTTPS endpoint; see [ingress](../architecture/ingress.md).
 
@@ -142,7 +142,7 @@ The fresh Sandboxes launch payload accepts `t3_connect` (default `true`), effect
 
 ## Factory App records
 
-A Factory App record in the `apps` table tracks one Projects integration launch (`POST /api/projects/{repo}/launch-integration`): its Development Sandbox, its T3 conversation and its Launch Request. The Factory Backend records each launch's Sandbox Features in SQLite (`sandbox_features`); see [ADR 0121](../adr/0121-explicit-sandbox-selection-replaces-prime-sandbox.md).
+A Factory App record in the `apps` table tracks one legacy project workspace launch: its Development Sandbox, its T3 conversation and its Launch Request. The Factory Backend records each launch's Sandbox Features in SQLite (`sandbox_features`); see [ADR 0121](../adr/0121-explicit-sandbox-selection-replaces-prime-sandbox.md).
 
 A relaunch (`POST /api/apps/{app_id}/relaunch`) keeps the Factory App identity and re-attaches to its existing conversation. Opening a running Factory App (`POST /api/apps/{app_id}/open`) reconnects to that conversation with a fresh pairing token, minted only by that call and never at launch.
 
@@ -216,27 +216,14 @@ The API retains its existing `/api/apps` routes and `app_id` fields for Factory 
 | `GET` | `/health` | None | Factory Backend liveness |
 | `GET` | `/api/version` | Basic | Deployed factory provenance |
 | `GET` | `/api/profiles` | Basic | Modal Profiles |
-| `GET` | `/api/projects` | Basic | Read-only Factory Project inventory from the host Project Store: each connected `repo` and its recorded `features` (`id`, `version`, `verified_commit`) |
-| `POST` | `/api/projects/connect` | Basic | Register an existing organization repository as a Factory Project in the host Project Store after verifying its default branch on GitHub |
-| `GET` | `/api/projects/{repo}` | Basic | One connected Factory Project by bare repository name |
-| `GET` | `/api/projects/{repo}/detail` | Basic | Interactive project detail: recorded features, feature catalog, the latest Implementation Comparison, Step-6 integration apps, Factory Host provisioning readiness, and environment variable names with masked values |
-| `GET` | `/api/projects/{repo}/status` | Basic | Read-only host-visible status: instruction contract, recorded features, GitHub default branch, and Hosted App health; each section names its source or says `unknown` |
-| `POST` | `/api/projects/{repo}/detect` | Basic | Read-only default-branch scan returning evidenced client libraries, importing file paths, unrecognized libraries, and feature catalog |
-| `POST` | `/api/projects/{repo}/adoption/preview` | Basic | Compute transitive feature dependencies, planned Resource Plane names/keys, the effective sign-up mode, exact confirmation text, and its SHA-256 digest without writing |
-| `POST` | `/api/projects/{repo}/provision` | Basic | Require the reviewed exact-text `expected_sha256` and feature/sign-up payload, recompute the confirmation text, provision PostgreSQL/S3/auth resources, and write `staging.env` on the Factory Host (never returns secret values) |
-| `POST` | `/api/projects/{repo}/comparison/{proposal_id}/decision` | Basic | Record the operator's Decline or Defer decision on an Implementation Comparison proposal |
-| `POST` | `/api/projects/{repo}/comparison/{proposal_id}/preview` | Basic | Compose the public text, run the leak guard, and return the exact text, SHA-256 and leak-check result without writing |
-| `POST` | `/api/projects/{repo}/comparison/{proposal_id}/file` | Basic | Compose the public text, run the leak guard, require the reviewed `confirm` sha256, file at most once, and record `filed` |
-| `GET` | `/api/projects/workflow` | Basic | The declared seven-step Project Adoption Workflow and its Mermaid diagram |
-| `GET` | `/api/projects/skill` | Basic | The packaged `adopt-project` skill Markdown, its sha256, and its public source URL |
-| `GET` | `/api/project-records/{path}` | Basic or scoped | Read an allowlisted Project Store record under `projects/`; a sandbox credential sees only its own repository |
-| `PUT` | `/api/project-records/{path}` | Basic or scoped | Write a Project Store record with compare-and-swap `expected_sha`; a sandbox credential sees only its own repository |
-| `DELETE` | `/api/project-records/{path}` | Basic or scoped | Delete a Project Store record with its expected sha; a sandbox credential sees only its own repository |
-| `GET` | `/api/project-records` | Basic or scoped | List a Project Store directory; a sandbox credential sees only its own repository |
-| `GET` | `/api/project-records/tree` | Basic or scoped | List the Project Store record tree; a sandbox credential sees only its own repository |
+| `GET` | `/api/project-records/{path}` | Basic or scoped | Read an allowlisted repository environment record under `env/<repo>/`; a sandbox credential sees only its own repository; removed `projects/` and feature/comparison/Vercel paths are refused |
+| `PUT` | `/api/project-records/{path}` | Basic or scoped | Write a repository environment record with compare-and-swap `expected_sha`; a sandbox credential sees only its own repository |
+| `DELETE` | `/api/project-records/{path}` | Basic or scoped | Delete a repository environment record with its expected sha; a sandbox credential sees only its own repository |
+| `GET` | `/api/project-records` | Basic or scoped | List a repository environment record directory under `env/`; a sandbox credential sees only its own repository |
+| `GET` | `/api/project-records/tree` | Basic or scoped | List the `env/` repository environment record tree; a sandbox credential sees only its own repository |
 | `GET` | `/api/project-records/bundle` | Scoped only | The sandbox's own repository bundle, decrypted on the Factory Host (ADR 0208); a `repository` naming another repository gets 403; `staging.env` is never included |
-| `POST` | `/api/project-records/import` | Basic | One-time, idempotent import of the old `projects/` and `env/` files, and of the Raw Notes (`raw/`) and the pinned host key (`factory-host/known_hosts`), from the GitHub config repository; conflicts are reported, never overwritten |
-| `POST` | `/api/project-records/retire-env` | Basic | Operator only. Deletes the Project Store's `env/` rows after the Secrets Store holds a record for every one; any unmatched row blocks the whole deletion and nothing is deleted (ADR 0241). |
+| `POST` | `/api/project-records/import` | Basic | One-time, idempotent import of old `env/` repository files, Raw Notes (`raw/`) and the pinned host key (`factory-host/known_hosts`) from the GitHub config repository; removed `projects/` rows are never copied, conflicts are reported and never overwritten |
+| `POST` | `/api/project-records/retire-env` | Basic | Operator only. Deletes the environment record store's `env/` rows after the Secrets Store holds a record for every one; any unmatched row blocks the whole deletion and nothing is deleted (ADR 0241). |
 | `GET` | `/api/config-records` | Basic only | List a Factory Config Store directory (`raw/` or `factory-host/`) on the Factory Host; sandbox credentials are refused (ADR 0211) |
 | `GET` | `/api/config-records/{path}` | Basic only | Read a Factory Config Store record, such as `factory-host/known_hosts` |
 | `PUT` | `/api/config-records/{path}` | Basic only | Write a Factory Config Store record with compare-and-swap `expected_sha` |
@@ -244,7 +231,7 @@ The API retains its existing `/api/apps` routes and `app_id` fields for Factory 
 | `POST` | `/api/sandbox-credentials` | Basic | Issue one revocable `<id>.<secret>` credential. `project-records` needs a repository; `agent-feedback` alone may omit it (a feedback-only credential with a `null` repository) |
 | `GET` | `/api/sandbox-credentials` | Basic | List issued sandbox credentials without their digests or secrets |
 | `DELETE` | `/api/sandbox-credentials/{credential_id}` | Basic | Revoke one sandbox credential immediately |
-| `POST` | `/api/agent-feedback/submissions` | Basic or scoped | Validate and secret-screen a batch of 0 to 20 reports; a sandbox credential needs the `agent-feedback` action. Creates one GitHub issue per report on the factory repository named by `distribution.repository` and returns each issue URL in request order. A GitHub failure can leave earlier reports in the batch created and reports their URLs |
+| `POST` | `/api/agent-feedback/submissions` | Basic or scoped | Validate and secret-screen a batch of 0 to 20 reports; a sandbox credential needs the `agent-feedback` action. Creates one GitHub issue per report on the factory repository resolved from the GitHub organization and returns each issue URL in request order. A GitHub failure can leave earlier reports in the batch created and reports their URLs |
 | `GET` | `/api/github-app` | Basic | Read the GitHub Organization Connection state, saved App IDs, masked private key state, pending flow, and launches whose revocation is still pending; never returns a key or token |
 | `PUT` | `/api/github-app` | Basic | Import/replace existing GitHub App credentials only after verifying the App ID, installation ID, and private key with GitHub; then purge legacy runtime PAT keys |
 | `DELETE` | `/api/github-app` | Basic | Remove the GitHub Organization Connection (App keys, metadata, and pending flows) and stop issuing sandbox repository access |
@@ -257,15 +244,13 @@ The API retains its existing `/api/apps` routes and `app_id` fields for Factory 
 | `POST` | `/api/github-app/connection/verify` | Basic | Recheck the saved GitHub Organization Connection installation, permissions, and Repository Catalog without changing the App key |
 | `DELETE` | `/api/github-app/connection` | Basic | Remove the GitHub Organization Connection and stop issuing sandbox repository access |
 | `POST` | `/api/device-access/device-token` | Bound device client token | Exchange an installed Trusted Device's bound client token for a short-lived GitHub App installation token cached only in device memory; the App key stays on the Factory Host |
-| `POST` | `/api/projects/{repo}/launch-integration` | Basic | Require the reviewed exact-text `expected_sha256` and feature/sign-up payload, recompute the confirmation text, and launch the Step-6 `$adopt-project` sandbox via the Launch Coordinator |
-| `GET` | `/api/vercel/connection` | Basic | Return the Vercel Hosting connection: account, selected team, teams, and a pending sign-in attempt; never a token |
+| `GET` | `/api/vercel/connection` | Basic | Return the Vercel Connection used by the factory dashboards and docs: account, selected team, teams, and a pending sign-in attempt; never a token |
 | `POST` | `/api/vercel/refresh` | Basic | Re-read the connected Vercel account and teams with the stored session |
 | `POST` | `/api/vercel/sign-in` | Basic | Start Vercel's official CLI device authorization and return the user code and verification URL |
 | `GET` | `/api/vercel/sign-in` | Basic | Poll the pending Vercel sign-in at the advertised interval and store the connection when approved |
 | `DELETE` | `/api/vercel/sign-in` | Basic | Cancel the pending Vercel sign-in without touching an existing connection |
-| `POST` | `/api/vercel/disconnect` | Basic | Revoke the stored token when possible and remove the Vercel connection; project links remain |
+| `POST` | `/api/vercel/disconnect` | Basic | Revoke the stored token when possible and remove the Vercel Connection |
 | `POST` | `/api/vercel/team` | Basic | Select the personal account or one of the connected account's teams as the active Vercel scope |
-| `GET` | `/api/vercel/projects` | Basic | List the Vercel projects visible in the active scope with their linked GitHub repository |
 | `GET` | `/api/vercel/usage` | Basic | Read the saved Vercel FOCUS billing summary for the selected account/team; never contacts Vercel |
 | `POST` | `/api/vercel/usage/refresh` | Basic | Explicit Refresh of the Vercel usage summary; a failure keeps the previous successful data and timestamp |
 | `GET` | `/api/vercel/dashboards` | Basic | Read the saved Vercel releases for the Factory Dashboard and Deployment Dashboard; never contacts Vercel |
@@ -275,14 +260,6 @@ The API retains its existing `/api/apps` routes and `app_id` fields for Factory 
 | `POST` | `/api/vercel/preview/release` | Basic | Deploy Preview Factory's Vercel release: write the Preview role and pinned commit to the Preview environment, then upload that full commit with `vercel deploy --environment=preview`; only the staging job calls this |
 | `GET` | `/api/vercel/preview/deployments/{deployment_id}` | Basic | Read one Preview deployment's Vercel ready state; never writes and never sets an alias |
 | `POST` | `/api/vercel/preview/alias` | Basic | Point `sf-factory-preview.vercel.app` at one Preview deployment with `vercel alias set`; reports `aliased`, `failed`, or `uncertain` |
-| `GET` | `/api/projects/{repo}/vercel` | Basic | Read the Project Store Vercel link and the latest deployment facts; never contacts Vercel |
-| `PUT` | `/api/projects/{repo}/vercel` | Basic | Link the project to a Vercel project connected to the same GitHub repository |
-| `DELETE` | `/api/projects/{repo}/vercel` | Basic | Remove the Vercel link and its latest deployment facts; the Vercel project is untouched |
-| `POST` | `/api/projects/{repo}/vercel/prepare` | Basic | Commit `git.deploymentEnabled: false` to `vercel.json` and remove the unused Factory Host image workflow |
-| `GET` | `/api/projects/{repo}/vercel/commits` | Basic | List recent commits on the Vercel project's production branch |
-| `POST` | `/api/projects/{repo}/vercel/deploy` | Basic | Create one production Vercel deployment pinned to the selected commit, refusing while automatic deployments are on |
-| `POST` | `/api/projects/{repo}/vercel/refresh` | Basic | Refresh the latest Vercel deployment state |
-| `POST` | `/api/projects/{repo}/vercel/cancel` | Basic | Cancel the latest queued or building Vercel deployment |
 | `GET` | `/api/providers` | Basic | The Provider Registry manifest in dashboard order: each Provider's `id` and `title`, its `pool` block (`labels`, `sandbox_labels`, `refresher_label`, `prefix_setting_key`) or `null`, and whether it has a `quota` and `device_signin` |
 | `GET` | `/api/launch-options` | Basic | The Launch Options manifest in command-line order: each option's `name`, `flag`, `aliases`, `kind`, `default`, `help`, `value_type`, whether it is a matched Sandbox Feature (`feature`, `feature_rank`), and its `requires`, `implies` and `conflicts` |
 | `GET` | `/api/models` | Basic | Available provider/model choices |
@@ -398,9 +375,9 @@ The API retains its existing `/api/apps` routes and `app_id` fields for Factory 
 | `POST` | `/api/host-config/credential-health/refresh` | Basic | The explicit Refresh: the same status, plus one read-only `list_projects` call that classifies the Resource Plane admin token as `accepted`, `rejected`, or `unreachable` (`not-checked` when no token is saved, with no call made). |
 | `GET` | `/api/factory-test-user` | Sandbox credential with the `factory-test-user` action | The Factory Test User for `run-project` (ADR 0234): `{"enabled": false}` while disabled; otherwise `enabled`, `email`, `name`, and `password`. Answers `409` when enabled without an email or password. `Cache-Control: no-store`; it never writes or logs the password, and the Dashboard login is refused. |
 | `GET` | `/api/factory-host` | Basic | The saved or bootstrap Factory Host address, SSH user, port, key hint, confirmed fingerprint list, and timestamps; never the private key. |
-| `GET` | `/api/factory-host/candidate` | Basic | Load an explicit candidate from the Project Store; returns host, SSH user, port, source, a masked key hint, and key availability, never the key. |
+| `GET` | `/api/factory-host/candidate` | Basic | Load an explicit candidate from the saved environment; returns host, SSH user, port, source, a masked key hint, and key availability, never the key. |
 | `POST` | `/api/factory-host/probe` | Basic | Fetch the host's public keys and SHA256 fingerprints with `ssh-keyscan` without trusting or storing them. |
-| `POST` | `/api/factory-host/activate` | Basic | Rescan and require the confirmed fingerprints, test one strict SSH command with the candidate key or the explicit Project Store candidate key, then store the connection and merge it into the Deployment Backend's active snapshot. A failure keeps the previous connection. |
+| `POST` | `/api/factory-host/activate` | Basic | Rescan and require the confirmed fingerprints, test one strict SSH command with the candidate key or the explicit saved-environment candidate key, then store the connection and merge it into the Deployment Backend's active snapshot. A failure keeps the previous connection. |
 | `POST` | `/api/factory-host/test` | Basic | Test the saved connection without changing it. |
 | `GET` | `/api/host-config/modal-profiles` | Basic | List the stored Modal Profiles and the default one, with masked token hints only; the token secret is never returned. |
 | `POST` | `/api/host-config/modal-profiles` | Basic | Add a Modal Profile from a name, token ID, token secret, and optional environment, after Modal confirms the token without spend; nothing is stored when it does not. |

@@ -91,8 +91,7 @@ On a Factory Host (and a Local Factory, `FACTORY_BACKEND_LOCAL=1`) the Factory B
 | `AGE_PRIVATE_KEY` | Age private key for repository vault decryption; on the Factory Host a one-time seed of the **Configuration store** Connection. Delivered only to factory-repository sandboxes (ADR 0208). `SOPS_AGE_KEY` is a host resolver fallback, as is `~/.config/sops/age/keys.txt` in vault helpers |
 | `STAGING_AGE_PRIVATE_KEY` | Staging Key for `staging.env`; delivered only to factory-repository sandboxes. On the Factory Host its value is read from Host Configuration setting `staging_age_private_key`. |
 | `AGE_RECIPIENT`, `SOPS_AGE_RECIPIENT` | Optional Age public recipient key (`age1...`) for `push-repo-env` when `--recipient` is not passed; if unset, derived automatically from `AGE_PRIVATE_KEY` / the saved Configuration store key. Every Development Sandbox also receives the derived recipient as `AGE_RECIPIENT` at launch (ADR 0208). These overrides do not apply to `staging.env`, whose recipient is derived only from the Staging Key. |
-| `APP_TEMPLATE_REPOSITORY` | Optional `owner/repository` override for `distribution.repository` in `app-template/features.json` (used when testing unreleased package tarballs from a fork instead of the distribution repository) |
-| `DEFAULT_GIT_NAME`, `DEFAULT_GIT_EMAIL` | Fallback sandbox Git authorship; repository-specific authorship comes from `env/<repo>/git.env` in the Project Store. One-time seed of the Host Configuration store on the Factory Host |
+| `DEFAULT_GIT_NAME`, `DEFAULT_GIT_EMAIL` | Fallback sandbox Git authorship; repository-specific authorship comes from `env/<repo>/git.env` in the repository environment records. One-time seed of the Host Configuration store on the Factory Host |
 | `DEFAULT_TIMEZONE`, `TZ` | Timezone; local CLI resolution prefers file values, then host values, then `Asia/Kolkata`; repository vault `TZ` can override the sandbox's selected timezone. On the Factory Host `DEFAULT_TIMEZONE` is a one-time seed of the Host Configuration store, and with nothing saved sandboxes use `UTC` |
 | `MODAL_SANDBOX_ENDPOINT_URL` | Contributor CLI override for the Factory Backend endpoint (default `https://api.<APPS_BASE_DOMAIN>` on a Factory Host) used by `--remote` and by local CLI launches that lease Codex or Claude Sign-ins (e.g. `https://api.apps.example.com`); `--endpoint-url` takes precedence |
 | `SANDBOX_DASHBOARD_UPSTREAM` | Optional Caddy upstream `host:port` for Factory Backend HTTP/CLI routes (`factory-backend:8000` default on `dbhost-network`); the Dashboard BFF origin and the host API's Factory Backend route follow it |
@@ -122,16 +121,16 @@ The `codexprofile status` and `claudeprofile status` utilities report the attach
 
 Runtime entries in this table are for contributor direct launches and import-once migration of an existing Factory. They are not required in the Bootstrap Configuration. New Factory Hosts configure them in the dashboard.
 
-## Development Sandbox Project Record access
+## Development Sandbox repository environment record access
 
 A Development Sandbox never receives `WEB_UI_USERNAME` or `WEB_UI_PASSWORD`. At launch the launcher issues one revocable credential for the sandbox. It always carries the `agent-feedback` action for the Agent Feedback API that files GitHub issues, and a repository launch also carries `project-records` for its target repository:
 
 | Variable | Purpose |
 | :--- | :--- |
-| `FACTORY_API_URL` | Factory Backend origin used for Project Record reads and writes and the Agent Feedback API |
-| `FACTORY_API_TOKEN` | `<id>.<secret>` credential. It always carries `agent-feedback` (Agent Feedback API issue filing); a repository launch also carries `project-records`, which authorizes only `projects/<repository>/` and `env/<repository>/` under `/api/project-records` |
+| `FACTORY_API_URL` | Factory Backend origin used for repository environment record reads and writes and the Agent Feedback API |
+| `FACTORY_API_TOKEN` | `<id>.<secret>` credential. It always carries `agent-feedback` (Agent Feedback API issue filing); a repository launch also carries `project-records`, which authorizes only `env/<repository>/` under `/api/project-records`; removed `projects/` rows are refused |
 
-The operator issues or revokes these credentials with `POST /api/sandbox-credentials` and `DELETE /api/sandbox-credentials/{credential_id}` using the Dashboard login. A missing or revoked credential leaves the Project Record CLI unavailable; it never falls back to the Dashboard password.
+The operator issues or revokes these credentials with `POST /api/sandbox-credentials` and `DELETE /api/sandbox-credentials/{credential_id}` using the Dashboard login. A missing or revoked credential leaves the repository environment record CLI unavailable; it never falls back to the Dashboard password.
 
 ## Migration from the old environment
 
@@ -210,7 +209,7 @@ Lookup rules differ between loading factory credentials and sending values to a 
 | Deployment Backend bootstrap | `modal-sandbox infra deployment-backend bootstrap` installs an independent host Compose project; `modal-sandbox deployment refresh-config --env-file .env` explicitly creates and activates an immutable configuration snapshot |
 | Child sandbox with root `.env` | Inject that file's values; an explicit exclusion filter omits host/state keys such as `CODEX_STATUS_SECRET`, `CLAUDE_STATUS_SECRET`, `FACTORY_BACKEND_LOCAL`, `FACTORY_STATE_*`, and `SANDBOX_CONTROL_PLANE_URL` |
 | Child sandbox without root `.env` | Forward selected GitHub, Cloudflare, SSH, provider, Age, Modal, dashboard, and Resource Plane environment keys listed in `sandboxes/sandbox/launcher.py` (and `_launcher_secrets.py`) |
-| Repository vault | Fetch and decrypt `env/<repo>/env.map` and mapped files from the Project Store, then add the repository bundle and Git identity |
+| Repository vault | Fetch and decrypt `env/<repo>/env.map` and mapped files from the repository environment records, then add the repository bundle and Git identity |
 
 The Factory Backend's host fallback list also includes Codex/Claude Sign-in and status settings and the remote endpoint URL. The child launcher has a separate fallback list, so these lists must not be treated as interchangeable. An explicit allowlist restricts ambient host fallbacks; it does not restrict all keys in a factory `.env`.
 

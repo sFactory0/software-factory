@@ -1,4 +1,4 @@
-"""Readers and writers in store mode: the Project Store routes env paths to the Secrets Store (ADR 0241)."""
+"""Readers and writers in store mode: the repository environment record store routes env paths to the Secrets Store (ADR 0241)."""
 
 from __future__ import annotations
 
@@ -11,7 +11,7 @@ from pyrage import x25519
 from sandbox import secrets_store
 from sandbox.secrets_store import _client as _client_module
 from sandbox.factory_db import FactoryDatabase
-from sandbox.projects._record_store import ProjectRecordStore
+from sandbox.environment_records._record_store import ProjectRecordStore
 from sandbox.secrets_store._records import RecordError
 
 
@@ -75,7 +75,10 @@ def test_env_deletes_are_refused_in_store_mode(store_on, project_store) -> None:
 
 
 def test_other_project_records_never_leave_factory_db(store_on, project_store) -> None:
-    assert project_store.read("projects/app/features.yml") is None
+    with pytest.raises(ValueError):
+        project_store.read("projects/app/features.yml")
+    with pytest.raises(ValueError):
+        project_store.write("projects/app/features.yml", b"x", "message")
     assert store_on.writes == []
 
 
@@ -121,19 +124,6 @@ def test_the_staging_writer_sends_plain_text_in_store_mode(store_on) -> None:
     write_staging_env(Store(), "app", {"S": "2"}, expected_sha=None, encrypt=lambda _: pytest.fail("no encryption"))
 
     assert sent == [("env/app/staging.env", b"S=2\n")]
-
-
-def test_the_projects_panel_names_come_from_plain_text_in_store_mode(store_on) -> None:
-    from sandbox.projects._environments import _display_names
-
-    class Stored:
-        content = b"TOKEN=x\nREGION=eu\n"
-
-    class Store:
-        def read(self, path):
-            return Stored()
-
-    assert _display_names("app", "default.env", Store()) == ["REGION", "TOKEN"]
 
 
 def test_the_retired_staging_key_migration_refuses_in_store_mode(store_on) -> None:

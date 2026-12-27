@@ -159,7 +159,6 @@ function ShellFrame({ children, externalLinks = [] }: DashboardShellProps) {
   const navItems = [
     { href: "/quotas", label: "Quotas", count: null, Icon: Gauge, id: "nav-tab-quotas" },
     { href: "/usage", label: "Usage", count: null, Icon: TrendingUp, id: "nav-tab-usage" },
-    { href: "/projects", label: "Projects", count: null, Icon: Layers, id: "nav-tab-projects" },
     {
       href: "/sandboxes",
       label: "Sandboxes",

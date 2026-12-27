@@ -1,4 +1,4 @@
-"""One-time import of Project Store environment files into the Secrets Store (ADR 0182 -> ADR 0241).
+"""One-time import of repository environment record store environment files into the Secrets Store (ADR 0182 -> ADR 0241).
 
 Legacy paths are `env/<repo>/<file>` in factory.db. Their repository names are bare, so every file is
 placed under the factory's one GitHub organization (ADR 0219). A file is decrypted with whichever legacy
@@ -53,7 +53,7 @@ def legacy_target(path: str, owner: str) -> tuple[str, str, str]:
     return repository, kind_for_legacy_name(name), name
 
 
-# A legacy decryptor opens one Project Store file: it receives the file's name and its stored bytes, and
+# A legacy decryptor opens one repository environment record store file: it receives the file's name and its stored bytes, and
 # returns the plain text, or None when no legacy key opens it. The factory stores SOPS documents, so the
 # command-line migration supplies a SOPS-backed decryptor; tests supply an age-backed one.
 LegacyDecrypt = Callable[[str, bytes], bytes | None]

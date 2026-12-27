@@ -26,10 +26,7 @@ export interface ModelCatalogState {
   models: ModelChoice[];
 }
 
-/**
- * The model picker's catalog from `/api/models`. The Builder and the Projects integration launcher
- * read the same list, so the dashboard loads it once and hands it to both.
- */
+/** The model picker's catalog from `/api/models`. */
 export interface ModelCatalog extends Observable<ModelCatalogState> {
   /**
    * Fetch the catalog and publish it. Resolves the models loaded, or null when the response holds

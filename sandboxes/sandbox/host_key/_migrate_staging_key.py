@@ -1,4 +1,4 @@
-"""Migrate existing Project Store ``staging.env`` files to the Staging Key."""
+"""Migrate existing repository environment record store ``staging.env`` files to the Staging Key."""
 
 from __future__ import annotations
 
@@ -9,7 +9,7 @@ from typing import Any, Callable
 
 from sandbox.config_store import CentralConfigStore
 from sandbox import env_store
-from sandbox.projects._sandbox_guard import inside_sandbox
+from sandbox.environment_records._sandbox_guard import inside_sandbox
 from sandbox.staging_env import (
     STAGING_ENV_NAME,
     StagingEnvConflict,
@@ -138,10 +138,10 @@ def _run_main(argv: list[str], **deps: Any) -> int:
     store = deps.pop("store", None)
     if store is None:
         try:
-            from sandbox.projects._remote_store import open_project_record_store
+            from sandbox.environment_records._remote_store import open_project_record_store
 
             store = open_project_record_store()
         except Exception as exc:  # noqa: BLE001 - store setup errors may include private response text
-            print(f"Project Store could not be opened ({type(exc).__name__}).", file=sys.stderr)
+            print(f"repository environment record store could not be opened ({type(exc).__name__}).", file=sys.stderr)
             return 1
     return run_migration(store=store, old_key=old_key, staging_key=staging_key, apply=args.apply, **deps)

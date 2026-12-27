@@ -1,6 +1,5 @@
 # Local PostgreSQL for the Local Environment, at the Resource Plane's major
-# version (16). Factory-owned: synced into the project by `modal-sandbox projects
-# sync`, never edited by hand (ADR 0137).
+# version (16). Project-owned starter file.
 #
 #   docker compose -f docker-compose.db.yml up -d --wait
 #

@@ -1,4 +1,4 @@
-"""List Project Store files grouped by repository under ``env/``."""
+"""List repository environment record store files grouped by repository under ``env/``."""
 
 from __future__ import annotations
 
@@ -15,5 +15,5 @@ def store_repositories(store: CentralConfigStore) -> dict[str, list[str]]:
             if len(parts) >= 3 and parts[0] == "env" and entry.get("type") == "blob":
                 repositories.setdefault(parts[1], set()).add("/".join(parts[2:]))
     except Exception as exc:  # noqa: BLE001 - API errors can contain file content
-        raise RuntimeError(f"Project Store could not be inspected ({type(exc).__name__}).") from None
+        raise RuntimeError(f"repository environment record store could not be inspected ({type(exc).__name__}).") from None
     return {repo: sorted(files) for repo, files in sorted(repositories.items())}

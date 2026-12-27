@@ -49,7 +49,7 @@ def test_unreadable_root_env_is_absent_for_dotenv_and_factory_configuration(unre
 
 def test_unreadable_root_env_is_absent_for_project_environment_launcher_and_secrets(unreadable_root, monkeypatch, tmp_path):
     from sandbox import _launcher_secrets, launcher
-    from sandbox.projects import _remote_store
+    from sandbox.environment_records import _remote_store
     from sandbox import config
 
     monkeypatch.setattr(config, "__file__", str(tmp_path / "checkout" / "sandboxes" / "sandbox" / "config.py"))
@@ -63,15 +63,6 @@ def test_unreadable_root_env_is_absent_for_project_environment_launcher_and_secr
     monkeypatch.setattr("modal.Secret.from_dict", lambda raw: raw)
     secrets = _launcher_secrets.build_sandbox_secrets(Path("/root/.env"))
     assert isinstance(secrets.env, dict)
-
-
-def test_unreadable_root_instruction_bundle_falls_through_to_checkout(unreadable_root):
-    from sandbox.projects import _instructions
-
-    status = _instructions.read_instruction_status()
-
-    assert status.state == "compatible" and status.revision in _instructions.SUPPORTED_CONTRACTS
-    assert Path(status.source) == REPO_ROOT / "sandboxes" / "shared" / "skills" / "contract.json"
 
 
 def test_unreadable_root_script_dirs_are_absent_for_image_path_resolution(unreadable_root, tmp_path):

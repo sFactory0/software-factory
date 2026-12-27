@@ -70,9 +70,10 @@ class TestSkillsAllowlistAndParity(unittest.TestCase):
         self.assertIn("name: create-project", text)
         self.assertIn("create-app --help", text)
         self.assertIn("Recommend, then confirm", text)
-        self.assertIn("SIGNUP_OPEN=true", text)
-        self.assertIn("--no-signup-open", text)
+        self.assertIn("project-owned", text)
         self.assertNotIn("--cloud", text)
+        for removed in ("projects status", "projects provision", "--provision-db", "adopt-project", "Feature Version"):
+            self.assertNotIn(removed, text)
 
     def test_scaffold_copies_only_allowlisted_skills_and_filters_lockfile(self):
         with tempfile.TemporaryDirectory() as td:

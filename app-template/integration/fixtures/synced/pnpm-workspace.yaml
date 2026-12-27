@@ -1,3 +1,0 @@
-# The project's own workspace file, as it was before the factory's was synced in.
-packages:
-  - 'apps/*'

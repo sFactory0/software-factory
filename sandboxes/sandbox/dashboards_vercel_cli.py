@@ -8,7 +8,7 @@ import re
 from pathlib import Path
 import tempfile
 
-from sandbox.vercel import VercelDashboardsService, VercelHostingStore, VercelService, VercelStore
+from sandbox.vercel import VercelDashboardsService, VercelService, VercelStore
 from sandbox.vercel._dashboards import project_ids
 from sandbox.vercel._markers import ALL_DASHBOARD_KINDS
 
@@ -55,7 +55,6 @@ def _services():
     from sandbox.apps._sqlite import resolve_cli_db_path
     from sandbox.apps._store import FactoryStateStore
     from sandbox.config import parse_env_file, resolve_factory_root
-    from sandbox.projects._record_store import default_project_record_store
     from sandbox.provider_snapshots import ProviderSnapshotStore
 
     root = resolve_factory_root()
@@ -63,7 +62,7 @@ def _services():
     env = {**dotenv, **__import__("os").environ}
     database = FactoryStateStore(db_path=resolve_cli_db_path()).database
     store = VercelStore(database)
-    service = VercelService(store, VercelHostingStore(default_project_record_store()))
+    service = VercelService(store)
     dashboards = VercelDashboardsService(
         ProviderSnapshotStore(database),
         lambda: store.connection(),

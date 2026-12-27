@@ -154,26 +154,16 @@ _Avoid_: Lock (unqualified), Factory lock, Session lease, Deployment lock (for t
 The list at the top of the first-run Setup page showing which Connections and settings are still missing and which Factory Dashboard features each one blocks. It never prevents the dashboard itself from loading.
 
 **Factory State Store**:
-The Factory Host's `factory.db`, owned through `FactoryStateStore` and `FactoryDatabase`, holding Factory Apps and Launch Requests, Sign-ins and their Sign-in Leases, the Project Store, and the Factory Config Store. A Local Factory keeps its own copy in its data directory.
+The Factory Host's `factory.db`, owned through `FactoryStateStore` and `FactoryDatabase`, holding Factory Apps and Launch Requests, Sign-ins and their Sign-in Leases, repository environment records, and the Factory Config Store. A Local Factory keeps its own copy in its data directory.
 _Avoid_: Factory store (unqualified), state volume
 
 ### Applications and workspaces
 
 **App Template**:
-The factory's canonical starter blueprint for new web applications with optional mobile support. It is built from separately versioned Factory Features that a project can adopt individually.
-
-**App Template Release**:
-An immutable, explicitly versioned edition of the App Template, identified independently of a generated application's version.
-
-**Factory-Owned Code**:
-The code that provides a Factory Feature, identical in every Factory Project that has adopted the same Feature Version. It is changed only through the App Template and reaches projects by upgrade; a project never edits it. The project owns only its own logic.
-
-**Feature Version**:
-The `major.minor.patch` identifying which contract of a Factory Feature a Factory Project has integrated. It changes only when that feature's code or contract changes, so it is independent of the App Template Release. Application-specific changes may coexist with it.
-_Avoid_: Applied Template Baseline (a single version for the whole App Template)
+The factory's canonical starter blueprint for new web applications with optional mobile support. `create-app` copies the selected source, glue, compose, Dockerfile, workspace and skill files from it into a generated project as ordinary project-owned files.
 
 **App Scaffolder**:
-The factory tool for creating an application workspace from the App Template.
+The factory tool for creating a new application repository from the App Template. It writes every selected file as ordinary project-owned source.
 _Avoid_: Create-base-app, bootstrap script
 
 **Target Repository**:
@@ -184,54 +174,19 @@ The repository preselected in the Launch Sandbox form and new Issue Drafts until
 _Avoid_: Default Target Repository, Home repository
 
 **Factory Project**:
-A repository registered through Project Adoption, or created by the App Scaffolder. Registration brings its factory records and environments into the Project Store and makes it independent of any Builder Workspace or Resource Plane Project. The repository itself carries no factory marker or declaration file; what the factory knows about it lives in the Project Store.
+A repository generated from the App Template or otherwise worked on with the factory's tools. Its repository files are project-owned; its repository environment records live on the Factory Host.
 _Avoid_: Unqualified project
 
-**Project Store**:
-The Factory Host's private record of each Factory Project's registration, Project Feature Manifest and Comparison Reports, kept in `factory.db`. Repository environments moved to the Secrets Store (ADR 0241) and are not held here.
-_Avoid_: Project cache, project database, config store
-
-**Project Adoption Workflow**:
-The seven steps the Projects page and the guided `adopt-project` skill follow to adopt a Factory Project: Connect, Detect, Compare, Confirm, Provision, Integrate, and Verify.
-_Avoid_: Onboarding flow, wizard
-
-**Guided Project Adoption**:
-The `adopt-project` skill's in-sandbox mode that asks the operator for the repository, features, and sign-up choice and executes the same Project API actions as the Projects page. Integration-only mode is its dashboard-launched counterpart.
-_Avoid_: Skill mode, CLI mode, manual connect
-
-**Project Adoption**:
-Registering a selected existing repository as a Factory Project and integrating its Factory Features through the seven-step Project Adoption Workflow. Existing repositories remain outside the factory until individually adopted; a repository the App Scaffolder creates enters it already registered.
-_Avoid_: Onboarding, Project Connection, connecting (which is only the first step)
-
-**Factory Feature**:
-A capability supplied by Software Factory whose required code and configuration have been integrated and verified in a Factory Project, such as the web application, authentication, a database, or object storage. Each has its own Feature Version, and a Factory Project records only the ones it has adopted. Its implementation is independent of temporary changes in live resource availability.
-
-**Project Feature Manifest**:
-The inventory of Factory Features implemented in a Factory Project. It records implemented capabilities rather than desired changes or application-specific product features.
-
-**Inventory Retry Receipt**:
-A retained record of a pending Project Feature Manifest update after successful implementation. It supports completing the inventory update without repeating the implementation or provisioning.
-
-**Implementation Comparison**:
-The step of Project Adoption, before the operator confirms which Factory Features to adopt, that checks a Factory Project's own implementation of each area the factory owns against the factory's and records, for each, whether the two are the same, one is better, or they differ equally, and why. It shows what adoption would replace at a loss and what the factory could absorb. It produces a Comparison Report.
-_Avoid_: Feature Comparison
-
-**Comparison Report**:
-The private record of one Implementation Comparison: for each area of what the factory owns that has a counterpart in the project, whether the two are the same, one is better, or they differ equally, and why. It is kept in the Project Store and never published.
-
-**Project Absorption**:
-The factory adapting something it owns to a better practice (an idea, architecture or convention) found in a connected Factory Project. The practice flows from the project to the factory, is re-implemented in the factory's own code and words, never copied from the project, and then reaches every Factory Project by upgrade.
-_Avoid_: Absorption, Learning, merge, port, import, absorbing a project, importing project code
-
-**Project Absorption Proposal**:
-The anonymized, operator-approved public statement proposing one Project Absorption, written only in the factory's own terms with no project name and no project code.
+**Repository Environment Records**:
+The Factory Host's private records under `env/<repo>/` in `factory.db`, holding a repository's `default.env`, `env.map`, `staging.env` and authored Git identity (ADR 0182, ADR 0241). They are separate from any project repository and retired feature, comparison, adoption and per-app Vercel rows are never read or written.
+_Avoid_: Project Store (the retired term), project cache, project database, config store
 
 **Builder Workspace**:
 Retired (ADR 0239). Its record stays inert in the `apps` table, and the Factory Dashboard neither creates nor shows it. A running one is settled before the upgrade by `modal-sandbox state settle-builder-workspaces`, which leaves the Target Repository, its worktree, and every other conversation in the sandbox untouched. Existing UI and API terminology calls it a Factory App.
 _Avoid_: Factory App (except existing UI/API names), Builder project, prompt project
 
 **Scratch Workspace**:
-A retired Builder Workspace (ADR 0239) created without a Target Repository, from the Next.js starter. It starts without a database and is not a Factory Project until it adopts a Target Repository.
+A retired Builder Workspace (ADR 0239) created without a Target Repository, from the Next.js starter. It starts without a database and is never enrolled as a project.
 _Avoid_: Scratch app (except existing code and UI names), blank workspace
 
 **Resource Plane Project**:
@@ -246,7 +201,7 @@ _Avoid_: Unqualified project
 An application deployed to the Factory Host and exposed through the Host Ingress Proxy. Its deployment identity and lifetime are independent of Builder Workspaces and Development Sandboxes.
 
 **Staging Environment**:
-A Factory Project's Hosted App on the Factory Host together with the Resource Plane resources it uses. It is the project's hosted environment when the project does not use Vercel Hosting. A project uses either a Staging Environment or Vercel Hosting.
+A Factory Project's Hosted App on the Factory Host together with the Resource Plane resources it uses.
 _Avoid_: production environment
 
 **Host API origin**:
@@ -269,33 +224,30 @@ _Avoid_: Browser session (unqualified), sandbox login, automation run
 A durable Factory SQLite record of one exact GitHub or Vercel dataset scope, holding the last successful payload and refresh time plus the latest attempt error. Reads never contact the provider; only an explicit Refresh replaces the payload, and a failure keeps the previous one.
 _Avoid_: cache entry, live data
 
-**Vercel Hosting**:
-A Factory Project's web app deployed to Vercel on request, instead of to a Staging Environment on the Factory Host. The Factory Dashboard shows its Vercel URL, deployment status, and deployed commit; commits, pull requests, and merges start no Vercel build. It is not the Preview Factory, the Production Factory, or the Factory Dashboard's own URL.
-_Avoid_: production environment, Factory Host production, Vercel deploy
+**Vercel Connection**:
+The single Vercel account sign-in stored on the Factory Host for deploying the factory's own Factory Dashboard, Deployment Dashboard and Factory Docs releases. It is managed in Factory Settings → Connections.
+_Avoid_: Per-app Vercel hosting, project Vercel link
 
 **Local Environment**:
 Where a Factory Project runs against locally run database and object-storage services on the operator's machine or a VM Sandbox, rather than against the Resource Plane.
 _Avoid_: Local Factory (the Factory Dashboard and Factory Backend on an operator's machine)
 
 **Staging Credentials**:
-The connection details for a Factory Project's Resource Plane resources, consumed only by its Staging Environment. They are not delivered to Development Sandboxes unless an operator explicitly pulls them, and a Local Environment never uses them.
+The connection details for a Factory Project's Resource Plane resources, consumed only by its Staging Environment. They are kept in repository environment records as `staging.env`, not delivered to Development Sandboxes unless an operator explicitly pulls them, and a Local Environment never uses them.
 
 **Staging Key**:
 Retired by ADR 0241, which encrypts `staging.env` under the Secrets Store key. Until the cutover, it is the age key that encrypts and decrypts a Factory Project's `staging.env`, held only by the Factory Host and factory-repository sandboxes (ADR 0154).
 
 **Resource Provisioning**:
-Creating the Resource Plane resources a Factory Project needs and recording their Staging Credentials, the only way those credentials are recorded. It happens only for resources the operator has approved.
+Creating the Resource Plane resources a project needs through `create-db` and `create-s3`, which print their connection details. The factory does not create resources on a project's behalf or store them automatically.
 _Avoid_: unqualified provisioning, creating a database or bucket by hand and copying its credentials into an environment file
 
 **Portable Core**:
-The files a Factory Project carries so that anyone can build, test and run it without Software Factory: its build and run files in standard formats and conventional names under a Factory-owned header, its documented environment variables, and its lockfile.
-_Avoid_: Payload (how the files are delivered, not what they are for)
+The files a project carries so that anyone can build, test and run it without Software Factory: its ordinary project-owned build and run files in standard formats and conventional names, its documented environment variables, and its lockfile.
+_Avoid_: Payload (how files used to be delivered, not what they are for)
 
 **Host Overlay**:
 The compose file that `deploy-app` adds at deploy time for what only the Factory Host needs, such as its network, the Resource Plane certificate mount and routing. It is never committed to a Factory Project.
-
-**Clean-Room Run**:
-A check that runs a Factory Project from a fresh checkout, with no factory credential and a throwaway database, using only its Portable Core. A project that fails it is not recorded as verified. Frozen since 2026-12-09 (the amendment to ADR 0144): `projects verify` does not run it and reports the step as skipped.
 
 **Launch Request**:
 A tracked provisioning attempt to create or relaunch a Builder Workspace. Reconnecting to an already running Builder Workspace does not create a Launch Request.
@@ -639,7 +591,7 @@ _Avoid_: Secrets Backend, secrets console
 
 **Secrets Store**:
 The Core Secrets Stack's own SQLite file on the Factory Host, holding each repository's env files, mapped files, `env.map`, prompts and scripts as age ciphertext (ADR 0241).
-_Avoid_: Project Store, secrets database, vault
+_Avoid_: Project Store (the retired term), secrets database, vault
 
 **Secrets Store API**:
 The host-side service that owns the Secrets Store and the private key file. It performs encryption, reveal, rotation and backup for the Secrets Dashboard, and serves launch bundles to the Factory Backend. It has no UI (ADR 0241).
@@ -662,7 +614,7 @@ The deployment-time configuration (the root `.env` file): the dashboard login, A
 _Avoid_: Factory Environment Configuration, environment configuration
 
 **Factory Test User**:
-The one global, local-only identity (an email, a name, and a write-only password) that every connected Factory Project's local app signs in with. It is held in Host Configuration and edited under Factory Settings → Workspace, it is off by default and never exists in a Staging Environment or production, and it carries identity only; project roles stay project-owned (ADR 0234).
+The one global, local-only identity (an email, a name, and a write-only password) that every project's local app signs in with. It is held in Host Configuration and edited under Factory Settings → Workspace, it is off by default and never exists in a Staging Environment or production, and it carries identity only; project roles stay project-owned (ADR 0234).
 _Avoid_: test account, seed user, default login
 
 **Factory Test User Provisioning**:
@@ -702,11 +654,11 @@ A separate, passphrase-encrypted file that moves Connections and the Antigravity
 _Avoid_: Credentials export, secrets backup
 
 **Central Config Store**:
-The private GitHub `config` repository. It keeps the Host Ingress Proxy backup and the pre-migration archive. Raw Notes and the Pinned Host Key moved to the Factory Config Store (ADR 0211), and project environments live in the Project Store.
+The private GitHub `config` repository. It keeps the Host Ingress Proxy backup and the pre-migration archive. Raw Notes and the Pinned Host Key moved to the Factory Config Store (ADR 0211), and repository environment records live on the Factory Host.
 _Avoid_: Central secrets repo, env-store, caddy-store, project store
 
 **Factory Config Store**:
-The Factory Host's record of Raw Notes (`raw/`) and the Pinned Host Key (`factory-host/known_hosts`), kept in `factory.db` with the same path and compare-and-swap contract as the Project Store (ADR 0211). The Scratchpad and the CLI read these records from the Factory Host; nothing reads them from GitHub after the one-time import.
+The Factory Host's record of Raw Notes (`raw/`) and the Pinned Host Key (`factory-host/known_hosts`), kept in `factory.db` with the same path and compare-and-swap contract as Repository Environment Records (ADR 0211). The Scratchpad and the CLI read these records from the Factory Host; nothing reads them from GitHub after the one-time import.
 _Avoid_: Central Config Store (for these records), config repo, config store
 
 **Pinned Host Key**:
@@ -717,7 +669,7 @@ _Avoid_: trusted key, accepted host key, known host
 A repository-specific mapping from stored environment files to their destination paths in an application workspace.
 
 **Repository Environment Cache**:
-A local, decrypted copy of a Target Repository's environment files and their destination mappings, shared by its Git worktrees. It is separate from the encrypted source files in the Project Store.
+A local, decrypted copy of a Target Repository's environment files and their destination mappings, shared by its Git worktrees. It is separate from the encrypted source files in the Repository Environment Records.
 _Avoid_: Repository Vault Cache
 
 **In-Repo Secrets Directory**:
