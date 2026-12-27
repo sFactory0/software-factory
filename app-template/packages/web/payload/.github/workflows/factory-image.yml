@@ -1,5 +1,5 @@
-# Factory-owned (ADR 0137, ADR 0177): installed by `modal-sandbox projects sync`.
-name: Factory Hosted App image
+# Project-owned starter workflow: builds and publishes the Hosted App image.
+name: Hosted App image
 
 on:
   push:

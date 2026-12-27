@@ -1,4 +1,4 @@
-"""Project Store (env/) push and secret encryption package.
+"""repository environment record store (env/) push and secret encryption package.
 
 Handles encrypting local environment secrets with SOPS using recipient Age keys,
 writing encrypted payloads to `factory.db` under env/<repo>/, and managing the

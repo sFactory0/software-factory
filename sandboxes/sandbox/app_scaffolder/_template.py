@@ -5,24 +5,20 @@ from __future__ import annotations
 import json
 import os
 import re
+import shutil
 import subprocess
 from pathlib import Path
 from typing import Any
 
 from sandbox.app_scaffolder._contracts import AppScaffoldRequest, AppScaffoldResult
-from sandbox.app_scaffolder._features import (
-    package_dependencies,
-    select_features,
-    write_local_payload,
-)
-from sandbox.app_scaffolder._install import InstallOutcome, install_and_sync
+from sandbox.app_scaffolder._install import InstallOutcome, install_dependencies
 from sandbox.app_scaffolder._project_agents import write_project_agents
 from sandbox.app_scaffolder._project_readme import write_project_readme
-from sandbox.app_scaffolder._release import inspect_template_release
 from sandbox.app_scaffolder._web import (
     apply_mobile_packages,
     apply_root_package_tokens,
     apply_web_app,
+    write_payload_files,
 )
 from sandbox.app_scaffolder._workspace import (
     copy_tree,
@@ -32,6 +28,7 @@ from sandbox.app_scaffolder._workspace import (
 from sandbox.config import resolve_factory_root
 
 DEFAULT_SANDBOX_TEMPLATE_DIR = Path("/opt/app-template")
+_STARTER_PACKAGES = ("web", "styling", "db", "auth")
 
 
 def sanitize_identifiers(project_name: str) -> tuple[str, str, str]:
@@ -109,17 +106,53 @@ def load_skills_manifest(template_dir: Path) -> dict[str, Any]:
     return data
 
 
+def _copy_starter_package(template_dir: Path, project_dir: Path, name: str) -> None:
+    """Copy one blueprint source package into the project as an editable local workspace module."""
+    source = template_dir / "packages" / name
+    destination = project_dir / "packages" / name
+    copy_tree(source / "src", destination / "src")
+    if (source / "migrations").is_dir():
+        copy_tree(source / "migrations", destination / "migrations")
+    for file_name in ("tsconfig.json", "tsconfig.build.json"):
+        if (source / file_name).is_file():
+            destination.mkdir(parents=True, exist_ok=True)
+            shutil.copy2(source / file_name, destination / file_name)
+    if (source / "README.md").is_file():
+        destination.mkdir(parents=True, exist_ok=True)
+        shutil.copy2(source / "README.md", destination / "README.md")
+    manifest = json.loads((source / "package.json").read_text(encoding="utf-8"))
+    manifest["name"] = f"@repo/{name}"
+    manifest["version"] = "0.1.0"
+    manifest["private"] = True
+    manifest.pop("files", None)
+    manifest.pop("repository", None)
+    manifest["scripts"] = {
+        key: value for key, value in manifest.get("scripts", {}).items()
+        if key in ("build", "typecheck")
+    }
+    dev = manifest.get("devDependencies")
+    if isinstance(dev, dict):
+        dev.pop("vitest", None)
+    destination.mkdir(parents=True, exist_ok=True)
+    (destination / "package.json").write_text(json.dumps(manifest, indent=2) + "\n", encoding="utf-8")
+
+
+def _copy_starter_packages(template_dir: Path, project_dir: Path, *, db: bool, auth: bool) -> None:
+    selected = [name for name in _STARTER_PACKAGES if name not in ("db", "auth") or (db if name == "db" else auth)]
+    for name in selected:
+        _copy_starter_package(template_dir, project_dir, name)
+
+
 def _apply_mobile_app(
     template_dir: Path,
     project_dir: Path,
     project_name: str,
     auth: bool,
-    packages: dict[str, str],
 ) -> None:
     """Copies apps/mobile, parameterizes app.json identifiers, and applies optional auth overlay."""
     mobile_dir = project_dir / "apps" / "mobile"
     copy_tree(template_dir / "apps" / "mobile" / "base", mobile_dir)
-    apply_mobile_packages(project_dir, packages, auth=auth)
+    apply_mobile_packages(project_dir, auth=auth)
 
     app_json_path = mobile_dir / "app.json"
     if app_json_path.is_file():
@@ -135,6 +168,11 @@ def _apply_mobile_app(
 
     if auth:
         copy_tree(template_dir / "apps" / "mobile" / "overlay-auth", mobile_dir)
+
+
+def _skill_names(template_dir: Path) -> list[str]:
+    manifest = load_skills_manifest(template_dir)
+    return [*manifest["skills"], *manifest.get("factorySkills", [])]
 
 
 def _apply_skills_bundle(template_dir: Path, project_dir: Path, skills_source_dir: Path) -> None:
@@ -189,23 +227,10 @@ def _apply_skills_bundle(template_dir: Path, project_dir: Path, skills_source_di
 
 
 def scaffold_app(req: AppScaffoldRequest) -> AppScaffoldResult:
-    """Materializes the App Template into req.project_dir according to selected options.
-
-    The starter pages and glue files are written once from the template. Everything Factory-Owned arrives as
-    release-tarball dependencies under `@repo/*` (ADR 0141), so there is nothing else to copy: the payload files
-    come from the template's own packages until `pnpm install` makes the installed packages available to `sync`.
-    """
-    from sandbox.projects._registry import load_registry
-
+    """Materializes the App Template into req.project_dir as ordinary project-owned files."""
+    if req.auth and not req.db:
+        raise ValueError("--auth requires --db: authentication persists to the database (ADR 0139).")
     template_dir = resolve_app_template_dir(req.template_dir)
-    staged_template = template_dir.resolve() == DEFAULT_SANDBOX_TEMPLATE_DIR.resolve()
-    template_release, template_release_error = inspect_template_release(
-        template_dir,
-        allow_staged_attestation=staged_template,
-    )
-    registry = load_registry(template_dir)
-    adopted = select_features(registry, db=req.db, auth=req.auth, mobile_app=req.mobile_app, skills=req.skills)
-    packages = package_dependencies(registry, adopted)
     skills_source_dir = resolve_skills_source_dir(template_dir, req.skills_source_dir) if req.skills else None
 
     project_dir = req.project_dir.resolve()
@@ -214,26 +239,20 @@ def scaffold_app(req: AppScaffoldRequest) -> AppScaffoldResult:
 
     copy_tree(template_dir / "base", project_dir, merge_gitignore=reused_existing_git)
     apply_root_package_tokens(project_dir, req.project_name, req.mobile_app, req.skills)
-    write_local_payload(template_dir, project_dir, registry, adopted)
 
     copy_tree(template_dir / "apps" / "web" / "base", project_dir / "apps" / "web")
+    write_payload_files(template_dir, project_dir, db=req.db)
+    _copy_starter_packages(template_dir, project_dir, db=req.db, auth=req.auth)
     apply_web_app(
         template_dir,
         project_dir,
         app_name=sanitize_identifiers(req.project_name)[0],
-        packages=packages,
         db=req.db,
         auth=req.auth,
     )
 
     if req.mobile_app:
-        _apply_mobile_app(
-            template_dir,
-            project_dir,
-            req.project_name,
-            auth=req.auth,
-            packages=packages,
-        )
+        _apply_mobile_app(template_dir, project_dir, req.project_name, auth=req.auth)
 
     write_project_readme(
         project_dir,
@@ -248,16 +267,15 @@ def scaffold_app(req: AppScaffoldRequest) -> AppScaffoldResult:
 
     write_project_agents(
         project_dir,
-        registry,
-        adopted,
         database=req.db,
         auth=req.auth,
         mobile=req.mobile_app,
+        skills=_skill_names(template_dir) if req.skills else None,
     )
 
     outcome = InstallOutcome()
     if req.install:
-        outcome = install_and_sync(project_dir, registry)
+        outcome = install_dependencies(project_dir)
 
     git_initialized = False
     git_committed = False
@@ -288,12 +306,7 @@ def scaffold_app(req: AppScaffoldRequest) -> AppScaffoldResult:
         git_committed=git_committed,
         reused_existing_git=reused_existing_git,
         template_dir=template_dir,
-        template_release=template_release,
-        template_release_error=template_release_error,
         git_commit=head.stdout.strip() if head.returncode == 0 else None,
         git_branch=branch.stdout.strip() if branch.returncode == 0 and branch.stdout.strip() else None,
-        features=tuple(adopted),
         install_message=outcome.message,
-        install_notes=outcome.notes,
-        payload_resynced=outcome.resynced,
     )

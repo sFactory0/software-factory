@@ -18,6 +18,7 @@ export * from "./host-config";
 export * from "./github-connection";
 export * from "./factory-host";
 export * from "./modal-profiles";
+export * from "./modal-apps";
 export * from "./settings-transfer";
 export * from "./drive-backup";
 export * from "./tools-report";
@@ -25,7 +26,5 @@ export * from "./credential-health";
 export * from "./usage";
 export * from "./factory-database";
 
-export * from "./projects";
 export * from "./vercel";
-export * from "./deployment-stack";
 export * from "./timezones";

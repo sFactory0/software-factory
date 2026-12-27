@@ -1,7 +1,0 @@
-# Test-only override of the storage package's payload: join the test's network
-# instead of the project's default one. The service keeps one network, because
-# a published port stops answering once a container is attached to a second.
-networks:
-  default:
-    name: ${STORAGE_TEST_NETWORK}
-    external: true

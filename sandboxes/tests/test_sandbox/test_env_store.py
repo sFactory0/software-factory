@@ -52,7 +52,7 @@ class TestEnvStore(unittest.TestCase):
 
     def test_read_project_record_reads_the_project_store(self):
         from sandbox.config_store import StoredFile
-        from sandbox.projects import _remote_store
+        from sandbox.environment_records import _remote_store
 
         class Store:
             def read(self, path):

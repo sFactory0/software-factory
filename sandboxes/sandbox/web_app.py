@@ -80,7 +80,7 @@ def dashboard_origins() -> list[str]:
     origins = [item for item in explicit if item.startswith(("https://", "http://"))]
     base = (os.environ.get("APPS_BASE_DOMAIN") or "").strip().lower().strip(".")
     if base:
-        origins.extend(f"https://{prefix}{base}" for prefix in ("", "deploy.", "staging."))
+        origins.extend(f"https://{prefix}{base}" for prefix in ("", "staging."))
     result: list[str] = []
     for origin in origins:
         if origin and origin not in result:

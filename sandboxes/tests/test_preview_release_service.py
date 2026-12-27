@@ -173,7 +173,7 @@ class FakePreviews:
 
 def _client(previews):
     app = FastAPI()
-    app.include_router(create_router(lambda: None, None, previews=previews))
+    app.include_router(create_router(lambda: None, previews=previews))
     return TestClient(app)
 
 

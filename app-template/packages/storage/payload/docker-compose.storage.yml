@@ -1,5 +1,4 @@
-# Local object storage for the Local Environment (SeaweedFS S3). Factory-owned:
-# synced into the project by the factory, never edited by hand (ADR 0137).
+# Local object storage for the Local Environment (SeaweedFS S3). Project-owned starter file.
 #
 #   docker compose -f docker-compose.storage.yml up -d --wait
 #

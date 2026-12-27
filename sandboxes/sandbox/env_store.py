@@ -1,8 +1,8 @@
 """Factory Project environment resolver module.
 
-Retrieves and decrypts target repository environments from the Factory Project Store
+Retrieves and decrypts target repository environments from the factory repository environment record store
 (`factory.db`, `env/<repo>/`) host-side for injection into Modal sandboxes. The store
-serves age ciphertext through the Project Record API; only the key holder decrypts it.
+serves age ciphertext through the repository environment record API; only the key holder decrypts it.
 A sandbox with no age key reads its own repository's bundle from the Factory Host (ADR 0208).
 """
 
@@ -130,13 +130,13 @@ def resolve_age_key(explicit_key: str | None = None) -> str | None:
     return found.strip() if found and found.strip() else None
 
 def read_project_record(owner: str, repo: str, path: str, token: str) -> str | None:
-    """Read one environment record from the Factory Project Store (ADR 0182).
+    """Read one environment record from the factory repository environment record store (ADR 0182).
 
     ``owner``, ``repo`` and ``token`` are unused. They keep the call shape of the retired GitHub reader
     that the push and pull tooling still passes; nothing here reads GitHub.
     """
     del owner, repo, token
-    from sandbox.projects._remote_store import open_project_record_store
+    from sandbox.environment_records._remote_store import open_project_record_store
 
     stored = open_project_record_store().read(path)
     return stored.content.decode("utf-8") if stored is not None else None
@@ -229,7 +229,7 @@ def fetch_vault_env_raw(
     env_repo_name: str = DEFAULT_VAULT_REPO,
     target_filename: str = "default.env",
 ) -> str | None:
-    """Fetches and decrypts environment file text for a target repository from the Project Store.
+    """Fetches and decrypts environment file text for a target repository from the repository environment record store.
 
     Staging Credentials (``staging.env``) are refused here; ``sandbox.staging_env`` is their only reader (ADR 0136).
     """
@@ -261,7 +261,7 @@ def fetch_vault_env(
     env_repo_name: str = DEFAULT_VAULT_REPO,
     target_filename: str = "default.env",
 ) -> dict[str, str] | None:
-    """Fetches and decrypts environment variables for a target repository from the Project Store."""
+    """Fetches and decrypts environment variables for a target repository from the repository environment record store."""
     raw_text = fetch_vault_env_raw(repo_name=repo_name, org_name=org_name, gh_token=gh_token, age_key=age_key, env_repo_name=env_repo_name, target_filename=target_filename)
     return parse_env_text(raw_text) if raw_text is not None else None
 
@@ -275,7 +275,7 @@ def _reads_factory_api_bundle(age_key: str | None) -> bool:
 
 def _factory_api_bundle(repo_name: str) -> dict[str, Any] | None:
     """This sandbox's own bundle, decrypted by the Factory Host through ``GET /api/project-records/bundle``."""
-    from sandbox.projects._remote_store import open_project_record_store
+    from sandbox.environment_records._remote_store import open_project_record_store
 
     clean_repo = repo_name.strip().rstrip("/")
     bare_repo = clean_repo.split("/", 1)[1] if "/" in clean_repo else clean_repo
@@ -288,7 +288,7 @@ def fetch_vault_env_bundle(
     age_key: str | None = None,
     env_repo_name: str = DEFAULT_VAULT_REPO,
 ) -> dict[str, Any] | None:
-    """Fetches environment bundle (mapped files + manifest) for a repository from the Project Store.
+    """Fetches environment bundle (mapped files + manifest) for a repository from the repository environment record store.
 
     A sandbox with no age key takes the bundle from the Factory Host instead of decrypting it (ADR 0208).
     """
@@ -336,7 +336,7 @@ def fetch_vault_git_identity(
     age_key: str | None = None,
     env_repo_name: str = DEFAULT_VAULT_REPO,
 ) -> dict[str, str] | None:
-    """Fetches and decrypts repository-specific git authorship from env/<repo>/git.env in the Project Store.
+    """Fetches and decrypts repository-specific git authorship from env/<repo>/git.env in the repository environment record store.
 
     A sandbox with no age key takes the identity from its bundle instead (ADR 0208).
     """

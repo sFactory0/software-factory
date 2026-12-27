@@ -1,4 +1,4 @@
-"""Declared Factory Reservation scopes, their conflicts, and the scope each Deploy Kind needs (ADR 0188).
+"""Declared Factory Reservation scopes, their conflicts, and the factory a state database belongs to (ADR 0188).
 
 The Live Factory and the Staging Factory are isolated stacks on one Factory Host, so their reservations may coexist.
 The Factory Host reservation is exclusive: it conflicts with both factories because host maintenance can disrupt either.
@@ -10,7 +10,11 @@ from dataclasses import dataclass
 import os
 from pathlib import Path
 
-from sandbox.factory_instance import PREVIEW_DATA_DIR, PRODUCTION_CUTOVER_DATA_DIR, PRODUCTION_DATA_DIR
+# The stack data directories are declared here as plain strings so this module stays stdlib-only when sent to a
+# Factory Host interpreter (ADR 0247); sandbox.factory_instance imports the same constants.
+PRODUCTION_DATA_DIR = "/opt/sandbox-dashboard/.data"
+PRODUCTION_CUTOVER_DATA_DIR = "/opt/factory-production/.data"
+PREVIEW_DATA_DIR = "/opt/factory-preview/.data"
 
 # The Production Factory's factory.db, before and after its cutover (issue #765).
 LIVE_STATE_DBS = frozenset({Path(PRODUCTION_DATA_DIR) / "factory.db", Path(PRODUCTION_CUTOVER_DATA_DIR) / "factory.db"})
@@ -31,15 +35,6 @@ SCOPES: dict[str, ScopeSpec] = {
     "host": ScopeSpec("host", "Factory Host", frozenset({"live", "staging", "host"})),
 }
 
-# Deploy Kinds (ADR 0151) and the scope each one changes. Docs publish to Vercel and change no factory.
-DEPLOY_KIND_SCOPES: dict[str, str | None] = {
-    "dashboard": "live",
-    "resources": "host",
-    "docs": None,
-    "staging": "staging",
-}
-
-
 def checked_scope(name: str) -> str:
     if name not in SCOPES:
         raise ValueError(f"Unknown reservation scope {name!r}; choose from {', '.join(sorted(SCOPES))}.")
@@ -49,12 +44,6 @@ def checked_scope(name: str) -> str:
 def covers(held: str, needed: str) -> bool:
     """A Factory Host reservation covers work on either factory; otherwise the scopes must match exactly."""
     return held == needed or held == "host"
-
-
-def deploy_kind_scope(kind: str) -> str | None:
-    if kind not in DEPLOY_KIND_SCOPES:
-        raise ValueError(f"Unknown deployment kind: {kind}")
-    return DEPLOY_KIND_SCOPES[kind]
 
 
 def scope_for_factory_db(path: str | os.PathLike[str]) -> str | None:

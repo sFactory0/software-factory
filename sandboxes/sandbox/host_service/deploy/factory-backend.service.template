@@ -1,0 +1,38 @@
+# Factory Backend host service (ADR 0248). Rendered by `modal-sandbox host-service`.
+# Runs the backend from a versioned Official Release directory and venv, with its runtime
+# environment in the release's 0600 `.env` (EnvironmentFile). It binds the dbhost-network
+# bridge address because Caddy runs in a container, never loopback or every interface.
+# Boundary: this unit has no Docker socket and no systemd LoadCredential or mounted host key.
+# It runs as the service-manager default user (root, no User=) and its process owns
+# FACTORY_DATA_DIR/factory.db, which holds the Host Configuration records (host_settings/
+# host_credentials, including the saved Factory Host connection private key) and separately
+# the Provider Sign-ins tables (provider_accounts/sign_ins/sign_in_leases). Runtime
+# environment values come from that 0600 EnvironmentFile.
+[Unit]
+Description=Factory Backend host service ({{role_label}})
+Documentation=https://github.com/YoungMahesh/software-factory
+After=network-online.target docker.service
+Wants=network-online.target
+
+[Service]
+Type=simple
+WorkingDirectory={{service_dir}}/current
+EnvironmentFile={{service_dir}}/current/.env
+Environment=PYTHONPATH={{service_dir}}/current/sandboxes:{{service_dir}}/current
+# One worker: WAL SQLite transitions and maintenance admission are held in process (ADR 0111).
+ExecStart={{service_dir}}/current/.venv/bin/uvicorn sandbox.server:app --host {{bind_address}} --port {{port}} --workers 1
+Restart=on-failure
+RestartSec=5
+TimeoutStopSec=30
+UMask=0077
+NoNewPrivileges=true
+PrivateTmp=true
+ProtectSystem=full
+ProtectControlGroups=true
+ProtectKernelModules=true
+ProtectKernelTunables=true
+RestrictSUIDSGID=true
+LockPersonality=true
+
+[Install]
+WantedBy=multi-user.target

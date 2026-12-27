@@ -128,7 +128,9 @@ class TestRecordedLabelsAreTheTableLabels(unittest.TestCase):
             store = FactoryStateStore(root_dir=Path(tmpdir))
             recorded = _RecordedStages(store)
             coord = _coordinator(store, _FakeSandbox("sb-table-1"))
-            _, req = coord.create_and_dispatch(CreateAppPayload(prompt="Table labels"))
+            _, req = coord.create_and_dispatch(CreateAppPayload(
+                prompt="Table labels", provider="antigravity", model="gemini-helium",
+            ))
             self.assertEqual(coord.execute_launch_request(req.request_id).request.status, "ready")
 
             self.assertEqual(len(recorded.stages), 4)
@@ -146,7 +148,9 @@ class TestRecordedLabelsAreTheTableLabels(unittest.TestCase):
                     return_value=VaultBundle(dotenv_b64="", git_author_name="Bot", git_author_email="bot@example.com")
                 ),
             )
-            _, req = coord.create_and_dispatch(CreateAppPayload(repo="acme-api"))
+            _, req = coord.create_and_dispatch(CreateAppPayload(
+                repo="acme-api", provider="antigravity", model="gemini-helium",
+            ))
             self.assertEqual(coord.execute_launch_request(req.request_id).request.status, "ready")
 
             self.assertEqual(len(recorded.stages), 4)

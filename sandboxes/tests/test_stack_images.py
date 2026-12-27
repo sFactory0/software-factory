@@ -24,13 +24,16 @@ def test_every_name_a_table_refers_to_is_a_declared_component():
         *table.RELEASE_IMAGES,
         *table.ENVIRONMENT_COMPONENTS,
         *table.CORE_FACTORY_IMAGES,
-        *table.CORE_DEPLOYMENT_IMAGES,
-        *table.FACTORY_CLEANUP_PACKAGES,
         *table.LOCAL_FACTORY_PROMOTED_IMAGES,
         *(name for names in table.GHCR_STACKS.values() for name in names),
         *(name for names in table.CI_JOB_IMAGES.values() for name in names),
     }
     assert referenced <= set(table.COMPONENTS_BY_NAME)
+
+
+def test_retired_deployment_stack_components_are_not_declared():
+    assert not {"deployment-backend-api", "deployment-backend-worker", "vercel-deployer"} & set(table.COMPONENTS_BY_NAME)
+    assert not {"deployment-backend", "core-deployment"} & set(table.CI_STACK_OPTIONS)
 
 
 def test_built_images_declare_their_build_and_environments_declare_none():

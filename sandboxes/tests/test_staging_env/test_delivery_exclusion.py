@@ -191,7 +191,7 @@ def test_push_repo_env_cannot_put_staging_into_the_environment_map(folder, tmp_p
     before = dict(github.files)
 
     single = push_repo_env(repo_dir, env_file=Path(".env.staging"), dest_name="staging.env", repo_name=REPO, org_name=OWNER, gh_token="token")
-    assert not single.success and "projects provision" in single.message
+    assert not single.success and "Staging Credentials" in single.message
     assert github.files == before and github.writes == []
 
     pushed = []

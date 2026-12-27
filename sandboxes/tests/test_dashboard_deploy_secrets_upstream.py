@@ -20,13 +20,11 @@ UPSTREAM = "172.24.0.1:8790"
 OTHER_UPSTREAM = "10.0.0.5:9000"
 BASE_ENV = {
     "APPS_BASE_DOMAIN": "apps.example.com",
-    "DEPLOYMENT_BACKEND_URL": "https://deployment.modal.run",
     "CLOUDFLARE_DNS_API_TOKEN": "cf-tok",
     "GH_TOKEN": "ghp_runtime",
     "WEB_UI_USERNAME": "admin",
     "WEB_UI_PASSWORD": "secret",
     "FACTORY_DASHBOARD_VERCEL_PROJECT_ID": "prj-dashboard",
-    "FACTORY_DEPLOYER_VERCEL_PROJECT_ID": "prj-deployer",
 }
 
 
@@ -39,11 +37,10 @@ def no_process_upstream(monkeypatch: pytest.MonkeyPatch) -> None:
 def _apex_route(tmp_path: Path, monkeypatch: pytest.MonkeyPatch, root_env_lines: list[str]) -> str:
     """Runs the dashboard deploy with a temporary root .env and returns the host API route it rendered."""
     root = tmp_path / "factory"
-    for name in ("dashboard", "dashboard-deployer"):
-        source = root / name
-        source.mkdir(parents=True)
-        (source / "deploy.sh").touch()
-        (source / "docker-compose.stack.yml").touch()
+    source = root / "dashboard"
+    source.mkdir(parents=True)
+    (source / "deploy.sh").touch()
+    (source / "docker-compose.stack.yml").touch()
     lines = [f"{key}={value}" for key, value in BASE_ENV.items()]
     (root / ".env").write_text("\n".join([*lines, *root_env_lines]) + "\n", encoding="utf-8")
     dotenv = parse_env_file(root / ".env")
@@ -67,6 +64,7 @@ def _apex_route(tmp_path: Path, monkeypatch: pytest.MonkeyPatch, root_env_lines:
     monkeypatch.setattr(dashboard_stack_deploy, "_write_remote_b64", lambda *args, **kwargs: (True, "ok"))
     monkeypatch.setattr(dashboard_stack_deploy, "execute_remote_dashboard_deploy", lambda *args, **kwargs: (0, ""))
     monkeypatch.setattr(dashboard_stack_deploy, "cleanup_legacy_staging_dashboard", lambda *args, **kwargs: None)
+    monkeypatch.setattr(dashboard_stack_deploy, "cleanup_legacy_deployment_stack", lambda *args, **kwargs: False)
 
     code = dashboard_deploy.deploy_dashboard(
         vps,

@@ -1,10 +1,10 @@
-"""Deploy Preview Factory's saved steps, Vercel Preview calls, and web retirement (ADR 0212; issue #765).
+"""Preview Factory Vercel Preview release, alias, and web-retirement helpers (ADR 0212; issue #765).
 
-The staging job releases the Factory Dashboard's Preview environment in saved steps: the Preview role and commit
-writes, `vercel deploy --environment=preview`, and `vercel alias set` to the Preview alias
-sf-factory-preview.vercel.app. The Vercel connection lives in the Factory Backend's factory.db, so the Vercel steps
-run there through the authenticated host API (ADR 0200), as the production dashboard release does. This module holds
-the job's state, its checkpoint, the HTTP platform, and the Factory Host steps that retire the Preview web container.
+The Preview Factory is the Preview environment of the one Factory Dashboard Vercel project:
+`vercel deploy --environment=preview` and `vercel alias set` to the Preview alias
+`sf-factory-preview.vercel.app`. The Vercel connection lives in the Factory Backend's
+factory.db, so the Vercel steps run through the authenticated Preview host API
+(`preview-api.<APPS_BASE_DOMAIN>`) as the production dashboard release does.
 """
 
 from __future__ import annotations
@@ -18,7 +18,6 @@ from typing import Any, Protocol
 from urllib.parse import quote, urlsplit
 
 import httpx
-from pydantic import BaseModel
 
 from sandbox._dashboard_env import (
     DEFAULT_STAGING_APP_SLUG,
@@ -30,7 +29,6 @@ from sandbox._dashboard_env import (
 from sandbox.backend_addresses import staging_backend_origin
 from sandbox.app_deploy._caddy import ensure_app_caddy_route
 from sandbox.caddy_wildcard import render_dashboard_split_route, resolve_apps_base_domain
-from sandbox.deployments._progress import WaitingCheckpoint
 from sandbox.deployments._source import source_archive
 from sandbox.host_api import (
     DEFAULT_HOST_API_LABEL,
@@ -44,20 +42,6 @@ from sandbox.vercel._alias import AliasResult
 PROJECT_KEY = "FACTORY_DASHBOARD_VERCEL_PROJECT_ID"
 PREVIEW_ENVIRONMENT = "preview"
 _EXPLICIT_ORIGIN_NAMES = ("FACTORY_HOST_API_ORIGIN", "HOST_API_ORIGIN")
-_FAILED_STATES = frozenset({"ERROR", "CANCELED", "CANCELLED"})
-
-
-class PreviewState(BaseModel):
-    """What the Preview job has already completed. Each step is saved before the next starts, so a Refresh resumes."""
-
-    backend_verified: bool = False
-    deployment_id: str | None = None
-    deployment_url: str | None = None
-    deployment_state: str | None = None
-    release_ready: bool = False
-    alias: dict[str, Any] | None = None
-    verified: bool = False
-    web_retired: bool = False
 
 
 @dataclass(frozen=True)
@@ -70,7 +54,7 @@ class PreviewRelease:
 
 
 class PreviewPlatform(Protocol):
-    """The Vercel operations the job needs. Tests substitute fakes; production uses HostPreviewPlatform."""
+    """The Vercel operations the Preview deploy needs. Tests substitute fakes; production uses HostPreviewPlatform."""
 
     def release(self, commit: str) -> PreviewRelease: ...
 
@@ -129,8 +113,8 @@ def preview_basic_auth(values: Mapping[str, str]) -> tuple[str, str]:
     password = str(values.get("STAGING_WEB_UI_PASSWORD") or "")
     if not username or not password:
         raise RuntimeError(
-            "The Preview Factory needs STAGING_WEB_UI_USERNAME and STAGING_WEB_UI_PASSWORD in the Deployment Backend "
-            "configuration; the shared Factory pair is not used for Preview. Refresh the configuration with both set."
+            "The Preview Factory needs STAGING_WEB_UI_USERNAME and STAGING_WEB_UI_PASSWORD in the Factory Host "
+            "configuration; the shared Factory pair is not used for Preview."
         )
     return (username, password)
 
@@ -162,7 +146,7 @@ def _preview_api_upstream(backend: str) -> str:
 
 
 class HostPreviewPlatform:
-    """The Preview Vercel steps, run by the Factory Backend that holds the connection, through the host API."""
+    """The Preview Vercel steps, run by the Preview Factory backend that holds the connection."""
 
     def __init__(
         self, values: Mapping[str, str], domain: str, *,
@@ -212,7 +196,7 @@ class HostPreviewPlatform:
 
     def alias(self, deployment_url: str) -> AliasResult:
         body = self._call("POST", "/api/vercel/preview/alias", timeout=330, json={"url": deployment_url})
-        # A reply without a known state is treated as uncertain, so the job stops rather than retiring the web.
+        # A reply without a known state is treated as uncertain, so the deploy stops rather than retiring the web.
         return AliasResult(
             alias=str(body.get("alias") or ""),
             deployment=str(body.get("deployment") or ""),
@@ -223,19 +207,7 @@ class HostPreviewPlatform:
 
 def failed_deployment_state(state: str) -> bool:
     """True when Vercel reports that a Preview build ended without serving a deployment."""
-    return state.upper() in _FAILED_STATES
-
-
-def preview_checkpoint(*, commit: str, state: PreviewState, provider_state: str, message: str | None = None) -> WaitingCheckpoint:
-    """The durable wait for a Preview step that needs an explicit Refresh deployment status (ADR 0200)."""
-    ids = {PREVIEW_ENVIRONMENT: state.deployment_id} if state.deployment_id else {}
-    states = {PREVIEW_ENVIRONMENT: state.deployment_state} if ids and state.deployment_state else {}
-    return WaitingCheckpoint.create(
-        wait_kind="deployment", kind="staging", stack=PREVIEW_ENVIRONMENT, commit=commit,
-        deployment_ids=ids, deployment_commits={PREVIEW_ENVIRONMENT: commit} if ids else {},
-        deployment_states=states, backend_verified=state.backend_verified,
-        provider_state=provider_state, error=message,
-    )
+    return state.upper() in {"ERROR", "CANCELED", "CANCELLED"}
 
 
 def retire_preview_web(vps_config: VpsSshConfig, base_domain: str, *, backend_origin: str | None = None) -> None:

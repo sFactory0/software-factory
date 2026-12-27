@@ -1,6 +1,6 @@
 # Vercel Hosting Deploys Only When Requested
 
-**Status**: Accepted; implementation present. Adds **Vercel Hosting** to [ADR 0177](0177-hosted-apps-are-deployed-from-an-image-built-once-in-ci.md) and leaves the Factory Host path unchanged for projects that do not use it. Builds on [ADR 0130](0130-host-configuration-in-the-factory-dashboard.md), [ADR 0180](0180-factory-project-records-live-in-the-host-project-store.md), and [ADR 0182](0182-project-environments-live-in-the-project-store.md).
+**Status**: Accepted; implementation present. Adds **Vercel Hosting** to [ADR 0177](0177-hosted-apps-are-deployed-from-an-image-built-once-in-ci.md) and leaves the Factory Host path unchanged for projects that do not use it. Builds on [ADR 0130](0130-host-configuration-in-the-factory-dashboard.md), [ADR 0180](0180-factory-project-records-live-in-the-host-project-store.md), and [ADR 0182](0182-project-environments-live-in-the-project-store.md). **Superseded by**: [ADR 0246](0246-remove-project-adoption-and-factory-feature-ownership.md) — Project Adoption, Implementation Comparison, Project Absorption and Factory Feature ownership are removed; existing rows remain untouched.
 
 **Amended by [ADR 0199](0199-manual-external-data-refresh-and-direct-bulk-transfers.md)**: external-data refresh, including deployment status, requires an explicit operator Refresh. The automatic deployment-status polling described below is superseded policy and remains an implementation gap.
 

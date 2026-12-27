@@ -1,4 +1,4 @@
-"""Deployment configuration boundary: runtime Connections never enter new worker snapshots."""
+"""Deployment configuration boundary: runtime Connections never enter deployment values."""
 
 from collections.abc import Mapping
 
@@ -25,14 +25,16 @@ DEPLOYMENT_KEYS = frozenset({
     "CADDY_STORE_PROFILE",
     "SANDBOX_DASHBOARD_UPSTREAM",
     "FACTORY_STAGING_BACKEND_UPSTREAM",
-    "DEPLOYMENT_BACKEND_URL",
     "FACTORY_HOST_KNOWN_HOSTS",
     "FACTORY_DASHBOARD_VERCEL_PROJECT_ID",
-    "FACTORY_DEPLOYER_VERCEL_PROJECT_ID",
     "FACTORY_DOCS_VERCEL_PROJECT_ID",
     "FACTORY_DEPLOYMENT_CHANNEL",
     "FACTORY_RELEASE_MANIFEST_URL",
     "FACTORY_RELEASE_CACHE_DIR",
+    "FACTORY_HOST_SERVICE_ROOT",
+    "FACTORY_HOST_SERVICE_BIND_ADDRESS",
+    "FACTORY_HOST_SERVICE_LIVE_PORT",
+    "FACTORY_HOST_SERVICE_STAGING_PORT",
 }) | frozenset(host_ssh.DEPLOYMENT_NAMES)
 
 def deployment_values(values: Mapping[str, str]) -> dict[str, str]:

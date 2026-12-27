@@ -47,8 +47,9 @@ class TestCreateAppCliAndCloud(unittest.TestCase):
             check=False,
         )
         self.assertEqual(res_app.returncode, 0)
-        self.assertIn("--provision-db", res_app.stdout)
-        for removed in ("--cloud", "--launch", "--vm", "--profile", "--push-vault"):
+        for flag in ("--github", "--deploy", "--resume", "--no-db"):
+            self.assertIn(flag, res_app.stdout)
+        for removed in ("--provision-db", "--provision-s3", "--cloud", "--launch", "--vm", "--profile", "--push-vault"):
             self.assertNotIn(removed, res_app.stdout)
 
         res_alias = subprocess.run(
@@ -63,8 +64,8 @@ class TestCreateAppCliAndCloud(unittest.TestCase):
             check=False,
         )
         self.assertEqual(res_alias.returncode, 0)
-        self.assertIn("--provision-db", res_alias.stdout)
         self.assertIn("--deploy", res_alias.stdout)
+        self.assertNotIn("--provision-db", res_alias.stdout)
 
     def test_deploy_flag_without_github_fails_before_deploy_work(self):
         parser = create_parser()
@@ -78,12 +79,10 @@ class TestCreateAppCliAndCloud(unittest.TestCase):
             "--skip-migrate",
         ]
         args = parser.parse_args(raw)
-        # Option resolution refuses --deploy without --github (the repository must be pushed before deployment).
         with patch("sys.stdin.isatty", return_value=False):
             with self.assertRaisesRegex(ValueError, "requires --github"):
                 _resolve_options(args, raw)
 
-        # Wiring refuses the same combination, and the deploy step never runs.
         cloud = CloudWiringOptions(
             deploy=True,
             github=False,
@@ -95,37 +94,21 @@ class TestCreateAppCliAndCloud(unittest.TestCase):
         project_dir.mkdir()
         (project_dir / ".env").write_text("NODE_ENV=development\n", encoding="utf-8")
         mock_deploy = MagicMock(
-            return_value=MagicMock(
-                url="https://preview.apps.example.com", remote_dir="/root/my-live-app"
-            )
+            return_value=MagicMock(url="https://preview.apps.example.com", remote_dir="/root/my-live-app")
         )
         with patch.dict("os.environ", {"GH_ORG_NAME": "sFactory0"}, clear=False):
             with self.assertRaisesRegex(ValueError, "requires --github"):
-                wire_cloud_resources(
-                    "my-live-app",
-                    project_dir,
-                    cloud,
-                    repo_root=self.tmp_path,
-                    deploy_fn=mock_deploy,
-                )
+                wire_cloud_resources("my-live-app", project_dir, cloud, repo_root=self.tmp_path, deploy_fn=mock_deploy)
         mock_deploy.assert_not_called()
 
     def test_deploy_flag_with_github_uses_repository_target(self):
         options = CloudWiringOptions(deploy=True, github=True)
         project_dir = self.tmp_path / "my-app"
         project_dir.mkdir()
-        deploy = MagicMock(
-            return_value=MagicMock(url="https://my-app.apps.example.com")
-        )
+        deploy = MagicMock(return_value=MagicMock(url="https://my-app.apps.example.com"))
         with (
-            patch.dict(
-                "os.environ",
-                {"GH_ORG_NAME": "sFactory0", "GH_TOKEN": "test-token"},
-                clear=False,
-            ),
-            patch(
-                "sandbox.app_scaffolder._cloud.ensure_github_repo_and_push_details"
-            ) as push,
+            patch.dict("os.environ", {"GH_ORG_NAME": "sFactory0", "GH_TOKEN": "test-token"}, clear=False),
+            patch("sandbox.app_scaffolder._cloud.ensure_github_repo_and_push_details") as push,
         ):
             push.return_value = MagicMock(
                 full_name="sFactory0/my-app",
@@ -135,13 +118,7 @@ class TestCreateAppCliAndCloud(unittest.TestCase):
                 project_commit="a" * 40,
                 default_branch_commit="a" * 40,
             )
-            result = wire_cloud_resources(
-                "my-app",
-                project_dir,
-                options,
-                repo_root=self.tmp_path,
-                deploy_fn=deploy,
-            )
+            result = wire_cloud_resources("my-app", project_dir, options, repo_root=self.tmp_path, deploy_fn=deploy)
         self.assertEqual(result.deploy_result.url, "https://my-app.apps.example.com")
         request = deploy.call_args.args[0]
         self.assertIsNone(request.target)
@@ -150,7 +127,7 @@ class TestCreateAppCliAndCloud(unittest.TestCase):
     def test_cloud_flags_are_explicit_and_independent(self):
         parser = create_parser()
         credentials = MagicMock(gh_token="synthetic-token", gh_org_name="synthetic-org")
-        raw = ["my-cloud-app", "--github", "--provision-db", "--mobile-app"]
+        raw = ["my-cloud-app", "--github", "--mobile-app"]
         with (
             patch("sys.stdin.isatty", return_value=False),
             patch("sandbox.config.resolve_factory_credentials", return_value=credentials),
@@ -166,22 +143,14 @@ class TestCreateAppCliAndCloud(unittest.TestCase):
             self.assertTrue(req.mobile_app)
             self.assertTrue(req.db)
             self.assertTrue(cloud.github)
-            self.assertTrue(cloud.provision_db)
-            self.assertFalse(cloud.provision_s3)
+            self.assertFalse(hasattr(cloud, "provision_db"))
+            self.assertFalse(hasattr(cloud, "provision_s3"))
             self.assertFalse(hasattr(cloud, "launch"))
 
-            raw_no_db = ["my-cloud-app", "--github", "--no-db", "--provision-s3"]
+            raw_no_db = ["my-cloud-app", "--github", "--no-db"]
             req2, cloud2 = _resolve_options(parser.parse_args(raw_no_db), raw_no_db)
             self.assertFalse(req2.db)
-            self.assertFalse(cloud2.provision_db)
-            self.assertTrue(cloud2.provision_s3)
-
-    def test_provision_flags_require_github(self):
-        parser = create_parser()
-        raw = ["my-app", "--provision-db"]
-        with patch("sys.stdin.isatty", return_value=False):
-            with self.assertRaisesRegex(ValueError, "require --github"):
-                _resolve_options(parser.parse_args(raw), raw)
+            self.assertTrue(cloud2.github)
 
     def test_auth_defaults_with_the_database_and_requires_it(self):
         parser = create_parser()
@@ -191,17 +160,12 @@ class TestCreateAppCliAndCloud(unittest.TestCase):
             self.assertTrue(req.db and req.auth)
             raw = ["my-app", "--no-db"]
             req, _ = _resolve_options(parser.parse_args(raw), raw)
-            self.assertFalse(
-                req.db or req.auth,
-                "auth is on by default only together with the database",
-            )
+            self.assertFalse(req.db or req.auth, "auth is on by default only together with the database")
             raw = ["my-app", "--auth", "--no-db"]
             with self.assertRaisesRegex(ValueError, "--auth requires --db"):
                 _resolve_options(parser.parse_args(raw), raw)
 
-    def test_create_app_reports_adopted_features_and_the_unreachable_github_message(
-        self,
-    ):
+    def test_create_app_reports_a_failed_install_and_next_steps(self):
         import io
         from contextlib import redirect_stdout
 
@@ -210,18 +174,10 @@ class TestCreateAppCliAndCloud(unittest.TestCase):
         failed = subprocess.CompletedProcess(["pnpm", "install"], 1)
         real_run = subprocess.run
         with (
-            patch(
-                "sandbox.app_scaffolder._install.shutil.which",
-                return_value="/usr/bin/pnpm",
-            ),
-            patch(
-                "sandbox.app_scaffolder._install.github_reachable", return_value=False
-            ),
+            patch("sandbox.app_scaffolder._install.shutil.which", return_value="/usr/bin/pnpm"),
             patch(
                 "subprocess.run",
-                side_effect=lambda cmd, **kw: (
-                    failed if cmd[0] == "pnpm" else real_run(cmd, **kw)
-                ),
+                side_effect=lambda cmd, **kw: (failed if cmd[0] == "pnpm" else real_run(cmd, **kw)),
             ),
             patch.dict("os.environ", {"APP_TEMPLATE_DIR": str(self.app_template)}),
             redirect_stdout(out),
@@ -229,29 +185,22 @@ class TestCreateAppCliAndCloud(unittest.TestCase):
             status = create_app_main([str(target), "-y", "--no-git", "--no-skills"])
         self.assertEqual(status, 0)
         text = out.getvalue()
-        self.assertIn(
-            "Adopted features: web 1.3.0, styling 1.0.0, auth 1.1.0, database 1.2.0",
-            text,
-        )
-        self.assertIn("github.com cannot be reached", text)
-        self.assertIn(
-            "  pnpm install", text, "the next steps still tell the user to install"
-        )
+        self.assertIn("Scaffolded App Template", text)
+        self.assertNotIn("Adopted features", text)
+        self.assertIn("`pnpm install` failed", text)
+        self.assertIn("  pnpm install", text)
         self.assertTrue((target / "Dockerfile").is_file())
+        self.assertTrue((target / "packages" / "web" / "src" / "index.ts").is_file())
 
-    def test_github_flow_passes_the_adopted_features_and_prints_what_was_recorded(self):
+    def test_github_flow_pushes_and_prints_the_repository_without_project_records(self):
         import io
         from contextlib import redirect_stdout
 
         from sandbox.app_scaffolder import AppScaffoldResult, CloudWiringResult
-        from sandbox.app_scaffolder._features import AdoptedFeature
-        from sandbox.app_scaffolder._release import TemplateRelease
-        from sandbox.app_scaffolder._verification import AppTemplateVerification
 
-        target = self.tmp_path / "recorded-app"
-        release = TemplateRelease("2.0.0", "app-template/v2.0.0", "c" * 40, "d" * 64)
+        target = self.tmp_path / "pushed-app"
         scaffolded = AppScaffoldResult(
-            project_name="recorded-app",
+            project_name="pushed-app",
             project_dir=target,
             mobile_app=False,
             db=True,
@@ -262,32 +211,14 @@ class TestCreateAppCliAndCloud(unittest.TestCase):
             git_committed=True,
             reused_existing_git=False,
             template_dir=self.factory_root / "app-template",
-            template_release=release,
-            template_release_error=None,
             git_commit="a" * 40,
             git_branch="main",
-            features=(
-                AdoptedFeature("web", "1.0.0"),
-                AdoptedFeature("styling", "1.0.0"),
-                AdoptedFeature("database", "1.0.0"),
-            ),
         )
-        seen = {}
+        details = {}
 
         def wire(name, directory, options, **kwargs):
-            seen.update(
-                {
-                    item.feature_id: item.version
-                    for item in kwargs["scaffold_result"].features
-                }
-            )
-            self.assertTrue(kwargs["verification"].passed)
-            return CloudWiringResult(
-                github_repo="org/recorded-app",
-                project_registered=True,
-                recorded_features=("web", "styling"),
-                pending_features=("database",),
-            )
+            details.update({"name": name, "options": options, "kwargs": kwargs})
+            return CloudWiringResult(github_repo="org/pushed-app", github_repo_created=True)
 
         out = io.StringIO()
         credentials = MagicMock(gh_token="synthetic-token", gh_org_name="synthetic-org")
@@ -301,32 +232,16 @@ class TestCreateAppCliAndCloud(unittest.TestCase):
                 {"GH_TOKEN": "synthetic-token", "GITHUB_TOKEN": "", "GH_ORG_NAME": "synthetic-org", "GH_ORG": ""},
                 clear=False,
             ),
-            patch(
-                "sandbox.app_scaffolder._verification.verify_app_template_project",
-                return_value=AppTemplateVerification(
-                    True, ("payload files match their package versions: passed",)
-                ),
-            ),
             patch("sandbox.app_scaffolder.wire_cloud_resources", side_effect=wire),
             redirect_stdout(out),
         ):
-            status = create_app_main(
-                [str(target), "--github", "--no-auth", "--no-skills", "--no-install"]
-            )
+            status = create_app_main([str(target), "--github", "--no-auth", "--no-skills", "--no-install"])
         self.assertEqual(status, 0)
-        self.assertEqual(
-            seen, {"web": "1.0.0", "styling": "1.0.0", "database": "1.0.0"}
-        )
-        self.assertIn(
-            "Recorded in the Project Feature Manifest: web 1.0.0, styling 1.0.0\n",
-            out.getvalue(),
-        )
-        self.assertIn(
-            "Features awaiting staging verification: database", out.getvalue()
-        )
-        self.assertIn(
-            "modal-sandbox projects verify recorded-app database", out.getvalue()
-        )
+        self.assertTrue(details["options"].github)
+        text = out.getvalue()
+        self.assertIn("Pushed GitHub repository: https://github.com/org/pushed-app", text)
+        for removed in ("Recorded in the Project Feature Manifest", "Features awaiting staging verification", "projects verify"):
+            self.assertNotIn(removed, text)
 
     def test_ensure_github_repo_and_push_creates_repo_and_uses_clean_origin(self):
         calls = []
@@ -357,102 +272,26 @@ class TestCreateAppCliAndCloud(unittest.TestCase):
         self.assertEqual(pushed_result.full_name, "sFactory0/demo-app")
         self.assertEqual(
             calls[1],
-            (
-                "POST",
-                "/orgs/sFactory0/repos",
-                {"name": "demo-app", "private": True, "auto_init": False},
-            ),
+            ("POST", "/orgs/sFactory0/repos", {"name": "demo-app", "private": True, "auto_init": False}),
         )
         self.assertEqual(pushed[0][1], "https://github.com/sFactory0/demo-app.git")
 
-    def test_wire_cloud_resources_uses_provisioning_and_preserves_local_env(self):
+    def test_wire_cloud_resources_pushes_and_preserves_local_env(self):
         project_dir = self.tmp_path / "my-saas"
         project_dir.mkdir()
         (project_dir / ".env").write_text("NODE_ENV=development\n", encoding="utf-8")
-
         mock_gh = MagicMock(return_value="sFactory0/my-saas")
-        provision_report = MagicMock(resources=())
-        provision = MagicMock(return_value=provision_report)
-        inventory = MagicMock(
-            registered=True,
-            recorded_features=(),
-            notice=None,
-            receipt_id=None,
-            skipped_reason=None,
-        )
-
-        with (
-            patch.dict(
-                "os.environ",
-                {"GH_ORG_NAME": "sFactory0", "GH_TOKEN": "ghp_tok"},
-                clear=False,
-            ),
-            patch(
-                "sandbox.app_scaffolder._cloud.record_scaffold_project",
-                return_value=inventory,
-            ),
-        ):
+        with patch.dict("os.environ", {"GH_ORG_NAME": "sFactory0", "GH_TOKEN": "ghp_tok"}, clear=False):
             res = wire_cloud_resources(
                 "my-saas",
                 project_dir,
-                CloudWiringOptions(
-                    github=True,
-                    provision_db=True,
-                    provision_s3=True,
-                ),
-                repo_root=self.tmp_path,
-                github_fn=mock_gh,
-                provision_project_fn=provision,
-            )
-
-        self.assertEqual(res.github_repo, "sFactory0/my-saas")
-        self.assertIs(res.provision_report, provision_report)
-        self.assertEqual(
-            (project_dir / ".env").read_text(encoding="utf-8"), "NODE_ENV=development\n"
-        )
-        provision.assert_called_once_with(
-            "my-saas",
-            ["database", "object-storage"],
-            owner="sFactory0",
-            token="ghp_tok",
-        )
-
-    def test_cloud_without_database_does_not_call_provisioning(self):
-        project_dir = self.tmp_path / "no-db"
-        project_dir.mkdir()
-        (project_dir / ".env").write_text("NODE_ENV=development\n", encoding="utf-8")
-        inventory = MagicMock(
-            registered=True,
-            recorded_features=(),
-            notice=None,
-            receipt_id=None,
-            skipped_reason=None,
-        )
-        provision = MagicMock()
-        with (
-            patch.dict(
-                "os.environ",
-                {"GH_ORG_NAME": "sFactory0", "GH_TOKEN": "ghp_tok"},
-                clear=False,
-            ),
-            patch(
-                "sandbox.app_scaffolder._cloud.record_scaffold_project",
-                return_value=inventory,
-            ),
-        ):
-            res = wire_cloud_resources(
-                "no-db",
-                project_dir,
                 CloudWiringOptions(github=True),
                 repo_root=self.tmp_path,
-                github_fn=MagicMock(return_value="sFactory0/no-db"),
-                provision_project_fn=provision,
+                github_fn=mock_gh,
             )
-        self.assertIsNone(res.provision_report)
-        provision.assert_not_called()
-        self.assertEqual(
-            (project_dir / ".env").read_text(encoding="utf-8"), "NODE_ENV=development\n"
-        )
+        self.assertEqual(res.github_repo, "sFactory0/my-saas")
+        self.assertIsNone(res.deploy_result)
+        self.assertEqual((project_dir / ".env").read_text(encoding="utf-8"), "NODE_ENV=development\n")
 
 
 def test_github_api_request_uses_the_shared_seam_and_keeps_error_bodies(monkeypatch):
@@ -484,8 +323,6 @@ def test_github_api_request_transport_failure_names_only_the_cause(monkeypatch):
         "GitHubClient",
         lambda *args, **kwargs: GitHubClient(*args, transport=transport, **kwargs),
     )
-    with pytest.raises(
-        RuntimeError, match="GitHub request failed: TimeoutError"
-    ) as failure:
+    with pytest.raises(RuntimeError, match="GitHub request failed: TimeoutError") as failure:
         _github.github_api_request("GET", "/repos/owner/app", "secret-token")
     assert "secret-token" not in str(failure.value)

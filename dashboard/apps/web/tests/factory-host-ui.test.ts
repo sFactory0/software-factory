@@ -28,7 +28,7 @@ describe("Factory Host connection card", () => {
   it("offers write-only activation controls before any saved connection", () => {
     const html = render("section=connections");
     expect(html).toContain("Factory Host");
-    expect(html).toContain("Load from Project Store");
+    expect(html).toContain("Load from saved environment");
     expect(html).toContain('id="settings-factory-host-load"');
     expect(html).toContain("The private key stays on the backend");
     expect(html).toContain("Fetch host fingerprint");

@@ -27,28 +27,27 @@ _Avoid_: Resource Plane Management API, Resources Backend, unqualified control p
 The shared backend for the Factory Dashboard and Modal Sandbox CLI, responsible for managing Development Sandboxes, Launch Requests, and Filesystem Snapshots.
 _Avoid_: Hosted Sandbox Control Plane, Hosted Modal Control Plane, Factory Dashboard Backend, unqualified control plane
 
+**Factory Backend Host Service**:
+The role-scoped systemd service that runs the Factory Backend on the Factory Host from a verified Official Release source archive and committed Python dependency lock (`modal-sandbox host-service`). Its `live` role binds `172.24.0.1:8780` for the Production Factory and its `staging` role binds `172.24.0.1:8781` for the Preview Factory, with a 0600 runtime environment file, one uvicorn worker, no Docker socket and no systemd `LoadCredential` or host-key mount; the service runs as the service-manager default user (root) and its process owns its data directory's `factory.db`, which holds the Host Configuration records (`host_settings`/`host_credentials`) and separately the Provider Sign-ins tables (`provider_accounts`/`sign_ins`/`sign_in_leases`), and its runtime environment comes from the 0600 `.env`. The container-backed Factory Backend stack remains the default until operator cutover (ADR 0248).
+_Avoid_: Backend daemon, host-service container, replacement backend
+
 **Deployment Backend**:
-The backend for deploying the Core Factory Stack, Resources Dashboard, Factory Docs, and Preview Factory, with deployment progress and outcomes retained independently of the services it deploys. It is part of the Core Deployment Stack.
+Retired (ADR 0247). Removed with the Core Deployment Stack; `modal-sandbox infra` is the only deployment path.
 
 **Core Factory Stack**:
-The deployable set of core services and artifacts that make a Factory Dashboard work: the Factory Backend, the Vercel Factory Dashboard release, both Development Sandbox Environment Image variants, and the Host Ingress Proxy route configuration for the apex CLI/API paths and the `api.` origin. The **Deploy Core Factory Stack** button deploys it from one pinned `main` commit. It excludes Deployment Backend, Deployment Dashboard, the Resource Plane and Resources Dashboard, the Core Secrets Stack, Factory Docs, Preview Factory, the Factory Host T3 server, and fresh-host commissioning (Docker and SSH setup, the host key pin, Deployment Backend bootstrap, Caddy wildcard TLS and DNS, and root `.env`). The Factory Host dashboard web fallback is retired.
-_Avoid_: Factory stack (unqualified), production stack
+The deployable set of core services and artifacts that make a Factory Dashboard work: the Factory Backend, the Vercel Factory Dashboard release, both Development Sandbox Environment Image variants, and the Host Ingress Proxy route configuration for the apex CLI/API paths and the `api.` origin. It is deployed at one pinned `main` commit with `modal-sandbox infra dashboard` and the Vercel dashboard release command. It excludes the Resource Plane and Resources Dashboard, the Core Secrets Stack, Factory Docs, Preview Factory, the Factory Host T3 server, and fresh-host commissioning (Docker and SSH setup, the host key pin, Caddy wildcard TLS and DNS, and root `.env`). The Factory Host dashboard web fallback is retired.
 
 **Core Factory Stack Acceptance Checklist**:
-The standard live checks that decide whether a Core Factory Stack deployment is operationally ready: Core Deployment Stack readiness (upgraded and verified when required), a fresh default Modal Development Sandbox launched from the Factory Dashboard's Sandboxes page with its displayed defaults, and that sandbox's access to GitHub (authenticated Git and `gh` reads plus a reversible temporary-branch push and delete) and to the Factory Host (strict host-key-checked SSH). The **deploy-core-factory-stack** skill owns its authoritative contents. Only a failure of this checklist can authorize another Core Factory Stack deployment, except that Complete Live Verification may also redeploy after fixing a defect that made an approved deployment fail, and may resubmit unchanged a deployment that failed for a transient cause.
-_Avoid_: verification list, smoke test
+The standard live checks that decide whether a Core Factory Stack deployment is operationally ready: Deployment readiness (the pinned Factory Dashboard Vercel release verifies on `https://<APPS_BASE_DOMAIN>/api/health` and the deployed Factory Backend stack is healthy), a fresh default Modal Development Sandbox launched from the Factory Dashboard's Sandboxes page with its displayed defaults, and that sandbox's access to GitHub (authenticated Git and `gh` reads plus a reversible temporary-branch push and delete) and to the Factory Host (strict host-key-checked SSH and `modal-sandbox reservation status`). The **deploy-core-factory-stack** skill owns its authoritative contents and records the checklist evidence in its run report.
 
 **Accepted Core Factory Stack Deployment**:
-The most recent Core Factory Stack deployment whose Core Factory Stack Acceptance Checklist passed, recorded with its requested commit, component identities and digests, configuration snapshot, factory database schema fingerprint, Factory Dashboard source fingerprint, and acceptance evidence. A rollback after a release-caused checklist regression restores it on the Factory Host; bug-fix commits stay in `main`, and persistent data is never restored from backup.
-_Avoid_: known-good deployment, rollback target
+Retired (ADR 0247). The `deploy-core-factory-stack` skill records acceptance evidence in its run report instead of a stored accepted-deployment record or automatic rollback.
 
 **Core Deployment Stack**:
-The deployment machinery the Factory uses to deploy the Core Factory Stack and other targets: the Deployment Backend (its API and its dashboard, docs, resources, and Preview Factory workers, with its SQLite state and snapshots preserved), the Vercel Deployment Dashboard release, the deployment images (`deployment-backend-api` and `deployment-backend-worker`), and the Host Ingress Proxy route configuration for `deploy.` and `/deployment-api`. The **Deploy Core Deployment Stack** button in the Factory Dashboard's **Factory Settings → Deployment** section deploys it from one pinned `main` commit; the Factory Host dashboard web fallback is retired.
-_Avoid_: Core Deployment Control, Deployment Control Stack, Deployer Stack
+Retired (ADR 0247). Removed with the Deployment Backend and Deployment Dashboard; the retained `modal-sandbox infra` commands deploy each target directly.
 
 **Official Release Channel**:
-The maintainer-published Software Factory release stream. `.github/workflows/official-release.yml` (manual dispatch, ADR 0179) publishes an immutable version tag, a checksummed source archive, and an `official-release.json` manifest that pins all 7 required public images by `sha256` digest: five GHCR stack images (`factory-backend`, `t3-host`, `resources-web`, `deployment-backend-api`, `deployment-backend-worker`) and both Docker Hub environment variants. CI still publishes `dashboard-web` for the Installed Local Factory only, outside the manifest, and `deployer-web` is retired. Consumers resolve and verify a release anonymously and never need a GitHub credential, personal access token, organization name, GHCR login, or GitHub App for deployment (ADR 0218, ADR 0221).
-_Avoid_: latest build, release branch, self-built release
+The maintainer-published Software Factory release stream. `.github/workflows/official-release.yml` (manual dispatch, ADR 0179) publishes an immutable version tag, a checksummed source archive, and an `official-release.json` manifest that pins all 5 required public images by `sha256` digest: three GHCR stack images (`factory-backend`, `t3-host`, `resources-web`) and both Docker Hub environment variants. CI still publishes `dashboard-web` for the Installed Local Factory only, outside the manifest. Consumers resolve and verify a release anonymously and never need a GitHub credential, personal access token, organization name, GHCR login, or GitHub App for deployment (ADR 0218, ADR 0221, ADR 0247).
 
 **Consumer Deployment Mode**:
 The deployment mode selected by `FACTORY_DEPLOYMENT_CHANNEL=official-release`: updates resolve and verify a published Official Release, extract its checksummed source archive, and deploy the digest-pinned images from public GHCR and Docker Hub. It requires no GitHub token, organization, registry credential, or GitHub App for deployment. The default is Source Deployment Mode (ADR 0218, ADR 0221).
@@ -61,33 +60,29 @@ The loopback-only local page and API started by `modal-sandbox onboard` before a
 _Avoid_: Factory Dashboard setup page, Local Factory `/setup`
 
 **Deploy Kind**:
-One entry of the table of deployment jobs the Deployment Backend runs (the Core Factory Stack through the `dashboard` kind, the Factory Docs, the Resources Dashboard, and the Preview Factory). It declares the job's record, identifier prefix, host slot and status once, so adding a deploy target is one entry and one executor (ADR 0151, ADR 0212).
-_Avoid_: Deploy type, Deploy target (for the table entry)
+Retired (ADR 0247). The deployment job kinds and the Deployment Backend that ran them are removed.
 
 **Factory Dashboard**:
-The factory's primary browser interface for Development Sandboxes, Filesystem Snapshots, the Scratchpad, Quota Refresher status, Providers, and Factory Settings (including the Deployment section). A Factory Host serves it from Vercel at the bare App Base Domain, where its pages call the host's authenticated **Host API origin** and send bulk bytes directly there; a Local Factory serves it on the operator's own machine. The Factory Host web fallback is retired.
-_Avoid_: Sandbox Web Dashboard, Main Dashboard, Modal Sandbox Runner, runner dashboard
+The factory's primary browser interface for Development Sandboxes, Filesystem Snapshots, the Scratchpad, Quota Refresher status, Providers, and Factory Settings. A Factory Host serves it from Vercel at the bare App Base Domain, where its pages call the host's authenticated **Host API origin** and send bulk bytes directly there; a Local Factory serves it on the operator's own machine. The Factory Host web fallback is retired.
 
 **Builder**:
-Retired (ADR 0239). The Factory Dashboard no longer has a Builder section. Builder Workspaces are inert records, and the Projects integration launcher keeps its launch plumbing.
+Retired (ADR 0239). The Factory Dashboard no longer has a Builder section, and the Projects integration launcher is removed (ADR 0246). Builder Workspaces are inert records in the `apps` table.
 
 **Providers**:
 The **Factory Settings → Integrations** section for managing each Provider's Provider Accounts and their Sign-ins (Codex, Claude, Antigravity, and OpenCode), including the Sign-in Leases that hold them.
 _Avoid_: Profiles page, provider accounts page
 
 **Factory Settings**:
-The area of the Factory Dashboard, shared by all operators, for the Orchestration Spec (which holds the Writing Model and the Issue Improvement Prompt), Default Repository, host defaults (such as git identity, timezone, and the sandbox SSH public key), Connections, Devices, Providers, the Deployment section (the running Core Deployment Stack commits and the **Deploy Core Deployment Stack** button), Quota Refresher settings (the Ping Settings, Ping Interval, and No-ping Period), the Google Drive usage backup and restore, and the Settings Export.
-_Avoid_: Preferences, Config page
+The area of the Factory Dashboard, shared by all operators, for the Orchestration Spec (which holds the Writing Model and the Issue Improvement Prompt), Default Repository, host defaults (such as git identity, timezone, and the sandbox SSH public key), Connections, Devices, Providers, Quota Refresher settings (the Ping Settings, Ping Interval, and No-ping Period), the Google Drive usage backup and restore, and the Settings Export.
 
 **Modal Sandbox CLI**:
 The factory's command-line interface for provisioning and managing Development Sandboxes.
 
 **Deployment Dashboard**:
-The browser interface to the Deployment Backend for deploying the Core Factory Stack, Resources Dashboard, Factory Docs, and Preview Factory. It is hosted on Vercel at `deploy.<APPS_BASE_DOMAIN>` with no Factory Host web fallback (`modal-sandbox infra deployer` is retired and refused). Its **Deploy Core Factory Stack** button deploys only the Core Factory Stack and refuses in preflight when Deployment Backend or Deployment Dashboard inputs changed, comparing the verified Factory Backend's saved deployer Vercel release marker and naming the Factory Dashboard's **Deploy Core Deployment Stack** button and the CLI upgrade fallback.
-_Avoid_: Dashboard Deployer, deployer dashboard, staging dashboard, self-deploy UI
+Retired (ADR 0247). Removed with the Core Deployment Stack; `modal-sandbox infra dashboards` remains the manual Vercel Factory Dashboard release and verification path.
 
 **Factory Docs**:
-The factory's public documentation site, built strictly with Zensical on the Factory Host and hosted on Vercel under the App Base Domain independently of the Factory Backend.
+The factory's public documentation site, built strictly with Zensical on the Factory Host by `modal-sandbox infra docs` and hosted on Vercel under the App Base Domain independently of the Factory Backend.
 _Avoid_: Documentation Web App, Factory Documentation, Modal docs app
 
 **Factory Backend Provenance**:
@@ -95,85 +90,64 @@ The identity of the factory source revision used to deploy the Factory Backend, 
 _Avoid_: Control Plane Provenance
 
 **Live Dashboard Commit**:
-The factory source revision the running Factory Dashboard reports it was deployed from, however it was deployed, and whether that source contained local modifications. It can differ from the commit a Deployment Backend job pinned.
-_Avoid_: Deployed commit (unqualified), Dashboard version
+The factory source revision the running Factory Dashboard reports it was deployed from, however it was deployed, and whether that source contained local modifications. It can differ from the commit a CLI deployment pinned.
 
 **Live Resources Commit**:
-The factory source revision the running Resources Dashboard reports it was deployed from, however it was deployed, and whether that source contained local modifications. It can differ from the commit a Deployment Backend job pinned.
-_Avoid_: Resources deploy commit, resource-plane version
+The factory source revision the running Resources Dashboard reports it was deployed from, however it was deployed, and whether that source contained local modifications. It can differ from the commit a CLI deployment pinned.
 
 **Live Docs Commit**:
-The factory source revision the running Factory Docs site reports it was built from in its `deploy-info.json`. It can differ from the commit a Deployment Backend job pinned.
-_Avoid_: Docs version, published commit
+The factory source revision the running Factory Docs site reports it was built from in its `deploy-info.json`. It can differ from the commit a CLI deployment pinned.
 
 **Latest Main Commit**:
 The newest commit on the `main` branch of the factory source repository that a deployment would pin, as last retrieved from GitHub. It changes only when the operator refreshes it, so it can be behind the actual `main`.
 _Avoid_: Head commit, Latest release
 
 **Commits Behind Main**:
-The number of commits in the Latest Main Commit's history that one Deploy Kind's live commit lacks, as of the last time the operator refreshed it. It is reported per Deploy Kind alongside any commits that live commit has that `main` lacks.
-_Avoid_: Version drift, Pull requests behind
+The number of commits in the Latest Main Commit's history that a deployed target's live commit lacks, as of the last time the operator refreshed it. It is reported alongside any commits that live commit has that `main` lacks.
 
 **Commit Comparison**:
-The saved result of an operator-requested GitHub lookup, covering each Deploy Kind's live commit details, the Latest Main Commit, and Commits Behind Main, with the time of its last successful lookup. It is never refreshed automatically, so it can describe a live commit that is no longer running.
-_Avoid_: Commit cache, Version check
+Retired (ADR 0247). Removed with the Deployment Dashboard.
 
 **Waiting Checkpoint**:
-The durable provider-wait record shared by Deployment Backend jobs and Core Deployment Stack runs: a `waiting` status plus pinned commit, stack/kind, plan, GitHub workflow or Vercel deployment IDs and states, timestamps, error, and verification/recovery flags. A waiting job or run releases its claim, target lock, and Factory Reservation, is excluded from restart-interruption recovery, guards only same-kind submissions until explicit Refresh, Retry, or supersede, and makes no automatic provider calls. Only **Refresh build status** (deployment worker GitHub access) or **Refresh deployment status** (verified Factory Backend host API for dashboards, docs worker shared Vercel connection for Factory Docs) queries the requested scope once and resumes verification.
-_Avoid_: Provider wait state, polling checkpoint, deploy lock
+Retired (ADR 0247). Deployments use bounded synchronous CLI commands instead of durable job checkpoints.
 
 **Factory Database**:
 The read-only view of the Factory Host's `factory.db` on the Factory Dashboard's Database page: its tables, one bounded page of rows at a time, and one value on request. The Factory Backend masks every credential before it responds, and the view executes no SQL and writes nothing (ADR 0229).
 _Avoid_: SQL Scratchpad, database console, Resource Plane database
 
 **Factory Host**:
-The persistent VPS hosting the Resource Plane, Host Ingress Proxy, Production Factory, Preview Factory, Deployment Backend, and Hosted Apps; the Deployment Dashboard is hosted on Vercel and reaches Deployment Backend through the host API origin.
-_Avoid_: resources VPS server, db-host, Resource Plane VPS
+The persistent VPS hosting the Resource Plane, Host Ingress Proxy, Production Factory, Preview Factory, and Hosted Apps. The Factory Dashboard is hosted on Vercel and reaches the Factory Backend through the `api.` host API origin.
 
 **Production Factory**:
-The Factory Backend and host-wide background work that serve the host API/CLI routes on the Factory Host while the Vercel-hosted Factory Dashboard calls the host API. It owns host-wide background work (Quota Refresher, Google Drive backup, T3 Connect, the Factory Host T3 server) and the Deployment Backend it drives, with no host dashboard web fallback. Its `factory.db` and `t3-usage/` sit in `/opt/factory-production/.data` after the #765 cutover, separate from the Preview Factory's.
-_Avoid_: main factory, primary instance
+The Factory Backend and host-wide background work that serve the host API/CLI routes on the Factory Host while the Vercel-hosted Factory Dashboard calls the host API. It owns host-wide background work (Quota Refresher, Google Drive backup, T3 Connect, the Factory Host T3 server). Its `factory.db` and `t3-usage/` sit in `/opt/factory-production/.data` after the #765 cutover, separate from the Preview Factory's.
 
 **Preview Factory**:
-The isolated Factory Backend and workers on the same Factory Host as the Production Factory, with their own `factory.db`, `t3-usage/`, state directories, Docker labels, and data directory `/opt/factory-preview/.data` (#765). Its Factory Dashboard is the Preview environment of the one Vercel `factory-dashboard` project, served at the Vercel alias `sf-factory-preview.vercel.app` (Hobby cannot attach a custom subdomain, #765) and calling the Preview backend's `preview-api.<APPS_BASE_DOMAIN>` origin. A Deploy Preview Factory job runs the backend deploy, then the Vercel Preview release and alias (#765). Until that rehearsal is verified, the host-served `staging.<APPS_BASE_DOMAIN>` container still runs. It exists to test a candidate change against the real host environment without touching the Production Factory. It deploys from the CLI (`modal-sandbox infra dashboard --staging`) or the Deployment Dashboard's Deploy Preview Factory card, which deploys the latest `main` commit through the Deployment Backend (ADR 0212). A Preview Factory is not a Factory Project's **Staging Environment**.
-_Avoid_: staging dashboard, staging environment (for this host-level stack)
+The isolated Factory Backend and workers on the same Factory Host as the Production Factory, with their own `factory.db`, `t3-usage/`, state directories, Docker labels, and data directory `/opt/factory-preview/.data` (#765). Its Factory Dashboard is the Preview environment of the one Vercel `factory-dashboard` project, served at the Vercel alias `sf-factory-preview.vercel.app` (Hobby cannot attach a custom subdomain, #765) and calling the Preview backend's `preview-api.<APPS_BASE_DOMAIN>` origin. `modal-sandbox infra dashboard --staging --commit <sha>` deploys the Preview backend and owns its Vercel Preview release, alias, and verification steps. It exists to test a candidate change against the real host environment without touching the Production Factory. A Preview Factory is not a Factory Project's **Staging Environment**.
 
 **Local Factory**:
-The Factory Dashboard and Factory Backend running on an operator's own machine, with saved settings and credentials kept in that operator's data directory. It launches Development Sandboxes on Modal like a Factory Host does, but hosts no Resources Dashboard, Deployment Dashboard, Deployment Backend, or Hosted Apps. The **installed** Local Factory comes from the Factory Installer and runs the Factory Host images under Docker; the **contributor** Local Factory is the `pnpm run dev` checkout of ADR 0131.
-_Avoid_: Dev server, local host, local mode
+The Factory Dashboard and Factory Backend running on an operator's own machine, with saved settings and credentials kept in that operator's data directory. It launches Development Sandboxes on Modal like a Factory Host does, but hosts no Resources Dashboard or Hosted Apps. The **installed** Local Factory comes from the Factory Installer and runs the Factory Host images under Docker; the **contributor** Local Factory is the `pnpm run dev` checkout of ADR 0131.
 
 **Factory Installer**:
 The one-command installer and `software-factory` launcher that installs, starts, upgrades, and removes an installed Local Factory on a Linux x64 computer. It owns the Compose stack, the generated login, the optional callback tunnel, and the optional login autostart; it is not the contributor setup and does not deploy a Factory Host.
 _Avoid_: Setup wizard, bootstrap script, local CLI
 
 **Factory Reservation**:
-A time-limited, token-protected claim on one part of the Factory Host: the Production Factory, the Preview Factory, or the whole Factory Host. An agent or operator holds it while it deploys, verifies, restores, or changes that part. Production and Preview reservations coexist; a Factory Host reservation conflicts with both. A reservation whose heartbeat has lapsed is **stale**: it still blocks other work until its previous work is confirmed stopped and it is taken over.
-_Avoid_: Lock (unqualified), Factory lock, Session lease, Deployment lock (for this coordination; a deployment lock serializes one target's remote commands)
+A time-limited, token-protected claim on one part of the Factory Host: the Production Factory, the Preview Factory, or the whole Factory Host. An agent or operator holds it while it deploys, verifies, restores, or changes that part. Production and Preview reservations coexist; a Factory Host reservation conflicts with both. A reservation whose heartbeat has lapsed is **stale**: it still blocks other work until its previous work is confirmed stopped and it is taken over. The ledger is the standalone host file `/opt/factory-reservations/factory-reservations.sqlite3`.
 
 **Setup Checklist**:
 The list at the top of the first-run Setup page showing which Connections and settings are still missing and which Factory Dashboard features each one blocks. It never prevents the dashboard itself from loading.
 
 **Factory State Store**:
-The Factory Host's `factory.db`, owned through `FactoryStateStore` and `FactoryDatabase`, holding Factory Apps and Launch Requests, Sign-ins and their Sign-in Leases, the Project Store, and the Factory Config Store. A Local Factory keeps its own copy in its data directory.
+The Factory Host's `factory.db`, owned through `FactoryStateStore` and `FactoryDatabase`, holding Factory Apps and Launch Requests, Sign-ins and their Sign-in Leases, repository environment records, and the Factory Config Store. A Local Factory keeps its own copy in its data directory.
 _Avoid_: Factory store (unqualified), state volume
 
 ### Applications and workspaces
 
 **App Template**:
-The factory's canonical starter blueprint for new web applications with optional mobile support. It is built from separately versioned Factory Features that a project can adopt individually.
-
-**App Template Release**:
-An immutable, explicitly versioned edition of the App Template, identified independently of a generated application's version.
-
-**Factory-Owned Code**:
-The code that provides a Factory Feature, identical in every Factory Project that has adopted the same Feature Version. It is changed only through the App Template and reaches projects by upgrade; a project never edits it. The project owns only its own logic.
-
-**Feature Version**:
-The `major.minor.patch` identifying which contract of a Factory Feature a Factory Project has integrated. It changes only when that feature's code or contract changes, so it is independent of the App Template Release. Application-specific changes may coexist with it.
-_Avoid_: Applied Template Baseline (a single version for the whole App Template)
+The factory's canonical starter blueprint for new web applications with optional mobile support. `create-app` copies the selected source, glue, compose, Dockerfile, workspace and skill files from it into a generated project as ordinary project-owned files.
 
 **App Scaffolder**:
-The factory tool for creating an application workspace from the App Template.
+The factory tool for creating a new application repository from the App Template. It writes every selected file as ordinary project-owned source.
 _Avoid_: Create-base-app, bootstrap script
 
 **Target Repository**:
@@ -184,54 +158,19 @@ The repository preselected in the Launch Sandbox form and new Issue Drafts until
 _Avoid_: Default Target Repository, Home repository
 
 **Factory Project**:
-A repository registered through Project Adoption, or created by the App Scaffolder. Registration brings its factory records and environments into the Project Store and makes it independent of any Builder Workspace or Resource Plane Project. The repository itself carries no factory marker or declaration file; what the factory knows about it lives in the Project Store.
+A repository generated from the App Template or otherwise worked on with the factory's tools. Its repository files are project-owned; its repository environment records live on the Factory Host.
 _Avoid_: Unqualified project
 
-**Project Store**:
-The Factory Host's private record of each Factory Project's registration, Project Feature Manifest and Comparison Reports, kept in `factory.db`. Repository environments moved to the Secrets Store (ADR 0241) and are not held here.
-_Avoid_: Project cache, project database, config store
-
-**Project Adoption Workflow**:
-The seven steps the Projects page and the guided `adopt-project` skill follow to adopt a Factory Project: Connect, Detect, Compare, Confirm, Provision, Integrate, and Verify.
-_Avoid_: Onboarding flow, wizard
-
-**Guided Project Adoption**:
-The `adopt-project` skill's in-sandbox mode that asks the operator for the repository, features, and sign-up choice and executes the same Project API actions as the Projects page. Integration-only mode is its dashboard-launched counterpart.
-_Avoid_: Skill mode, CLI mode, manual connect
-
-**Project Adoption**:
-Registering a selected existing repository as a Factory Project and integrating its Factory Features through the seven-step Project Adoption Workflow. Existing repositories remain outside the factory until individually adopted; a repository the App Scaffolder creates enters it already registered.
-_Avoid_: Onboarding, Project Connection, connecting (which is only the first step)
-
-**Factory Feature**:
-A capability supplied by Software Factory whose required code and configuration have been integrated and verified in a Factory Project, such as the web application, authentication, a database, or object storage. Each has its own Feature Version, and a Factory Project records only the ones it has adopted. Its implementation is independent of temporary changes in live resource availability.
-
-**Project Feature Manifest**:
-The inventory of Factory Features implemented in a Factory Project. It records implemented capabilities rather than desired changes or application-specific product features.
-
-**Inventory Retry Receipt**:
-A retained record of a pending Project Feature Manifest update after successful implementation. It supports completing the inventory update without repeating the implementation or provisioning.
-
-**Implementation Comparison**:
-The step of Project Adoption, before the operator confirms which Factory Features to adopt, that checks a Factory Project's own implementation of each area the factory owns against the factory's and records, for each, whether the two are the same, one is better, or they differ equally, and why. It shows what adoption would replace at a loss and what the factory could absorb. It produces a Comparison Report.
-_Avoid_: Feature Comparison
-
-**Comparison Report**:
-The private record of one Implementation Comparison: for each area of what the factory owns that has a counterpart in the project, whether the two are the same, one is better, or they differ equally, and why. It is kept in the Project Store and never published.
-
-**Project Absorption**:
-The factory adapting something it owns to a better practice (an idea, architecture or convention) found in a connected Factory Project. The practice flows from the project to the factory, is re-implemented in the factory's own code and words, never copied from the project, and then reaches every Factory Project by upgrade.
-_Avoid_: Absorption, Learning, merge, port, import, absorbing a project, importing project code
-
-**Project Absorption Proposal**:
-The anonymized, operator-approved public statement proposing one Project Absorption, written only in the factory's own terms with no project name and no project code.
+**Repository Environment Records**:
+The Factory Host's private records under `env/<repo>/` in `factory.db`, holding a repository's `default.env`, `env.map`, `staging.env` and authored Git identity (ADR 0182, ADR 0241). They are separate from any project repository and retired feature, comparison, adoption and per-app Vercel rows are never read or written.
+_Avoid_: Project Store (the retired term), project cache, project database, config store
 
 **Builder Workspace**:
 Retired (ADR 0239). Its record stays inert in the `apps` table, and the Factory Dashboard neither creates nor shows it. A running one is settled before the upgrade by `modal-sandbox state settle-builder-workspaces`, which leaves the Target Repository, its worktree, and every other conversation in the sandbox untouched. Existing UI and API terminology calls it a Factory App.
 _Avoid_: Factory App (except existing UI/API names), Builder project, prompt project
 
 **Scratch Workspace**:
-A retired Builder Workspace (ADR 0239) created without a Target Repository, from the Next.js starter. It starts without a database and is not a Factory Project until it adopts a Target Repository.
+A retired Builder Workspace (ADR 0239) created without a Target Repository, from the Next.js starter. It starts without a database and is never enrolled as a project.
 _Avoid_: Scratch app (except existing code and UI names), blank workspace
 
 **Resource Plane Project**:
@@ -246,12 +185,11 @@ _Avoid_: Unqualified project
 An application deployed to the Factory Host and exposed through the Host Ingress Proxy. Its deployment identity and lifetime are independent of Builder Workspaces and Development Sandboxes.
 
 **Staging Environment**:
-A Factory Project's Hosted App on the Factory Host together with the Resource Plane resources it uses. It is the project's hosted environment when the project does not use Vercel Hosting. A project uses either a Staging Environment or Vercel Hosting.
+A Factory Project's Hosted App on the Factory Host together with the Resource Plane resources it uses.
 _Avoid_: production environment
 
 **Host API origin**:
-The authenticated `https://api.<APPS_BASE_DOMAIN>` origin that a Vercel-hosted dashboard uses for bounded host calls and direct transfers. It serves the Factory Backend under `/api`, and the independent Deployment Backend under `/deployment-api`. The Dashboard Basic-auth password stays in the BFF; browser bulk traffic uses a short-lived **Direct-transfer grant**.
-_Avoid_: public backend, Vercel API, dashboard proxy
+The authenticated `https://api.<APPS_BASE_DOMAIN>` origin that a Vercel-hosted dashboard uses for bounded host calls and direct transfers. It serves the Factory Backend under `/api`, `/launch*`, `/snapshot*`, and `/health`. The Dashboard Basic-auth password stays in the BFF; browser bulk traffic uses a short-lived **Direct-transfer grant**.
 
 **Direct-transfer grant**:
 A short-lived HMAC token bound to one method and one allowlisted bulk route (backup download/upload, test artifact, OpenShell or sandbox launch stream). It is minted by `POST /api/host-grants` through the authenticated BFF and accepted only on the Factory Host API origin. It is not a general browser session.
@@ -269,33 +207,30 @@ _Avoid_: Browser session (unqualified), sandbox login, automation run
 A durable Factory SQLite record of one exact GitHub or Vercel dataset scope, holding the last successful payload and refresh time plus the latest attempt error. Reads never contact the provider; only an explicit Refresh replaces the payload, and a failure keeps the previous one.
 _Avoid_: cache entry, live data
 
-**Vercel Hosting**:
-A Factory Project's web app deployed to Vercel on request, instead of to a Staging Environment on the Factory Host. The Factory Dashboard shows its Vercel URL, deployment status, and deployed commit; commits, pull requests, and merges start no Vercel build. It is not the Preview Factory, the Production Factory, or the Factory Dashboard's own URL.
-_Avoid_: production environment, Factory Host production, Vercel deploy
+**Vercel Connection**:
+The single Vercel account sign-in stored on the Factory Host for deploying the factory's own Factory Dashboard and Factory Docs releases. It is managed in Factory Settings → Connections.
+_Avoid_: Per-app Vercel hosting, project Vercel link
 
 **Local Environment**:
 Where a Factory Project runs against locally run database and object-storage services on the operator's machine or a VM Sandbox, rather than against the Resource Plane.
 _Avoid_: Local Factory (the Factory Dashboard and Factory Backend on an operator's machine)
 
 **Staging Credentials**:
-The connection details for a Factory Project's Resource Plane resources, consumed only by its Staging Environment. They are not delivered to Development Sandboxes unless an operator explicitly pulls them, and a Local Environment never uses them.
+The connection details for a Factory Project's Resource Plane resources, consumed only by its Staging Environment. They are kept in repository environment records as `staging.env`, not delivered to Development Sandboxes unless an operator explicitly pulls them, and a Local Environment never uses them.
 
 **Staging Key**:
 Retired by ADR 0241, which encrypts `staging.env` under the Secrets Store key. Until the cutover, it is the age key that encrypts and decrypts a Factory Project's `staging.env`, held only by the Factory Host and factory-repository sandboxes (ADR 0154).
 
 **Resource Provisioning**:
-Creating the Resource Plane resources a Factory Project needs and recording their Staging Credentials, the only way those credentials are recorded. It happens only for resources the operator has approved.
+Creating the Resource Plane resources a project needs through `create-db` and `create-s3`, which print their connection details. The factory does not create resources on a project's behalf or store them automatically.
 _Avoid_: unqualified provisioning, creating a database or bucket by hand and copying its credentials into an environment file
 
 **Portable Core**:
-The files a Factory Project carries so that anyone can build, test and run it without Software Factory: its build and run files in standard formats and conventional names under a Factory-owned header, its documented environment variables, and its lockfile.
-_Avoid_: Payload (how the files are delivered, not what they are for)
+The files a project carries so that anyone can build, test and run it without Software Factory: its ordinary project-owned build and run files in standard formats and conventional names, its documented environment variables, and its lockfile.
+_Avoid_: Payload (how files used to be delivered, not what they are for)
 
 **Host Overlay**:
 The compose file that `deploy-app` adds at deploy time for what only the Factory Host needs, such as its network, the Resource Plane certificate mount and routing. It is never committed to a Factory Project.
-
-**Clean-Room Run**:
-A check that runs a Factory Project from a fresh checkout, with no factory credential and a throwaway database, using only its Portable Core. A project that fails it is not recorded as verified. Frozen since 2026-12-09 (the amendment to ADR 0144): `projects verify` does not run it and reports the step as skipped.
 
 **Launch Request**:
 A tracked provisioning attempt to create or relaunch a Builder Workspace. Reconnecting to an already running Builder Workspace does not create a Launch Request.
@@ -573,7 +508,7 @@ A successful Quota Ping for which the provider has not yet reported the five-hou
 Editor and agent settings supplied to Development Sandboxes, compiled from the Orchestration Spec.
 
 **Orchestration Spec**:
-The single operator-editable document, kept in Factory Settings, that declares the shared agent runtime configuration, model catalogs, prompts, and Writing Model. It never holds a credential, and it deliberately carries no factory-wide Subagent Model default.
+The single operator-editable document, kept in Factory Settings, that declares the shared agent runtime configuration, the Writing Model catalog, prompts, and Writing Model selection. It never holds a credential, and it deliberately carries no factory-wide Subagent Model default.
 _Avoid_: Agent config file, Orchestration config
 
 **Subagent Model**:
@@ -639,7 +574,7 @@ _Avoid_: Secrets Backend, secrets console
 
 **Secrets Store**:
 The Core Secrets Stack's own SQLite file on the Factory Host, holding each repository's env files, mapped files, `env.map`, prompts and scripts as age ciphertext (ADR 0241).
-_Avoid_: Project Store, secrets database, vault
+_Avoid_: Project Store (the retired term), secrets database, vault
 
 **Secrets Store API**:
 The host-side service that owns the Secrets Store and the private key file. It performs encryption, reveal, rotation and backup for the Secrets Dashboard, and serves launch bundles to the Factory Backend. It has no UI (ADR 0241).
@@ -662,11 +597,11 @@ The deployment-time configuration (the root `.env` file): the dashboard login, A
 _Avoid_: Factory Environment Configuration, environment configuration
 
 **Factory Test User**:
-The one global, local-only identity (an email, a name, and a write-only password) that every connected Factory Project's local app signs in with. It is held in Host Configuration and edited under Factory Settings → Workspace, it is off by default and never exists in a Staging Environment or production, and it carries identity only; project roles stay project-owned (ADR 0234).
+The one global, local-only identity (an email, a name, and a write-only password) that every project's local app signs in with. It is held in Host Configuration and edited under Factory Settings → Workspace, it is off by default and never exists in a Staging Environment or production, and it carries identity only; project roles stay project-owned (ADR 0234).
 _Avoid_: test account, seed user, default login
 
 **Factory Test User Provisioning**:
-The step that makes the Factory Test User exist in a project's local auth database with the saved email, name, and password. `run-project` runs it through the auth feature's ensure capability, which is active only when `NODE_ENV` is `development` or `test` and the app is served from localhost. It looks the user up by a stable ID, updates that row in place when the credential changes, and refuses an email that belongs to another user. It is never a project seed script (ADR 0234).
+The step that makes the Factory Test User exist in a project's local auth database with the saved email, name, and password. `run-project` runs it through the copied auth starter module's ensure capability, which is active only when `NODE_ENV` is `development` or `test` and the app is served from localhost. It looks the user up by a stable ID, updates that row in place when the credential changes, and refuses an email that belongs to another user. It is never a project seed script (ADR 0234).
 _Avoid_: seeding, project seed script, adoption step
 
 **Factory Test User Sign-in**:
@@ -674,7 +609,7 @@ The step in which `run-project` signs the local app in as the Factory Test User 
 _Avoid_: auto-login, RUN_ORG_APP_LOGIN
 
 **Factory Registry**:
-A plain typed table in code that states one kind of fact the factory needs exactly once (the Host Configuration keys, the Provider Registry, the Launch Options, the Deploy Kinds). Everything else that needs the fact derives from it or is checked against it (ADR 0148, principle 12 of `VISION.md`). The Orchestration Spec and the Image Manifest are recorded YAML exceptions (ADR 0155, ADR 0162).
+A plain typed table in code that states one kind of fact the factory needs exactly once (the Host Configuration keys, the Provider Registry, the Launch Options, the stack image table). Everything else that needs the fact derives from it or is checked against it (ADR 0148, principle 12 of `VISION.md`). The Orchestration Spec and the Image Manifest are recorded YAML exceptions (ADR 0155, ADR 0162).
 _Avoid_: Config table, constants file, Snapshot Registry (a different thing)
 
 **Generated Block**:
@@ -686,7 +621,7 @@ One saved credential for an external service the factory uses, other than a Prov
 _Avoid_: Unqualified credential, secret setting
 
 **Factory Host Connection**:
-The address, SSH user, port, private key, and confirmed public host keys the operator verifies under Settings → Connections → Factory Host. It is one write-only Host Configuration record (ADR 0185); it is delivered only to sandboxes launched for the software-factory repository, new deployment jobs receive it through their protected snapshot, and the Factory Backend uses it to stage pinned files and start the fixed Core Deployment Stack host-side upgrade script. `.env` remains the source for first installation and explicit recovery.
+The address, SSH user, port, private key, and confirmed public host keys the operator verifies under Settings → Connections → Factory Host. It is one write-only Host Configuration record (ADR 0185); it is delivered only to sandboxes launched for the software-factory repository, and the Factory Host operations use it over the strict host-key-checked SSH boundary. `.env` remains the source for first installation and explicit recovery.
 _Avoid_: Host SSH config, VPS connection
 
 **Docker Connection**:
@@ -698,11 +633,11 @@ A portable file of an operator's Factory Settings that another Factory Dashboard
 _Avoid_: Backup, config dump
 
 **Central Config Store**:
-The private GitHub `config` repository. It keeps the Host Ingress Proxy backup and the pre-migration archive. Raw Notes and the Pinned Host Key moved to the Factory Config Store (ADR 0211), and project environments live in the Project Store.
+The private GitHub `config` repository. It keeps the Host Ingress Proxy backup and the pre-migration archive. Raw Notes and the Pinned Host Key moved to the Factory Config Store (ADR 0211), and repository environment records live on the Factory Host.
 _Avoid_: Central secrets repo, env-store, caddy-store, project store
 
 **Factory Config Store**:
-The Factory Host's record of Raw Notes (`raw/`) and the Pinned Host Key (`factory-host/known_hosts`), kept in `factory.db` with the same path and compare-and-swap contract as the Project Store (ADR 0211). The Scratchpad and the CLI read these records from the Factory Host; nothing reads them from GitHub after the one-time import.
+The Factory Host's record of Raw Notes (`raw/`) and the Pinned Host Key (`factory-host/known_hosts`), kept in `factory.db` with the same path and compare-and-swap contract as Repository Environment Records (ADR 0211). The Scratchpad and the CLI read these records from the Factory Host; nothing reads them from GitHub after the one-time import.
 _Avoid_: Central Config Store (for these records), config repo, config store
 
 **Pinned Host Key**:
@@ -713,7 +648,7 @@ _Avoid_: trusted key, accepted host key, known host
 A repository-specific mapping from stored environment files to their destination paths in an application workspace.
 
 **Repository Environment Cache**:
-A local, decrypted copy of a Target Repository's environment files and their destination mappings, shared by its Git worktrees. It is separate from the encrypted source files in the Project Store.
+A local, decrypted copy of a Target Repository's environment files and their destination mappings, shared by its Git worktrees. It is separate from the encrypted source files in the Repository Environment Records.
 _Avoid_: Repository Vault Cache
 
 **In-Repo Secrets Directory**:
@@ -728,7 +663,7 @@ The dedicated client key pair for authenticating SSH access to Development Sandb
 ### Application ingress
 
 **App Base Domain**:
-The shared DNS base for the Factory Dashboard (at the bare domain), Resources Dashboard, Deployment Dashboard, Factory Docs, and Hosted App hostnames.
+The shared DNS base for the Factory Dashboard (at the bare domain), Resources Dashboard, Factory Docs, and Hosted App hostnames.
 
 **Host Ingress Proxy**:
 The shared public web entry point for Hosted Apps and other services on the Factory Host.

@@ -2,7 +2,7 @@
 
 Toolkit for provisioning, managing, and snapshotting isolated Development Sandboxes on Modal or OpenShell, paired with stateful persistence infrastructure (PostgreSQL 16, SeaweedFS S3, and control console). Read [VISION.md](VISION.md) before design work or when a request pulls the factory in a new direction.
 
-The subsystems (Sandbox Engine, Factory Dashboard, Deployment Backend, Deployment Dashboard, Resource Plane, App Template) are listed in [`system-map/entry-points.yaml`](system-map/entry-points.yaml).
+The subsystems (Sandbox Engine, Factory Dashboard, Resource Plane, Core Secrets Stack, App Template) are listed in [`system-map/entry-points.yaml`](system-map/entry-points.yaml).
 
 ## Find it before you search
 
@@ -12,7 +12,7 @@ The subsystems (Sandbox Engine, Factory Dashboard, Deployment Backend, Deploymen
 - **Credential names and who may hold each**: [`docs/reference/credentials.md`](docs/reference/credentials.md). Read it before you name or move a credential.
 - **Terms and decisions**: [`GLOSSARY.md`](GLOSSARY.md), [`resource-plane/GLOSSARY.md`](resource-plane/GLOSSARY.md), [`docs/adr/index.md`](docs/adr/index.md). Read the ADRs for an area before you change it.
 - **Environment facts inside a sandbox**: run `check-sf --context`, which is read-only ([AI tooling](docs/guides/ai-tooling.md#sandbox-orientation-report)). Unknown facts stay unknown: investigate them, do not infer them. After a snapshot, compare the recorded and resumed commits before you assume a worktree matches its launch revision.
-- **Backend deployment, upgrades, backup, restore or recovery**: [`docs/guides/deployment-backend.md`](docs/guides/deployment-backend.md). **Fresh Factory Host setup**: [order of steps](docs/guides/cli.md#fresh-factory-host-order).
+- **Factory Host deployment, upgrades, Factory Backend host service, reservations, backup, restore or recovery**: [`docs/guides/deployment-backend.md`](docs/guides/deployment-backend.md). **Fresh Factory Host setup**: [order of steps](docs/guides/cli.md#fresh-factory-host-order).
 - **Tests**: [`testing.md`](testing.md), before you create, change, review or remove one.
 - **GitHub or Vercel integration, dashboard data refresh, background sync, hosting or proxy routes**: read [ADR 0199](docs/adr/0199-manual-external-data-refresh-and-direct-bulk-transfers.md) first.
 - **External downloads**: [`downloads.yaml`](downloads.yaml) and [`docs/agents/downloads.md`](docs/agents/downloads.md). Run `python sandboxes/scripts/check_downloads.py --id <id>` before a large download.
@@ -40,8 +40,8 @@ The subsystems (Sandbox Engine, Factory Dashboard, Deployment Backend, Deploymen
 - A problem that is likely to recur: investigate and decide routine fixes within authorized work (VISION principle 8; [ADR 0236](docs/adr/0236-routine-engineering-decisions-belong-to-agents.md)). Use the shared [decision authority](docs/agents/pending-work.md#decision-authority) boundary; record rationale and evidence, and escalate only consequential choices or explicitly reserved approvals. `complete-pending-work` never deploys; live verification is the operator-invoked `complete-live-verification` ([ADR 0242](docs/adr/0242-complete-live-verification-deploys-and-verifies.md)). Operator questions use `detailed-questions` (principle 9); operator decisions are taken in the Factory Dashboard, not in a sandbox or at a command line (principle 11).
 - Python: this repository runs no formatter over existing files. Apply focused patches (`git apply` or a string replacement), check `git diff --stat`, and restore a file a tool rewrote with `git checkout -- <file>`. New files may be written whole.
 - Line budgets (ADR 0026 / ADR 0027): all repository Python `.py` files scanned by `get_repo_python_files` (production and tests; excluding `.git`, `.venv`, `venv`, `node_modules`, `__pycache__`, `.modal`, `resource-plane`) stay at or below 500 physical lines, and every `AGENTS.md` at or below 70 lines (`sandboxes/tests/test_standards.py`). Shell scripts, fixture data and `resource-plane/` are exempt from the Python budget; TypeScript/TSX line limits remain advisory with no automated enforcement or decomposition. Decompose into deep directory modules; never add shallow pass-through modules.
-- Public links use `https://github.com/YoungMahesh/software-factory`. `sFactory0/software-factory` is the development repository where issues, PRs and changes land first; set `APP_TEMPLATE_REPOSITORY` only when testing tarballs from a fork.
-- Workflows in `.github/workflows/` run only by `workflow_dispatch` (ADR 0179). Release an app template with `gh workflow run app-template-release.yml -f tag=app-template/<name>/vX.Y.Z` after you push its tag. A change to package workflow inputs also needs `gh workflow run app-template-packages.yml --ref <branch>`, and the run is named in the PR evidence.
+- Public links use `https://github.com/YoungMahesh/software-factory`. `sFactory0/software-factory` is the development repository where issues, PRs and changes land first.
+- Workflows in `.github/workflows/` run only by `workflow_dispatch` (ADR 0179). The run that delivers a release or image is named in the PR evidence.
 - Every PR follows the [PR evidence policy](.agents/skills/pr/SKILL.md#pr-evidence-policy). Use `pnpm`, not `npm`.
 
 ## Delegation

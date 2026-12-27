@@ -35,7 +35,6 @@ from ._models import (
     LaunchRequestRecord,
     LaunchStatus,
     LaunchStatusResponse,
-    ModelChoice,
     OpenAppResponse,
     build_direct_chat_url,
     build_factory_app_record,
@@ -106,25 +105,6 @@ class LaunchCoordinator:
         # On a Factory Host the saved GitHub access, configuration-store key, and Resource Plane access replace any environment copy.
         return host_config.overlay_connections(host_config.overlay_github({**creds.extra_env, **os.environ}))
 
-    def list_available_models(self) -> list[ModelChoice]:
-        """Returns advertised builder model choices: Antigravity is always listed, and other Providers while one of
-        their Sign-ins is eligible."""
-        from sandbox.sign_ins import SignIns
-
-        configured = self.store.get_agent_config()[0]["models"]["builder"]
-        signs = SignIns(self.store.database)
-
-        def offered(provider: str) -> bool:
-            return any(row["eligible"] for row in signs.eligibility(provider))
-
-        available = {
-            "antigravity": True,
-            "opencode": offered("opencode"),
-            "codex": offered("codex"),
-            "claudeAgent": offered("claude"),
-        }
-        return [ModelChoice.model_validate(row) for row in configured if available.get(row["provider"], True)]
-
     def get_repo_catalog(self) -> RepositoryCatalogCache:
         """Returns the persisted Repository Catalog Cache without querying GitHub."""
         return self.store.get_repo_catalog()
@@ -161,9 +141,7 @@ class LaunchCoordinator:
 
         app_id = f"app_{uuid.uuid4().hex[:12]}"
         request_id = f"req_{uuid.uuid4().hex[:12]}"
-        builder_catalog = self.store.get_agent_config()[0]["models"]["builder"]
-        app = build_factory_app_record(payload, app_id=app_id, request_id=request_id, repo_full=repo_full,
-                                       builder_catalog=builder_catalog)
+        app = build_factory_app_record(payload, app_id=app_id, request_id=request_id, repo_full=repo_full)
         if app.requested_sandbox_id:
             check_sandbox_choice(self.store, app, app.requested_sandbox_id)
         launch = LaunchRequestRecord(

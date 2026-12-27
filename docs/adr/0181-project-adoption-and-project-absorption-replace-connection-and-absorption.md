@@ -1,6 +1,6 @@
 # Project Adoption and Project Absorption Replace Connection and Absorption
 
-**Status**: Accepted; implemented on 2026-12-10. Amends [ADR 0138](0138-connecting-an-existing-repository-to-the-factory.md), whose historical wording stays as written, and carries the adoption boundaries of the retired inventory record. Realizes principles 1, 7 and 11 of `VISION.md`.
+**Status**: Accepted; implemented on 2026-12-10. Amends [ADR 0138](0138-connecting-an-existing-repository-to-the-factory.md), whose historical wording stays as written, and carries the adoption boundaries of the retired inventory record. Realizes principles 1, 7 and 11 of `VISION.md`. **Superseded by**: [ADR 0246](0246-remove-project-adoption-and-factory-feature-ownership.md) — Project Adoption, Implementation Comparison, Project Absorption and Factory Feature ownership are removed; existing rows remain untouched.
 
 The glossary kept **Project Connection** (registration, no code change) separate from **Adoption** (integrating Factory Features). Operators do not experience two processes: the Projects page and the guided skill walk one seven-step workflow, and a registered repository with nothing adopted is simply a Factory Project whose Project Feature Manifest is empty. The split also forced the workflow names to contradict Adoption's own `_Avoid_` line, which said that "connecting" means registration only.
 

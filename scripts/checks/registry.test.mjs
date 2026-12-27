@@ -127,6 +127,13 @@ test("the App Template integration pnpm test step declares a timeout above the d
   }
 });
 
+test("the App Template integration check no longer requires npm 11 or describes packing", () => {
+  const integration = byId.get("app-template:integration");
+  assert.deepEqual(integration.requires, ["pnpm-12", "docker", "python-venv"]);
+  assert.equal("npm-11" in PREREQUISITES, false, "the retired URL-install prerequisite must not remain");
+  assert.ok(!integration.label.includes("packs"), "the label must describe scaffolding, not packing");
+});
+
 test("the Node test files of the dev runner and check runner are declared once and exist", () => {
   const scriptsTests = byId.get("scripts:node-tests");
   const files = scriptsTests.steps[0].argv.slice(2);
@@ -141,7 +148,7 @@ test("actionable prerequisites name the exact setup command", () => {
   for (const command of ["repo-bootstrap --include python", ".venv/bin/python -m pip install -e '.[docs]'", "uv pip install --python .venv/bin/python -r requirements.txt", "python3 -m venv .venv"]) {
     assert.ok(PREREQUISITES.zensical.includes(command), `zensical must name ${command}`);
   }
-  for (const key of ["dashboard-dependencies", "dashboard-deployer-dependencies", "resource-plane-dependencies"]) {
+  for (const key of ["dashboard-dependencies", "resource-plane-dependencies"]) {
     assert.ok(PREREQUISITES[key].includes("`pnpm install` at the repository root"), `${key} must name pnpm install at the repository root`);
   }
 });
@@ -177,20 +184,15 @@ test("only App Template steps put the pnpm 12 shim first on PATH, so the sandbox
   }
 });
 
-test("the sandbox suite fetches the App Template release tags before pytest, and pytest stays the step narrowing rewrites", () => {
+test("the sandbox suite needs no release-tag preparation after ADR 0246, and pytest stays the step narrowing rewrites", () => {
   const sandbox = byId.get("sandboxes:pytest");
-  assert.equal(sandbox.prepare?.length, 1, "the sandbox suite must declare one preparation");
-  const [preparation] = sandbox.prepare;
-  assert.equal(preparation.argv[0], process.execPath, "the preparation runs on the Node binary that runs the check");
-  assert.equal(preparation.argv[1], path.join(repoRoot, "scripts", "checks", "app-template-tags.mjs"));
-  assert.equal(preparation.cwd, repoRoot);
-  assert.ok(fs.existsSync(preparation.argv[1]), "the preparation script must exist");
+  assert.equal(sandbox.prepare, undefined, "no App Template release tags are fetched after release packaging was removed");
   assert.ok(sandbox.steps[0].argv.includes("pytest"), "narrowing appends test files to step 0, so pytest must stay there");
 });
 
-test("the sandbox suite leaves each frozen test file out by name, names it in the check output, and keeps the file", () => {
+test("the frozen test list is empty after ADR 0246 removed the Clean-Room Run, and any frozen file stays ignored by name", () => {
   const sandbox = byId.get("sandboxes:pytest");
-  assert.ok(FROZEN_TESTS.length > 0, "the frozen Clean-Room test file must be declared");
+  assert.equal(FROZEN_TESTS.length, 0, "no frozen test file remains after the Clean-Room Run was removed");
   for (const item of FROZEN_TESTS) {
     assert.ok(sandbox.steps[0].argv.includes(`--ignore=${item.path}`), `${item.path} must be ignored by name`);
     assert.ok(sandbox.excluded.some((entry) => entry.path === item.path), `${item.path} must be named in the check output`);

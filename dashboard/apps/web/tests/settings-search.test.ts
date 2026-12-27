@@ -61,6 +61,67 @@ const t3Schema: SectionSchema = {
   },
 };
 
+const opencodeSchema: SectionSchema = {
+  name: "opencode",
+  title: "OpenCode",
+  description: "Non-secret OpenCode settings.",
+  schema: {
+    type: "object",
+    properties: {
+      settings: {
+        type: "object",
+        title: "OpenCode deep settings map",
+        description: "OpenCode deep settings map entries.",
+        additionalProperties: true,
+      },
+    },
+  },
+};
+
+const modelsSchema: SectionSchema = {
+  name: "models",
+  title: "Models",
+  description: "Model catalogs.",
+  schema: {
+    type: "object",
+    properties: {
+      writing: {
+        type: "array",
+        title: "Writing catalog rows",
+        items: {
+          type: "object",
+          properties: { id: { type: "string", title: "Catalog entry identifier" } },
+        },
+      },
+    },
+  },
+};
+
+const writingModelSchema: SectionSchema = {
+  name: "writing_model",
+  title: "Writing Model",
+  description: "Writing Model selection.",
+  schema: {
+    type: "object",
+    properties: {
+      selected: { type: "string", title: "Selected writing model" },
+      effort: { anyOf: [{ type: "string" }, { type: "null" }], title: "Writing model effort" },
+    },
+  },
+};
+
+const promptsSchema: SectionSchema = {
+  name: "prompts",
+  title: "Prompts",
+  description: "Prompt spec.",
+  schema: {
+    type: "object",
+    properties: {
+      issue_improvement_prompt: { type: "string", title: "Improvement prompt body" },
+    },
+  },
+};
+
 describe("keyboard handling in the settings search field", () => {
   it.each([
     ["ArrowDown", 0, 3, { type: "move", index: 1 }],
@@ -131,10 +192,9 @@ describe("runtime search index", () => {
     expect(gitName.map((entry) => entry.label)).toEqual(["Git name"]);
   });
 
-  it("indexes Orchestration Spec sections and object fields, but not array items", () => {
+  it("indexes T3 schema fields under Orchestration with their rendered IDs and no schema tab", () => {
     const extras = settingsIndexExtras({ hostItems: [], schemas: [t3Schema] });
     expect((extras.orchestration ?? []).map((entry) => entry.id)).toEqual([
-      "settings-orchestration-schema-t3",
       "settings-orchestration-field-t3-default_mode",
       "settings-orchestration-field-t3-thread",
       "settings-orchestration-field-t3-thread-worktree",
@@ -142,6 +202,74 @@ describe("runtime search index", () => {
       "settings-orchestration-field-t3-limits-max_threads",
       "settings-orchestration-field-t3-tags",
     ]);
+    expect((extras.orchestration ?? []).every((entry) => entry.params === undefined)).toBe(true);
+  });
+
+  it("groups moved schema fields under their owning sections and points them at real anchors", () => {
+    const extras = settingsIndexExtras({
+      hostItems: [],
+      schemas: [t3Schema, modelsSchema, writingModelSchema, promptsSchema, opencodeSchema],
+    });
+    expect((extras.orchestration ?? []).every((entry) => entry.id.startsWith("settings-orchestration-field-t3-"))).toBe(true);
+    expect(extras.general).toEqual(expect.arrayContaining([
+      expect.objectContaining({
+        id: "settings-orchestration-field-models-writing",
+        label: "Writing catalog rows",
+        targetId: "settings-writing-catalog",
+      }),
+      expect.objectContaining({
+        id: "settings-orchestration-field-writing_model-selected",
+        targetId: "settings-writing-model",
+      }),
+      expect.objectContaining({
+        id: "settings-orchestration-field-writing_model-effort",
+        targetId: "settings-writing-model",
+      }),
+    ]));
+    expect(extras.prompts).toEqual([
+      expect.objectContaining({
+        id: "settings-orchestration-field-prompts-issue_improvement_prompt",
+        targetId: "settings-issue-improvement",
+      }),
+    ]);
+    expect(extras.opencode).toEqual([
+      expect.objectContaining({
+        id: "settings-orchestration-field-opencode-settings",
+        label: "OpenCode deep settings map",
+      }),
+    ]);
+    expect(extras.opencode?.[0]?.targetId).toBeUndefined();
+    expect(extras.opencode?.[0]?.params).toBeUndefined();
+
+    expect(searchSettings("writing catalog rows", extras).map((result) => result.href)).toContain(
+      "/settings?section=general#settings-writing-catalog",
+    );
+    expect(searchSettings("selected writing model", extras).map((result) => result.href)).toContain(
+      "/settings?section=general#settings-writing-model",
+    );
+    expect(searchSettings("improvement prompt body", extras).map((result) => result.href)).toContain(
+      "/settings?section=prompts#settings-issue-improvement",
+    );
+    expect(searchSettings("opencode deep settings map", extras).map((result) => result.href)).toContain(
+      "/settings?section=opencode#settings-orchestration-field-opencode-settings",
+    );
+  });
+
+  it("renders the OpenCode field ID the runtime index points to", () => {
+    const extras = settingsIndexExtras({ hostItems: [], schemas: [opencodeSchema] });
+    const indexed = (extras.opencode ?? []).map((entry) => entry.id);
+    expect(indexed).toEqual(["settings-orchestration-field-opencode-settings"]);
+    const html = renderToStaticMarkup(
+      createElement(SchemaField, {
+        name: "opencode",
+        schema: opencodeSchema.schema,
+        value: { settings: { formatter: false } },
+        path: ["opencode"],
+        isRoot: true,
+        onChange: () => {},
+      }),
+    );
+    for (const id of indexed) expect(html).toContain(`id="${id}"`);
   });
 
   it("gives each indexed field the element id the schema form renders", () => {
@@ -164,10 +292,10 @@ describe("runtime search index", () => {
     }
   });
 
-  it("opens the schema tab at the matching field", () => {
+  it("opens the T3 field in Orchestration without a schema parameter", () => {
     const extras = settingsIndexExtras({ hostItems: [], schemas: [t3Schema] });
     expect(searchSettings("worktrees", extras).map((result) => result.href)).toEqual([
-      "/settings?section=orchestration&schema=t3#settings-orchestration-field-t3-thread-worktree",
+      "/settings?section=orchestration#settings-orchestration-field-t3-thread-worktree",
     ]);
   });
 

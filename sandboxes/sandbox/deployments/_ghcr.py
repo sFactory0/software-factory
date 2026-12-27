@@ -61,9 +61,8 @@ def _refused_pull(repository: str, status_code: int, *, token_sent: bool) -> Ghc
     )
     return GhcrAuthorizationError(
         f"GHCR refused access to {repository} (HTTP {status_code}): {rejected}. "
-        "Deploy the Core Deployment Stack from the Factory Dashboard "
-        "(Factory Settings → Deployment → Deploy Core Deployment Stack), or run "
-        "`modal-sandbox infra deployment-backend upgrade --commit <sha>` from the Factory Host."
+        "Set GHCR_TOKEN or GH_TOKEN with read:packages access to private GHCR images, "
+        "or deploy from the Factory Host with public images."
     )
 
 
@@ -86,7 +85,7 @@ def resolve_ghcr_coordinates(
 
 
 def build_stack_images(
-    stack: Literal["dashboard", "resource-plane", "deployment-backend", "factory"],
+    stack: Literal["dashboard", "resource-plane"],
     commit: str,
     *,
     env: Mapping[str, str] | None = None,
@@ -197,7 +196,7 @@ def check_ghcr_manifest_exists(
 
 
 def ensure_stack_images(
-    stack: Literal["dashboard", "resource-plane", "deployment-backend", "factory"],
+    stack: Literal["dashboard", "resource-plane"],
     commit: str,
     *,
     gh_token: str | None = None,
@@ -284,89 +283,6 @@ def ensure_stack_images(
             client.close()
 
 
-def ensure_factory_images(
-    commit: str,
-    *,
-    gh_token: str | None,
-    checkout_root: Path,
-    env: Mapping[str, str] | None = None,
-    ref: str = "main",
-    timeout_secs: int = 1800,
-    poll_interval: float = 10.0,
-    log: Callable[[str], None] = print,
-    http_client: httpx.Client | None = None,
-    sleep_fn: Callable[[float], None] = time.sleep,
-    clock_fn: Callable[[], float] = time.monotonic,
-) -> dict[str, str]:
-    """Images a Deploy Factory Dashboard run needs before maintenance opens (ADR 0215, ADR 0221)."""
-    from shared.image._dockerfile import environment_tags_for_checkout, published_repository, resolve_owner
-    from shared.image._registry import published_digest as docker_hub_digest
-
-    env_map = env or {}
-    token = (gh_token or "").strip() or None
-    manifest_token = (env_map.get("GHCR_TOKEN") or os.environ.get("GHCR_TOKEN") or token or "").strip() or None
-    owner, repo = resolve_ghcr_coordinates(env)
-    images = build_stack_images("factory", commit, owner=owner, repo=repo)
-    environment = [f"{published_repository(resolve_owner(env_map))}:{tag}" for tag in environment_tags_for_checkout(checkout_root)]
-    own_client = http_client is None
-    client = http_client or httpx.Client(timeout=30)
-    try:
-        def missing() -> list[str]:
-            absent = [
-                reference
-                for reference in images.values()
-                if not check_ghcr_manifest_exists(reference, gh_token=manifest_token, http_client=client)
-            ]
-            for reference in environment:
-                repository, tag = reference.rsplit(":", 1)
-                if docker_hub_digest(repository, tag, http_client=client) is None:
-                    absent.append(reference)
-            return absent
-
-        absent = missing()
-        if not absent:
-            log(f"✓ Factory and environment images verified for {commit[:7]}.")
-            return images
-        if token is None:
-            raise GhcrDispatchUnavailableError(
-                f"Image(s) missing for {commit[:7]} ({', '.join(absent)}), "
-                "and GH_TOKEN is not configured to dispatch GitHub Actions build."
-            )
-        dispatched_at = _dispatch_workflow(
-            client,
-            owner=owner,
-            repo=repo,
-            workflow_file=IMAGES_WORKFLOW_FILE,
-            inputs={"commit": commit, "stack": "factory"},
-            ref=ref,
-            gh_token=token,
-            label=f"{commit[:7]} (stack=factory)",
-            log=log,
-        )
-        _wait_for_workflow_run(
-            client,
-            owner=owner,
-            repo=repo,
-            workflow_file=IMAGES_WORKFLOW_FILE,
-            commit=commit,
-            dispatched_at=dispatched_at,
-            gh_token=token,
-            timeout_secs=timeout_secs,
-            poll_interval=poll_interval,
-            log=log,
-            sleep_fn=sleep_fn,
-            clock_fn=clock_fn,
-        )
-        still = missing()
-        if still:
-            raise RuntimeError(f"Workflow completed but manifest(s) remain missing: {', '.join(still)}")
-        log(f"✓ Factory and environment images built and verified for {commit[:7]}.")
-        return images
-    finally:
-        if own_client:
-            client.close()
-
-
 def ghcr_registry_env(
     *sources: Mapping[str, str] | None,
 ) -> dict[str, str]:
@@ -390,7 +306,7 @@ def ghcr_registry_env(
 
 
 def resolve_or_build_stack_images(
-    stack: Literal["dashboard", "resource-plane", "deployment-backend", "factory"],
+    stack: Literal["dashboard", "resource-plane"],
     target_sha: str | None,
     *,
     env: Mapping[str, str] | None = None,

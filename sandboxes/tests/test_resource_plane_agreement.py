@@ -16,7 +16,6 @@ import yaml
 
 from sandbox.app_deploy._config import RESERVED_APP_SUBDOMAINS
 from sandbox.app_scaffolder._web import DOCKER_DATABASE_URL, LOCAL_DATABASE_URL
-from sandbox.projects._clean_room_env import THROWAWAY_DATABASE_URL
 
 REPO = Path(__file__).resolve().parents[2]
 INGRESS_PARSER = REPO / "resource-plane" / "apps" / "web" / "services" / "ingress" / "_parser.ts"
@@ -109,12 +108,11 @@ def test_resource_plane_compose_and_deploy_defaults_agree_with_runtime_constants
     assert "template_db" not in drizzle
 
 
-def test_app_template_local_database_url_agrees_with_scaffolder_and_clean_room_defaults():
+def test_app_template_local_database_url_agrees_with_scaffolder_defaults():
     config = DB_PACKAGE_CONFIG.read_text(encoding="utf-8")
     default_url = _ts_string_constant(config, "DEFAULT_LOCAL_DATABASE_URL")
     assert LOCAL_DATABASE_URL == default_url
     assert DOCKER_DATABASE_URL == default_url.replace("@localhost:", "@database:")
-    assert THROWAWAY_DATABASE_URL == DOCKER_DATABASE_URL
     port = urlsplit(default_url).port
     assert f'"127.0.0.1:${{DATABASE_LOCAL_PORT:-{port}}}:{port}"' in DB_COMPOSE.read_text(encoding="utf-8")
 

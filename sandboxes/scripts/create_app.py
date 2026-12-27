@@ -49,14 +49,14 @@ def create_parser() -> argparse.ArgumentParser:
         dest="db",
         action=argparse.BooleanOptionalAction,
         default=None,
-        help="Adopt the database feature: @repo/db, Drizzle config, migrations runner and local PostgreSQL (default: enabled).",
+        help="Include the database starter: local PostgreSQL, Drizzle config, migrations runner and @repo/db workspace package (default: enabled).",
     )
     parser.add_argument(
         "--auth",
         dest="auth",
         action=argparse.BooleanOptionalAction,
         default=None,
-        help="Adopt the auth feature: @repo/auth on Better Auth (requires --db; default: enabled with --db).",
+        help="Include the authentication starter: @repo/auth on Better Auth (requires --db; default: enabled with --db).",
     )
     parser.add_argument(
         "--skills",
@@ -70,7 +70,7 @@ def create_parser() -> argparse.ArgumentParser:
         dest="install",
         action=argparse.BooleanOptionalAction,
         default=None,
-        help="Run pnpm install after scaffolding, which downloads the factory packages from GitHub Releases (default: enabled).",
+        help="Run pnpm install after scaffolding (default: enabled).",
     )
     parser.add_argument(
         "--git",
@@ -82,7 +82,7 @@ def create_parser() -> argparse.ArgumentParser:
     parser.add_argument(
         "--resume",
         action="store_true",
-        help="Continue an existing committed scaffold: verify, push, and register it without regenerating files (requires --github).",
+        help="Continue an existing committed scaffold: push it and deploy if requested without regenerating files (requires --github).",
     )
     parser.add_argument(
         "--force",
@@ -110,17 +110,7 @@ def create_parser() -> argparse.ArgumentParser:
     parser.add_argument(
         "--repo-name",
         default=None,
-        help="Override GitHub/config env repository name (<repo> or <owner>/<repo>).",
-    )
-    parser.add_argument(
-        "--provision-db",
-        action="store_true",
-        help="Provision a Resource Plane PostgreSQL database into the connected project's staging.env.",
-    )
-    parser.add_argument(
-        "--provision-s3",
-        action="store_true",
-        help="Provision a Resource Plane S3 bucket into the connected project's staging.env.",
+        help="Override GitHub repository name (<repo> or <owner>/<repo>).",
     )
     parser.add_argument(
         "--deploy",
@@ -193,7 +183,7 @@ def _resolve_options(args: argparse.Namespace, argv: list[str]) -> tuple[AppScaf
         if mobile_app is None:
             mobile_app = _prompt_bool("Include React Native / Expo mobile app?", False)
         if db is None:
-            db = _prompt_bool("Include the database feature (PostgreSQL, Drizzle)?", True)
+            db = _prompt_bool("Include the database starter (PostgreSQL, Drizzle)?", True)
         if auth is None:
             auth = _prompt_bool("Include Better Auth?", True) if db else False
         if skills is None:
@@ -233,12 +223,8 @@ def _resolve_options(args: argparse.Namespace, argv: list[str]) -> tuple[AppScaf
     )
 
     github = bool(args.github)
-    provision_db = bool(args.provision_db)
-    provision_s3 = bool(args.provision_s3)
     if args.deploy and not github:
         raise ValueError("--deploy requires --github so the repository is pushed before deployment.")
-    if (provision_db or provision_s3) and not github:
-        raise ValueError("--provision-db and --provision-s3 require --github to connect the project first.")
     if github:
         if not args.resume and not git:
             raise ValueError("--github requires Git initialization so the generated project can be committed and pushed.")
@@ -262,8 +248,6 @@ def _resolve_options(args: argparse.Namespace, argv: list[str]) -> tuple[AppScaf
         github=github,
         public_repo=args.public,
         repo_name=args.repo_name,
-        provision_db=provision_db,
-        provision_s3=provision_s3,
         deploy=bool(args.deploy),
         subdomain=args.subdomain,
         base_domain=args.base_domain,
@@ -278,120 +262,37 @@ def main(argv: list[str] | None = None) -> int:
     parser = create_parser()
     args = parser.parse_args(raw_argv)
 
-    from sandbox.projects._instructions import instruction_notice
-
-    notice = instruction_notice()
-    if notice:
-        print(notice, file=sys.stderr)
-
     try:
         scaffold_req, cloud_opts = _resolve_options(args, raw_argv)
-        verification = None
         if args.resume:
             if not cloud_opts.github:
-                raise ValueError("--resume requires --github so the existing scaffold is pushed and registered.")
+                raise ValueError("--resume requires --github so the existing scaffold is pushed.")
             from sandbox.app_scaffolder._resume import resume_scaffold
 
             print(f"Resuming existing project at {scaffold_req.project_dir}...")
-            res, verification = resume_scaffold(scaffold_req)
+            res = resume_scaffold(scaffold_req)
             print(f"✓ Reused the committed scaffold at {res.git_commit[:12]} without rewriting project files")
-            print("✓ Adopted features: " + ", ".join(f"{item.feature_id} {item.version}" for item in res.features))
-            if verification is not None:
-                for message in verification.messages:
-                    icon = "✓" if message.endswith("passed") else "⚠"
-                    print(f"{icon} Project verification: {message}")
-            else:
-                print(f"⚠ Factory features not recorded: {res.template_release_error}")
         else:
             print(f"Creating app '{scaffold_req.project_name}' at {scaffold_req.project_dir}...")
             res = scaffold_app(scaffold_req)
             print(f"✓ Scaffolded App Template ({'web + mobile' if res.mobile_app else 'web'})")
-            print("✓ Adopted features: " + ", ".join(f"{item.feature_id} {item.version}" for item in res.features))
             if res.install_message:
                 print(f"⚠ {res.install_message}")
-            for note in res.install_notes:
-                print(f"⚠ {note}")
-            if res.payload_resynced:
-                print(f"✓ Updated payload files to the installed package versions: {', '.join(res.payload_resynced)}")
 
-            if cloud_opts.github and res.template_release:
-                from sandbox.app_scaffolder._verification import verify_app_template_project
-                from sandbox.projects._registry import load_registry
-
-                verification = verify_app_template_project(
-                    res.project_dir,
-                    dependencies_installed=res.installed_deps,
-                    committed=res.git_committed,
-                    expected_commit=res.git_commit,
-                    registry=load_registry(res.template_dir),
-                )
-                for message in verification.messages:
-                    icon = "✓" if message.endswith("passed") else "⚠"
-                    print(f"{icon} Project verification: {message}")
-            elif cloud_opts.github:
-                print(f"⚠ Factory features not recorded: {res.template_release_error}")
-
-        has_cloud = any(
-            [
-                cloud_opts.github,
-                cloud_opts.provision_db,
-                cloud_opts.provision_s3,
-                cloud_opts.deploy,
-            ]
-        )
         cloud_res = None
+        has_cloud = cloud_opts.github or cloud_opts.deploy
         if has_cloud:
             from sandbox.app_scaffolder import wire_cloud_resources
-
-            def report_inventory_retry(receipt_id: str) -> None:
-                print(
-                    "⚠ Project work succeeded, but its inventory update is pending. "
-                    f"Retry only that update with: modal-sandbox projects retry {receipt_id}",
-                    file=sys.stderr,
-                )
 
             cloud_res = wire_cloud_resources(
                 res.project_name,
                 res.project_dir,
                 cloud_opts,
                 scaffold_result=res,
-                verification=verification,
-                inventory_pending_fn=report_inventory_retry,
                 resuming=bool(args.resume),
             )
             if cloud_res.github_repo:
                 print(f"✓ Pushed GitHub repository: https://github.com/{cloud_res.github_repo}")
-            if cloud_res.project_registered:
-                print(f"✓ Connected Factory Project: {cloud_res.github_repo}")
-            if cloud_res.recorded_features:
-                versions = {item.feature_id: item.version for item in res.features}
-                print(
-                    "✓ Recorded in the Project Feature Manifest: "
-                    + ", ".join(
-                        f"{feature_id} {versions.get(feature_id, 'unknown')}"
-                        for feature_id in cloud_res.recorded_features
-                    )
-                )
-            elif cloud_res.inventory_message:
-                print(f"⚠ Project inventory: {cloud_res.inventory_message}")
-            if cloud_res.inventory_notice:
-                print(f"⚠ Project inventory: {cloud_res.inventory_notice}")
-            if cloud_res.provision_report:
-                from sandbox.projects._provision_cli import format_report
-
-                print("✓ Provisioned project resources:")
-                print("\n".join(format_report(cloud_res.provision_report)))
-                if scaffold_req.auth and cloud_opts.provision_db and cloud_res.github_repo:
-                    repo = cloud_res.github_repo.rsplit("/", 1)[-1]
-                    print(f"  To provision auth, run: modal-sandbox projects provision {repo} auth")
-            if cloud_res.pending_features:
-                repo = cloud_res.github_repo.rsplit("/", 1)[-1]
-                print("Features awaiting staging verification: " + ", ".join(cloud_res.pending_features))
-                print(
-                    "  After provisioning every selected feature and pushing any changes, run from the operator's "
-                    "machine, Factory Host, or factory-repository sandbox: "
-                    f"modal-sandbox projects verify {repo} {' '.join(cloud_res.pending_features)}"
-                )
             if cloud_res.deploy_result is not None:
                 print(f"✓ Deployed Hosted App: {cloud_res.deploy_result.url} ({cloud_res.deploy_result.remote_dir})")
     except Exception as exc:
@@ -408,7 +309,7 @@ def main(argv: list[str] | None = None) -> int:
     print("  pnpm dev")
     if res.mobile_app:
         print("  pnpm mobile")
-    return 2 if has_cloud and cloud_res is not None and cloud_res.inventory_receipt_id else 0
+    return 0
 
 
 if __name__ == "__main__":

@@ -67,6 +67,20 @@ describe("dashboard API proxy route", () => {
     expect(proxyToControlPlane).toHaveBeenCalledWith(remove, ["host-config", "git_name"]);
   });
 
+  it("forwards Modal Apps GET, refresh POST, and stop POST requests to the control plane proxy", async () => {
+    const context = (...path: string[]) => ({ params: Promise.resolve({ path }) });
+    const base = "http://localhost:3000/api/modal-apps";
+    const list = new Request(base);
+    const refresh = new Request(`${base}/refresh`, { method: "POST" });
+    const stop = new Request(`${base}/stop`, { method: "POST", body: JSON.stringify({ profile: "work", app_ids: ["ap-1"] }) });
+    expect((await GET(list, context("modal-apps"))).status).toBe(200);
+    expect((await POST(refresh, context("modal-apps", "refresh"))).status).toBe(200);
+    expect((await POST(stop, context("modal-apps", "stop"))).status).toBe(200);
+    expect(proxyToControlPlane).toHaveBeenCalledWith(list, ["modal-apps"]);
+    expect(proxyToControlPlane).toHaveBeenCalledWith(refresh, ["modal-apps", "refresh"]);
+    expect(proxyToControlPlane).toHaveBeenCalledWith(stop, ["modal-apps", "stop"]);
+  });
+
   it("routes the Local Factory tool report request to the control plane proxy", async () => {
     const tools = new Request("http://localhost:3000/api/host-config/tools");
     expect((await GET(tools, { params: Promise.resolve({ path: ["host-config", "tools"] }) })).status).toBe(200);

@@ -42,6 +42,8 @@ def _inspect_sandbox(
     poll_code = sb.poll()
     is_running = poll_code is None
     tags = sb.get_tags() if hasattr(sb, "get_tags") else {}
+    if not isinstance(tags, dict):
+        tags = {}
     with _METADATA_CACHE_LOCK:
         cached = dict(_SANDBOX_METADATA_CACHE.get(sb.object_id, {}))
     created_at = (
@@ -66,7 +68,7 @@ def _inspect_sandbox(
         timeout_secs = None
 
     if is_running:
-        name = resolve_instance_name(sb)
+        name = resolve_instance_name(sb, tags=tags)
         ssh_command, t3_pair_url = resolve_sandbox_connection_info(sb)
         with _METADATA_CACHE_LOCK:
             cached_meta = _SANDBOX_METADATA_CACHE.get(sb.object_id, {})
@@ -80,7 +82,7 @@ def _inspect_sandbox(
                 )
                 cached_meta["ssh_config"] = ssh_config
     else:
-        name = resolve_instance_name(sb, allow_exec=False)
+        name = resolve_instance_name(sb, allow_exec=False, tags=tags)
         ssh_command = None
         ssh_config = None
         t3_pair_url = None
@@ -90,7 +92,7 @@ def _inspect_sandbox(
     app_id_fallback = getattr(sb, "app_id", getattr(sb, "_app_id", None))
     app_label = target_app
     if all_apps or not app_label:
-        resolved = resolve_app_name(sb, fallback=app_id_fallback, allow_exec=is_running)
+        resolved = resolve_app_name(sb, fallback=app_id_fallback, allow_exec=is_running, tags=tags)
         app_label = resolved or target_app
     return {
         "id": sb.object_id,
