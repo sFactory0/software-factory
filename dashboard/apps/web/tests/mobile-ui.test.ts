@@ -83,7 +83,7 @@ describe("mobile-friendly Factory Dashboard UI", () => {
     expect(html.match(/id="nav-tab-/g)).toHaveLength(8);
   });
 
-  it("marks a Preview Factory and fences the Deployment Dashboard link", () => {
+  it("marks a Preview Factory and renders its service links", () => {
     const Shell = DashboardShell as unknown as ComponentType<{
       externalLinks?: FactoryExternalLink[];
       children?: ReactNode;
@@ -97,7 +97,7 @@ describe("mobile-friendly Factory Dashboard UI", () => {
           Shell,
           {
             externalLinks: [
-              { id: "deployer", label: "Deployer", title: "Deployment Dashboard", href: "https://deploy.example" },
+              { id: "resources", label: "Resources", title: "Resources Dashboard", href: "https://resources.example" },
               { id: "docs", label: "Docs", title: "Factory Docs", href: "https://docs.example" },
             ],
           },
@@ -109,7 +109,7 @@ describe("mobile-friendly Factory Dashboard UI", () => {
     expect(html).toContain(">Preview<");
     expect(html).toContain("Preview Factory notice");
     expect(html).toContain("disabled in the Preview Factory");
-    expect(html).not.toContain("Deployer");
+    expect(html).toContain("Resources");
     expect(html).toContain("Docs");
   });
 

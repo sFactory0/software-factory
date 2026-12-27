@@ -17,7 +17,6 @@ import {
   PanelLeftOpen,
   PenLine,
   Plus,
-  Rocket,
   Search,
   Server,
   Settings,
@@ -38,7 +37,6 @@ import type { FactoryExternalLink } from "@/lib/factory-links";
 
 const EXTERNAL_LINK_ICONS = {
   resources: Database,
-  deployer: Rocket,
   docs: BookOpen,
 } as const;
 
@@ -87,9 +85,7 @@ function ShellFrame({ children, externalLinks = [] }: DashboardShellProps) {
   const pathname = usePathname();
   const instanceRole = useInstanceRole();
   const isStaging = instanceRole === "staging";
-  const visibleExternalLinks = isStaging
-    ? externalLinks.filter((item) => item.id !== "deployer")
-    : externalLinks;
+  const visibleExternalLinks = externalLinks;
   const { searchQuery, setSearchQuery } = useSearchQuery();
   const { catalog: scratchpadCatalog } = useScratchpadNotes();
   const { version, dashboardCommit } = useFactoryVersions();

@@ -1,6 +1,6 @@
 # Local Factory (installed)
 
-A **Local Factory** is the Factory Dashboard and Factory Backend running on your own computer, with saved settings and credentials kept in your data directory. It launches Development Sandboxes on Modal like a Factory Host does, but hosts no Resources Dashboard, Deployment Dashboard, or Hosted Apps.
+A **Local Factory** is the Factory Dashboard and Factory Backend running on your own computer, with saved settings and credentials kept in your data directory. It launches Development Sandboxes on Modal like a Factory Host does, but hosts no Resources Dashboard, Factory Docs, T3 host, or Hosted Apps.
 
 This guide covers the installed distribution for a Linux x64 computer. The other way to run a Local Factory is the contributor checkout: clone the repository, run `pnpm install`, then `pnpm run dev`. Both run the same dashboard and backend; the installed distribution pulls the Factory Host images, while the contributor one runs the code you are editing. See [ADR 0209](../adr/0209-installed-local-factory-on-linux.md) and [ADR 0131](../adr/0131-local-factory.md).
 
@@ -154,6 +154,6 @@ software-factory uninstall --purge --yes
 
 ## Limits
 
-The installed distribution runs the Factory Dashboard and Factory Backend only. It installs no Resources Dashboard, Deployment Dashboard, Deployment Backend, T3 host, Caddy, or Hosted Apps, and it does not deploy a Factory Host; those stay on the Factory Host, which also remains the way to run the factory always-on. macOS, native Windows, WSL2, and arm64 are outside the installed path; the contributor checkout keeps its broader platforms.
+The installed distribution runs the Factory Dashboard and Factory Backend only. It installs no Resources Dashboard, T3 host, Caddy, or Hosted Apps, and it does not deploy a Factory Host; those stay on the Factory Host, which also remains the way to run the factory always-on. macOS, native Windows, WSL2, and arm64 are outside the installed path; the contributor checkout keeps its broader platforms.
 
 See [ADR 0209](../adr/0209-installed-local-factory-on-linux.md) and [environment variables](../reference/environment.md#installed-local-factory) for the variables the installer and launcher read.

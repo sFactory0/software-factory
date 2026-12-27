@@ -11,7 +11,7 @@ from sandbox import stack_images
 from sandbox.release_channel import REQUIRED_RELEASE_IMAGES
 
 WORKFLOWS = Path(__file__).resolve().parents[2] / ".github" / "workflows"
-# ADR 0215 and ADR 0221 amendments (2026-12-25): the Official Release manifest carries exactly these seven components.
+# ADR 0215, ADR 0221 and ADR 0247 amendments: the Official Release manifest carries exactly these five components.
 # The stack image table declares the set; the pinned literal in test_stack_image_characterization.py guards its contents.
 OFFICIAL_RELEASE_IMAGES = frozenset(stack_images.OFFICIAL_RELEASE_IMAGES)
 
@@ -66,8 +66,8 @@ def test_the_local_factory_image_release_promotes_sha_tags_without_rebuilding() 
     assert "build-push-action" not in path.read_text(encoding="utf-8")
 
 
-def test_the_official_release_manifest_is_the_seven_image_set() -> None:
-    assert len(OFFICIAL_RELEASE_IMAGES) == 7
+def test_the_official_release_manifest_is_the_five_image_set() -> None:
+    assert len(OFFICIAL_RELEASE_IMAGES) == 5
     assert set(REQUIRED_RELEASE_IMAGES) == OFFICIAL_RELEASE_IMAGES
 
 
@@ -88,7 +88,7 @@ def test_the_official_release_workflow_checks_the_pinned_image_set() -> None:
     ]
     assert len(pinned) == 1, "the verification step must pin one expected image set"
     assert set(pinned[0]) == OFFICIAL_RELEASE_IMAGES, (
-        "the workflow's pinned image set must equal the seven-image Official Release set (ADR 0215, ADR 0221)"
+        "the workflow's pinned image set must equal the five-image Official Release set (ADR 0215, ADR 0221, ADR 0247)"
     )
     assert any(
         isinstance(node, ast.Assert) and "expected" in ast.unparse(node.test) for node in body

@@ -2,7 +2,7 @@
 
 Toolkit for provisioning, managing, and snapshotting isolated Development Sandboxes on Modal or OpenShell, paired with stateful persistence infrastructure (PostgreSQL 16, SeaweedFS S3, and control console). Read [VISION.md](VISION.md) before design work or when a request pulls the factory in a new direction.
 
-The subsystems (Sandbox Engine, Factory Dashboard, Deployment Backend, Deployment Dashboard, Resource Plane, App Template) are listed in [`system-map/entry-points.yaml`](system-map/entry-points.yaml).
+The subsystems (Sandbox Engine, Factory Dashboard, Resource Plane, Core Secrets Stack, App Template) are listed in [`system-map/entry-points.yaml`](system-map/entry-points.yaml).
 
 ## Find it before you search
 
@@ -12,7 +12,7 @@ The subsystems (Sandbox Engine, Factory Dashboard, Deployment Backend, Deploymen
 - **Credential names and who may hold each**: [`docs/reference/credentials.md`](docs/reference/credentials.md). Read it before you name or move a credential.
 - **Terms and decisions**: [`GLOSSARY.md`](GLOSSARY.md), [`resource-plane/GLOSSARY.md`](resource-plane/GLOSSARY.md), [`docs/adr/index.md`](docs/adr/index.md). Read the ADRs for an area before you change it.
 - **Environment facts inside a sandbox**: run `check-sf --context`, which is read-only ([AI tooling](docs/guides/ai-tooling.md#sandbox-orientation-report)). Unknown facts stay unknown: investigate them, do not infer them. After a snapshot, compare the recorded and resumed commits before you assume a worktree matches its launch revision.
-- **Backend deployment, upgrades, backup, restore or recovery**: [`docs/guides/deployment-backend.md`](docs/guides/deployment-backend.md). **Fresh Factory Host setup**: [order of steps](docs/guides/cli.md#fresh-factory-host-order).
+- **Factory Host deployment, upgrades, reservations, backup, restore or recovery**: [`docs/guides/deployment-backend.md`](docs/guides/deployment-backend.md). **Fresh Factory Host setup**: [order of steps](docs/guides/cli.md#fresh-factory-host-order).
 - **Tests**: [`testing.md`](testing.md), before you create, change, review or remove one.
 - **GitHub or Vercel integration, dashboard data refresh, background sync, hosting or proxy routes**: read [ADR 0199](docs/adr/0199-manual-external-data-refresh-and-direct-bulk-transfers.md) first.
 - **External downloads**: [`downloads.yaml`](downloads.yaml) and [`docs/agents/downloads.md`](docs/agents/downloads.md). Run `python sandboxes/scripts/check_downloads.py --id <id>` before a large download.

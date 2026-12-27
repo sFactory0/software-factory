@@ -1,7 +1,7 @@
 """Stage the source archives that releases export, and export each release from its own archive (ADR 0203; #782).
 
-A caller uploads the archive of one pinned commit to ``PUT /api/vercel/source/{commit}``, and the Core Deployment Stack
-stages its own before it submits (#904). The archive is verified before it is written, and the release for its commit
+A caller uploads the archive of one pinned commit to ``PUT /api/vercel/source/{commit}``, and the host CLI stages
+its own before it submits (#904). The archive is verified before it is written, and the release for its commit
 consumes it. Archives of different commits wait side by side, up to ``MAX_WAITING_ARCHIVES`` (#934). The store is a
 private directory in this Factory Backend's container. It never reaches Vercel or GitHub.
 """

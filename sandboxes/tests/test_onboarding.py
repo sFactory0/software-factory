@@ -27,11 +27,8 @@ COMMIT = "c" * 40
 
 def _manifest() -> OfficialReleaseManifest:
     images = {}
-    for component in (
-        "factory-backend", "t3-host",
-        "deployment-backend-api", "deployment-backend-worker", "resources-web",
-    ):
-        repo = "ghcr.io/youngmahesh/software-factory-" + ("resources-web" if component == "resources-web" else component)
+    for component in ("factory-backend", "t3-host", "resources-web"):
+        repo = "ghcr.io/youngmahesh/software-factory-" + component
         images[component] = {"repository": repo, "tag": "sha-" + COMMIT, "digest": "sha256:" + "3" * 64}
     for component in ("environment-default", "environment-modal"):
         images[component] = {
@@ -69,7 +66,6 @@ class FakeChannel:
 
     def fetch_source(self, verified, destination: Path) -> Path:
         self.fetched.append((verified.manifest.version, destination))
-        (destination / "deployment-backend").mkdir(parents=True)
         (destination / "sandbox").mkdir(parents=True)
         (destination / "sandbox" / "main.py").write_text("# release\n", encoding="utf-8")
         return destination
@@ -180,7 +176,6 @@ def test_install_runs_release_verification_then_existing_host_commands_without_g
     assert verified.manifest.version == "v2.0.0"
     assert host_url == "https://apps.example.com"
     assert [call[0] for call in calls] == [
-        ["infra", "deployment-backend", "bootstrap", "--commit", COMMIT],
         ["infra", "deploy", "--commit", COMMIT],
         ["infra", "caddy", "--bootstrap", "--wildcard"],
         ["infra", "dashboard", "--commit", COMMIT],
@@ -225,7 +220,7 @@ def test_install_failure_redacts_secrets_stops_later_steps_and_does_not_record_r
     assert draft.dashboard_password not in str(caught.value)
     assert "ghp_" not in str(caught.value)
     assert "super-secret" not in json.dumps(steps)
-    assert [call[:2] for call in calls] == [["infra", "deployment-backend"], ["infra", "deploy"]]
+    assert [call[:2] for call in calls] == [["infra", "deploy"]]
     assert channel.applied is None
 
 
@@ -246,7 +241,7 @@ def test_service_install_updates_steps_and_status_and_blocks_concurrent_installs
     assert [step["id"] for step in state["steps"]] == [step_id for step_id, _ in INSTALL_STEPS]
     assert all(step["status"] == "succeeded" for step in state["steps"])
     assert "super-secret" not in json.dumps(state) and "cf-secret" not in json.dumps(state)
-    assert len(calls) == 4
+    assert len(calls) == 3
     # A finished install can be reset; the draft secrets are not returned anywhere.
     reset = service.reset()
     assert reset["state"] == "idle"

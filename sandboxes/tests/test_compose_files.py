@@ -153,20 +153,3 @@ def test_staging_stack_uses_unique_service_names_and_a_private_network():
     assert services["factory-staging-backend"]["networks"] == ["dbhost-network", "private"]
     assert "factory-staging-web" not in services
     assert "factory-staging-backend" in services["factory-staging-backend"]["container_name"]
-
-
-def test_docs_worker_mounts_only_its_worker_the_shared_factory_state_for_vercel_credentials():
-    backend = _load_strict(ROOT / "deployment-backend/compose.yml")
-    services = backend["services"]
-    docs = services["docs-worker"]
-
-    assert "FACTORY_STATE_DB_PATH" in docs["environment"]
-    assert docs["environment"]["FACTORY_STATE_DB_PATH"] == "/factory-state/factory.db"
-    # The docs worker reads the Production database from the explicit data directory, never a relative old path (issue #765).
-    assert any(
-        volume.startswith("${FACTORY_DATA_DIR:?") and volume.endswith(":/factory-state") for volume in docs["volumes"]
-    )
-    assert not any("sandbox-dashboard" in volume for volume in docs["volumes"])
-    for name in ("dashboard-worker", "resources-worker", "staging-worker"):
-        assert all("sandbox-dashboard" not in volume for volume in services[name]["volumes"])
-        assert "FACTORY_STATE_DB_PATH" not in services[name]["environment"]

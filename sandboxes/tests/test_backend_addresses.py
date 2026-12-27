@@ -1,11 +1,10 @@
-"""Where the Factory Backends and the Deployment Backend are reached (issue #880, S1).
+"""Where the Factory Backends are reached (issue #880, S1).
 
 With no configuration every caller keeps its Docker DNS default. A configured address moves each caller that reads it.
 """
 
 from pathlib import Path
 from types import SimpleNamespace
-from unittest.mock import Mock, patch
 
 import pytest
 
@@ -13,13 +12,11 @@ from sandbox import backend_addresses as addresses
 from sandbox import preview_release
 from sandbox._dashboard_env import build_staging_remote_env
 from sandbox.caddy_wildcard import normalize_dashboard_upstream, render_wildcard_site
-from sandbox.deployment_stack import _service
 from sandbox.host_api import render_host_api_route, render_preview_api_route
 
 SEAM_VARIABLES = (
     addresses.FACTORY_BACKEND_UPSTREAM_VAR,
     addresses.STAGING_BACKEND_UPSTREAM_VAR,
-    addresses.DEPLOYMENT_BACKEND_URL_VAR,
 )
 
 
@@ -33,8 +30,6 @@ def unconfigured(monkeypatch):
 def test_defaults_are_the_docker_dns_names_the_factory_host_uses_today():
     assert addresses.DEFAULT_FACTORY_BACKEND_UPSTREAM == "factory-backend:8000"
     assert addresses.DEFAULT_STAGING_BACKEND_UPSTREAM == "factory-staging-backend:8000"
-    assert addresses.DEFAULT_DEPLOYMENT_BACKEND_URL == "http://deployment-backend-api:8000"
-    assert addresses.DEFAULT_DEPLOYMENT_BACKEND_UPSTREAM == "deployment-backend-api:8000"
     assert addresses.DEFAULT_FACTORY_BACKEND_CONTAINER == "factory-backend"
     assert addresses.DEFAULT_STAGING_BACKEND_CONTAINER == "factory-staging-backend"
 
@@ -44,7 +39,6 @@ def test_unconfigured_readers_return_the_defaults():
     assert addresses.factory_backend_origin() == "http://factory-backend:8000"
     assert addresses.staging_backend_upstream() == "factory-staging-backend:8000"
     assert addresses.staging_backend_origin() == "http://factory-staging-backend:8000"
-    assert addresses.deployment_backend_origin() == "http://deployment-backend-api:8000"
 
 
 def test_values_supply_a_seam_when_the_process_environment_does_not():
@@ -86,27 +80,7 @@ def test_origin_agrees_with_the_normalizer_that_renders_the_caddy_route(monkeypa
     assert addresses.factory_backend_origin() == expected
 
 
-def test_deployment_origin_drops_a_trailing_slash(monkeypatch):
-    monkeypatch.setenv(addresses.DEPLOYMENT_BACKEND_URL_VAR, "http://127.0.0.1:18001/")
-    assert addresses.deployment_backend_origin() == "http://127.0.0.1:18001"
 
-
-def test_the_deployment_probe_asks_the_configured_backend_for_its_health(monkeypatch):
-    monkeypatch.setenv(addresses.DEPLOYMENT_BACKEND_URL_VAR, "http://127.0.0.1:18001/")
-    response = Mock(status_code=200)
-    response.json.return_value = {"revision": "abc123"}
-    with patch.object(_service.httpx, "get", return_value=response) as get:
-        result = _service._default_probe({})
-    assert get.call_args.args[0] == "http://127.0.0.1:18001/health"
-    assert result["running_backend_commit"] == "abc123"
-
-
-def test_the_default_deployment_probe_keeps_the_docker_name():
-    response = Mock(status_code=200)
-    response.json.return_value = {}
-    with patch.object(_service.httpx, "get", return_value=response) as get:
-        _service._default_probe({})
-    assert get.call_args.args[0] == "http://deployment-backend-api:8000/health"
 
 
 def test_the_preview_snippet_keeps_the_default_api_route_byte_for_byte():
@@ -166,7 +140,7 @@ def test_the_host_api_routes_to_the_configured_factory_backend(monkeypatch):
     monkeypatch.setenv(addresses.FACTORY_BACKEND_UPSTREAM_VAR, "127.0.0.1:8000")
     content = render_host_api_route("https://api.apps.example.com")
     assert "reverse_proxy 127.0.0.1:8000 {" in content
-    assert "reverse_proxy deployment-backend-api:8000" in content
+    assert "/deployment-api" not in content
 
 
 def test_the_default_host_api_and_preview_routes_keep_their_previous_text():
@@ -288,17 +262,6 @@ def test_an_https_preview_upstream_keeps_its_own_host_header(monkeypatch):
     monkeypatch.setenv(addresses.STAGING_BACKEND_UPSTREAM_VAR, "https://preview.example.net")
     assert block in render_preview_api_route("apps.example.com")
 
-
-@pytest.mark.parametrize("blank", ["", "   ", "/"])
-def test_a_blank_deployment_url_is_unset_for_the_probe(monkeypatch, blank):
-    monkeypatch.setenv(addresses.DEPLOYMENT_BACKEND_URL_VAR, blank)
-    assert addresses.deployment_backend_origin() == "http://deployment-backend-api:8000"
-    response = Mock(status_code=200)
-    response.json.return_value = {}
-    with patch.object(_service.httpx, "get", return_value=response) as get:
-        _service._default_probe({})
-    # An absolute URL: a blank value must never yield a relative /health request.
-    assert get.call_args.args[0] == "http://deployment-backend-api:8000/health"
 
 
 def test_a_blank_environment_value_defers_to_the_values(monkeypatch):

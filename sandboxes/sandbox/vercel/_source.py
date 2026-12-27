@@ -28,7 +28,7 @@ from sandbox.vercel._service import VercelError
 
 _COMMIT = re.compile(r"^[0-9a-f]{40}$")
 _TIMEOUT_SECONDS = 900
-# The CLI version the sandbox and Deployment Backend images install. Its `deploy --help` lists `--environment`.
+# The CLI version the sandbox and Factory Backend images install. Its `deploy --help` lists `--environment`.
 _CLI_PACKAGE = "vercel@69.1.0"
 _ENVIRONMENT_FLAGS = {"production": ["--prod"], "preview": ["--environment=preview"]}
 

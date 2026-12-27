@@ -25,30 +25,27 @@ This serves a local development preview. The static build output goes to `site/`
 Sign in to Vercel under **Factory Settings → Connections → Vercel** and select the team that owns the documentation project. Then:
 
 1. Create one dedicated Vercel project (for example `software-factory-docs`) and leave it disconnected from GitHub. Releases are explicit prebuilt uploads; pushes create no Vercel deployment.
-2. Put the project ID in the root `.env` as `FACTORY_DOCS_VERCEL_PROJECT_ID`. Upgrade **Deployment Backend** to a release whose docs worker mounts the Factory Host state directory and whose worker image includes the Vercel CLI, then refresh the snapshot:
-
-   ```bash
-   modal-sandbox infra deployment-backend upgrade --commit <40-character-commit>
-   modal-sandbox deployment refresh-config --env-file .env
-   ```
+2. Put the project ID in the root `.env` as `FACTORY_DOCS_VERCEL_PROJECT_ID` on the Factory Host. No deployment-worker upgrade or configuration snapshot refresh is needed; `modal-sandbox infra docs` reads the host database connection directly.
 3. Add `docs.<APPS_BASE_DOMAIN>` as a domain on the Vercel project. In Cloudflare DNS, keep the existing Cloudflare Pages project and record available for rollback, but point the explicit `docs` CNAME at the target Vercel recommends for that domain (add any verification record Vercel asks for). Because `*.<APPS_BASE_DOMAIN>` routes to the VPS Host Ingress Proxy, the explicit `docs` record must remain so Cloudflare does not fall through to the VPS wildcard record.
-4. Trigger **Deploy Factory Docs**, then check the published pages, search, assets, and `/deploy-info.json` at `https://docs.<APPS_BASE_DOMAIN>`. The job verifies that `deploy-info.json` reports the pinned commit before it reports `ready`.
+4. Run `modal-sandbox infra docs --commit <40-character-commit>` from the Factory Host or from a factory-repository Development Sandbox, then check the published pages, search, assets, and `/deploy-info.json` at `https://docs.<APPS_BASE_DOMAIN>`. The command verifies that `deploy-info.json` reports the pinned commit before it exits successfully.
 
-To roll back during the transition, restore the previous `docs` CNAME to the Cloudflare Pages target and republish with the legacy script below. Remove the Cloudflare Pages project and custom domain only after Vercel has been verified.
+## Publish Factory Docs
 
-## Deploy via Deployment Dashboard
+Run the direct CLI command at one pinned commit:
 
-Open **Deployment Dashboard** (`https://deploy.<APPS_BASE_DOMAIN>`) and click **Deploy Factory Docs**.
+```bash
+modal-sandbox infra docs --commit <40-character-commit>
+```
 
-The **Deployment Backend** (`POST /api/docs/deploy`) queues a durable SQLite job consumed by its Factory Host Docs worker. The worker pins the GitHub `main` revision, runs `zensical build --strict`, writes `/deploy-info.json` (`commit`, `commit_short`, `deployed_at`) into `site/`, and stages the complete site as a Vercel Build Output API v3 prebuilt directory (`.vercel/output/config.json` plus `.vercel/output/static/`). It publishes with:
+The command checks out that commit on the Factory Host (the verified Official Release source archive in Consumer Deployment Mode), runs `zensical build --strict`, writes `/deploy-info.json` (`commit`, `commit_short`, `deployed_at`) into `site/`, and stages the complete site as a Vercel Build Output API v3 prebuilt directory (`.vercel/output/config.json` plus `.vercel/output/static/`). It publishes with:
 
 ```bash
 vercel deploy --prebuilt --prod --yes --no-wait --json --project <project-id> --meta factoryCommit=<commit>
 ```
 
-The worker waits for the Vercel deployment to become `READY` and then verifies that `https://docs.<APPS_BASE_DOMAIN>/deploy-info.json` reports the job's pinned commit. Vercel's token comes from the host-held **Vercel** connection in `factory.db`: the docs worker mounts the same host state directory and uses the shared credential module, which coordinates token refresh with the Factory Backend through a short SQLite lease. Publishing therefore works while the Factory Backend is stopped and never calls its HTTP API. No Vercel token is copied into deployment configuration snapshots. **Deployment Dashboard** polls deployment logs independently of **Factory Dashboard** deploys and displays the live deployed commit from `https://docs.<APPS_BASE_DOMAIN>/deploy-info.json`.
+It waits for the Vercel deployment to become `READY`, then verifies that `https://docs.<APPS_BASE_DOMAIN>/deploy-info.json` reports the pinned commit. There is no job queue, waiting checkpoint, or Factory Reservation for docs publishing.
 
-The docs job needs `FACTORY_DOCS_VERCEL_PROJECT_ID` in its configuration snapshot and a connected Vercel account in Factory Settings; it no longer requires `CLOUDFLARE_ACCOUNT_ID`, `CLOUDFLARE_API_TOKEN`, `CLOUDFLARE_PAGES_PROJECT`, or `CLOUDFLARE_PAGES_BRANCH`.
+From a factory-repository Development Sandbox the command reaches the shared host-side **Vercel** connection in `factory.db` by running through the running Factory Backend container over the strict pinned SSH path; no Vercel token is copied into the sandbox. The connection module coordinates token refresh with the Factory Backend through a short SQLite lease. Publishing needs `FACTORY_DOCS_VERCEL_PROJECT_ID` on the Factory Host and a connected Vercel account in Factory Settings; it no longer requires `CLOUDFLARE_ACCOUNT_ID`, `CLOUDFLARE_API_TOKEN`, `CLOUDFLARE_PAGES_PROJECT`, or `CLOUDFLARE_PAGES_BRANCH`.
 
 ## Temporary Cloudflare Pages rollback
 
@@ -62,4 +59,4 @@ The script builds with `--strict`, writes `site/deploy-info.json`, and uploads `
 
 Publishing is separate from local verification. The manually dispatched (`workflow_dispatch`) [CI workflow](https://github.com/YoungMahesh/software-factory/blob/main/.github/workflows/docs.yml) builds and checks documentation without publishing it.
 
-Related decisions: [ADR 0068](../adr/0068-migrate-documentation-generator-to-zensical.md), [ADR 0100](../adr/0100-cloudflare-documentation-deployer-and-modal-docs-retirement.md) (amended 2026-12-15 for Vercel hosting), and [ADR 0200](../adr/0200-dashboards-use-an-authenticated-host-api-and-saved-provider-snapshots.md) (shared host-side Vercel connection).
+Related decisions: [ADR 0068](../adr/0068-migrate-documentation-generator-to-zensical.md), [ADR 0100](../adr/0100-cloudflare-documentation-deployer-and-modal-docs-retirement.md) (amended 2026-12-15 for Vercel hosting), [ADR 0200](../adr/0200-dashboards-use-an-authenticated-host-api-and-saved-provider-snapshots.md) (shared host-side Vercel connection), and [ADR 0247](../adr/0247-remove-the-core-deployment-stack.md) (direct `infra docs` command).

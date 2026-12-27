@@ -54,14 +54,14 @@ def test_deploy_route_forwards_kinds_and_explicit_recovery():
     client = _client(dashboards)
 
     recovered = client.post("/api/vercel/dashboards/deploy", json={
-        "commit": COMMIT, "kinds": ["deployer"], "recover": True,
+        "commit": COMMIT, "kinds": ["dashboard"], "recover": True,
     })
     plain = client.post("/api/vercel/dashboards/deploy", json={"commit": COMMIT})
 
     assert recovered.status_code == 200
     assert plain.status_code == 200
     assert dashboards.calls == [
-        ("deploy", COMMIT, ["deployer"], True),
+        ("deploy", COMMIT, ["dashboard"], True),
         ("deploy", COMMIT, None, False),
     ]
 

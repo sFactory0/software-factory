@@ -36,6 +36,7 @@ from sandbox.caddy_wildcard import (
     resolve_dashboard_upstream,
 )
 from sandbox.config import parse_env_file, resolve_factory_root, resolve_web_ui_credentials
+from sandbox.host_cleanup import cleanup_legacy_deployment_stack
 from sandbox.infra_deploy import (
     VpsSshConfig,
     build_ssh_cmd,
@@ -215,6 +216,14 @@ def deploy_vps_nextjs_stack(
     docker_ok, docker_msg = check_remote_docker(target_cfg)
     if not docker_ok:
         _emit(f"❌ {docker_msg}", err=True)
+        return 1
+    try:
+        cleanup_legacy_deployment_stack(
+            target_cfg, factory_root=root, dotenv=env_map,
+            log_cb=lambda message: _emit(f"   ✓ {message}"),
+        )
+    except RuntimeError as exc:
+        _emit(f"❌ {exc}", err=True)
         return 1
 
     source_dir = find_source_fn(root)

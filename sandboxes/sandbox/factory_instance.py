@@ -2,7 +2,7 @@
 
 Every stack sets FACTORY_INSTANCE_ROLE and FACTORY_DATA_DIR explicitly, and nothing defaults either one. A stack
 that omits one refuses to start, so a process can never open another factory's factory.db by accident.
-The data directories below are declared once; reservation scopes and the Deployment Backend read the same values.
+The data directories below are declared once; reservation scopes and host deployment commands read the same values.
 """
 
 from __future__ import annotations

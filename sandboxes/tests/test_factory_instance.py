@@ -66,19 +66,6 @@ def test_the_backend_refuses_to_start_without_a_data_directory(tmp_path, monkeyp
             pass
 
 
-def test_the_deployment_stack_is_unavailable_when_the_role_is_unset(monkeypatch):
-    from sandbox.deployment_stack import _service
-
-    monkeypatch.setenv("FACTORY_BACKEND_LOCAL", "1")
-    monkeypatch.delenv("FACTORY_LOCAL_FACTORY", raising=False)
-    monkeypatch.delenv("FACTORY_INSTANCE_ROLE", raising=False)
-    assert _service._available() is False
-    monkeypatch.setenv("FACTORY_INSTANCE_ROLE", "live")
-    assert _service._available() is True
-    monkeypatch.setenv("FACTORY_INSTANCE_ROLE", "staging")
-    assert _service._available() is False
-
-
 def test_the_state_database_resolves_only_from_the_declared_data_directory(tmp_path, monkeypatch):
     monkeypatch.delenv("FACTORY_STATE_DB_PATH", raising=False)
     monkeypatch.delenv("FACTORY_STATE_DIR", raising=False)

@@ -1,11 +1,10 @@
 """The verified Factory Host connection saved in Factory Settings (ADR 0185).
 
 One record holds the address, SSH user and port, the private key, and the public host keys the operator confirmed in
-the Dashboard. It is stored as a secret Host Configuration value, launched only into factory-repository sandboxes,
-and pushed to the Deployment Backend's active snapshot when it is activated. The bootstrap environment remains the
-source for first installation and explicit recovery, and a saved record always wins over it. A candidate may also be
-loaded from the Project Store on explicit operator action; it is not stored until the operator confirms a fingerprint
-and the SSH test passes.
+the Dashboard. It is stored as a secret Host Configuration value and launched only into factory-repository sandboxes.
+The bootstrap environment remains the source for first installation and explicit recovery, and a saved record always
+wins over it. A candidate may also be loaded from the Project Store on explicit operator action; it is not stored
+until the operator confirms a fingerprint and the SSH test passes.
 """
 
 from __future__ import annotations
@@ -18,7 +17,6 @@ from datetime import datetime, timezone
 from pathlib import Path
 from typing import Callable, Mapping
 
-import httpx
 from pydantic import BaseModel, Field
 
 from . import _state, _validators as validators
@@ -26,10 +24,8 @@ from ._errors import Rejected, Unavailable
 from ._service import HostConfig
 from .. import host_ssh
 from .._masking import mask_hint
-from ..backend_addresses import DEFAULT_DEPLOYMENT_BACKEND_URL
 
 SECRET_NAME = "factory_host_connection"
-DEFAULT_DEPLOYMENT_URL = DEFAULT_DEPLOYMENT_BACKEND_URL
 _SSH_VARIABLES = (*host_ssh.ALL_NAMES, "FACTORY_HOST_KNOWN_HOSTS")
 
 logger = logging.getLogger(__name__)
@@ -272,43 +268,13 @@ def _confirmed_keys(scanned: list, fingerprints: set[str]) -> list[HostKey]:
     return keys
 
 
-def sync_deployment(connection: Connection, *, post: Callable | None = None) -> dict:
-    """Update the Deployment Backend's active snapshot, which workers keep after this backend is unavailable."""
-    origin = (os.environ.get("DEPLOYMENT_BACKEND_URL") or "").strip().rstrip("/")
-    if not origin and os.environ.get("FACTORY_LOCAL_FACTORY") == "1":
-        return {"synced": False, "state": "unavailable", "detail": "No Deployment Backend is configured."}
-    origin = origin or DEFAULT_DEPLOYMENT_URL
-    auth = (os.environ.get("WEB_UI_USERNAME", ""), os.environ.get("WEB_UI_PASSWORD", ""))
-    payload = {
-        "host": connection.host, "user": connection.user, "port": connection.port,
-        "private_key": connection.private_key, "known_hosts": known_hosts_text(connection),
-    }
-    try:
-        result = (post or httpx.post)(f"{origin}/api/config/connection", json=payload, auth=auth, timeout=30)
-        if result.status_code == 200:
-            return {"synced": True, "state": "synced", "detail": "Deployment Backend configuration updated."}
-        detail = "Deployment Backend refused the update."
-        try:
-            body = result.json()
-            if isinstance(body, dict) and isinstance(body.get("detail"), str):
-                detail = body["detail"][:300]
-        except ValueError:
-            pass
-        return {"synced": False, "state": "refused", "detail": detail}
-    except httpx.HTTPError:
-        return {
-            "synced": False, "state": "unavailable",
-            "detail": "Deployment Backend could not be reached; its active snapshot is unchanged.",
-        }
-
-
 def activate(
     host: str, user: str, port: int | str, fingerprints: list[str], private_key: str | None = None,
     *, config: HostConfig | None = None, scan: Callable | None = None,
-    verify: Callable | None = None, sync: Callable | None = None,
+    verify: Callable | None = None,
     use_project_store_key: bool = False, load_bundle: Callable | None = None,
 ) -> dict:
-    """Verify a replacement in full, then store and deliver it. A failure leaves the working connection untouched."""
+    """Verify a replacement in full, then store it. A failure leaves the working connection untouched."""
     from ..host_key._scan import ScanError, scan_host_keys
 
     config = config or HostConfig()
@@ -339,14 +305,7 @@ def activate(
     (verify or verify_ssh)(host, user, port, key_value, keys)
     connection = Connection(host=host, user=user, port=port, private_key=key_value, keys=keys)
     _store(config, connection)
-    try:
-        deployment = (sync or sync_deployment)(connection)
-    except Exception:  # noqa: BLE001 - the connection is saved; deployment delivery is reported separately
-        deployment = {
-            "synced": False, "state": "unavailable",
-            "detail": "Deployment Backend could not be updated; its active snapshot is unchanged.",
-        }
-    return {"item": view(config), "deployment": deployment}
+    return {"item": view(config)}
 
 
 def test_saved(*, config: HostConfig | None = None, verify: Callable | None = None) -> dict:

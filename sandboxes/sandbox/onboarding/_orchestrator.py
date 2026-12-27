@@ -18,7 +18,6 @@ SCRUBBED_ENV_KEYS = (
 )
 INSTALL_STEPS: tuple[tuple[str, str], ...] = (
     ("release", "Verify Official Release and checksummed source"),
-    ("deployment-backend", "Bootstrap Deployment Backend"),
     ("resources", "Deploy Resource Plane"),
     ("caddy", "Bootstrap Host Ingress Proxy wildcard"),
     ("dashboard", "Deploy Core Factory Stack"),
@@ -62,7 +61,6 @@ def default_runner(argv: list[str], *, env: dict[str, str], cwd: str) -> None:
 def _install_commands(commit: str, draft: BootstrapDraft) -> list[tuple[str, list[str]]]:
     del draft
     return [
-        ("deployment-backend", ["infra", "deployment-backend", "bootstrap", "--commit", commit]),
         ("resources", ["infra", "deploy", "--commit", commit]),
         ("caddy", ["infra", "caddy", "--bootstrap", "--wildcard"]),
         ("dashboard", ["infra", "dashboard", "--commit", commit]),

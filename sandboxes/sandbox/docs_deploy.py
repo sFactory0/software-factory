@@ -1,61 +1,31 @@
-"""Factory Docs build and deploy endpoints: strict Zensical build, Vercel prebuilt upload."""
+"""Factory Docs build, publish, and verification helpers and the direct `modal-sandbox infra docs` command."""
 
 from __future__ import annotations
 
+import argparse
 import json
 import os
-from pathlib import Path
 import shutil
 import subprocess
 import sys
 import tempfile
-from typing import Callable, Literal
+import time
+from collections.abc import Callable, Mapping
+from pathlib import Path
+from typing import Any
 
-from fastapi import APIRouter, status
-from pydantic import BaseModel, Field
+import httpx
 
-from sandbox._deploy_state import clone_latest_main, read_full_head_commit
-from sandbox._deploy_state import utc_now_iso
+from sandbox._time import utc_now_iso
 from sandbox.caddy_wildcard import resolve_apps_base_domain
-from sandbox.deployments._progress import WaitingCheckpoint
+from sandbox.config import parse_env_file, resolve_factory_root
 from sandbox.env_store import resolve_gh_org, resolve_gh_token
-from sandbox._deployment_forwarding import forward_deployment
-from sandbox.vercel._docs import publish_docs_to_vercel, refresh_docs_deployment
-
-DocsDeployStatus = Literal["queued", "cloning", "building", "waiting", "deploying", "ready", "failed"]
+from sandbox.vercel._docs import publish_docs_to_vercel, verify_docs_deployment
+from sandbox.vercel._errors import VercelError
 
 # Kept for the temporary Cloudflare Pages rollback script and older records.
 DEFAULT_CLOUDFLARE_PAGES_PROJECT = "modal-sandboxes-docs"
 DEFAULT_CLOUDFLARE_PAGES_BRANCH = "main"
-
-docs_deploy_router = APIRouter(tags=["docs-deploy"])
-
-
-class DocsDeployRecord(BaseModel):
-    """Durable state record for a Control-Plane-triggered documentation deployment."""
-
-    deploy_id: str
-    status: DocsDeployStatus = "queued"
-    current_label: str = "Queued documentation deploy (Vercel)"
-    target_url: str | None = None
-    project_name: str | None = None
-    branch: str | None = None
-    commit: str | None = None
-    commit_short: str | None = None
-    logs: list[str] = Field(default_factory=list)
-    error: str | None = None
-    config_secret: str | None = None
-    recovery_required: bool = False
-    recovery_command: str | None = None
-    waiting_checkpoint: WaitingCheckpoint | None = None
-    created_at: str = Field(default_factory=utc_now_iso)
-    updated_at: str = Field(default_factory=utc_now_iso)
-
-
-class DocsDeployStatusResponse(BaseModel):
-    """Response returned by GET /api/docs/deploy."""
-
-    deploy: DocsDeployRecord | None = None
 
 
 def resolve_docs_builder() -> str:
@@ -74,7 +44,7 @@ def resolve_docs_builder() -> str:
         found = shutil.which(name)
         if found:
             return found
-    raise RuntimeError("Neither zensical nor mkdocs executable was found in Control Plane worker image.")
+    raise RuntimeError("Neither zensical nor mkdocs executable was found on this host.")
 
 
 def resolve_wrangler_command() -> list[str]:
@@ -83,7 +53,7 @@ def resolve_wrangler_command() -> list[str]:
         return ["wrangler"]
     if shutil.which("npx"):
         return ["npx", "wrangler"]
-    raise RuntimeError("Neither wrangler nor npx was found in Control Plane worker image.")
+    raise RuntimeError("Neither wrangler nor npx was found.")
 
 
 def write_deploy_info_json(
@@ -139,7 +109,6 @@ def build_docs_site(
     site_dir = repo_dir / "site"
     if not site_dir.is_dir():
         raise RuntimeError("Documentation build completed without generating site/ output directory.")
-
     write_deploy_info_json(site_dir, commit=commit, commit_short=commit_short)
     if log_cb:
         log_cb(f"Built site/ and wrote deploy-info.json ({commit_short}).")
@@ -174,12 +143,8 @@ def publish_docs_to_cloudflare(
         "--commit-dirty=true",
     ]
     res = subprocess.run(
-        cmd,
-        cwd=str(repo_dir or site_dir.parent),
-        env=env,
-        capture_output=True,
-        text=True,
-        check=False,
+        cmd, cwd=str(repo_dir or site_dir.parent), env=env,
+        capture_output=True, text=True, check=False,
     )
     _append_process_output(res.stdout, log_cb)
     _append_process_output(res.stderr, log_cb)
@@ -187,225 +152,167 @@ def publish_docs_to_cloudflare(
         raise RuntimeError(f"Wrangler Cloudflare Pages publish failed with exit code {res.returncode}.")
 
 
-def execute_docs_deploy(
-    deploy_id: str,
+def _verify_published_docs(
+    deployment_id: str,
+    target_url: str,
+    commit: str,
     *,
-    store: Any = None,
-    clone_fn: Callable[..., str] | None = None,
-    build_fn: Callable[..., Path] | None = None,
-    publish_fn: Callable[..., dict | None] | None = None,
-    refresh_fn: Callable[..., tuple[str, WaitingCheckpoint, str | None]] | None = None,
-) -> DocsDeployRecord:
-    """Executes one queued documentation build and Vercel deployment job."""
-    from sandbox.apps._store import get_default_store
+    credentials: Any = None,
+    api_factory: Callable[..., Any] = None,
+    request: Callable[..., httpx.Response] | None = None,
+    clock: Callable[[], float] = time.monotonic,
+    sleep: Callable[[float], None] = time.sleep,
+    poll_interval: float = 5.0,
+    timeout: float = 600.0,
+    verify_timeout: float = 120.0,
+    log_cb: Callable[[str], None] | None = None,
+) -> None:
+    """Waits for one published Vercel deployment to be READY, then verifies deploy-info.json."""
+    from sandbox.vercel._client import VercelApi
+    from sandbox.vercel._credentials import VercelCredentials, host_vercel_store
 
-    active_store = store or get_default_store()
-    record = active_store.jobs("docs").get(deploy_id)
-    if record is None:
-        raise KeyError(f"Documentation deploy '{deploy_id}' not found.")
+    creds = credentials or VercelCredentials(host_vercel_store())
+    connection = creds.connection()
+    if connection is None:
+        raise VercelError("Vercel is not connected. Sign in under Settings → Connections first.", status=401)
+    api = (api_factory or VercelApi)(creds.access_token(), team_id=connection.get("team_id"))
+    deadline = clock() + timeout
+    while True:
+        deployment = api.deployment(deployment_id)
+        state = str(deployment.get("readyState") or deployment.get("state") or "UNKNOWN").upper()
+        if state == "READY":
+            break
+        if state in {"ERROR", "CANCELED", "CANCELLED"}:
+            raise VercelError(f"Vercel documentation deployment {deployment_id} failed ({state}).", status=502)
+        if clock() >= deadline:
+            raise VercelError(f"Vercel documentation deployment {deployment_id} did not become READY ({state}).", status=504)
+        sleep(poll_interval)
+    if log_cb:
+        log_cb(f"Vercel documentation deployment {deployment_id} is READY; verifying {target_url}.")
+    deadline = clock() + verify_timeout
+    while True:
+        try:
+            verify_docs_deployment(target_url, commit, request=request)
+            return
+        except VercelError as exc:
+            if clock() >= deadline:
+                raise
+            if log_cb:
+                log_cb(f"Waiting for {target_url}/deploy-info.json: {exc}")
+            sleep(poll_interval)
 
-    logs: list[str] = []
-    flushed_count = 0
 
-    def _log(msg: str) -> None:
-        logs.append(msg)
+def execute_docs_publish(
+    commit: str,
+    *,
+    factory_root: Path | None = None,
+    env: Mapping[str, str] | None = None,
+    log_cb: Callable[[str], None] | None = None,
+    checkout_fn: Callable[[Path, str, Mapping[str, str]], Path] | None = None,
+    build_fn: Callable[..., Path] = build_docs_site,
+    publish_fn: Callable[..., dict[str, Any]] | None = None,
+    verify_fn: Callable[[str, str, str], None] | None = None,
+    credentials: Any = None,
+    api_factory: Callable[..., Any] | None = None,
+    request: Callable[..., httpx.Response] | None = None,
+    poll_interval: float = 5.0,
+    ready_timeout: float = 600.0,
+    verify_timeout: float = 120.0,
+    clock: Callable[[], float] = time.monotonic,
+    sleep: Callable[[float], None] = time.sleep,
+) -> dict[str, Any]:
+    """Checks out one pinned commit, builds strict Zensical docs, publishes to Vercel, and verifies it."""
+    from sandbox.deployments._source import checkout, validate_commit
 
-    def _take_new_logs() -> list[str]:
-        nonlocal flushed_count
-        new_items = logs[flushed_count:]
-        flushed_count = len(logs)
-        return new_items
-
-    def _update_waiting(checkpoint: WaitingCheckpoint, label: str, *, error: str | None = None,
-                        append_logs: list[str] | None = None):
-        return active_store.jobs("docs").update(
-            deploy_id, status="waiting", waiting_checkpoint=checkpoint, error=error,
-            current_label=label, append_logs=append_logs,
-        )
-
-    tmp_dir = Path(tempfile.mkdtemp(prefix="sf-docs-deploy-"))
-    try:
-        raw_checkpoint = getattr(record, "waiting_checkpoint", None)
-        if raw_checkpoint is not None:
-            checkpoint = WaitingCheckpoint.model_validate(raw_checkpoint)
-            if checkpoint.refresh_requested_at:
-                outcome, updated, error = (refresh_fn or refresh_docs_deployment)(checkpoint)
-                _log(f"Refreshing Factory Docs deployment status: {updated.provider_state or updated.wait_kind}")
-                if outcome == "ready":
-                    target = checkpoint.plan.get("target_url") or record.target_url
-                    _log(f"✅ Factory Docs verified at {target} ({checkpoint.commit[:7]}).")
-                    return active_store.jobs("docs").update(
-                        deploy_id, status="ready",
-                        target_url=target,
-                        project_name=checkpoint.plan.get("project_id") or record.project_name,
-                        commit=checkpoint.commit, commit_short=checkpoint.commit[:7],
-                        waiting_checkpoint=None, current_label=f"Live at {target}",
-                        append_logs=_take_new_logs(), error=None,
-                    )
-                if outcome == "failed":
-                    message = error or updated.error or "Factory Docs deployment failed."
-                    return active_store.jobs("docs").update(
-                        deploy_id, status="failed", waiting_checkpoint=updated.touched(error=message),
-                        current_label="Deployment failed", error=message,
-                        append_logs=[*_take_new_logs(), f"❌ {message}"],
-                    )
-                label = (
-                    "Waiting for Vercel deployment "
-                    f"({checkpoint.commit[:7]}) — Refresh deployment status"
-                )
-                return _update_waiting(
-                    updated, label, error=updated.error,
-                    append_logs=_take_new_logs() or None,
-                )
-
-        from sandbox.release_channel import official_release_mode
-
-        official = official_release_mode(dict(os.environ))
-        org_name = (resolve_gh_org() or "").strip()
-        gh_token = "" if official and clone_fn is not None else resolve_gh_token()
-        if not official and (not org_name or not gh_token):
-            raise ValueError("A GitHub organization and token are required: set them under GitHub access in Factory Settings > Connections.")
-
-        project_id = (os.environ.get("FACTORY_DOCS_VERCEL_PROJECT_ID") or "").strip()
-        if not project_id:
-            raise ValueError(
-                "FACTORY_DOCS_VERCEL_PROJECT_ID is required in the deployment configuration snapshot."
-            )
-
-        clean_base = resolve_apps_base_domain(None, dotenv=dict(os.environ))
-        target_url = f"https://docs.{clean_base}"
-        project_name = project_id
-        branch = None
-
-        active_store.jobs("docs").update(
-            deploy_id,
-            status="cloning",
-            target_url=target_url,
-            project_name=project_name,
-            branch=branch,
-            current_label="Cloning latest main from GitHub",
-        )
-
-        repo_dir = tmp_dir / "repo"
-        commit_short = (clone_fn or clone_latest_main)(repo_dir, org_name=org_name, gh_token=gh_token)
-        commit_full = read_full_head_commit(repo_dir, commit_short)
-        if official and len(commit_full) != 40:
-            commit_full = str(getattr(record, "commit", "") or "").strip()
-        _log(f"Cloned the pinned Factory Docs source ({commit_short}).")
-
-        active_store.jobs("docs").update(
-            deploy_id,
-            status="building",
-            commit=commit_full,
-            commit_short=commit_short,
-            current_label=f"Building documentation ({commit_short})",
-            append_logs=_take_new_logs(),
-        )
-
-        site_dir = (build_fn or build_docs_site)(
-            repo_dir,
-            commit=commit_full,
-            commit_short=commit_short,
-            log_cb=_log,
-        )
-
-        active_store.jobs("docs").update(
-            deploy_id,
-            status="deploying",
-            current_label=f"Publishing {commit_short} to docs.{clean_base}",
-            append_logs=_take_new_logs() or None,
-        )
-
+    validate_commit(commit)
+    root = factory_root or resolve_factory_root()
+    dotenv = parse_env_file(root / ".env") if (root / ".env").is_file() else {}
+    values = {**dotenv, **os.environ, **(dict(env) if env else {})}
+    project_id = (values.get("FACTORY_DOCS_VERCEL_PROJECT_ID") or "").strip()
+    if not project_id:
+        raise ValueError("FACTORY_DOCS_VERCEL_PROJECT_ID is required on the Factory Host.")
+    base = resolve_apps_base_domain(None, dotenv=values)
+    target_url = f"https://docs.{base}"
+    token = resolve_gh_token()
+    org = resolve_gh_org()
+    if token:
+        values["GH_TOKEN"] = token
+    if org:
+        values["GH_ORG_NAME"] = org
+    log = log_cb or (lambda _line: None)
+    with tempfile.TemporaryDirectory(prefix="factory-docs-publish-") as temporary:
+        repo_dir = Path(temporary) / "repo"
+        (checkout_fn or checkout)(repo_dir, commit, values)
+        log(f"Checked out Factory Docs source at {commit[:7]}.")
+        site_dir = build_fn(repo_dir, commit=commit, commit_short=commit[:7], log_cb=log_cb)
         published = (publish_fn or publish_docs_to_vercel)(
-            site_dir,
-            project_id=project_id,
-            commit=commit_full,
-            target_url=target_url,
-            repo_dir=repo_dir,
-            log_cb=_log,
+            site_dir, project_id=project_id, commit=commit, target_url=target_url,
+            log_cb=log_cb, credentials=credentials,
         )
-        if isinstance(published, dict):
-            deployment_id = str(published.get("id") or "").strip()
-            state = str(published.get("state") or "unknown").upper()
-            deployment_plan: dict[str, str] = {"project_id": project_id, "target_url": target_url}
-            if published.get("url"):
-                deployment_plan["url"] = str(published["url"])
-            checkpoint = WaitingCheckpoint.create(
-                wait_kind="deployment", kind="docs", stack="docs", commit=commit_full,
-                plan=deployment_plan, deployment_ids={"docs": deployment_id} if deployment_id else {},
-                deployment_commits={"docs": commit_full}, deployment_states={"docs": state},
-                provider_state=state,
-            )
-            _log(
-                f"Vercel deployment {deployment_id or '(no id)'} submitted ({state}); "
-                "waiting for explicit Refresh deployment status."
-            )
-            return active_store.jobs("docs").update(
-                deploy_id, status="waiting", waiting_checkpoint=checkpoint,
-                target_url=target_url, project_name=project_name, branch=branch,
-                commit=commit_full, commit_short=commit_short,
-                current_label=f"Waiting for Vercel deployment ({commit_short}) — Refresh deployment status",
-                append_logs=_take_new_logs(), error=None,
-            )
-        _log(f"✅ Factory Docs deployed to {target_url} (Vercel project: {project_id}).")
-        return active_store.jobs("docs").update(
-            deploy_id, status="ready", target_url=target_url, project_name=project_name,
-            branch=branch, commit=commit_full, commit_short=commit_short,
-            waiting_checkpoint=None, current_label=f"Live at {target_url}",
-            append_logs=_take_new_logs(), error=None,
-        )
-    except Exception as exc:
-        err_msg = f"❌ {exc}"
-        return active_store.jobs("docs").update(
-            deploy_id,
-            status="failed",
-            current_label="Deployment failed",
-            error=str(exc),
-            append_logs=[*_take_new_logs(), err_msg],
-        )
-    finally:
-        shutil.rmtree(tmp_dir, ignore_errors=True)
+        deployment_id = str(published.get("id") or "").strip()
+        if not deployment_id:
+            raise VercelError("The Vercel docs publish reported no deployment id.")
+        (verify_fn or (lambda dep, target, sha: _verify_published_docs(
+            dep, target, sha, credentials=credentials, api_factory=api_factory, request=request,
+            clock=clock, sleep=sleep, poll_interval=poll_interval, timeout=ready_timeout,
+            verify_timeout=verify_timeout, log_cb=log_cb,
+        )))(deployment_id, target_url, commit)
+    log(f"✅ Factory Docs verified at {target_url} ({commit[:7]}).")
+    return {
+        "commit": commit, "project_id": project_id, "target_url": target_url,
+        "deployment_id": deployment_id, "url": published.get("url"), "verified": True,
+    }
 
 
-@docs_deploy_router.post(
-    "/api/docs/deploy",
-    response_model=DocsDeployRecord,
-    status_code=status.HTTP_202_ACCEPTED,
-)
-def api_trigger_docs_deploy() -> DocsDeployRecord:
-    """Queues an async Zensical build and Vercel deployment from GitHub main."""
-    return DocsDeployRecord.model_validate(forward_deployment("/api/docs/deploy", method="POST"))
+def _parser() -> argparse.ArgumentParser:
+    parser = argparse.ArgumentParser(
+        prog="modal-sandbox infra docs",
+        description="Build Factory Docs for one pinned commit and publish and verify it on Vercel.",
+    )
+    parser.add_argument("--commit", help="Full 40-character commit to build and publish (default: current checkout HEAD).")
+    return parser
 
 
-@docs_deploy_router.get(
-    "/api/docs/deploy",
-    response_model=DocsDeployStatusResponse,
-)
-def api_get_latest_docs_deploy() -> DocsDeployStatusResponse:
-    """Returns the latest documentation deployment record, if one exists."""
-    return DocsDeployStatusResponse.model_validate(forward_deployment("/api/docs/deploy"))
+def _cli_commit(raw: str | None) -> str:
+    if raw and raw.strip():
+        return raw.strip()
+    root = resolve_factory_root()
+    try:
+        return subprocess.check_output(["git", "-C", str(root), "rev-parse", "HEAD"], text=True, timeout=30).strip()
+    except (OSError, subprocess.SubprocessError):
+        return ""
 
 
-@docs_deploy_router.get(
-    "/api/docs/deploy/{deploy_id}",
-    response_model=DocsDeployRecord,
-)
-def api_get_docs_deploy(deploy_id: str) -> DocsDeployRecord:
-    """Returns current durable status and logs for one documentation deployment."""
-    return DocsDeployRecord.model_validate(forward_deployment(f"/api/docs/deploy/{deploy_id}"))
+def _execute_local(payload: dict[str, Any]) -> dict[str, Any]:
+    logs: list[str] = []
+    result = execute_docs_publish(
+        str(payload.get("commit") or ""), log_cb=logs.append,
+    )
+    return {**result, "logs": logs}
 
 
-class DocsRefreshRequest(BaseModel):
-    action: Literal["build", "deployment"]
+def main(argv: list[str] | None = None) -> int:
+    parser = _parser()
+    args = parser.parse_args(argv)
+    commit = _cli_commit(args.commit)
+    from sandbox.deployments._source import validate_commit
+
+    try:
+        validate_commit(commit)
+    except ValueError:
+        parser.error("Pass --commit with a full 40-character commit, or run from a Git checkout.")
+    from sandbox.host_operations import run_host_operation
+
+    try:
+        result = run_host_operation("docs", {"commit": commit}, local_fn=_execute_local)
+    except Exception as exc:  # noqa: BLE001 - CLI reports one safe error
+        print(f"❌ Factory Docs deploy failed: {exc}", file=sys.stderr)
+        return 1
+    for line in result.pop("logs", []) or []:
+        print(line)
+    print(json.dumps(result, indent=2, sort_keys=True))
+    return 0
 
 
-@docs_deploy_router.post(
-    "/api/docs/deploy/{deploy_id}/refresh",
-    response_model=DocsDeployRecord,
-    status_code=status.HTTP_202_ACCEPTED,
-)
-def api_refresh_docs_deploy(deploy_id: str, payload: DocsRefreshRequest) -> DocsDeployRecord:
-    """Queue one explicit kind-scoped Factory Docs Refresh continuation."""
-    return DocsDeployRecord.model_validate(forward_deployment(
-        f"/api/docs/deploy/{deploy_id}/refresh", method="POST", payload=payload.model_dump(),
-    ))
+if __name__ == "__main__":
+    raise SystemExit(main())

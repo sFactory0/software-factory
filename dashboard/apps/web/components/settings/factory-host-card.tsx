@@ -9,7 +9,6 @@ import {
   FactoryHostTestSchema,
   FactoryHostViewSchema,
   type FactoryHostCandidate,
-  type FactoryHostDeployment,
   type FactoryHostProbe,
   type FactoryHostView,
 } from "@dashboard/types";
@@ -42,7 +41,6 @@ export function FactoryHostCard() {
   const [busy, setBusy] = useState<"load" | "probe" | "activate" | "test" | null>(null);
   const [error, setError] = useState("");
   const [notice, setNotice] = useState("");
-  const [deployment, setDeployment] = useState<FactoryHostDeployment | null>(null);
 
   function adopt(next: FactoryHostView) {
     setView(next);
@@ -71,7 +69,6 @@ export function FactoryHostCard() {
     setNotice("");
     setProbe(null);
     setConfirmed(false);
-    setDeployment(null);
     try {
       const next = await request(
         "/api/factory-host/candidate",
@@ -141,7 +138,6 @@ export function FactoryHostCard() {
     setBusy("activate");
     setError("");
     setNotice("");
-    setDeployment(null);
     try {
       const result = await request(
         "/api/factory-host/activate",
@@ -164,7 +160,6 @@ export function FactoryHostCard() {
       setCandidate(null);
       setProbe(null);
       setConfirmed(false);
-      setDeployment(result.deployment);
       setNotice("The connection answered over SSH and is now the active Factory Host connection.");
     } catch (err) {
       setError(err instanceof Error ? err.message : "The connection could not be verified.");
@@ -311,11 +306,6 @@ export function FactoryHostCard() {
             {busy === "test" && <Loader2 className="w-4 h-4 animate-spin" />}
             {busy === "test" ? "Testing…" : "Test connection"}
           </button>
-          {deployment && (
-            <p className={deployment.synced ? "text-muted" : "text-error"} data-deployment-sync={deployment.state}>
-              {deployment.detail}
-            </p>
-          )}
         </div>
       )}
 

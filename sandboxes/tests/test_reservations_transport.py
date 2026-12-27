@@ -12,7 +12,6 @@ from sandbox.factory_reservations import (
     LEDGER_FILE,
     ReservationConflict,
     ReservationLedger,
-    ReservationNotInstalled,
     ReservationRefused,
     ReservationUnavailable,
 )
@@ -105,10 +104,11 @@ def test_the_remote_ledger_sends_the_token_on_stdin_and_never_on_the_command_lin
     command, kwargs = calls[0]
     assert b"secret-token-value" in kwargs["input"]
     assert not any("secret-token-value" in part for part in command)
-    assert any("sandbox.factory_reservations._operator" in part for part in command)
-    remote = next(part for part in command if "docker compose" in part)
-    assert "run -T --rm --no-deps --entrypoint python dashboard-worker" in remote
-    assert "/opt/deployment-backend/compose.yml" in remote
+    assert any("python3 -c" in part for part in command)
+    assert "factory_reservations_host" in " ".join(command)
+    payload = json.loads(kwargs["input"])
+    assert payload["request"]["token"] == "secret-token-value"
+    assert payload["ledger_path"].endswith("/opt/factory-reservations/factory-reservations.sqlite3")
 
 
 def test_status_noise_before_the_json_answer_is_ignored():
@@ -137,31 +137,6 @@ def test_an_answer_that_never_arrives_is_unavailable_and_says_why():
 
     with pytest.raises(ReservationUnavailable, match="Docker daemon"):
         _remote.RemoteLedger(CONFIG, runner=run).status()
-
-
-def test_the_operator_command_stops_with_a_distinct_status_when_the_backend_is_not_installed():
-    command = _remote.operator_command()
-
-    assert command.startswith("test -f /opt/deployment-backend/compose.yml || {")
-    assert f"exit {_remote.NOT_INSTALLED_EXIT_STATUS}" in command
-
-
-def test_the_operator_command_treats_a_backend_that_predates_reservations_as_not_installed():
-    command = _remote.operator_command()
-
-    assert "factory-reservations.sqlite3" in command
-    assert "import sandbox.factory_reservations" in command
-    assert "</dev/null" in command
-    assert "Deployment Backend predates Factory Reservations" in command
-
-
-def test_a_host_without_the_deployment_backend_reports_no_ledger_not_a_generic_failure():
-    run, _ = _runner("", returncode=_remote.NOT_INSTALLED_EXIT_STATUS, stderr=b"Deployment Backend is not installed")
-
-    with pytest.raises(ReservationNotInstalled, match="not installed") as raised:
-        _remote.RemoteLedger(CONFIG, runner=run).acquire(scope="live", owner="a", purpose="p", ttl_seconds=600)
-
-    assert isinstance(raised.value, ReservationUnavailable)
 
 
 def test_a_timed_out_answer_is_unavailable_not_a_free_scope():
@@ -237,30 +212,6 @@ def test_run_reserved_returns_one_when_the_ledger_cannot_be_reached(monkeypatch,
 
     assert _remote.run_reserved("staging", "Staging Factory deploy", lambda: 0) == 1
     assert "did not answer" in capsys.readouterr().err
-
-
-def test_the_backend_install_runs_when_the_host_has_no_ledger_yet(monkeypatch, capsys):
-    run, _ = _runner("", returncode=_remote.NOT_INSTALLED_EXIT_STATUS, stderr=b"not installed")
-    monkeypatch.setattr(_remote, "resolve_transport", lambda config=None: _remote.RemoteLedger(CONFIG, runner=run))
-
-    status = _remote.run_reserved(
-        "host", "Deployment Backend bootstrap", lambda: 0, allow_not_installed=True,
-    )
-
-    assert status == 0
-    assert "Running without a Factory Reservation" in capsys.readouterr().err
-
-
-def test_a_host_without_the_backend_refuses_other_commands_with_exit_one_and_the_bootstrap_hint(monkeypatch, capsys):
-    run, _ = _runner("", returncode=_remote.NOT_INSTALLED_EXIT_STATUS, stderr=b"not installed")
-    monkeypatch.setattr(_remote, "resolve_transport", lambda config=None: _remote.RemoteLedger(CONFIG, runner=run))
-    ran = []
-
-    status = _remote.run_reserved("live", "Live Factory deploy", lambda: ran.append(True) or 0)
-
-    assert status == 1
-    assert ran == []
-    assert "infra deployment-backend bootstrap" in capsys.readouterr().err
 
 
 def test_run_reserved_without_a_scope_needs_no_ledger(monkeypatch):
