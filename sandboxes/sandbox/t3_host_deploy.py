@@ -23,6 +23,7 @@ from sandbox.caddy_deploy import caddy_preflight
 from sandbox.caddy_wildcard import _write_remote_b64, resolve_apps_base_domain
 from sandbox.config import parse_env_file, resolve_factory_root
 from sandbox.deployments._ghcr import GhcrAuthorizationError, GhcrRegistryError, resolve_or_build_stack_images
+from sandbox.deployments._workflow import WorkflowError, WorkflowTimeoutError
 from sandbox.factory_reservations._remote import run_reserved
 from sandbox.infra_deploy import (
     VpsSshConfig,
@@ -241,7 +242,10 @@ def main(argv: list[str] | None = None) -> int:
             ),
             config=config,
         )
-    except (ValueError, FileNotFoundError, GhcrAuthorizationError, GhcrRegistryError) as exc:
+    except (
+        ValueError, FileNotFoundError, GhcrAuthorizationError, GhcrRegistryError,
+        WorkflowError, WorkflowTimeoutError,
+    ) as exc:
         _emit(f"❌ {exc}", err=True)
         return 1
 
