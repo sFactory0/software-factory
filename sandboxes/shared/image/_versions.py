@@ -41,6 +41,7 @@ CODEX_TARBALL_URL = _npm_tarball_url("@openai/codex", _VERSIONS.codex_version)
 CLAUDE_CODE_TARBALL_URL = _npm_tarball_url("@anthropic-ai/claude-code", _VERSIONS.claude_code_version)
 NGROK_TARBALL_URL = _npm_tarball_url("@expo/ngrok", _VERSIONS.ngrok_version)
 VERCEL_TARBALL_URL = _npm_tarball_url("vercel", _VERSIONS.vercel_version)
+PNPM_TARBALL_URL = _npm_tarball_url("pnpm", _VERSIONS.pnpm)
 
 # T3 Code release and the Codex and Claude Code CLIs it drives
 T3_VERSION = _VERSIONS.t3_version
@@ -94,9 +95,13 @@ VERSION_CONTEXT: dict[str, str | int] = {
     "uv_version": _VERSIONS.uv_version,
     "uv_sha256": _VERSIONS.uv_sha256,
     "ruff_wheel_sha256": _VERSIONS.ruff_wheel_sha256,
-    "android_cmdline_tools_sha256": _VERSIONS.android_cmdline_tools_sha256,
+    "android_cmdline_tools_sha1": _VERSIONS.android_cmdline_tools_sha1,
     "android_platform_tools_version": _VERSIONS.android_platform_tools_version,
-    "android_platform_tools_sha256": _VERSIONS.android_platform_tools_sha256,
+    "android_platform_tools_sha1": _VERSIONS.android_platform_tools_sha1,
+    "android_platforms_34_sha1": _VERSIONS.android_platforms_34_sha1,
+    "android_build_tools_34_sha1": _VERSIONS.android_build_tools_34_sha1,
+    "pnpm_tarball_url": PNPM_TARBALL_URL,
+    "pnpm_sha512": _VERSIONS.pnpm_sha512,
     "modal_wheel_sha256": _VERSIONS.modal_wheel_sha256,
     "ngrok_version": _VERSIONS.ngrok_version,
     "ngrok_sha512": _VERSIONS.ngrok_sha512,

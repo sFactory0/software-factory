@@ -41,9 +41,14 @@ versions:
   uv_version: "0.14.0"
   uv_sha256: "5ef099434875a9c9178db4c6d058b829f9b0619aaf9258ee38dec848acc216b9"  # the release's `.sha256` file
   ruff_wheel_sha256: "aa3b08254a732acba246891089a152c47c5733dc36b8ecb76ce8602f8326e5e4"  # PyPI file digest
-  android_cmdline_tools_sha256: "2d2d50857e4eb553af5a6dc3ad507a17adf43d115264b1afc116f95c92e5e258"  # SHA-1 in Google's repository index
+  # Google's repository index (repository2-3.xml) publishes these SHA-1 values with the archive sizes, which the
+  # download steps check too (ADR 0039). platform-tools, platforms;android-34 and build-tools;34.0.0 are direct zips for that reason.
+  android_cmdline_tools_sha1: "d313adb7aedccf6cf0cfca51ec180f0059f5f8f8"
   android_platform_tools_version: "37.0.4"
-  android_platform_tools_sha256: "dc3b78d8707b2163a510bc6a4715315e7735df71282d5112544fceeb96ad9ec8"  # SHA-1 in Google's repository index
+  android_platform_tools_sha1: "ea47cb02c83c6194957d618fe62c3d68bccd7f38"
+  android_platforms_34_sha1: "1f2e9478d6a7601425ceaa553311dc43191f103d"  # platforms;android-34 revision 3
+  android_build_tools_34_sha1: "d6d58e0c6925a9e4d9a541e84cd1f405c2f9d2a9"  # build-tools;34.0.0
+  pnpm_sha512: "a6c677d7034d3d79af136f33db33cd6d4133d73fa565a06bd64a8f096d2537dd87a08d68e18ff377771ff51c18e2ec31be03b44670eb19e241890eae3aed016a"  # npm registry integrity
   modal_wheel_sha256: "12e5827e87753722bae8bd8aa21f07ca1e39cadc07e06c37cf18baadf8ee2fc6"  # PyPI file digest
   ngrok_version: "4.1.3"  # the 4.1.x range ADR 0033 specifies
   ngrok_sha512: "004498691386206296c16994c90a145dc6ef6946639a979c0b96ee02b5f1628bbe4480fcd7717c4f46398d0d87518e3d999a587c98b2f68878552377ec682b5c"  # npm registry integrity
@@ -131,8 +136,15 @@ base:
   install:
     - kind: node
       major: node_major
-    - kind: corepack
-      pnpm: pnpm
+    # pnpm: the pinned registry tarball, verified by sha512 before npm installs it (ADR 0039, ADR 0236).
+    - kind: download
+      url: "{{ pnpm_tarball_url }}"
+      destination: /tmp/pnpm.tgz
+      sha512: pnpm_sha512
+    - kind: run
+      command: npm install -g /tmp/pnpm.tgz
+    - kind: run
+      command: rm -f /tmp/pnpm.tgz
     # SOPS release binary, checksum-verified before installing (ADR 0131 decision 4, ADR 0039).
     - kind: template
       command: curl -fsSL {{ sops_url }} -o /tmp/sops
@@ -390,28 +402,53 @@ layers:
       - kind: download
         url: "https://dl.google.com/android/repository/commandlinetools-linux-11076708_latest.zip"
         destination: /tmp/cmdline-tools.zip
-        sha256: android_cmdline_tools_sha256
+        sha1: android_cmdline_tools_sha1
+        size_bytes: 153607504
       - kind: run
         command: unzip -q /tmp/cmdline-tools.zip -d /opt/android-sdk/cmdline-tools
       - kind: run
         command: mv /opt/android-sdk/cmdline-tools/cmdline-tools /opt/android-sdk/cmdline-tools/latest
       - kind: run
         command: rm -f /tmp/cmdline-tools.zip
-      # platform-tools (adb) is a pinned release zip: sdkmanager offers no exact-version selector for it.
+      - kind: run
+        command: >-
+          yes | /opt/android-sdk/cmdline-tools/latest/bin/sdkmanager --licenses > /dev/null || true
+      # The SDK packages are pinned zips. Each is checked against Google's index (sha1 and size) before it is
+      # unpacked where sdkmanager would have put it.
       - kind: download
         url: "https://dl.google.com/android/repository/platform-tools_r{{ android_platform_tools_version }}-linux.zip"
         destination: /tmp/platform-tools.zip
-        sha256: android_platform_tools_sha256
+        sha1: android_platform_tools_sha1
+        size_bytes: 9562182
       - kind: run
         command: unzip -q /tmp/platform-tools.zip -d /opt/android-sdk
       - kind: run
         command: rm -f /tmp/platform-tools.zip
+      - kind: download
+        url: "https://dl.google.com/android/repository/platform-34-ext7_r03.zip"
+        destination: /tmp/platform-34.zip
+        sha1: android_platforms_34_sha1
+        size_bytes: 63180081
+      - kind: run
+        command: unzip -q /tmp/platform-34.zip -d /opt/android-sdk/platforms
+      - kind: run
+        command: rm -f /tmp/platform-34.zip
+      - kind: download
+        url: "https://dl.google.com/android/repository/build-tools_r34-linux.zip"
+        destination: /tmp/build-tools-34.zip
+        sha1: android_build_tools_34_sha1
+        size_bytes: 61224257
+      - kind: run
+        command: unzip -q /tmp/build-tools-34.zip -d /opt/android-sdk/build-tools
+      - kind: run
+        command: mv /opt/android-sdk/build-tools/android-14 /opt/android-sdk/build-tools/34.0.0
+      - kind: run
+        command: rm -f /tmp/build-tools-34.zip
+      # cmake and the NDK stay on sdkmanager. A direct unpack is not listed by sdkmanager (no valid package.xml),
+      # and sdkmanager, not the factory, checks their Google SHA-1 here.
       - kind: run
         command: >-
-          yes | /opt/android-sdk/cmdline-tools/latest/bin/sdkmanager --licenses > /dev/null || true
-      - kind: run
-        command: >-
-          /opt/android-sdk/cmdline-tools/latest/bin/sdkmanager 'platforms;android-34' 'build-tools;34.0.0' 'cmake;3.22.1' 'ndk;26.1.10909125'
+          /opt/android-sdk/cmdline-tools/latest/bin/sdkmanager 'cmake;3.22.1' 'ndk;26.1.10909125'
       - kind: run
         command: mkdir -p /root/.gradle /run/user/0
     path_prefixes:

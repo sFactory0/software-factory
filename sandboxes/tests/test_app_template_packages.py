@@ -238,9 +238,8 @@ def test_the_template_pins_one_pnpm_version_everywhere():
     for dockerfile in dockerfiles:
         text = dockerfile.read_text(encoding="utf-8")
         assert f"corepack prepare pnpm@{PNPM} --activate" in text, dockerfile
-    # The sandbox image activates the same pnpm, so a sandbox can reinstall the factory's URL tarballs (`create-app`,
-    # `projects verify`'s gate) without a download. Repos that pin their own `packageManager` keep it through corepack.
-    # The sandbox image builds its `corepack prepare` command from the pnpm pin in shared/image/manifest.yaml.
+    # The sandbox image installs the same pnpm from its verified tarball, so a sandbox can reinstall the factory's
+    # URL tarballs (`create-app`, `projects verify`'s gate) without a download. The pin lives in shared/image/manifest.yaml.
     image_manifest = yaml.safe_load((REPO / "sandboxes/shared/image/manifest.yaml").read_text(encoding="utf-8"))
     assert image_manifest["versions"]["pnpm"] == PNPM
     for workflow in sorted(WORKFLOWS.glob("app-template-*.yml")):

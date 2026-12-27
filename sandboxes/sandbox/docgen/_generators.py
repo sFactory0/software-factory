@@ -44,7 +44,7 @@ def render_image_tools() -> str:
     versions = manifest.versions
     rows = (
         ("Node.js", str(versions.node_major), "NodeSource"),
-        ("pnpm", versions.pnpm, "corepack"),
+        ("pnpm", versions.pnpm, "npm tarball"),
         ("ruff", versions.ruff, "uv tool"),
         ("uv", versions.uv_version, "GitHub release"),
         ("SOPS", versions.sops, "GitHub release"),

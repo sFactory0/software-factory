@@ -50,9 +50,12 @@ class Versions(StrictModel):
     uv_version: str
     uv_sha256: str
     ruff_wheel_sha256: str
-    android_cmdline_tools_sha256: str
+    android_cmdline_tools_sha1: str
     android_platform_tools_version: str
-    android_platform_tools_sha256: str
+    android_platform_tools_sha1: str
+    android_platforms_34_sha1: str
+    android_build_tools_34_sha1: str
+    pnpm_sha512: str
     modal_wheel_sha256: str
     ngrok_version: str
     ngrok_sha512: str
@@ -82,15 +85,11 @@ class NodeStep(StrictModel):
     major: str
 
 
-class CorepackStep(StrictModel):
-    kind: Literal["corepack"]
-    pnpm: str
-
-
 class DownloadStep(StrictModel):
     """A file fetched from an official URL and verified against a digest before the file is used.
 
-    `sha256` and `sha512` name a `versions` entry that holds the expected digest; exactly one is required.
+    `sha256`, `sha512` and `sha1` each name a `versions` entry that holds the expected digest; exactly one is
+    required. A `sha1` digest is the publisher's index value and needs `size_bytes`, which is checked too.
     """
 
     kind: Literal["download"]
@@ -102,6 +101,8 @@ class DownloadStep(StrictModel):
     chmod: bool = False
     sha256: str | None = None
     sha512: str | None = None
+    sha1: str | None = None
+    size_bytes: int | None = None
 
     @model_validator(mode="after")
     def exactly_one_source(self):
@@ -109,8 +110,11 @@ class DownloadStep(StrictModel):
             raise ValueError("download needs exactly one of url or repo")
         if self.repo and not (self.version and self.asset):
             raise ValueError("a repo download needs version and asset")
-        if bool(self.sha256) == bool(self.sha512):
-            raise ValueError("download needs exactly one of sha256 or sha512")
+        digests = [name for name in ("sha256", "sha512", "sha1") if getattr(self, name)]
+        if len(digests) != 1:
+            raise ValueError("download needs exactly one of sha256, sha512 or sha1")
+        if self.sha1 and self.size_bytes is None:
+            raise ValueError("a sha1 download also needs size_bytes")
         return self
 
 
@@ -149,7 +153,6 @@ InstallStep = Annotated[
     RunStep
     | TemplateStep
     | NodeStep
-    | CorepackStep
     | DownloadStep
     | NpmGlobalStep
     | UvToolStep
@@ -290,10 +293,8 @@ class Manifest(StrictModel):
 def _version_references(step: InstallStep) -> tuple[str, ...]:
     if isinstance(step, NodeStep):
         return (step.major,)
-    if isinstance(step, CorepackStep):
-        return (step.pnpm,)
     if isinstance(step, DownloadStep):
-        digest = step.sha256 or step.sha512 or ""
+        digest = step.sha256 or step.sha512 or step.sha1 or ""
         return tuple(name for name in (step.version, digest) if name)
     if isinstance(step, NpmGlobalStep):
         return tuple(package.version for package in step.packages if package.version)
