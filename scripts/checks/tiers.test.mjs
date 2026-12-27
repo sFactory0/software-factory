@@ -102,6 +102,15 @@ test("the regular tier names its budget and prints nothing when no regular check
   assert.match(summary, /^Regular tests: 1 check ran in 23s elapsed, 23s summed over checks \(budget 60s\)\.$/);
 });
 
+test("the regular tier reports the 1-minute load and CPU count sampled at start, beside the unchanged budget label", () => {
+  const rows = [{id: "dashboard:test", tier: "regular", status: "passed", ran: true, startedAt: 0, finishedAt: 23_000, durationMs: 23_000}];
+  const [summary] = tierSummary(rows, "regular", {oneMinute: 1.76, cpus: 8});
+  assert.equal(summary, "Regular tests: 1 check ran in 23s elapsed, 23s summed over checks, 1-minute load 1.76 on 8 CPUs at start (budget 60s).");
+  assert.match(summary, /\(budget 60s\)\.$/, "the budget label still ends the line");
+  const onDemand = [{id: "docs:build", tier: "ondemand", status: "passed", ran: true, startedAt: 0, finishedAt: 4_000, durationMs: 4_000}];
+  assert.equal(tierSummary(onDemand, "ondemand", {oneMinute: 1.76, cpus: 8})[0], "On-demand tests: 1 check ran in 4s elapsed, 4s summed over checks.");
+});
+
 test("arguments: flags, names, jobs, timeouts and base are read, and usage mistakes are named", () => {
   const parsed = parseArguments(["--regular", "--on-demand", "--jobs", "2", "--base", "origin/main", "--step-timeout", "30", "--prepare-timeout", "15", "docs"]);
   assert.deepEqual(parsed.options, {
