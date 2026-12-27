@@ -376,13 +376,15 @@ entries:
   - id: ui-settings-section-components
     name: Factory Settings section panels
     kind: component-family
-    summary: "The Factory Settings panels for general settings, prompts, host defaults, orchestration, quota refresher, providers, devices, backup, and connections."
+    summary: "The Factory Settings panels for general settings (Writing Model selection and catalog, Default Repository, Apply), prompts, OpenCode settings, host defaults, orchestration (T3 defaults and whole-spec Raw YAML), quota refresher, providers, devices, backup and transfer, and connections."
     code:
       - "dashboard/apps/web/components/settings/general-section.tsx"
       - "dashboard/apps/web/components/settings/prompts-section.tsx"
+      - "dashboard/apps/web/components/settings/opencode-section.tsx"
       - "dashboard/apps/web/components/settings/host-defaults-section.tsx"
       - "dashboard/apps/web/components/settings/orchestration-section.tsx"
       - "dashboard/apps/web/components/settings/orchestration-schema-field.tsx"
+      - "dashboard/apps/web/components/settings/settings-controls.tsx"
       - "dashboard/apps/web/components/settings/writing-catalog-table.tsx"
       - "dashboard/apps/web/components/settings/issue-improvement-section.tsx"
       - "dashboard/apps/web/components/settings/quota-refresher-section.tsx"
@@ -392,7 +394,7 @@ entries:
       - "dashboard/apps/web/components/settings/connections-section.tsx"
     docs:
       - "dashboard/README.md"
-    adrs: ["0111", "0112", "0115", "0123", "0127", "0128", "0131", "0145", "0146", "0156", "0169", "0185", "0199", "0200", "0203", "0211", "0215", "0218", "0220", "0221", "0225", "0226", "0233", "0239", "0240", "0241", "0242", "0244", "0246", "0247", "0248"]
+    adrs: ["0111", "0112", "0115", "0123", "0127", "0128", "0131", "0145", "0146", "0155", "0156", "0169", "0185", "0199", "0200", "0203", "0211", "0215", "0218", "0220", "0221", "0225", "0226", "0233", "0235", "0239", "0240", "0241", "0242", "0244", "0246", "0247", "0248"]
     terms: ["Writing Model", "Default Repository", "Orchestration Spec", "Issue Improvement Prompt", "Quota Refresher", "Providers", "GitHub Organization Connection"]
     related: ["ui-factory-settings-page", "ui-provider-sign-in-components", "ui-quota-usage-components"]
 
