@@ -1,7 +1,9 @@
-"""Launch and billing callers drive the real profile resolver (ADR 0045 amendment 2026-12-27).
+"""Launch, billing and T3 Connect callers drive the real profile resolver (ADR 0045 amendment 2026-12-27).
 
-Only the Modal SDK seams are patched: Client.from_env, Client.from_credentials, App.lookup, Sandbox.create and
-Workspace.from_context. The resolver in sandbox.profiles is the real one, reading a temporary configuration file.
+The resolver in sandbox.profiles is the real one, reading a temporary configuration file. The Modal SDK seams are
+patched: Client.from_env and Client.from_credentials (fixture), App.lookup, Sandbox.create, Sandbox.from_id and
+Workspace.from_context (per test). The CLI-route test also patches the SSH public-key loader, sandbox.launcher
+.load_ssh_pub_key, which is not a Modal seam. The launcher tests inject their own image and public-key callables.
 """
 
 from pathlib import Path
@@ -15,7 +17,8 @@ import pytest
 from sandbox import _outcomes, billing
 from sandbox.core import LaunchRequest
 from sandbox.launcher import SandboxLauncher
-from sandbox.profiles import ProfileConfigError
+from sandbox.profiles import ProfileConfigError, get_client_for_profile
+from sandbox.t3_connect._sandbox import SandboxAdapter
 
 ENVIRONMENT_CLIENT = object()
 WORK_TOKENS = '[{"name": "work", "token_id": "ak-work", "token_secret": "as-work"}]'
@@ -137,3 +140,26 @@ def test_billing_summary_rejects_a_named_unknown_profile_before_reading(modal_en
     assert caught.value.status_code == 400
     modal_env.from_env.assert_not_called()
     modal_env.from_credentials.assert_not_called()
+
+
+def test_default_label_with_no_configured_profile_uses_the_environment_client(modal_env):
+    assert get_client_for_profile("default") is ENVIRONMENT_CLIENT
+    modal_env.from_credentials.assert_not_called()
+
+
+def test_t3_connect_lookup_of_the_default_label_uses_the_environment_client_when_no_profile_is_configured(modal_env):
+    sandbox = MagicMock(name="sandbox")
+    with patch("modal.Sandbox.from_id", return_value=sandbox) as from_id:
+        found, profile = SandboxAdapter._lookup("sb-default", "default")
+
+    assert (found, profile) == (sandbox, "default")
+    assert from_id.call_args.kwargs["client"] is ENVIRONMENT_CLIENT
+    modal_env.from_credentials.assert_not_called()
+
+
+def test_default_label_with_a_configured_profile_stays_a_named_profile(modal_env):
+    modal_env.config.write_text('[work]\ntoken_id = "ak-work"\ntoken_secret = "as-work"\n', encoding="utf-8")
+    with pytest.raises(ProfileConfigError, match="profile 'default' is not configured"):
+        get_client_for_profile("default")
+
+    modal_env.from_env.assert_not_called()

@@ -92,7 +92,7 @@ With the default `use_cache=True`:
 This amendment supersedes, in part, two accepted statements:
 
 - Line 57 (Ambient Cloud Fallback), for two cases only: a named profile request, and a list of configured profiles in which every profile fails. Neither degrades to the ambient client any more. Line 57 still applies when no profile is configured.
-- The 2026-12-26 amendment's bullets at `:278-280`, which describe an uncached environment client for a named target without credentials or with an unknown name.
+- The 2026-12-26 amendment's bullets at lines 86-88 of this record, which describe an uncached environment client for a named target without credentials or with an unknown name.
 
 Line 67 is unchanged.
 
@@ -100,7 +100,7 @@ Line 67 is unchanged.
 
 **Configured profiles that all fail (#827 question 3).** Wrong data must not be shown: when profiles are configured and none can be built, no environment `default` row appears in profile listings, cost statuses or lookups. Each failed profile is named by its own error.
 
-**Unchanged.** An unnamed default target keeps its environment client, cached under `__default__`. With no configured profile, the environment client is the one target and is still listed as `default` by the listing, cost, lookup and snapshot-discovery paths. Line 57 and line 67 keep their text for that case.
+**Unchanged.** An unnamed default target keeps its environment client, cached under `__default__`. With no configured profile, the environment client is the one target and is still listed as `default` by the listing, cost, lookup and snapshot-discovery paths. The label `default` requested with no configured profile resolves to that same environment client, as the default-profile label of line 57 does; T3 Connect stores that label on such a host. Line 57 and line 67 keep their text for that case.
 
 - `get_client_for_profile` with a profile name other than `all` raises `ProfileConfigError` (`profile '<name>' is not configured` or `has no token credentials`). It never calls `modal.Client.from_env()` and caches nothing. Both launch routes reach this error: the `profile=` route answers 400 from `_resolve_client`, and the CLI route answers 500 from the launcher.
 - Snapshot capture and billing for a named profile raise or report the same error. Neither captures or reads through the environment client.

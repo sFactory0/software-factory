@@ -254,10 +254,14 @@ def get_client_for_profile(
     A named profile is used only with its own credentials: an unknown or credential-less name raises
     ProfileConfigError and never falls back to the environment client. With no name, the active profile is the default
     target, which keeps the environment client when it has no usable credentials (ADR 0045 amendment 2026-12-27).
+    The label "default" with no configured profile is the same unnamed target: T3 Connect stores that label on such a
+    host (ADR 0045 line 57, the default-profile label).
     """
     from sandbox.host_config import on_factory_host
 
     named = profile_name if profile_name and profile_name != "all" else None
+    if named == "default" and not load_profiles_config(config_path):
+        named = None
     active_profile = get_active_profile_name(config_path)
     target_profile = named or active_profile
 
