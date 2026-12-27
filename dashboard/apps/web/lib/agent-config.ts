@@ -323,7 +323,7 @@ export interface GeneralAgentConfigWrite {
   writingEffort?: string;
   /** The full merged Writing Model catalog; the backend converts it to its stored delta (ADR 0235). */
   writingCatalog?: WritingCatalogEntry[];
-  /** The current Builder catalog, sent unchanged while Slice B (#1025) keeps models.builder. */
+  /** The current Builder catalog, sent unchanged while #1038 Slice B keeps models.builder. */
   builderCatalog?: unknown[];
   /** The writing_base_hash the catalog draft was edited against. */
   writingBaseHash?: string | null;
