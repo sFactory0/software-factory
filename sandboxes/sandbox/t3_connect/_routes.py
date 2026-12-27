@@ -100,17 +100,19 @@ def create_router(store_getter: Callable | None = None, *, management_permission
                 return _set_docker_link(get_store(), sandbox_id, payload)
             from sandbox.lifecycle import lookup_sandbox
             from sandbox.profiles import get_active_profile_name, load_profiles_config
+            from ._profiles import resolve_link_profile
             configured = load_profiles_config()
-            if payload.profile is not None and (
-                payload.profile not in configured
-                and not (not configured and payload.profile in {"default", get_active_profile_name()})
+            profile = resolve_link_profile(payload.profile, configured=configured)
+            if profile is not None and (
+                profile not in configured
+                and not (not configured and profile in {"default", get_active_profile_name()})
             ):
                 raise HTTPException(status_code=404, detail="Sandbox profile not found.")
-            sb, resolved_profile, error = lookup_sandbox(sandbox_id, profile=payload.profile)
+            sb, resolved_profile, error = lookup_sandbox(sandbox_id, profile=profile)
             if sb is None:
                 del error
                 raise HTTPException(status_code=404, detail="Sandbox not found.")
-            if payload.profile is not None and resolved_profile != payload.profile:
+            if profile is not None and resolved_profile != profile:
                 raise HTTPException(status_code=404, detail="Sandbox does not belong to that profile.")
             name = getattr(sb, "name", None)
             if not isinstance(name, str):
