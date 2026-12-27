@@ -151,6 +151,7 @@ _READ_ONLY_EXACT_PATHS = frozenset({
     "/api/launch-options",
     "/api/models",
     "/api/sandboxes",
+    "/api/modal-apps",
     "/api/t3-connect",
     "/api/sandboxes/costs",
     "/api/billing/summary",
