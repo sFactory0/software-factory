@@ -199,26 +199,56 @@ def test_resource_plane_agent_docs_match_root_shared_templates():
 
 def test_triage_labels_use_the_canonical_gate_vocabulary():
     triage = (ROOT / "docs/agents/triage-labels.md").read_text()
-    for label in ("blocked", "needs-decision", "needs-operator", "only-live-verification", "ready-for-agent"):
+    for label in (
+        "blocked",
+        "ready-for-agent",
+        "needs-operator-decision",
+        "needs-operator-action",
+        "waiting-on-issue",
+        "only-live-verification",
+    ):
         assert f"`{label}`" in triage, f"triage-labels.md does not name `{label}`"
+    for phrase in (
+        "may sit beside either state label",
+        "open native blocker",
+        "remaining scope routed to an open origin issue",
+        "body names the blocking issue(s)",
+        "clears when no dependency or routed-scope gate remains",
+    ):
+        assert phrase in triage, f"triage-labels.md lost the cause-label rule: {phrase}"
     for relative in (
         "docs/agents/pending-work.md",
         ".agents/skills/create-pending-work/SKILL.md",
         ".agents/skills/complete-pending-work/SKILL.md",
-        ".agents/skills/complete-live-verification/SKILL.md",
     ):
-        assert "`blocked`" in (ROOT / relative).read_text(), f"{relative} does not name `blocked`"
+        text = (ROOT / relative).read_text()
+        for label in ("blocked", "needs-operator-decision", "needs-operator-action", "waiting-on-issue"):
+            assert f"`{label}`" in text, f"{relative} does not name `{label}`"
+        assert "clear it when no dependency or routed-scope gate remains" in text, (
+            f"{relative} does not clear waiting-on-issue"
+        )
+    for relative in (
+        ".agents/skills/complete-live-verification/SKILL.md",
+        ".agents/skills/create-issue/SKILL.md",
+    ):
+        text = (ROOT / relative).read_text()
+        for label in ("blocked", "needs-operator-action", "waiting-on-issue"):
+            assert f"`{label}`" in text, f"{relative} does not name `{label}`"
     assert not (ROOT / ".agents/skills/next-issue").exists(), "next-issue was retired"
-    agent_docs = [
+    active_docs = [
         *(ROOT / ".agents/skills").rglob("*.md"),
         *(ROOT / "docs/agents").glob("*.md"),
+        ROOT / "readme.md",
         ROOT / "resource-plane/AGENTS.md",
         ROOT / "app-template/skills-starter/AGENTS.md",
     ]
+    retired = re.compile(
+        r"(?<![\w-])(?:needs-info|next-issue|needs-live-verification|needs-decision|needs-operator)(?![\w-])"
+    )
     stale = [
         str(path.relative_to(ROOT))
-        for path in agent_docs
-        if any(retired in path.read_text() for retired in ("needs-info", "next-issue", "needs-live-verification"))
+        for path in active_docs
+        if retired.search(path.read_text())
     ]
     assert not stale, f"stale label or retired skill names: {stale}"
 

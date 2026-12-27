@@ -83,7 +83,7 @@ Only Complete Pending Work requests these. Use the marker and task records of [L
 
 - Derive labels from the body and [triage policy](../../../docs/agents/triage-labels.md).
 - Create with exactly one of `ready-for-agent` or `blocked`.
-- Choose the state and add `needs-decision` or `needs-operator` per [Labels](../../../docs/agents/pending-work.md#labels-and-live-gates), and `only-live-verification` only on a Live Verification Issue.
+- Choose the state and add `needs-operator-decision`, `needs-operator-action` or `waiting-on-issue` per [Labels](../../../docs/agents/pending-work.md#labels-and-live-gates), and `only-live-verification` only on a Live Verification Issue. Name any blocking issue(s) in the body.
 - Record each [operator action](../../../docs/agents/pending-work.md#operator-actions) in the body.
 - For each live check, record the check, environment/revision, expected result, clearing evidence, blocker and required action in the body.
 - Never infer completion from labels or a merge.
@@ -98,7 +98,7 @@ Only Complete Pending Work requests these. Use the marker and task records of [L
 - Create the issue with one REST request via `gh api --method POST repos/<owner>/<repo>/issues --input -`, using a JSON payload with `title`, the exact multiline body file content, explicit `labels`, and the mapped `type` per [`issue-tracker.md`](../../../docs/agents/issue-tracker.md#conventions). Do not pre-query repository Issue types and do not use `gh issue create --type`, which sets the type after creation.
 - If GitHub rejects creation, for example because the mapped type is missing or disabled or another validation fails, no issue was created; return **blocked** with GitHub's error.
 - Inspect the created issue's returned `type`. If it is absent or differs from the requested type, keep and report that existing issue and the type gap; never retry creation or create a duplicate.
-- Add supplied parent/dependency relations after creation using native GitHub relationships or the documented `Part of` / `Blocked by:` fallback. Do not invent dependencies.
+- Add supplied parent/dependency relations after creation using native GitHub relationships or the documented `Part of` / `Blocked by:` fallback. Do not invent dependencies. When an open dependency gates a required part, apply `waiting-on-issue` beside the state label and name the blocking issue(s) in the body.
 - For a pending decision, the caller reconciles the open origins and paired PR/issue labels under its authorized scope; creation alone does not finish that maintenance.
 - If a command's outcome is uncertain, inspect the relevant records before retrying; never blindly publish twice.
 

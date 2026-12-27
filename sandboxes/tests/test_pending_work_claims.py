@@ -210,7 +210,7 @@ def test_live_verification_selection_claims_every_free_issue_ready_or_blocked(tm
         [
             make_item(1, labels=("ready-for-agent", "only-live-verification"), minutes=1),
             make_item(2, labels=("blocked", "only-live-verification"), minutes=2),
-            make_item(3, labels=("blocked", "needs-decision", "only-live-verification"), minutes=3),
+            make_item(3, labels=("blocked", "needs-operator-decision", "only-live-verification"), minutes=3),
             make_item(4, labels=("ready-for-agent", "only-live-verification", CLAIM_LABEL), minutes=4),
             make_item(5, labels=("ready-for-agent", "only-live-verification"), state="closed", minutes=5),
             make_item(6, minutes=6),

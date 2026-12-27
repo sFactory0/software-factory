@@ -46,7 +46,7 @@ def walk(
     """Claim the `order`-first `count` (default 1) free work items. Claimed items take no slot; held items are reported only.
 
     `order` is `newest` (default) or `oldest`. Selecting Live Verification Issues, or the other items labeled
-    `needs-operator`, claims every free one, so it takes no `count`.
+    `needs-operator-action`, claims every free one, so it takes no `count`.
     """
     if select not in SELECTIONS:
         raise UsageError(f"--select must be one of {', '.join(SELECTIONS)}")
