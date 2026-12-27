@@ -10,6 +10,7 @@ import uuid
 import httpx
 
 from sandbox.apps._models import utc_now_iso
+from sandbox.backend_addresses import deployment_backend_origin
 from sandbox.deployments._progress import (
     ProviderWaitFailed, WaitingCheckpoint, WaitingForProvider, _now_iso,
 )
@@ -59,7 +60,7 @@ def _default_probe(values: dict[str, str] | None = None) -> dict[str, str | None
         "running_dashboard_fingerprint": None,
     }
     try:
-        response = httpx.get("http://deployment-backend-api:8000/health", timeout=5, follow_redirects=False)
+        response = httpx.get(f"{deployment_backend_origin()}/health", timeout=5, follow_redirects=False)
         if response.status_code == 200 and isinstance(response.json(), dict):
             payload = response.json()
             result["running_backend_commit"] = str(payload.get("revision") or "").strip() or None

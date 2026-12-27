@@ -17,9 +17,9 @@ import httpx
 from sandbox import host_ssh
 from sandbox._dashboard_env import (
     DASHBOARD_TARGET,
-    DEFAULT_INTERNAL_CONTROL_PLANE_URL,
     build_factory_backend_remote_env,
 )
+from sandbox.backend_addresses import factory_backend_origin
 from sandbox._deploy_state import read_full_head_commit
 from sandbox.app_deploy._config import serialize_dotenv
 from sandbox.caddy_wildcard import (
@@ -376,7 +376,7 @@ class DeploymentRuntime:
                 root,
                 values,
                 base_domain=self.domain,
-                control_plane_url=DEFAULT_INTERNAL_CONTROL_PLANE_URL,
+                control_plane_url=factory_backend_origin(values),
                 username=values["WEB_UI_USERNAME"],
                 password=values["WEB_UI_PASSWORD"],
                 dashboard_commit=commit,

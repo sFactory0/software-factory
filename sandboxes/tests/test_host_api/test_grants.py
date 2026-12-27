@@ -48,7 +48,9 @@ def test_host_api_origin_refuses_unsafe_values(raw):
         validate_host_api_origin(raw)
 
 
-def test_caddy_route_serves_both_backends_from_one_origin():
+def test_caddy_route_serves_both_backends_from_one_origin(monkeypatch):
+    # Ambient operator settings must not change the default upstreams under test (issue #880, S1).
+    monkeypatch.delenv("SANDBOX_DASHBOARD_UPSTREAM", raising=False)
     content = render_host_api_route("https://api.apps.example.com")
     assert HOST_API_APP_SLUG == "factory-host-api"
     assert "@factory_host_api host api.apps.example.com" in content

@@ -13,6 +13,7 @@ import sys
 import tempfile
 
 from sandbox import host_ssh
+from sandbox.backend_addresses import DEFAULT_FACTORY_BACKEND_CONTAINER
 from sandbox.factory_instance import PRODUCTION_DATA_DIR
 from sandbox.factory_reservations import ReservationError
 from sandbox.factory_reservations._remote import report_refusal, reserve_scope
@@ -48,7 +49,7 @@ def _registry_login(config, values):
         raise RuntimeError("Factory Host could not authenticate to GHCR")
 
 
-FACTORY_BACKEND_CONTAINER = "factory-backend"
+FACTORY_BACKEND_CONTAINER = DEFAULT_FACTORY_BACKEND_CONTAINER
 
 
 def _deployer_marker(root: Path, env: dict[str, str], commit: str) -> str:

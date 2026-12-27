@@ -19,7 +19,6 @@ from sandbox import host_ssh
 from sandbox._deploy_state import utc_now_iso
 from sandbox._dashboard_env import (
     DEFAULT_STAGING_APP_SLUG,
-    DEFAULT_STAGING_BACKEND_CONTAINER,
     DEFAULT_STAGING_COMPOSE_PROJECT,
     DEFAULT_STAGING_CONTAINER,
     DEFAULT_STAGING_REMOTE_DIR,
@@ -29,6 +28,7 @@ from sandbox._dashboard_env import (
     emit_log,
 )
 from sandbox.app_deploy._caddy import ensure_app_caddy_route, remove_app_caddy_route
+from sandbox.backend_addresses import DEFAULT_STAGING_BACKEND_CONTAINER, staging_backend_origin
 from sandbox.caddy_wildcard import resolve_apps_base_domain
 from sandbox.dashboard_self_deploy import ensure_headless_ssh_config
 from sandbox.deployments._artifact_resolution import checkout_stack_plan, prepare_deployment_artifacts
@@ -120,7 +120,7 @@ def deploy_staging(
         wire_caddy_fn=_wire_staging,
         factory_root=factory_root,
         dotenv=dotenv,
-        control_plane_url=f"http://{DEFAULT_STAGING_BACKEND_CONTAINER}:8000",
+        control_plane_url=staging_backend_origin(dotenv),
         dashboard_commit=dashboard_commit,
         local_build=local_build,
         ensure_images_fn=ensure_images_fn,
@@ -147,7 +147,7 @@ def teardown_staging(
         shlex.quote(name)
         for name in (
             "factory-staging-web",
-            "factory-staging-backend",
+            DEFAULT_STAGING_BACKEND_CONTAINER,
         )
     )
     script = (
@@ -261,7 +261,7 @@ def execute_staging_deploy(
     revision_fn: Callable[[], str] = staging_revision,
     ensure_images_fn: Callable[..., dict[str, str]] | None = None,
     preview_fn: Callable[[Mapping[str, str], str], PreviewPlatform] = HostPreviewPlatform,
-    retire_fn: Callable[[VpsSshConfig, str], None] = retire_preview_web,
+    retire_fn: Callable[[VpsSshConfig, str], None] | None = None,
 ) -> StagingDeployRecord:
     """Runs one queued Deploy Preview Factory job in saved steps: backend, Vercel release, alias, then web retirement.
 
@@ -438,7 +438,9 @@ def execute_staging_deploy(
                 log(f"✓ {target_url} serves {record.commit_short}.")
             # Step 5: only a verified alias retires the web container, so the Preview never loses its surface early.
             if not state.web_retired:
-                retire_fn(vps_config, domain)
+                # The retired route keeps the Preview backend origin this run's values configure, not the default.
+                retire = retire_fn or partial(retire_preview_web, backend_origin=staging_backend_origin(values))
+                retire(vps_config, domain)
                 save(web_retired=True)
                 log(f"✓ Retired {DEFAULT_STAGING_CONTAINER}; Preview is served by Vercel.")
             return update(status="ready", target_url=target_url, current_label=f"Preview live at {target_url}",

@@ -9,7 +9,12 @@ import shlex
 import sys
 from typing import Callable, Mapping
 
-from sandbox.caddy_wildcard import DEFAULT_FACTORY_BACKEND_UPSTREAM
+from sandbox.backend_addresses import (
+    DEFAULT_FACTORY_BACKEND_CONTAINER,
+    DEFAULT_FACTORY_BACKEND_UPSTREAM,
+    DEFAULT_STAGING_BACKEND_CONTAINER,
+    staging_backend_origin,
+)
 from sandbox.config import collect_control_plane_secrets_dict, resolve_factory_root
 from sandbox.deployments._ghcr import resolve_or_build_stack_images
 from sandbox.factory_instance import PREVIEW_DATA_DIR, PRODUCTION_DATA_DIR, require_preview_identity
@@ -18,10 +23,7 @@ from sandbox.provenance import resolve_host_software_factory_provenance
 from sandbox.source_transfer import stream_source_archive
 
 DEFAULT_DASHBOARD_REMOTE_DIR = "/opt/sandbox-dashboard"
-DEFAULT_FACTORY_BACKEND_CONTAINER = "factory-backend"
 DEFAULT_DASHBOARD_COMPOSE_PROJECT = "sandbox-dashboard"
-DEFAULT_INTERNAL_CONTROL_PLANE_URL = f"http://{DEFAULT_FACTORY_BACKEND_UPSTREAM}"
-DEFAULT_INTERNAL_DEPLOYMENT_BACKEND_URL = "http://deployment-backend-api:8000"
 # The Factory Dashboard's Vercel project, which the Preview release (ADR 0212) and the Preview backend share by name.
 PREVIEW_PROJECT_KEY = "FACTORY_DASHBOARD_VERCEL_PROJECT_ID"
 
@@ -33,7 +35,6 @@ DEFAULT_LEGACY_STAGING_APP_SLUG = "sandbox-dashboard"
 # Staging Factory: a second, isolated control-plane stack on the same Factory Host.
 DEFAULT_STAGING_REMOTE_DIR = "/opt/factory-staging"
 DEFAULT_STAGING_CONTAINER = "factory-staging-web"
-DEFAULT_STAGING_BACKEND_CONTAINER = "factory-staging-backend"
 DEFAULT_STAGING_COMPOSE_PROJECT = "factory-staging"
 DEFAULT_STAGING_APP_SLUG = "factory-staging"
 DEFAULT_STAGING_SUBDOMAIN = "staging"
@@ -292,7 +293,7 @@ def build_staging_remote_env(
     image_vars: Mapping[str, str] | None = None,
 ) -> dict[str, str]:
     """Builds /opt/factory-staging/.env: an isolated Staging Factory stack on the same host."""
-    control_plane_url = f"http://{DEFAULT_STAGING_BACKEND_CONTAINER}:8000"
+    control_plane_url = staging_backend_origin(env_map)
     env_vars = build_dashboard_remote_env(
         control_plane_url=control_plane_url,
         username=username,
