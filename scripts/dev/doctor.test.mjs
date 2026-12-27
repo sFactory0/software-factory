@@ -9,7 +9,9 @@ import { toolsReportPath } from "./data-dir.mjs";
 import { atLeast, compareVersions, parseVersion } from "./versions.mjs";
 
 // The Image Manifest is the one pin authority; the doctor hint repeats its OpenCode version and digest.
-const IMAGE_MANIFEST = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "../..", "sandboxes/shared/image/manifest.yaml");
+const REPO_ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "../..");
+const IMAGE_MANIFEST = path.resolve(REPO_ROOT, "sandboxes/shared/image/manifest.yaml");
+const IMAGE_VERSIONS = path.resolve(REPO_ROOT, "sandboxes/shared/image/_versions.py");
 
 test("parseVersion reads the version out of real --version outputs", () => {
   assert.equal(parseVersion("codex-cli 0.171.0\n"), "0.171.0");
@@ -102,6 +104,10 @@ test("the OpenCode hint installs the manifest's pinned tarball and verifies its 
   const hint = runDoctor(base()).find((r) => r.name === "opencode").hint;
   assert.ok(hint.includes(`OpenCode ${version} `), "the hint must name the pinned version");
   const download = `https://registry.npmjs.org/@opencode/cli-linux-x64/-/cli-linux-x64-${version}.tgz`;
+  // _versions.py builds the Image Manifest's tarball URL from the same version; the hint must name that URL too.
+  const built = fs.readFileSync(IMAGE_VERSIONS, "utf8").match(/OPENCODE_TARBALL_URL = \(\s*f"([^"{]+)\{OPENCODE_VERSION\}([^"]*)"/);
+  assert.ok(built, "_versions.py must build OPENCODE_TARBALL_URL from OPENCODE_VERSION");
+  assert.equal(`${built[1]}${version}${built[2]}`, download, "_versions.py must build the URL the hint names");
   const verify = `echo '${sha512}  /tmp/opencode.tgz' | sha512sum -c -`;
   const extract = "tar -xzf /tmp/opencode.tgz -C /tmp package/bin/opencode";
   const positions = [download, verify, extract, "install -D -m 0755 /tmp/package/bin/opencode ~/.opencode/bin/opencode"].map((step) => hint.indexOf(step));
