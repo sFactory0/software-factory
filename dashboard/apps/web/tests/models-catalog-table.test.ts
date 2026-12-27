@@ -64,7 +64,7 @@ function rowsFor(entries: WritingCatalogEntry[], selected = "codex-luna") {
   return deriveWritingCatalogRows({ entries, builtIn: BUILT_IN, selected, defaultSelected: DEFAULT_SELECTED });
 }
 
-describe("Orchestration → Models table rows", () => {
+describe("General → Writing Model catalog table rows", () => {
   it("shows built-in entries that follow the default with Override and Hide, in default order", () => {
     const rows = rowsFor(BUILT_IN, "none");
     expect(rows.map((row) => row.id)).toEqual(ids(BUILT_IN));
@@ -113,7 +113,7 @@ describe("Orchestration → Models table rows", () => {
   });
 });
 
-describe("Orchestration → Models table actions", () => {
+describe("General → Writing Model catalog table actions", () => {
   it("restores a hidden built-in entry to its default position", () => {
     const current = [BUILT_IN[0], BUILT_IN[2], LOCAL];
     expect(ids(restoreWritingEntry(current, BUILT_IN, "codex-luna"))).toEqual([
@@ -169,7 +169,7 @@ describe("Orchestration → Models table actions", () => {
   });
 });
 
-describe("Models drift notice scope", () => {
+describe("Models drift notice scope (interim Builder catalog)", () => {
   it("keeps the Builder half of a models section YAML, without Writing Model entries", () => {
     // The backend writes models with builder first and writing after (yaml.safe_dump, sort_keys=False).
     const sectionYaml = [
@@ -190,7 +190,7 @@ describe("Models drift notice scope", () => {
   });
 });
 
-describe("Orchestration → Models table markup", () => {
+describe("General → Writing Model catalog table markup", () => {
   it("renders one table with built-in and custom actions, and a single Reset to default", () => {
     const onReset = vi.fn();
     const html = renderToStaticMarkup(createElement(WritingCatalogTable, {
@@ -238,7 +238,7 @@ describe("Orchestration → Models table markup", () => {
   });
 });
 
-describe("Orchestration → Models reappearance notice", () => {
+describe("General → Writing Model catalog reappearance notice", () => {
   const tableProps = {
     entries: BUILT_IN,
     builtIn: BUILT_IN,
@@ -302,6 +302,7 @@ describe("Orchestration → Models reappearance notice", () => {
     expect(html).toContain("Now in the Built-in Default");
     expect(html).toContain("Codex · GPT-6 Luna");
     expect(html).toContain("Claude · Haiku 5.5");
+    expect(html).toContain("General → Writing Model");
     expect(html).not.toMatch(/hidden/i);
   });
 
@@ -310,7 +311,7 @@ describe("Orchestration → Models reappearance notice", () => {
   });
 });
 
-describe("Orchestration → Models addition notice (ADR 0235 decision 8)", () => {
+describe("General → Writing Model catalog addition notice (ADR 0235 decision 8)", () => {
   const NEWCOMER = { id: "codex-next", provider: "codex", model: "gpt-next", label: "Codex · Next" };
   const props = {
     builtIn: [...BUILT_IN, NEWCOMER],
