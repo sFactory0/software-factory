@@ -11,7 +11,7 @@ Handle the steps that wait on the operator, then deploy and verify the merged wo
 - Only the operator invokes this skill.
 - It writes and merges code only for [deployment bug fixes](../../../docs/agents/pending-work.md#approval-session-and-action-execution); it implements no other work.
 - The shared [live verification contract](../../../docs/agents/pending-work.md#live-verification) owns the task records, [approval session and execution rules](../../../docs/agents/pending-work.md#approval-session-and-action-execution) ([ADR 0242](../../../docs/adr/0242-complete-live-verification-deploys-and-verifies.md), [ADR 0244](../../../docs/adr/0244-operator-actions-are-approved-once-and-blocked-means-nothing-can-start.md)); [operator actions](../../../docs/agents/pending-work.md#operator-actions) owns the action record.
-- Follow the delegation rules in [`AGENTS.md`](../../../AGENTS.md): classify with read-only subagents, name ADRs and an exit criterion in every brief, and start no nested subagents.
+- Follow the delegation rules in [`AGENTS.md`](../../../AGENTS.md): classify with read-only subagents, name ADRs and an exit criterion in every brief, and allow nested delegation only when a brief explicitly authorizes it for a major task.
 - Settle routine choices under [decision authority](../../../docs/agents/pending-work.md#decision-authority).
 - The only thing it asks the operator for is action approval and operator steps, all in step 3; record operator decisions in step 7.
 
