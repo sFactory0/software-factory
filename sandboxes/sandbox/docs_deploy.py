@@ -227,7 +227,8 @@ def execute_docs_publish(
     validate_commit(commit)
     root = factory_root or resolve_factory_root()
     dotenv = parse_env_file(root / ".env") if (root / ".env").is_file() else {}
-    values = {**dotenv, **os.environ, **(dict(env) if env else {})}
+    # The mounted stack .env is authoritative over the container environment snapshot fixed at creation.
+    values = {**os.environ, **dotenv, **(dict(env) if env else {})}
     project_id = (values.get("FACTORY_DOCS_VERCEL_PROJECT_ID") or "").strip()
     if not project_id:
         raise ValueError("FACTORY_DOCS_VERCEL_PROJECT_ID is required on the Factory Host.")

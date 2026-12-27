@@ -52,7 +52,8 @@ def _services():
 
     root = resolve_factory_root()
     dotenv = parse_env_file(root / ".env") if (root / ".env").is_file() else {}
-    env = {**dotenv, **os.environ}
+    # The mounted stack .env is authoritative over the container environment snapshot fixed at creation.
+    env = {**os.environ, **dotenv}
     database = FactoryStateStore(db_path=resolve_cli_db_path()).database
     store = VercelStore(database)
     service = VercelService(store, VercelHostingStore(default_project_record_store()))

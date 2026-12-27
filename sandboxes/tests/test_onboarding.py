@@ -105,6 +105,7 @@ def test_onboarding_page_is_a_real_local_ui_with_no_github_credential_step():
         "No GitHub token, organization, GHCR credential, or GitHub App installation is required.",
     ):
         assert marker in html
+    assert 'Python 3.10 or newer' in html
     for forbidden in ('id="onboarding-github-token"', "GitHub organization", "GH_TOKEN"):
         assert forbidden not in html
 

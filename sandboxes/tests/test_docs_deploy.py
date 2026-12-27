@@ -152,3 +152,67 @@ def test_local_docs_operation_returns_collected_logs(monkeypatch):
         lambda commit, *, log_cb=None: (log_cb("Built") if log_cb else None) or {"commit": commit},
     )
     assert docs_deploy._execute_local({"commit": COMMIT}) == {"commit": COMMIT, "logs": ["Built"]}
+
+
+def test_execute_docs_publish_reads_project_id_from_the_container_root_env(tmp_path, monkeypatch):
+    """The stack .env is mounted at /app/.env; the operation reads the project ID from factory_root/.env."""
+    for name in ("APPS_BASE_DOMAIN", "GH_ORG_NAME", "GH_TOKEN", "GITHUB_TOKEN"):
+        monkeypatch.delenv(name, raising=False)
+    monkeypatch.setenv("FACTORY_DOCS_VERCEL_PROJECT_ID", "prj_stale_container")
+    (tmp_path / ".env").write_text(
+        "FACTORY_DOCS_VERCEL_PROJECT_ID=prj_env\nAPPS_BASE_DOMAIN=apps.example.com\n", encoding="utf-8",
+    )
+
+    def checkout(destination, commit, values):
+        destination.mkdir(parents=True)
+        return destination
+
+    result = execute_docs_publish(
+        COMMIT, factory_root=tmp_path,
+        checkout_fn=checkout,
+        build_fn=lambda repo_dir, *, commit, commit_short, log_cb=None: (
+            (repo_dir / "site").mkdir() or repo_dir / "site"
+        ),
+        publish_fn=lambda site_dir, **kwargs: {"id": "dpl_env"},
+        verify_fn=lambda deployment_id, target_url, commit: None,
+    )
+    assert result["project_id"] == "prj_env"
+    assert result["verified"] is True
+
+
+def test_remote_docs_operation_uses_docker_exec_inside_the_factory_backend(monkeypatch):
+    calls = []
+
+    def runner(command, **kwargs):
+        calls.append((command, kwargs))
+        return SimpleNamespace(
+            returncode=0, stderr=b"",
+            stdout=json.dumps({"ok": True, "result": {"commit": COMMIT, "verified": True}}).encode(),
+        )
+
+    monkeypatch.setattr(host_operations, "_local_mode", lambda *_a, **_kw: False)
+    monkeypatch.setattr(host_operations, "_runtime_env", lambda: {})
+    monkeypatch.setattr(host_operations, "_build_ssh", lambda config, script: ["ssh", "host", script])
+
+    result = host_operations.run_host_operation(
+        "docs", {"commit": COMMIT}, config=SimpleNamespace(host="host"), runner=runner,
+    )
+
+    assert result == {"commit": COMMIT, "verified": True}
+    command, kwargs = calls[0]
+    assert command[-1] == "docker exec -i factory-backend python -m sandbox.host_operations serve docs"
+    assert json.loads(kwargs["input"]) == {"operation": "docs", "payload": {"commit": COMMIT}}
+
+
+def test_infra_docs_routes_through_run_infra_cli(monkeypatch):
+    from sandbox.main import run_infra_cli
+
+    seen = {}
+
+    def run(operation, payload, *, local_fn=None):
+        seen.update(operation=operation, payload=payload)
+        return {"commit": COMMIT, "verified": True, "logs": ["Built docs"]}
+
+    monkeypatch.setattr(host_operations, "run_host_operation", run)
+    assert run_infra_cli(["docs", "--commit", COMMIT]) == 0
+    assert seen == {"operation": "docs", "payload": {"commit": COMMIT}}

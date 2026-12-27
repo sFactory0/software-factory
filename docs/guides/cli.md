@@ -127,7 +127,7 @@ A resumed sandbox keeps the files, tools, and retained runtime/tooling launch co
 | `--port` | integer | `8777` | Local port; `0` chooses a free port. |
 | `--no-open` | flag | `False` | Do not open a browser window automatically. |
 
-The wizard lists published Official Releases from `GET /api/onboarding/releases` (selecting **Latest Official Release** omits the version), collects the Factory Host SSH target and private-key path, SSH user/port, App Base Domain, dashboard username/password, and an optional Cloudflare DNS API token, and rejects any GitHub credential field. Draft state and installation progress are available at `GET /api/onboarding/state`, `PUT`/`POST /api/onboarding/draft`, `POST /api/onboarding/install`, and `POST /api/onboarding/reset`; responses never include secret values. Installing verifies the chosen release manifest, image digests, checksummed source archive, and safe source extraction, then runs `infra deploy`, `infra caddy --bootstrap --wildcard`, and `infra dashboard` from the extracted source with `FACTORY_DEPLOYMENT_CHANNEL=official-release` and GitHub/GHCR credential variables scrubbed. This is the consumer bootstrap for a fresh Factory Host; contributor/fork Source Deployment Mode still uses the manual steps in the [Fresh Factory Host order](#fresh-factory-host-order).
+The wizard lists published Official Releases from `GET /api/onboarding/releases` (selecting **Latest Official Release** omits the version), collects the Factory Host SSH target and private-key path, SSH user/port, App Base Domain, dashboard username/password, and an optional Cloudflare DNS API token, and rejects any GitHub credential field. Draft state and installation progress are available at `GET /api/onboarding/state`, `PUT`/`POST /api/onboarding/draft`, `POST /api/onboarding/install`, and `POST /api/onboarding/reset`; responses never include secret values. Installing verifies the chosen release manifest, image digests, checksummed source archive, and safe source extraction (the Factory Host must have Docker Engine, Docker Compose V2, and Python 3.10 or newer for the Reservation ledger), then runs `infra deploy`, `infra caddy --bootstrap --wildcard`, and `infra dashboard` from the extracted source with `FACTORY_DEPLOYMENT_CHANNEL=official-release` and GitHub/GHCR credential variables scrubbed. This is the consumer bootstrap for a fresh Factory Host; contributor/fork Source Deployment Mode still uses the manual steps in the [Fresh Factory Host order](#fresh-factory-host-order).
 
 ```bash
 # Open the loopback Official Release onboarding wizard at http://127.0.0.1:8777/
@@ -665,7 +665,7 @@ modal-sandbox agent-session end <workflow_id>
 
 ## Factory Reservations (`modal-sandbox reservation`)
 
-A Factory Reservation holds the Production Factory, the Preview Factory, or the whole Factory Host while work changes it. The ledger is the standalone host file `/opt/factory-reservations/factory-reservations.sqlite3` (`0700` directory, `0600` files), independent of both factories and the removed Deployment Backend. The Factory Host and every factory-repository Development Sandbox with Factory Host SSH access see the same reservations. A fresh host's first guarded command creates the ledger automatically. See [ADR 0188](../adr/0188-factory-reservations-serialize-live-staging-and-host-work.md) and [ADR 0247](../adr/0247-remove-the-core-deployment-stack.md).
+A Factory Reservation holds the Production Factory, the Preview Factory, or the whole Factory Host while work changes it. The ledger is the standalone host file `/opt/factory-reservations/factory-reservations.sqlite3` (`0700` directory, `0600` files), independent of both factories and the removed Deployment Backend. The Factory Host and every factory-repository Development Sandbox with Factory Host SSH access see the same reservations. The Factory Host needs **Python 3.10 or newer** (`python3`) available to the SSH user to run the standalone ledger over the strict SSH boundary; the official Factory Backend container image includes Python 3.12. A missing or older `python3` fails the guarded command with install guidance before it changes the host. A fresh host's first guarded command creates the ledger automatically. See [ADR 0188](../adr/0188-factory-reservations-serialize-live-staging-and-host-work.md) and [ADR 0247](../adr/0247-remove-the-core-deployment-stack.md).
 
 | Command | Purpose |
 | :--- | :--- |
@@ -683,7 +683,7 @@ The commands below reserve automatically for their own duration. A session reser
 | :--- | :--- |
 | `live` | `infra dashboard`; `state migrate` and `restore` on the Production Factory database. |
 | `staging` | `infra dashboard --staging` and `--staging --down`; `state` writes on the Preview Factory database. |
-| `host` | `infra deploy`, `caddy` (including `caddy restore`), and `t3-host`; `state` writes on the Factory Host database when mapped to the host. |
+| `host` | `infra deploy`, `caddy` (including `caddy restore`), and `t3-host`. |
 
 Backups, status, logs, docs publishing, sandbox launches, and a Local Factory database take no reservation.
 
@@ -695,15 +695,15 @@ Set up a clean VPS in this order. **Enforced** means the command refuses or fail
 
 ### Consumer path: Official Release
 
-For a new consumer Factory Host, run `modal-sandbox onboard` from the operator computer. The loopback wizard verifies and extracts the chosen Official Release, then runs steps 1–3 below in order with `FACTORY_DEPLOYMENT_CHANNEL=official-release` and GitHub/GHCR credential variables scrubbed; `infra dashboards --deploy` and the optional `t3-host` step remain separate. No root `.env` GitHub token, organization, GHCR credential, registry login, or GitHub App for deployment is needed.
+For a new consumer Factory Host, run `modal-sandbox onboard` from the operator computer. The loopback wizard verifies and extracts the chosen Official Release, then runs steps 1–3 below in order with `FACTORY_DEPLOYMENT_CHANNEL=official-release` and GitHub/GHCR credential variables scrubbed; `infra dashboards --deploy`, `infra docs`, and the optional `t3-host` step remain separate. No root `.env` GitHub token, organization, GHCR credential, registry login, or GitHub App for deployment is needed.
 
-The host must have Docker Engine and Docker Compose V2 installed and usable by the SSH user; the Factory Host SSH private key path must exist on the operator computer; and the operator supplies the SSH target, App Base Domain, dashboard login, and optional Cloudflare DNS API token in the wizard. After the dashboard is reachable, connect the runtime **GitHub Organization Connection** and Provider Sign-ins under **Factory Settings**.
+The host must have Docker Engine, Docker Compose V2, and Python 3.10 or newer (`python3`, used by the Factory Reservation ledger) installed and usable by the SSH user; the Factory Host SSH private key path must exist on the operator computer; and the operator supplies the SSH target, App Base Domain, dashboard login, and optional Cloudflare DNS API token in the wizard. After the dashboard is reachable, connect the runtime **GitHub Organization Connection** and Provider Sign-ins under **Factory Settings**.
 
 ### Contributor path: Source Deployment Mode
 
 In the default Source Deployment Mode (`FACTORY_DEPLOYMENT_CHANNEL=source` or unset), before step 1 prepare the host and root `.env`. No `infra` command installs these:
 
-- Docker Engine and Docker Compose V2 are installed and usable by `FACTORY_HOST_SSH_USER`. `infra` commands check for Docker and do not install it.
+- Docker Engine and Docker Compose V2 are installed and usable by `FACTORY_HOST_SSH_USER`. `infra` commands check for Docker and do not install it. Python 3.10 or newer (`python3`) must also be installed and usable by that SSH user for the standalone Factory Reservation ledger; a missing or older interpreter fails the first guarded command with install guidance.
 - Root `.env` sets `FACTORY_HOST_SSH_HOST`, `FACTORY_HOST_SSH_USER`, `FACTORY_HOST_SSH_KEY`, `WEB_UI_USERNAME`, `WEB_UI_PASSWORD`, `APPS_BASE_DOMAIN`, and the deployment credentials `GH_ORG_NAME` and `GH_TOKEN` (plus `GHCR_TOKEN`/`GHCR_USERNAME` for private images). These deployment credentials stay in `.env` for deployment commands and are never runtime Connections or sandbox launch variables. Step 2 also needs `CLOUDFLARE_DNS_API_TOKEN`.
 - The Factory Host key is pinned with `modal-sandbox host pin`, then confirmed with `modal-sandbox host pin --confirm SHA256:<fingerprint>`.
 
@@ -762,7 +762,7 @@ modal-sandbox infra dashboard --staging --local-build
 modal-sandbox infra dashboard --staging --down
 ```
 
-`--staging` deploys the Preview backend stack to `/opt/factory-staging` with its own `factory.db`, state directories, Docker labels, and Caddy split route. The Preview browser is the retained Vercel Preview environment at `https://sf-factory-preview.vercel.app`; `--staging` owns its Vercel Preview release, alias, verification against the pinned commit, and retirement of any legacy host Preview web container. The Preview API host carries `/api/t3-usage/*` and the CLI paths to the Preview backend; browser paths redirect to the Preview origin with the same path once verified. It never changes `/opt/sandbox-dashboard`, the Production Factory containers, or apex routing. `STAGING_WEB_UI_USERNAME` / `STAGING_WEB_UI_PASSWORD` override the shared Basic-auth pair for staging. `--down` stops the stack and `--purge-data` also deletes its state. See [ADR 0184](../adr/0184-a-staging-factory-runs-beside-the-live-factory.md) and [ADR 0212](../adr/0212-staging-factory-deploys-from-the-deployment-dashboard.md).
+`--staging` deploys the Preview backend stack to `/opt/factory-staging` with its own `factory.db`, state directories, Docker labels, and Caddy split route. The Preview browser is the retained Vercel Preview environment at `https://sf-factory-preview.vercel.app`; `--staging` owns its Vercel Preview release, alias, verification against the pinned commit, and retirement of any legacy host Preview web container. The Preview API host carries `/api/t3-usage/*` and the CLI paths to the Preview backend; browser paths redirect to the Preview origin with the same path once verified. It never changes `/opt/sandbox-dashboard`, the Production Factory containers, or apex routing, and it does not run host-wide legacy cleanup. `STAGING_WEB_UI_USERNAME` / `STAGING_WEB_UI_PASSWORD` override the shared Basic-auth pair for staging. `--down` stops the stack and `--purge-data` also deletes its state. See [ADR 0184](../adr/0184-a-staging-factory-runs-beside-the-live-factory.md) and [ADR 0212](../adr/0212-staging-factory-deploys-from-the-deployment-dashboard.md).
 
 #### `infra dashboard` Options
 

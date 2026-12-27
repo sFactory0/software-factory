@@ -172,3 +172,16 @@ def test_serve_reads_one_json_request_and_returns_one_json_line(monkeypatch):
     ) == 0
     assert json.loads(stdout.getvalue()) == {"ok": True, "result": {"ok": True}}
     assert seen == [("docs", {"commit": COMMIT})]
+
+
+def test_services_read_project_id_from_current_root_env_over_stale_container_env(monkeypatch, tmp_path):
+    monkeypatch.setenv("FACTORY_DASHBOARD_VERCEL_PROJECT_ID", "prj_stale_container")
+    monkeypatch.setenv("FACTORY_STATE_DB_PATH", str(tmp_path / "factory.db"))
+    (tmp_path / ".env").write_text(
+        "FACTORY_DASHBOARD_VERCEL_PROJECT_ID=prj_root\nAPPS_BASE_DOMAIN=apps.example.com\n", encoding="utf-8",
+    )
+    monkeypatch.setattr("sandbox.config.resolve_factory_root", lambda: tmp_path)
+
+    service = cli._services()
+
+    assert service.env["FACTORY_DASHBOARD_VERCEL_PROJECT_ID"] == "prj_root"

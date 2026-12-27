@@ -153,3 +153,9 @@ def test_staging_stack_uses_unique_service_names_and_a_private_network():
     assert services["factory-staging-backend"]["networks"] == ["dbhost-network", "private"]
     assert "factory-staging-web" not in services
     assert "factory-staging-backend" in services["factory-staging-backend"]["container_name"]
+
+
+def test_backend_containers_mount_their_stack_env_read_only():
+    services = _load_strict(STACK)["services"]
+    for name in ("factory-backend", "factory-staging-backend"):
+        assert "./.env:/app/.env:ro" in services[name]["volumes"], name

@@ -32,6 +32,11 @@ from ._ledger import (
 
 HOST_STATE_ENV = "FACTORY_RESERVATION_HOST_STATE_DIR"
 OPERATOR_TIMEOUT_SECONDS = 120
+HOST_PYTHON_REQUIREMENT = "Python 3.10 or newer"
+HOST_PYTHON_HELP = (
+    "Factory Host needs Python 3.10 or newer for Factory Reservations. "
+    "Install python3 (3.10+) on the Factory Host and retry."
+)
 
 T = TypeVar("T")
 
@@ -46,12 +51,12 @@ def _remote_script() -> str:
         "sys.modules['factory_reservations_host'] = pkg\n"
         "scopes = types.ModuleType('factory_reservations_host._scopes')\n"
         "scopes.__package__ = 'factory_reservations_host'\n"
-        "exec(compile(raw['scopes'], '<scopes>', 'exec'), scopes.__dict__)\n"
         "sys.modules['factory_reservations_host._scopes'] = scopes\n"
+        "exec(compile(raw['scopes'], '<scopes>', 'exec'), scopes.__dict__)\n"
         "ledger_mod = types.ModuleType('factory_reservations_host._ledger')\n"
         "ledger_mod.__package__ = 'factory_reservations_host'\n"
-        "exec(compile(raw['ledger'], '<ledger>', 'exec'), ledger_mod.__dict__)\n"
         "sys.modules['factory_reservations_host._ledger'] = ledger_mod\n"
+        "exec(compile(raw['ledger'], '<ledger>', 'exec'), ledger_mod.__dict__)\n"
         "request = raw['request']\n"
         "try:\n"
         "    ledger = ledger_mod.ReservationLedger(raw['ledger_path'])\n"
@@ -63,6 +68,18 @@ def _remote_script() -> str:
         "except (TypeError, ValueError) as exc:\n"
         "    payload = {'ok': False, 'code': 'invalid', 'error': str(exc)}\n"
         "print(json.dumps(payload, sort_keys=True, default=str))\n"
+    )
+
+
+def _remote_command() -> str:
+    """The host shell command: check its Python version, then run the sent stdlib-only ledger sources."""
+    message = shlex.quote(HOST_PYTHON_HELP)
+    return (
+        "if ! command -v python3 >/dev/null 2>&1; then "
+        f"printf '%s\\n' {message} >&2; exit 127; fi; "
+        "python3 -c 'import sys; raise SystemExit(0 if sys.version_info >= (3, 10) else 1)' || "
+        f"{{ printf '%s\\n' {message} >&2; exit 127; }}; "
+        "exec python3 -c " + shlex.quote(_remote_script())
     )
 
 
@@ -116,9 +133,7 @@ class RemoteLedger:
         }
         request = json.dumps(body).encode("utf-8")
         try:
-            command = build_ssh_cmd(
-                self._config, "python3 -c " + shlex.quote(_remote_script()),
-            )
+            command = build_ssh_cmd(self._config, _remote_command())
         except HostKeyError as exc:
             raise ReservationUnavailable(str(exc)) from exc
         try:
@@ -130,6 +145,10 @@ class RemoteLedger:
         payload = _last_json(completed.stdout)
         if payload is None:
             detail = (completed.stderr or b"").decode("utf-8", "replace").strip()[-400:]
+            if completed.returncode == 127 or "Python 3.10" in detail:
+                raise ReservationUnavailable(
+                    f"{HOST_PYTHON_HELP} ({detail})" if detail else HOST_PYTHON_HELP
+                )
             raise ReservationUnavailable(
                 f"The Factory Host reservation ledger did not answer (exit {completed.returncode}). {detail}".rstrip()
             )

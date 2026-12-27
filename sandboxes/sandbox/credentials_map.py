@@ -215,7 +215,7 @@ CREDENTIALS: tuple[Credential, ...] = (
         "Official Release manifests, digest-pinned anonymous GHCR images and the checksummed source archive. `source` "
         "is the default contributor/fork deployment path that builds images and reads GitHub with deployment tokens.",
         location="Factory-root `.env` or the Factory Host environment.",
-        holders="Factory Host deployment workers. Not a secret.",
+        holders="Factory Host deployment commands. Not a secret.",
         note="optional; defaults to `source`",
     ),
     Credential(

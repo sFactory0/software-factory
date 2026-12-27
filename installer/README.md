@@ -118,4 +118,4 @@ gh workflow run images-release.yml --repo YoungMahesh/software-factory \
   -f commit=<full-commit-sha> -f version=v0.1.0 -f latest=true -f require_public=true
 ```
 
-Deliberately out of scope: macOS and native Windows, deploying a Factory Host, the Resources Dashboard, the Deployment Dashboard, Hosted Apps, the VPS Caddy ingress, the external `dbhost-network`, and the T3 host.
+Deliberately out of scope: macOS and native Windows, deploying a Factory Host, the Resources Dashboard, Hosted Apps, the VPS Caddy ingress, the external `dbhost-network`, and the T3 host.

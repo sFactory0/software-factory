@@ -217,8 +217,7 @@ export function FactoryHostCard() {
         <p className="text-xs sm:text-sm text-muted">
           The address, SSH user, port, and private key this Factory uses for its host. You can load the values from the
           Project Store; the private key stays on the backend and is write-only. It is delivered only to sandboxes
-          launched for the software-factory repository. Deployment workers receive their own protected snapshot, so
-          they keep working while the Factory Backend is unavailable.
+          launched for the software-factory repository.
         </p>
       </div>
 

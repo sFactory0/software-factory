@@ -28,20 +28,20 @@ flowchart TD
     D["Run declaration"] --> P["1. Preflight and reservation"]
     P -->|"Blocker"| S["Stop: record blocker and incomplete outcome"]
     P --> C["2. Deploy Core Factory Stack with the CLI"]
-    C -->|"Failure"| F["7. Diagnose, repair or retry"]
-    C -->|"Commands succeeded"| E["5. Evaluate the checklist"]
-    E --> G{"6. Every item passes?"}
-    G -->|Yes| A["8. Report acceptance evidence"]
+    C -->|"Failure"| F["5. Recover or repair"]
+    C -->|"Commands succeeded"| E["3. Evaluate the checklist"]
+    E --> G{"4. Every item passes?"}
+    G -->|Yes| A["6. Report acceptance evidence"]
     G -->|No| F
+    A --> Z["8. Report and clean up"]
     F -->|"Release regression with a known-good commit"| R["Redeploy the known-good commit"]
     R --> C
     F -->|"Software defect"| I["Repair through implement-work"]
-    F -->|"Transient failure, Complete Live Verification caller"| N["9. Retry or redeploy"]
+    F -->|"Transient failure, Complete Live Verification caller"| N["7. Retry or redeploy"]
     F -->|"Operator action, exhausted or uncertain"| S
     I -->|"Repair merged, attempts and budget remain"| N
     I -->|"Otherwise"| S
     N -->|"Next attempt"| C
-    A --> Z["10. Report and clean up"]
     S --> Z
 ```
 
@@ -55,7 +55,7 @@ Before the first attempt, record these in the run ledger:
 4. The provider-request budget: 300 calls to GitHub, Vercel, Modal, and Factory Host endpoints, or a smaller caller budget. Count every call, including reads.
 5. The target repository, the Factory Host, and, when a caller supplies one, its Pending Work Verification Batch (the Live Verification Issues and tasks).
 
-Never extend the deadline or budget within a run. When either is exhausted, record the checkpoint and stop with an incomplete outcome. There is no stored accepted-deployment record and no automatic Core Deployment Stack rollback.
+Never extend the deadline or budget within a run. When either is exhausted, record the incomplete outcome in the ledger and stop. There is no stored accepted-deployment record and no automatic Core Deployment Stack rollback.
 
 ## Run ledger and resumption
 
@@ -78,27 +78,26 @@ Never extend the deadline or budget within a run. When either is exhausted, reco
 2. **Deploy Core Factory Stack.** From the Factory Host or a factory-repository Development Sandbox, run the retained CLI commands at the pinned commit:
    - `modal-sandbox infra dashboard --commit <sha>` deploys the Factory Backend and host API/Caddy routes to `/opt/sandbox-dashboard`. It verifies SSH, Docker, GHCR image availability (or builds via `--local-build`), the deployed stack, and the authenticated host API origin.
    - `modal-sandbox infra dashboards --deploy --commit <sha>` submits the single Factory Dashboard Vercel project (`FACTORY_DASHBOARD_VERCEL_PROJECT_ID`) from the pinned source. The release runs on the Factory Host using the saved host-side Vercel connection; no host credential enters a sandbox. Then run `modal-sandbox infra dashboards --refresh` and require the saved release to report verified at the pinned commit. Use `--recover` only after confirming the previous Vercel submission outcome.
-   - The Deployment Dashboard, `modal-sandbox deployment`, `modal-sandbox infra deployment-backend`, and `modal-sandbox infra deployer` no longer exist. Do not attempt their routes or commands.
-   - A failed command is a failure for the current attempt; classify it in step 7.
+   - A failed command is a failure for the current attempt; classify it in step 5.
 
-3. **Evaluate the checklist** only after both deployment commands succeeded and `infra dashboards --refresh` reports verified at the pinned commit. Otherwise skip evaluation, record the command error, and go to step 7.
+3. **Evaluate the checklist** only after both deployment commands succeeded and `infra dashboards --refresh` reports verified at the pinned commit. Otherwise skip evaluation, record the command error, and go to step 5.
 
-4. **Decide.** When every item passes, go to step 8. When any item fails, record the failing evidence, classify the failure, and go to step 7.
+4. **Decide.** When every item passes, go to step 6. When any item fails, record the failing evidence, classify the failure, and go to step 5.
 
 5. **Recover or repair.**
    - **Release regression with a known-good commit:** redeploy that known-good commit with the same `modal-sandbox infra dashboard --commit <good-sha>` and `modal-sandbox infra dashboards --deploy --commit <good-sha>` commands, then repeat the checklist. If the commands refuse or fail, stop with recovery required. Diagnose and repair the regression as a software defect.
    - **Software defect after a checklist failure:** hand settled checklist repairs to [`implement-work`](../implement-work/SKILL.md) under the shared [skill handoffs](../../../docs/agents/pending-work.md#skill-handoffs).
      - Only PREPARE runs in isolated writing-subagent worktrees; the coordinator owns independent review and gated sequential merges.
      - Preserve this run's authorization, repair-pass limits, deadline, request budget, and attempt count; return new decisions or blockers to the caller.
-     - Then go to step 9 only after the required repair merges.
+     - Then go to step 7 only after the required repair merges.
    - **Software defect with no checklist result** (a failed command, or any other defect before the checklist is evaluated): hand the settled repair to [`implement-work`](../implement-work/SKILL.md) under the same handoff and preservation rules.
-     - Direct invocation: stop with an incomplete outcome, record the merged PR and SHA in the ledger and go to step 10. Never go to step 9 from this branch; a redeploy belongs to a new run that declares fresh bounds and pins the repaired `main`.
-     - Complete Live Verification caller only: once the repair merges, go to step 9 within this run's attempts, deadline and budgets ([ADR 0244](../../../docs/adr/0244-operator-actions-are-approved-once-and-blocked-means-nothing-can-start.md)).
-   - **Transient failure, Complete Live Verification caller only:** go to step 9 and rerun the failed CLI command at the same commit without new approval ([ADR 0244](../../../docs/adr/0244-operator-actions-are-approved-once-and-blocked-means-nothing-can-start.md)).
+     - Direct invocation: stop with an incomplete outcome, record the merged PR and SHA in the ledger and go to step 8. Never go to step 7 from this branch; a redeploy belongs to a new run that declares fresh bounds and pins the repaired `main`.
+     - Complete Live Verification caller only: once the repair merges, go to step 7 within this run's attempts, deadline and budgets ([ADR 0244](../../../docs/adr/0244-operator-actions-are-approved-once-and-blocked-means-nothing-can-start.md)).
+   - **Transient failure, Complete Live Verification caller only:** go to step 7 and rerun the failed CLI command at the same commit without new approval ([ADR 0244](../../../docs/adr/0244-operator-actions-are-approved-once-and-blocked-means-nothing-can-start.md)).
    - **Operator action or credentials required:** stop with the blocker and the required action. Do not retry.
    - **Attempts or budget exhausted:** stop with an incomplete outcome.
 
-6. **Report acceptance evidence.** On a passing checklist, record the pinned commit, command results, checklist results with timestamps and evidence links, and confirmation that the Factory Dashboard refresh reported verified. No separate accept command or stored accepted-deployment record exists. Then go to step 10.
+6. **Report acceptance evidence.** On a passing checklist, record the pinned commit, command results, checklist results with timestamps and evidence links, and confirmation that the Factory Dashboard refresh reported verified. No separate accept command or stored accepted-deployment record exists. Then go to step 8.
 
 7. **Retry or redeploy.** Only when step 5 allows it, attempts remain, and the budget remains.
    - After a merged repair, pin the repaired latest `main` as the new commit and return to step 2 with the next attempt number.
@@ -111,7 +110,7 @@ Never extend the deadline or budget within a run. When either is exhausted, reco
 
 ## Core Factory Stack Acceptance Checklist
 
-Run the items in order. Each records its result, timestamp, target revision, expected and observed result, and evidence. An item whose prerequisite failed is `blocked`, not failed.
+The three items below are the authoritative Core Factory Stack Acceptance Checklist; [GLOSSARY.md](../../../GLOSSARY.md) summarizes them, including Deployment readiness. Run the items in order. Each records its result, timestamp, target revision, expected and observed result, and evidence. An item whose prerequisite failed is `blocked`, not failed.
 
 1. **Deployment readiness.** `modal-sandbox infra dashboards --refresh` reports the pinned commit verified on `https://<APPS_BASE_DOMAIN>/api/health`, and the Factory Backend stack is healthy on the Factory Host after `modal-sandbox infra dashboard --commit <sha>`.
 

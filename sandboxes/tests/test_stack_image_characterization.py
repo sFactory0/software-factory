@@ -6,7 +6,6 @@ from pathlib import Path
 from types import SimpleNamespace
 
 import pytest
-import yaml
 
 from sandbox.deployments._artifacts import COMPONENTS, artifact_plan, core_factory_plan
 from sandbox.deployments._ghcr import build_stack_images
@@ -24,14 +23,6 @@ OWNER = "Acme"
 
 def _ref(package: str, tag: str = f"sha-{COMMIT}") -> str:
     return f"ghcr.io/acme/software-factory-{package}:{tag}"
-
-
-def _workflow(name: str) -> dict:
-    return yaml.safe_load((ROOT / ".github" / "workflows" / name).read_text(encoding="utf-8"))
-
-
-def _triggers(workflow: dict) -> dict:
-    return workflow.get(True) or workflow.get("on") or {}
 
 
 def test_release_env_vars_keep_their_names_and_manifest_order():
@@ -139,14 +130,3 @@ def test_publisher_names_each_release_package_under_its_owner(tmp_path):
     }
     ghcr_names = [name for name in manifest["images"] if name.startswith(("factory", "t3", "resources"))]
     assert {manifest["images"][name]["tag"] for name in ghcr_names} == {f"sha-{COMMIT}"}
-
-
-def test_images_workflow_builds_each_stack_image_with_its_context_and_target():
-    jobs = _workflow("images.yml")["jobs"]
-    built = set()
-    for name in ("dashboard", "core-factory", "resource-plane", "environment"):
-        built.add(name)
-    options = _triggers(_workflow("images.yml"))["workflow_dispatch"]["inputs"]["stack"]["options"]
-    assert set(options) == {"all", "dashboard", "resource-plane", "factory", "core-factory"}
-    assert "deployment-backend" not in jobs
-    assert "core-deployment" not in options

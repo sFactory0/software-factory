@@ -2,8 +2,10 @@
 
 import io
 import json
+import os
 from pathlib import Path
 import subprocess
+import sys
 
 import pytest
 
@@ -236,3 +238,47 @@ def test_report_refusal_distinguishes_a_blocked_scope_from_a_broken_ledger(capsy
     assert _remote.report_refusal(ReservationUnavailable("down")) == 1
     assert "busy" in capsys.readouterr().err
 
+
+
+def test_the_sent_host_sources_run_without_the_sandbox_package(tmp_path):
+    """The SSH transport sends stdlib-only source that a bare host Python 3.10+ executes on a clean host."""
+    scopes_source, ledger_source = _remote._ledger_sources()
+    ledger_path = tmp_path / "factory-reservations" / LEDGER_FILE
+    request = {
+        "scopes": scopes_source,
+        "ledger": ledger_source,
+        "ledger_path": str(ledger_path),
+        "request": {
+            "op": "acquire", "scope": "host", "owner": "agent-a", "purpose": "first guarded command",
+            "ttl_seconds": 600,
+        },
+    }
+    completed = subprocess.run(
+        [sys.executable, "-I", "-S", "-c", _remote._remote_script()],
+        input=json.dumps(request), capture_output=True, text=True, cwd=tmp_path,
+        env={"PATH": os.environ.get("PATH", "")}, timeout=30, check=False,
+    )
+    assert completed.returncode == 0, completed.stderr
+    answer = json.loads(completed.stdout)
+    assert answer["ok"] is True
+    assert answer["result"]["state"] == "active"
+    assert ledger_path.is_file()
+    assert ledger_path.parent.stat().st_mode & 0o777 == 0o700
+    assert ledger_path.stat().st_mode & 0o777 == 0o600
+
+
+def test_the_host_command_reports_missing_python3_with_install_guidance(tmp_path):
+    empty_bin = tmp_path / "bin"
+    empty_bin.mkdir()
+    completed = subprocess.run(
+        ["/bin/sh", "-c", _remote._remote_command()], input="{}", capture_output=True, text=True,
+        env={"PATH": str(empty_bin)}, timeout=30, check=False,
+    )
+    assert completed.returncode == 127
+    assert _remote.HOST_PYTHON_HELP in completed.stderr
+
+
+def test_a_host_exit_127_is_reported_with_the_python_requirement():
+    run, _ = _runner("", returncode=127, stderr=b"python3 not found")
+    with pytest.raises(ReservationUnavailable, match="Python 3.10 or newer"):
+        _remote.RemoteLedger(CONFIG, runner=run).status()

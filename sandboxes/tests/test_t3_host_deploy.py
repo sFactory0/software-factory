@@ -52,7 +52,7 @@ def _lift_the_pytest_guard_offline(monkeypatch, handler) -> None:
     """Sends the production GHCR gate's ensure_stack_images call to the offline handler, with a fake clock.
 
     resolve_or_build_stack_images skips verification while pytest is loaded. This lifts that guard only (a sys.modules
-    copy without pytest, as test_image_workflow_errors.py does); the token selection and the image path are production.
+    copy without pytest); the token selection and the image path are production.
     """
     now = {"t": 0.0}
 

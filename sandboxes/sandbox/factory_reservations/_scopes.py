@@ -10,7 +10,11 @@ from dataclasses import dataclass
 import os
 from pathlib import Path
 
-from sandbox.factory_instance import PREVIEW_DATA_DIR, PRODUCTION_CUTOVER_DATA_DIR, PRODUCTION_DATA_DIR
+# The stack data directories are declared here as plain strings so this module stays stdlib-only when sent to a
+# Factory Host interpreter (ADR 0247); sandbox.factory_instance imports the same constants.
+PRODUCTION_DATA_DIR = "/opt/sandbox-dashboard/.data"
+PRODUCTION_CUTOVER_DATA_DIR = "/opt/factory-production/.data"
+PREVIEW_DATA_DIR = "/opt/factory-preview/.data"
 
 # The Production Factory's factory.db, before and after its cutover (issue #765).
 LIVE_STATE_DBS = frozenset({Path(PRODUCTION_DATA_DIR) / "factory.db", Path(PRODUCTION_CUTOVER_DATA_DIR) / "factory.db"})

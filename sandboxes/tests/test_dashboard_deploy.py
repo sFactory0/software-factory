@@ -329,6 +329,37 @@ class TestDashboardDeploy(unittest.TestCase):
         self.assertNotIn("/deployment-api", mock_proxy.call_args.kwargs["host_api_route"])
         mock_legacy.assert_called_once()
 
+
+    def test_dashboard_deploy_aborts_before_sync_when_legacy_cleanup_fails(self):
+        dotenv = {
+            "APPS_BASE_DOMAIN": "apps.example.com", "CLOUDFLARE_DNS_API_TOKEN": "cf-tok",
+            "WEB_UI_USERNAME": "admin", "WEB_UI_PASSWORD": "secret",
+            "FACTORY_DASHBOARD_VERCEL_PROJECT_ID": "prj-dashboard",
+        }
+        with (
+            patch.dict(os.environ, dotenv, clear=True),
+            patch("sandbox.dashboard_stack_deploy.caddy_preflight", return_value=None),
+            patch("sandbox.dashboard_stack_deploy.check_ssh_connection", return_value=True),
+            patch("sandbox.dashboard_stack_deploy.check_remote_docker", return_value=(True, "Docker ok")),
+            patch(
+                "sandbox.dashboard_stack_deploy.cleanup_legacy_deployment_stack",
+                side_effect=RuntimeError("cleanup failed"),
+            ),
+            patch("sandbox.dashboard_deploy.sync_dashboard_to_vps") as sync,
+            patch("sandbox.dashboard_stack_deploy.execute_remote_dashboard_deploy") as execute,
+        ):
+            code = deploy_dashboard(
+                self.vps_config, factory_root=self.tmp_path, dotenv=dotenv,
+                dashboard_commit="a" * 40,
+                ensure_images_fn=lambda stack, commit, **_kw: {
+                    "FACTORY_BACKEND_IMAGE": f"ghcr.io/youngmahesh/software-factory-factory-backend:sha-{commit}",
+                },
+                stream=False,
+            )
+        self.assertEqual(code, 1)
+        sync.assert_not_called()
+        execute.assert_not_called()
+
     @patch("sandbox.dashboard_deploy.deploy_dashboard", return_value=0)
     @patch("sandbox.dashboard_deploy.resolve_vps_ssh_config")
     def test_modal_sandbox_infra_cli_routing_and_retired_commands(self, mock_cfg, mock_deploy_dash):
@@ -350,13 +381,49 @@ class TestDashboardDeploy(unittest.TestCase):
 
     @patch("sandbox.dashboard_deploy.resolve_vps_ssh_config")
     def test_modal_sandbox_deployment_command_is_retired(self, mock_cfg):
-        # The top-level deployment command has no parser: launching without -r/--repo still asks for a name.
-        with patch.object(sys, "argv", ["modal-sandbox", "deployment", "status"]), \
-                self.assertRaises(SystemExit) as ctx, \
-                patch("sys.stderr", io.StringIO()):
+        stderr = io.StringIO()
+        with (
+            patch.object(sys, "argv", ["modal-sandbox", "deployment", "status"]),
+            patch("sandbox.main.run_sandbox_launch") as launch,
+            patch("sandbox.main.launch_sandbox") as launch_sdk,
+            patch.object(sys, "stderr", stderr),
+            self.assertRaises(SystemExit) as ctx,
+        ):
             sandbox_main()
-        self.assertNotEqual(ctx.exception.code, 0)
+        self.assertEqual(ctx.exception.code, 2)
+        self.assertIn("unrecognized arguments: deployment status", stderr.getvalue())
+        launch.assert_not_called()
+        launch_sdk.assert_not_called()
         mock_cfg.assert_not_called()
+
+    def test_staging_stack_deploy_does_not_run_host_wide_cleanup(self):
+        from sandbox.dashboard_stack_deploy import deploy_vps_nextjs_stack
+
+        dotenv = {
+            "APPS_BASE_DOMAIN": "apps.example.com",
+            "CLOUDFLARE_DNS_API_TOKEN": "cf-tok",
+            "WEB_UI_USERNAME": "admin",
+            "WEB_UI_PASSWORD": "secret",
+            "FACTORY_DASHBOARD_VERCEL_PROJECT_ID": "prj-dashboard",
+        }
+        with (
+            patch.dict(os.environ, dotenv, clear=True),
+            patch("sandbox.dashboard_stack_deploy.caddy_preflight", return_value=None),
+            patch("sandbox.dashboard_stack_deploy.check_ssh_connection", return_value=True),
+            patch("sandbox.dashboard_stack_deploy.check_remote_docker", return_value=(True, "Docker ok")),
+            patch("sandbox.dashboard_stack_deploy.cleanup_legacy_deployment_stack") as cleanup,
+        ):
+            code = deploy_vps_nextjs_stack(
+                self.vps_config, STAGING_TARGET, stack_key="dashboard",
+                sync_fn=lambda *_a: False,
+                find_source_fn=lambda _=None: self.tmp_path,
+                wire_caddy_fn=lambda *_a: (True, "ok"),
+                factory_root=self.tmp_path, dotenv=dotenv, dashboard_commit=COMMIT,
+                ensure_images_fn=lambda *_a, **_k: {}, stream=False,
+            )
+
+        self.assertEqual(code, 1)
+        cleanup.assert_not_called()
 
 
 if __name__ == "__main__":

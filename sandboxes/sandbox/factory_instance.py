@@ -11,14 +11,13 @@ from collections.abc import Mapping
 import os
 from pathlib import Path
 
-INSTANCE_ROLES: tuple[str, ...] = ("live", "staging")
+from sandbox.factory_reservations._scopes import (
+    PREVIEW_DATA_DIR,
+    PRODUCTION_CUTOVER_DATA_DIR,
+    PRODUCTION_DATA_DIR,
+)
 
-# The Production Factory keeps its current directory until the operator cutover (issue #765, decisions 9 and 10).
-PRODUCTION_DATA_DIR = "/opt/sandbox-dashboard/.data"
-# The directory the Production Factory moves to at cutover. It is recorded now so reservation scopes already cover it.
-PRODUCTION_CUTOVER_DATA_DIR = "/opt/factory-production/.data"
-# The Preview Factory (the ADR 0184 staging stack). Its install directory stays /opt/factory-staging.
-PREVIEW_DATA_DIR = "/opt/factory-preview/.data"
+INSTANCE_ROLES: tuple[str, ...] = ("live", "staging")
 
 
 def _environment(environ: Mapping[str, str] | None) -> Mapping[str, str]:
