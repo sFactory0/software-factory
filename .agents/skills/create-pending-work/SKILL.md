@@ -17,7 +17,7 @@ The shared [pending-work contract](../../../docs/agents/pending-work.md) holds t
 - Follow the delegation rules in [`AGENTS.md`](../../../AGENTS.md):
   - Classify with read-only subagents.
   - Name ADRs and an exit criterion in every brief.
-  - Start no nested subagents.
+  - Allow nested delegation only when a brief explicitly authorizes it for a major task, under `AGENTS.md`.
   - Keep coordinator context to metadata, triage reports, questions and answers.
 - Settle routine engineering choices yourself under [decision authority](../../../docs/agents/pending-work.md#decision-authority) and record rationale in the issue.
 - Never ask the operator a routine question; only operator decisions become questions.
