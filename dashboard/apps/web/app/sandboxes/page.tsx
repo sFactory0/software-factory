@@ -188,12 +188,20 @@ function DockerExpiry({
 function ProfileListingNotice({ profiles }: { profiles: SandboxProfileStatus[] }) {
   const failed = profiles.filter((profile) => profile.status !== "ok");
   if (failed.length === 0) return null;
-  const count = failed.length === 1 ? "1 Modal Profile" : `${failed.length} Modal Profiles`;
+  // The `all` entry is the profile list itself, not a named profile, so it is worded apart from the count.
+  const listFailed = failed.some((profile) => profile.profile === "all");
+  const named = failed.filter((profile) => profile.profile !== "all");
+  const count = named.length === 1 ? "1 Modal Profile" : `${named.length} Modal Profiles`;
   return (
     <div role="alert" className="rounded-xl border border-warning/40 bg-warning/5 px-4 py-3 text-xs text-ink space-y-1.5">
-      <p className="font-medium">
-        {count} could not be listed. Their sandboxes are unknown, not absent, so this list is incomplete.
-      </p>
+      {listFailed && (
+        <p className="font-medium">The Modal Profile list could not be read, so sandboxes cannot be attributed.</p>
+      )}
+      {named.length > 0 && (
+        <p className="font-medium">
+          {count} could not be listed. Their sandboxes are unknown, not absent, so this list is incomplete.
+        </p>
+      )}
       <ul className="space-y-0.5 font-mono text-[11px]">
         {failed.map((profile) => (
           <li key={profile.profile}>

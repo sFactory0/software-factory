@@ -4,6 +4,7 @@ import type { T3ConnectView } from "@dashboard/types";
 
 import SandboxesPage from "@/app/sandboxes/page";
 import { createDashboard } from "@/lib/dashboard";
+import type { SandboxProfileStatus } from "@/lib/dashboard/inventory";
 import { renderWithDashboard } from "./support/render";
 
 const signedIn: T3ConnectView = {
@@ -82,6 +83,54 @@ describe("Sandboxes page", () => {
     );
     expect(namedView).not.toContain("could not be listed");
     expect(namedView).not.toContain("token rejected");
+  });
+
+  const failureCases: [string, SandboxProfileStatus[], string, string][] = [
+    [
+      "an unknown status",
+      [{ profile: "gamma", status: "unknown", error: null, rows: 0 }],
+      "1 Modal Profile could not be listed",
+      "unknown",
+    ],
+    [
+      "two failed profiles",
+      [
+        { profile: "beta", status: "error", error: "token rejected", rows: 0 },
+        { profile: "gamma", status: "error", error: "request timed out", rows: 0 },
+      ],
+      "2 Modal Profiles could not be listed",
+      "request timed out",
+    ],
+    [
+      "a failed profile list",
+      [{ profile: "all", status: "error", error: "profile file unreadable", rows: 0 }],
+      "The Modal Profile list could not be read, so sandboxes cannot be attributed.",
+      "profile file unreadable",
+    ],
+  ];
+
+  it.each(failureCases)("explains %s in the All Profiles notice", (_label, profiles, headline, detail) => {
+    const html = renderWithDashboard(
+      createElement(SandboxesPage),
+      createDashboard({ path: "/sandboxes", initial: { inventory: { sandboxes, sandboxProfiles: profiles } } }),
+    );
+    expect(html).toContain('role="alert"');
+    expect(html).toContain(headline);
+    expect(html).toContain(detail);
+  });
+
+  it("does not count the profile list failure as a Modal Profile", () => {
+    const html = renderWithDashboard(
+      createElement(SandboxesPage),
+      createDashboard({
+        path: "/sandboxes",
+        initial: {
+          inventory: { sandboxes, sandboxProfiles: [{ profile: "all", status: "error", error: "profile file unreadable", rows: 0 }] },
+        },
+      }),
+    );
+    expect(html).not.toContain("1 Modal Profile could not be listed");
+    expect(html).not.toContain("Modal Profiles could not be listed");
   });
 
   it("shows no profile notice when every profile in the All Profiles listing is ok", () => {
