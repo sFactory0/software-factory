@@ -3,7 +3,6 @@
 from __future__ import annotations
 
 from collections.abc import Callable, Mapping
-import base64
 import hashlib
 import os
 from pathlib import Path
@@ -17,7 +16,7 @@ from shared.image._registry import RegistryError, published_digest as docker_hub
 from ._artifacts import plan_from_checkout, stack_plan
 from ._ghcr import (
     IMAGES_WORKFLOW_FILE, _STACK_IMAGE_VARS, build_stack_images, _dispatch_workflow,
-    _parse_ghcr_image_ref, resolve_ghcr_coordinates,
+    _fetch_ghcr_pull_token, _parse_ghcr_image_ref, resolve_ghcr_coordinates,
 )
 from ._progress import ProviderWaitFailed, WaitingCheckpoint, WaitingForProvider, _now_iso
 from ._workflow import find_workflow_run_once, parse_gh_timestamp
@@ -59,25 +58,31 @@ def _parse_reference(reference: str) -> _Reference:
 
 
 def _registry_token(client: httpx.Client, ref: _Reference, gh_token: str | None) -> str:
-    if ref.docker_hub:
+    """A pull token for the reference; every failure raises a named registry error (ADR 0218, ADR 0221)."""
+    if not ref.docker_hub:
+        return _fetch_ghcr_pull_token(client, ref.repository, gh_token=gh_token)
+    try:
         response = client.get(
             "https://auth.docker.io/token",
             params={"service": "registry.docker.io", "scope": f"repository:{ref.repository}:pull"},
             timeout=30,
         )
-    else:
-        headers: dict[str, str] = {}
-        if gh_token:
-            basic = base64.b64encode(f"x-access-token:{gh_token}".encode()).decode("ascii")
-            headers["Authorization"] = f"Basic {basic}"
-        response = client.get(
-            f"https://ghcr.io/token?scope=repository:{ref.repository}:pull&service=ghcr.io",
-            headers=headers, timeout=30,
-        )
-    response.raise_for_status()
-    token = response.json().get("token")
+    except httpx.HTTPError as exc:
+        raise RegistryError(
+            f"Docker Hub token endpoint could not be reached for {ref.repository} ({type(exc).__name__})."
+        ) from exc
+    if not response.is_success:
+        raise RegistryError(f"Docker Hub token endpoint failed for {ref.repository} (HTTP {response.status_code}).")
+    try:
+        body = response.json()
+    except ValueError:
+        body = None
+    token = body.get("token") if isinstance(body, dict) else None
     if not token:
-        raise RuntimeError(f"{ref.registry} token endpoint did not return a bearer token for {ref.repository}.")
+        raise RegistryError(
+            f"Docker Hub token endpoint did not return a bearer token for {ref.repository} "
+            f"(HTTP {response.status_code})."
+        )
     return str(token)
 
 
@@ -97,10 +102,7 @@ def _get_manifest(client: httpx.Client, ref: _Reference, reference: str, token: 
 def _manifest_digest(client: httpx.Client, reference: str, *, gh_token: str | None) -> str | None:
     ref = _parse_reference(reference)
     if ref.docker_hub:
-        try:
-            return docker_hub_digest(f"{DOCKER_HUB}/{ref.repository}", ref.tag, http_client=client)
-        except RegistryError as exc:
-            raise RuntimeError(str(exc)) from None
+        return docker_hub_digest(f"{DOCKER_HUB}/{ref.repository}", ref.tag, http_client=client)
     token = _registry_token(client, ref, gh_token)
     response = client.head(
         f"{ref.base}/v2/{ref.repository}/manifests/{ref.tag}",
