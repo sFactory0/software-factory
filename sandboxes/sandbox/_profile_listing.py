@@ -205,12 +205,7 @@ def get_sandboxes(
                         error = "client could not be built"
                     _record_failure(lookup_failures, name, "client creation", error)
         if not all_clients:
-            if lookup_failures is not None:
-                # get_all_clients logs the environment client's failure and returns nothing; ask again to name it.
-                _, error = _client_or_error("default")
-                _record_failure(
-                    lookup_failures, "default", "client creation", error or "no Modal client could be built"
-                )
+            # Each configured profile that failed is named above. No environment client stands in as a "default" row.
             return []
 
         def _query_one(item: tuple[str, modal.Client]) -> list[dict[str, Any]]:
@@ -240,7 +235,8 @@ def get_sandboxes(
         return []
     profile_label = target_profile or "default"
     try:
-        client = get_client_for_profile(target_profile)
+        # The caller's name, not the resolved active one: a named profile must be usable with its own credentials.
+        client = get_client_for_profile(profile)
     except Exception as exc:
         logger.error("Failed to create client for profile '%s': %s", profile_label, exc)
         _record_failure(lookup_failures, profile_label, "client creation", str(exc))

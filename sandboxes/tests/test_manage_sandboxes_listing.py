@@ -175,18 +175,19 @@ def test_profile_whose_client_cannot_be_built_is_a_text_warning():
     ) in out
 
 
-def test_no_profile_and_failing_environment_client_is_recorded_under_default():
+def test_no_profile_never_lists_the_environment_client_as_a_default_row():
     failures = []
     with patch("sandbox.profiles.load_profiles_config", return_value={}), \
             patch("sandbox._profile_listing.load_profiles_config", return_value={}), \
-            patch("modal.Client.from_env", side_effect=RuntimeError("no Modal token")):
+            patch("modal.Client.from_env", side_effect=RuntimeError("no Modal token")) as from_env:
         rows = get_sandboxes(profile="all", lookup_failures=failures)
 
     assert rows == []
-    assert failures == [{"profile": "default", "step": "client creation", "error": "no Modal token"}]
+    assert failures == []
+    from_env.assert_not_called()
 
 
-def test_no_profile_and_failing_environment_client_is_a_text_warning():
+def test_no_profile_all_listing_prints_no_default_row_or_warning():
     out = io.StringIO()
     with patch("sys.argv", ["manage_sandboxes.py", "--profile", "all", "--list"]), \
             patch("sandbox.profiles.load_profiles_config", return_value={}), \
@@ -195,10 +196,8 @@ def test_no_profile_and_failing_environment_client_is_a_text_warning():
             redirect_stdout(out), redirect_stderr(io.StringIO()):
         manage_main()
 
-    assert (
-        "Warning: client creation failed for profile 'default' (no Modal token); "
-        "its sandboxes are missing from this listing."
-    ) in out.getvalue()
+    assert "default" not in out.getvalue()
+    assert "no Modal token" not in out.getvalue()
 
 
 def test_default_listing_queries_only_the_active_profile_and_names_the_others(monkeypatch):

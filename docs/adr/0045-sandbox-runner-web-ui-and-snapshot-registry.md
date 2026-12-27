@@ -86,3 +86,13 @@ With the default `use_cache=True`:
 - A target Modal Profile with token credentials is cached under its key (`profiles.py:274-275`).
 - A target Modal Profile without credentials, or an unknown name, gets an uncached `modal.Client.from_env()` client (`:278-280`).
 - Only the environment client for the `__default__` target is cached (`:281-282`).
+
+## Amendment (2026-12-27): named profiles use their own credentials only
+
+The operator answered #827 question 2 with answer A (recorded in [issue #810](https://github.com/sFactory0/software-factory/issues/810)): a named unknown or credential-less profile raises an explicit error instead of falling back to the environment client. On 2026-12-25 the operator confirmed that no launch or billing path relies on environment-only credentials, which was the answer's precondition. Applying the recorded answer needs no new approval ([ADR 0236](0236-routine-engineering-decisions-belong-to-agents.md) decision 2). The decision text is unchanged.
+
+- `get_client_for_profile` with a profile name other than `all` raises `ProfileConfigError` (`profile '<name>' is not configured` or `has no token credentials`) when the name is unknown or has no credentials. It never calls `modal.Client.from_env()` and caches nothing. This supersedes the 2026-12-26 bullets above that describe an uncached environment client for those names (`:278-280`).
+- The unnamed default target (no name, or `all`) keeps its environment client, cached under `__default__`.
+- `get_all_clients` returns no environment `default` client when no profile's client can be built. Each failed profile is named by its own error. No `default` row appears in profile listings, lookups or cost statuses (#827 question 3: wrong data is not shown).
+- Snapshot capture for a named profile raises the same error. It does not capture through the environment client.
+- Accepted consequence: on a host with no configured profile, `profile=all` and the all-profile sandbox lookup no longer list or check the environment's sandboxes, and billing reports a read error instead of an environment balance. The unnamed default listing still uses the environment client.

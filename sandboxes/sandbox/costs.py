@@ -298,13 +298,6 @@ def _list_profile_sandboxes(
         return []
 
 
-def _client_or_error(profile: str) -> tuple[modal.Client | None, str | None]:
-    try:
-        return get_client_for_profile(profile), None
-    except Exception as exc:
-        return None, str(exc)
-
-
 def _resolve_profile_clients(
     profile: str | None,
     failures: list[tuple[str, str]],
@@ -312,17 +305,15 @@ def _resolve_profile_clients(
     if profile == "all":
         clients = get_all_clients()
         # get_all_clients omits a profile whose client cannot be built: name each omitted profile with its error.
+        # With no usable profile, no environment "default" row stands in for them.
         for name in load_profiles_config():
             if name not in clients:
                 failures.append((name, get_profile_status(name).error or "client could not be built"))
-        if not clients:
-            # get_all_clients found no client, not even the environment's: ask again to name that failure.
-            _, error = _client_or_error("default")
-            failures.append(("default", error or "no Modal client could be built"))
         return list(clients.items())
     target_profile = profile or get_active_profile_name()
     try:
-        client = get_client_for_profile(target_profile)
+        # The caller's name, not the resolved active one: a named profile must be usable with its own credentials.
+        client = get_client_for_profile(profile)
     except Exception as exc:
         logger.error("Failed resolving client for profile '%s': %s", target_profile, exc)
         failures.append((target_profile or "default", str(exc)))
