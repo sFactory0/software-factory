@@ -123,6 +123,8 @@ def test_the_preview_snippet_routes_both_hosts_to_a_configured_https_origin():
     )
     assert "\treverse_proxy https://preview.example.net {" in snippet
     assert "\treverse_proxy preview.example.net {" not in snippet
+    # The browser route's proxy block and the Preview API block name one https origin, so both keep its Host header.
+    assert snippet.count("header_up Host {upstream_hostport}") == 2
 
 
 def test_retiring_the_preview_web_uses_the_backend_origin_the_run_was_given(monkeypatch):
@@ -165,3 +167,77 @@ def test_the_host_api_routes_to_the_configured_factory_backend(monkeypatch):
     content = render_host_api_route("https://api.apps.example.com")
     assert "reverse_proxy 127.0.0.1:8000 {" in content
     assert "reverse_proxy deployment-backend-api:8000" in content
+
+
+def test_the_default_host_api_and_preview_routes_keep_their_previous_text():
+    # Pinned to the text origin/main renders with no configuration, so a Factory Host route is not rewritten.
+    content = render_host_api_route("https://api.apps.example.com")
+    assert (
+        "handle @factory_host_api_factory {\n"
+        "\treverse_proxy factory-backend:8000 {\n"
+        "\t\tflush_interval -1\n"
+        "\t}\n"
+        "}\n"
+    ) in content
+    assert render_preview_api_route("apps.example.com") == (
+        "@factory_preview_api_factory {\n"
+        "\thost preview-api.apps.example.com\n"
+        "\tpath /api/* /launch* /snapshot* /health\n"
+        "}\n"
+        "handle @factory_preview_api_factory {\n"
+        "\treverse_proxy factory-staging-backend:8000 {\n"
+        "\t\tflush_interval -1\n"
+        "\t}\n"
+        "}\n"
+        "@factory_preview_api host preview-api.apps.example.com\n"
+        "handle @factory_preview_api {\n"
+        '\trespond "Not Found" 404\n'
+        "}\n"
+    )
+    assert "header_up" not in content
+
+
+def test_an_https_factory_upstream_keeps_its_own_host_header(monkeypatch):
+    monkeypatch.setenv(addresses.FACTORY_BACKEND_UPSTREAM_VAR, "https://factory.example.net/")
+    content = render_host_api_route("https://api.apps.example.com")
+    assert (
+        "handle @factory_host_api_factory {\n"
+        "\treverse_proxy https://factory.example.net {\n"
+        "\t\theader_up Host {upstream_hostport}\n"
+        "\t\tflush_interval -1\n"
+        "\t}\n"
+        "}\n"
+    ) in content
+
+
+def test_a_host_port_factory_upstream_has_no_host_override(monkeypatch):
+    monkeypatch.setenv(addresses.FACTORY_BACKEND_UPSTREAM_VAR, "127.0.0.1:8000")
+    content = render_host_api_route("https://api.apps.example.com")
+    assert "reverse_proxy 127.0.0.1:8000 {\n\t\tflush_interval -1\n" in content
+    assert "header_up" not in content
+
+
+def test_an_https_preview_upstream_keeps_its_own_host_header(monkeypatch):
+    block = "\treverse_proxy https://preview.example.net {\n\t\theader_up Host {upstream_hostport}\n\t\tflush_interval -1\n"
+    assert block in render_preview_api_route("apps.example.com", upstream="https://preview.example.net")
+    monkeypatch.setenv(addresses.STAGING_BACKEND_UPSTREAM_VAR, "https://preview.example.net")
+    assert block in render_preview_api_route("apps.example.com")
+
+
+@pytest.mark.parametrize("blank", ["", "   ", "/"])
+def test_a_blank_deployment_url_is_unset_for_the_probe(monkeypatch, blank):
+    monkeypatch.setenv(addresses.DEPLOYMENT_BACKEND_URL_VAR, blank)
+    assert addresses.deployment_backend_origin() == "http://deployment-backend-api:8000"
+    response = Mock(status_code=200)
+    response.json.return_value = {}
+    with patch.object(_service.httpx, "get", return_value=response) as get:
+        _service._default_probe({})
+    # An absolute URL: a blank value must never yield a relative /health request.
+    assert get.call_args.args[0] == "http://deployment-backend-api:8000/health"
+
+
+def test_a_blank_environment_value_defers_to_the_values(monkeypatch):
+    monkeypatch.setenv(addresses.STAGING_BACKEND_UPSTREAM_VAR, "   ")
+    assert addresses.staging_backend_upstream({addresses.STAGING_BACKEND_UPSTREAM_VAR: "127.0.0.1:18002"}) == (
+        "127.0.0.1:18002"
+    )

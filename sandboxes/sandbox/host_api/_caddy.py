@@ -16,6 +16,13 @@ DEPLOYMENT_API_PREFIX = "/deployment-api"
 PREVIEW_API_LABEL = "preview-api"
 
 
+def _host_header_line(upstream: str) -> str:
+    """An https upstream keeps its own Host header, as the wildcard and split routes do (caddy_wildcard/_rendering.py)."""
+    if upstream.strip().lower().startswith("https://"):
+        return "\t\theader_up Host {upstream_hostport}\n"
+    return ""
+
+
 def render_host_api_route(
     origin: str,
     *,
@@ -63,6 +70,7 @@ def render_host_api_route(
         "}\n"
         f"handle @{matcher}_factory {{\n"
         f"\treverse_proxy {factory_upstream.strip()} {{\n"
+        f"{_host_header_line(factory_upstream)}"
         "\t\tflush_interval -1\n"
         "\t}\n"
         "}\n"
@@ -90,6 +98,7 @@ def render_preview_api_route(base_domain: str, *, upstream: str | None = None) -
         "}\n"
         f"handle @{matcher}_factory {{\n"
         f"\treverse_proxy {upstream.strip()} {{\n"
+        f"{_host_header_line(upstream)}"
         "\t\tflush_interval -1\n"
         "\t}\n"
         "}\n"

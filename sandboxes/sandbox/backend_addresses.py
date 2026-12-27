@@ -24,9 +24,16 @@ DEPLOYMENT_BACKEND_URL_VAR = "DEPLOYMENT_BACKEND_URL"
 
 
 def _configured(name: str, default: str, values: Mapping[str, str] | None) -> str:
-    """The process environment wins over the given values (a Bootstrap Configuration or a worker snapshot)."""
-    raw = (os.environ.get(name) or (values or {}).get(name) or "").strip().rstrip("/")
-    return raw or default
+    """The process environment wins over the given values (a Bootstrap Configuration or a worker snapshot).
+
+    A blank value counts as unset at each layer, so a blank environment variable defers to the values and a blank
+    everywhere yields the default.
+    """
+    for source in (os.environ.get(name), (values or {}).get(name)):
+        raw = (source or "").strip().rstrip("/")
+        if raw:
+            return raw
+    return default
 
 
 def _origin(upstream: str) -> str:
@@ -57,5 +64,9 @@ def staging_backend_origin(values: Mapping[str, str] | None = None) -> str:
 
 
 def deployment_backend_origin() -> str:
-    """The private Deployment Backend origin that the Factory Backend forwards to."""
-    return os.environ.get(DEPLOYMENT_BACKEND_URL_VAR, DEFAULT_DEPLOYMENT_BACKEND_URL).rstrip("/")
+    """The private Deployment Backend origin that the Factory Backend forwards to and probes.
+
+    A blank DEPLOYMENT_BACKEND_URL is unset, as host_config's sync_deployment treats it, so the probe never requests a
+    relative path.
+    """
+    return _configured(DEPLOYMENT_BACKEND_URL_VAR, DEFAULT_DEPLOYMENT_BACKEND_URL, None)
