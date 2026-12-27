@@ -2,7 +2,7 @@
   "name": "app-template-integration",
   "private": true,
   "type": "module",
-  "description": "Packs the factory packages, installs them into a fresh Next app and runs it against PostgreSQL 16. Needs Docker and network access.",
+  "description": "Scaffolds a project with create-app, installs, typechecks, tests and builds it, builds its Docker image, runs local PostgreSQL migrations and health-checks it. Needs Docker and network access.",
   "scripts": {
     "typecheck": "tsc --noEmit",
     "test": "vitest run"

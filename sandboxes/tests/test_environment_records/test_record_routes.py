@@ -70,6 +70,30 @@ def test_record_routes_reject_retired_and_non_env_paths(client, path):
     http, _ = client
     assert http.get(f"/api/project-records/{path}").status_code in (400, 403)
     assert http.put(f"/api/project-records/{path}", json={"content": _encoded(b"x")}).status_code in (400, 403)
+    assert http.request("DELETE", f"/api/project-records/{path}", json={"expected_sha": "sha"}).status_code in (400, 403)
+
+
+@pytest.mark.parametrize("path", [
+    "projects/my-app/features.yml",
+    "env/my-app/features.yml",
+    "env/my-app/comparison.yml",
+    "env/my-app/vercel.yml",
+])
+def test_operator_paths_stay_rejected_with_the_secrets_store_enabled(client, monkeypatch, path):
+    from sandbox.secrets_store import _records as secrets_records
+
+    monkeypatch.setenv("SECRETS_STORE_ENABLED", "1")
+
+    def refuse(*args, **kwargs):
+        raise AssertionError("the Secrets Store must not be called for a retired record path")
+
+    monkeypatch.setattr(secrets_records, "stored_read", refuse)
+    monkeypatch.setattr(secrets_records, "stored_write", refuse)
+    monkeypatch.setattr(secrets_records, "stored_delete", refuse)
+    http, _ = client
+    assert http.get(f"/api/project-records/{path}").status_code == 400
+    assert http.put(f"/api/project-records/{path}", json={"content": _encoded(b"x")}).status_code == 400
+    assert http.request("DELETE", f"/api/project-records/{path}", json={"expected_sha": "sha"}).status_code == 400
 
 
 def test_record_routes_reject_bad_base64_and_non_env_listing(client):

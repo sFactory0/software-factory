@@ -35,6 +35,7 @@ def _config_env_paths(config: CentralConfigStore) -> list[str]:
             if entry.get("type") == "blob"
             and str(entry.get("path", "")).startswith("env/")
             and len(str(entry["path"]).split("/")) >= 3
+            and not any(part in _RETIRED_RECORD_NAMES for part in str(entry["path"]).split("/"))
         )
     paths: list[str] = []
     try:
@@ -47,7 +48,7 @@ def _config_env_paths(config: CentralConfigStore) -> list[str]:
             continue
         for entry in config.list_directory(f"env/{repo}"):
             name = str(entry.get("name") or "")
-            if entry.get("type") == "file" and name:
+            if entry.get("type") == "file" and name and name not in _RETIRED_RECORD_NAMES:
                 paths.append(f"env/{repo}/{name}")
     return sorted(paths)
 
@@ -65,26 +66,29 @@ class ProjectRecordStore(FactoryRecordStore):
         return clean
 
     def read(self, path: str):
-        if secrets_store.enabled() and secrets_store_records.is_env_record_path(path):
-            return secrets_store_records.stored_read(path)
-        return super().read(path)
+        clean = self._validated(path)
+        if secrets_store.enabled() and secrets_store_records.is_env_record_path(clean):
+            return secrets_store_records.stored_read(clean)
+        return super().read(clean)
 
     def write(self, path: str, content: bytes, message: str, *, expected_sha: str | None = None):
-        if secrets_store.enabled() and secrets_store_records.is_env_record_path(path):
-            return secrets_store_records.stored_write(path, content)
-        return super().write(path, content, message, expected_sha=expected_sha)
+        clean = self._validated(path)
+        if secrets_store.enabled() and secrets_store_records.is_env_record_path(clean):
+            return secrets_store_records.stored_write(clean, content)
+        return super().write(clean, content, message, expected_sha=expected_sha)
 
     def delete(self, path: str, expected_sha: str, message: str) -> None:
-        if secrets_store.enabled() and secrets_store_records.is_env_record_path(path):
-            secrets_store_records.stored_delete(path)
-        super().delete(path, expected_sha, message)
+        clean = self._validated(path)
+        if secrets_store.enabled() and secrets_store_records.is_env_record_path(clean):
+            return secrets_store_records.stored_delete(clean)
+        return super().delete(clean, expected_sha, message)
 
     def read_legacy(self, path: str):
         """The store's own row, for the retirement that removes it (ADR 0241)."""
-        return FactoryRecordStore.read(self, path)
+        return FactoryRecordStore.read(self, self._validated(path))
 
     def delete_legacy(self, path: str, expected_sha: str, message: str) -> None:
-        FactoryRecordStore.delete(self, path, expected_sha, message)
+        FactoryRecordStore.delete(self, self._validated(path), expected_sha, message)
 
     def import_from(self, config: CentralConfigStore) -> ImportReport:
         """Copy old config-store environment files once, never overwriting a host record that differs."""

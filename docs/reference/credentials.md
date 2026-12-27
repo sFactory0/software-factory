@@ -78,7 +78,7 @@ LLM Sign-in credentials are never baked into an image or a snapshot, and no repo
 
 ### Factory Test User sign-in
 
-The Factory Test User is one local-only sign-in identity that `run-project` signs connected Factory Projects in as ([ADR 0234](../adr/0234-factory-test-user.md)). Its password has no environment name, so the generated map above and `modal-sandbox doctor credentials` do not list it. This table is maintained by hand. Factory Settings shows only whether each value is saved.
+The Factory Test User is one local-only sign-in identity that `run-project` signs a project's local app in as ([ADR 0234](../adr/0234-factory-test-user.md)). Its password has no environment name, so the generated map above and `modal-sandbox doctor credentials` do not list it. This table is maintained by hand. Factory Settings shows only whether each value is saved.
 
 | Credential | Purpose | Lives in | Who may hold it |
 | :--- | :--- | :--- | :--- |

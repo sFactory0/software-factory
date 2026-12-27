@@ -57,7 +57,7 @@ async function fetchLaunchStatus(requestId: string, signal: AbortSignal): Promis
 
 /**
  * Follows Launch Requests by polling `/api/launches/{id}`. Each surface that follows one creates its
- * own follower, so a Builder launch and an integration launch never share progress.
+ * own follower, so separate launches never share progress.
  */
 export function createLaunchFollower(deps: Omit<LaunchObserverDeps, "request">): LaunchObserver {
   return createLaunchObserver({ ...deps, request: fetchLaunchStatus });

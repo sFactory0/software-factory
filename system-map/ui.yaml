@@ -345,12 +345,12 @@ entries:
   - id: ui-launch-progress-components
     name: Launch progress card
     kind: component-family
-    summary: "The launch progress card that the Projects integration launcher and the Sandboxes launch share (ADR 0239)."
+    summary: "The dashboard's standalone launch progress card component for a Launch Request; no current page imports it after the Projects integration launcher was removed (ADR 0239, ADR 0246)."
     code:
       - "dashboard/apps/web/components/launch/launch-progress-card.tsx"
     docs:
       - "dashboard/README.md"
-    adrs: ["0097", "0121", "0129", "0239", "0240"]
+    adrs: ["0097", "0121", "0129", "0239", "0240", "0246"]
     terms: ["Launch Request", "Development Sandbox"]
 
   - id: ui-settings-shell-components

@@ -82,6 +82,34 @@ def test_other_project_records_never_leave_factory_db(store_on, project_store) -
     assert store_on.writes == []
 
 
+@pytest.mark.parametrize("path", [
+    "env/app/features.yml",
+    "env/app/comparison.yml",
+    "env/app/vercel.yml",
+    "projects/app/features.yml",
+])
+def test_retired_paths_never_reach_the_secrets_store(store_on, project_store, monkeypatch, path) -> None:
+    from sandbox.secrets_store import _records as secrets_records
+
+    def refuse(*args, **kwargs):
+        raise AssertionError("the Secrets Store must not be called for a retired record path")
+
+    monkeypatch.setattr(secrets_records, "stored_read", refuse)
+    monkeypatch.setattr(secrets_records, "stored_write", refuse)
+    monkeypatch.setattr(secrets_records, "stored_delete", refuse)
+    with pytest.raises(ValueError):
+        project_store.read(path)
+    with pytest.raises(ValueError):
+        project_store.write(path, b"x", "message")
+    with pytest.raises(ValueError):
+        project_store.delete(path, "sha", "message")
+    with pytest.raises(ValueError):
+        project_store.read_legacy(path)
+    with pytest.raises(ValueError):
+        project_store.delete_legacy(path, "sha", "message")
+    assert store_on.writes == []
+
+
 def test_the_legacy_row_is_read_and_deleted_explicitly_for_retirement(tmp_path: Path, monkeypatch) -> None:
     monkeypatch.delenv("SECRETS_STORE_ENABLED", raising=False)
     store = ProjectRecordStore(FactoryDatabase(tmp_path / "factory.db"))

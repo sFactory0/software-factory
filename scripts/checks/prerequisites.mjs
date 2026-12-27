@@ -39,7 +39,6 @@ export function defaultProbes(repoRoot) {
       missing: "the pnpm 12 shim did not report a version; it needs npx, and its first run downloads pnpm 12",
       timeout: 180_000,
     }),
-    "npm-11": versionProbe("npm", {exact: 11}),
     docker: () => {
       const result = spawnSync("docker", ["info", "--format", "{{.ServerVersion}}"], {encoding: "utf8", timeout: 15_000});
       return result.status === 0

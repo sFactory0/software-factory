@@ -51,6 +51,12 @@ def test_only_environment_paths_are_allowed(tmp_path, path):
         records.read(path)
     with pytest.raises(ValueError):
         records.write(path, b"x", "create")
+    with pytest.raises(ValueError):
+        records.delete(path, "sha", "delete")
+    with pytest.raises(ValueError):
+        records.read_legacy(path)
+    with pytest.raises(ValueError):
+        records.delete_legacy(path, "sha", "delete")
 
 
 def test_directory_listing_matches_the_old_store_shape(tmp_path):

@@ -1,7 +1,7 @@
 // A project scaffolded by `create-app` is ordinary project-owned source: no feature registry,
 // manifest, tarball dependency, payload sync or Project Store write. It installs, typechecks,
-// tests and builds; its local PostgreSQL compose service runs its migrations; and its standalone
-// server answers /api/health and the auth allowlist.
+// tests and builds; its Docker image builds and runs the shared and project migrations through
+// Compose; and its standalone server answers /api/health and the auth allowlist.
 //
 // Needs Docker (PostgreSQL 16), network access (npm registry), pnpm 12, and Python with the
 // factory's dependencies. Where Docker or Python is missing the suite is skipped with the reason in
@@ -68,7 +68,15 @@ describe.skipIf(!hasDocker || !hasPython)(
         cwd: project,
         env: composeEnv,
       });
+    const fullCompose = (...args: string[]) =>
+      run(
+        "docker",
+        ["compose", "-p", `sf-it-scaffold-${SUFFIX}`, "-f", "docker-compose.yml", "-f", "docker-compose.db.yml", ...args],
+        { cwd: project, env: composeEnv },
+      );
     const databaseUrl = () => `postgres://postgres:postgres@localhost:${dbPort}/app`;
+    const query = (statement: string) =>
+      run("docker", ["exec", dbContainer, "psql", "-U", "postgres", "-d", "app", "-tAc", statement]).trim();
 
     beforeAll(async () => {
       work = fs.mkdtempSync(path.join(os.tmpdir(), "sf-create-app-"));
@@ -157,8 +165,29 @@ describe.skipIf(!hasDocker || !hasPython)(
         env: { DATABASE_URL: databaseUrl() },
       })).toContain("migrations applied");
 
-      const query = (statement: string) =>
-        run("docker", ["exec", dbContainer, "psql", "-U", "postgres", "-d", "app", "-tAc", statement]).trim();
+      expect(query("select count(*) from drizzle.__factory_db_migrations")).toBe("1");
+      expect(query("select count(*) from drizzle.__factory_auth_migrations")).toBe("1");
+      expect(query("select count(*) from information_schema.tables where table_schema = 'public' and table_name = 'items'")).toBe("1");
+      expect(query("select string_agg(table_name, ',' order by table_name) from information_schema.tables where table_schema = 'factory'")).toBe("account,session,user,verification");
+    });
+
+    it("builds the generated Docker image and applies the shared and project migrations through Compose", () => {
+      for (const statement of [
+        "DROP SCHEMA IF EXISTS drizzle CASCADE",
+        "DROP SCHEMA IF EXISTS factory CASCADE",
+        "DROP TABLE IF EXISTS items CASCADE",
+      ]) {
+        query(statement);
+      }
+      expect(query("select count(*) from information_schema.tables where table_schema in ('drizzle', 'factory')")).toBe("0");
+
+      fullCompose("--profile", "migrate", "build", "web", "migrate");
+      const migrated = fullCompose(
+        "--profile", "migrate", "run", "--rm",
+        "-e", "DATABASE_URL=postgres://postgres:postgres@database:5432/app",
+        "migrate",
+      );
+      expect(migrated).toContain("migrations applied");
       expect(query("select count(*) from drizzle.__factory_db_migrations")).toBe("1");
       expect(query("select count(*) from drizzle.__factory_auth_migrations")).toBe("1");
       expect(query("select count(*) from information_schema.tables where table_schema = 'public' and table_name = 'items'")).toBe("1");

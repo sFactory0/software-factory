@@ -69,7 +69,7 @@ The factory's primary browser interface for Development Sandboxes, Filesystem Sn
 _Avoid_: Sandbox Web Dashboard, Main Dashboard, Modal Sandbox Runner, runner dashboard
 
 **Builder**:
-Retired (ADR 0239). The Factory Dashboard no longer has a Builder section. Builder Workspaces are inert records, and the Projects integration launcher keeps its launch plumbing.
+Retired (ADR 0239). The Factory Dashboard no longer has a Builder section, and the Projects integration launcher is removed (ADR 0246). Builder Workspaces are inert records in the `apps` table.
 
 **Providers**:
 The **Factory Settings → Integrations** section for managing each Provider's Provider Accounts and their Sign-ins (Codex, Claude, Antigravity, and OpenCode), including the Sign-in Leases that hold them.
@@ -618,7 +618,7 @@ The one global, local-only identity (an email, a name, and a write-only password
 _Avoid_: test account, seed user, default login
 
 **Factory Test User Provisioning**:
-The step that makes the Factory Test User exist in a project's local auth database with the saved email, name, and password. `run-project` runs it through the auth feature's ensure capability, which is active only when `NODE_ENV` is `development` or `test` and the app is served from localhost. It looks the user up by a stable ID, updates that row in place when the credential changes, and refuses an email that belongs to another user. It is never a project seed script (ADR 0234).
+The step that makes the Factory Test User exist in a project's local auth database with the saved email, name, and password. `run-project` runs it through the copied auth starter module's ensure capability, which is active only when `NODE_ENV` is `development` or `test` and the app is served from localhost. It looks the user up by a stable ID, updates that row in place when the credential changes, and refuses an email that belongs to another user. It is never a project seed script (ADR 0234).
 _Avoid_: seeding, project seed script, adoption step
 
 **Factory Test User Sign-in**:

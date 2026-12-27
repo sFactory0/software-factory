@@ -31,7 +31,7 @@ See [application creation and deployment](../docs/guides/applications.md) for lo
 | `auth` | `createAuth({ db, schema })` on Better Auth with the Drizzle adapter, `toNextJsHandler`, the allowlist helpers, the authentication tables and `authMigrations`. |
 | `storage` | `createStorage()` and `createS3Client(config)` over the `create-s3` variables, `storageCheck(storage)`, and `payload/docker-compose.storage.yml` (local SeaweedFS). No `create-app` option selects it yet; copy it into a project when needed. |
 
-The generated project imports the local modules through `@repo/web`, `@repo/db`, `@repo/auth`, `@repo/styling` and `@repo/storage`. `create-app` adds workspace dependencies (`workspace:*`), and the root `postinstall` script compiles the local modules to `dist/` so the Next app, the migration script and the TypeScript checks resolve them.
+The generated project imports the selected local modules through `@repo/web`, `@repo/styling`, and `@repo/db`/`@repo/auth` when selected. `create-app` adds `workspace:*` dependencies for those modules, and the root `postinstall` script compiles them to `dist/` so the Next app, the migration script and the TypeScript checks resolve them. `@repo/storage` is not copied by `create-app` by default; copy it into `packages/storage` and add its workspace dependency when needed.
 
 ### How `create-app` writes a project
 

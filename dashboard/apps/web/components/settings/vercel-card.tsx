@@ -57,7 +57,7 @@ export function VercelCard() {
         <div>
           <h2 className="text-xl font-semibold">Vercel</h2>
           <p className="mt-1 text-sm text-muted">
-            Sign in once to let Software Factory submit its own Factory Dashboard and Factory Docs releases to Vercel.
+            Sign in once to let Software Factory submit its own Factory Dashboard, Deployment Dashboard and Factory Docs releases to Vercel.
             Credentials stay on the Factory Host; pushes never deploy on their own.
           </p>
         </div>

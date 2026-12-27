@@ -159,7 +159,6 @@ export const PREREQUISITES = Object.freeze({
   node: "Node.js 20 or newer",
   pnpm: "pnpm 10 or newer on PATH (the repository's packageManager is pnpm 10.31.0)",
   "pnpm-12": "pnpm 12.25.1 through scripts/checks/pnpm12/pnpm, which needs npx (the first run downloads pnpm 12 from the npm registry)",
-  "npm-11": "npm 11 on PATH (the App Template URL-install test)",
   docker: "a reachable Docker daemon (`docker info` succeeds)",
   "python-venv":
     "the repository `.venv` with pytest and pytest-xdist (Development Sandbox worktree: `repo-bootstrap --include python`; contributor host: `python3 -m venv .venv && .venv/bin/python -m pip install -r requirements.txt`)",
@@ -526,8 +525,8 @@ export function developerChecks(repoRoot) {
       subsystem: "app-template",
       tier: "ondemand",
       group: ["app-template", "docker"],
-      label: "App Template integration suite (packs, installs, builds, migrates and health-checks an app)",
-      requires: ["pnpm-12", "npm-11", "docker", "python-venv"],
+      label: "App Template integration suite (scaffolds, installs, builds, builds the Docker image, migrates and health-checks an app)",
+      requires: ["pnpm-12", "docker", "python-venv"],
       steps: [
         {cwd: at("app-template", "integration"), argv: ["pnpm", "install", "--frozen-lockfile"], env: appTemplateEnv},
         {cwd: at("app-template", "integration"), argv: ["pnpm", "run", "typecheck"], env: appTemplateEnv},

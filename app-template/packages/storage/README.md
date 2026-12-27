@@ -1,6 +1,6 @@
 # @repo/storage
 
-The object-storage starter module under `packages/storage`: an S3 client factory that reads the AWS SDK variables `create-s3` prints or `push-repo-env` stores in `staging.env`, the `checks.storage` health probe, and the local object-storage definition (SeaweedFS).
+The object-storage starter module under `packages/storage`: an S3 client factory that reads the AWS SDK variables `create-s3` prints and an operator writes to `env/<repo>/staging.env` through the repository environment records or Secrets Store, the `checks.storage` health probe, and the local object-storage definition (SeaweedFS).
 
 ```ts
 import { createStorage, storageCheck } from "@repo/storage";

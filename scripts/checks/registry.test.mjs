@@ -127,6 +127,13 @@ test("the App Template integration pnpm test step declares a timeout above the d
   }
 });
 
+test("the App Template integration check no longer requires npm 11 or describes packing", () => {
+  const integration = byId.get("app-template:integration");
+  assert.deepEqual(integration.requires, ["pnpm-12", "docker", "python-venv"]);
+  assert.equal("npm-11" in PREREQUISITES, false, "the retired URL-install prerequisite must not remain");
+  assert.ok(!integration.label.includes("packs"), "the label must describe scaffolding, not packing");
+});
+
 test("the Node test files of the dev runner and check runner are declared once and exist", () => {
   const scriptsTests = byId.get("scripts:node-tests");
   const files = scriptsTests.steps[0].argv.slice(2);

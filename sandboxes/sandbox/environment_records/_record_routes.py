@@ -66,9 +66,31 @@ def _scope_parts(request: Request) -> tuple[object, tuple[str, ...]] | None:
     return scope, ()
 
 
+def _only_environment_paths() -> HTTPException:
+    return HTTPException(
+        status_code=status.HTTP_400_BAD_REQUEST,
+        detail="Only repository environment records are served here.",
+    )
+
+
+def _validated_record_parts(path: str) -> tuple[str, ...]:
+    parts = PurePosixPath(path).parts
+    if len(parts) < 3 or parts[0] != "env" or _retired_path(parts):
+        raise _only_environment_paths()
+    return parts
+
+
+def _validated_directory_parts(directory: str) -> tuple[str, ...]:
+    parts = PurePosixPath(directory).parts
+    if not parts or parts[0] != "env" or _retired_path(parts):
+        raise _only_environment_paths()
+    return parts
+
+
 def _record_parts(request: Request, path: str) -> tuple[object, tuple[str, ...]] | None:
     resolved = _scope_parts(request)
     if resolved is None:
+        _validated_record_parts(path)
         return None
     scope = resolved[0]
     parts = PurePosixPath(path).parts
@@ -85,6 +107,7 @@ def _record_parts(request: Request, path: str) -> tuple[object, tuple[str, ...]]
 def _directory_parts(request: Request, directory: str) -> tuple[object, tuple[str, ...]] | None:
     resolved = _scope_parts(request)
     if resolved is None:
+        _validated_directory_parts(directory)
         return None
     scope = resolved[0]
     parts = PurePosixPath(directory).parts
@@ -126,11 +149,6 @@ def _error(exc: Exception) -> HTTPException:
 @router.get("/api/project-records")
 def list_records(request: Request, directory: str = Query(...)) -> dict:
     resolved = _directory_parts(request, directory)
-    if resolved is None and PurePosixPath(directory).parts[:1] != ("env",):
-        raise HTTPException(
-            status_code=status.HTTP_400_BAD_REQUEST,
-            detail="Only repository environment records are served here.",
-        )
     try:
         entries = _store().list_directory(directory)
     except Exception as exc:  # noqa: BLE001 - map every store failure to one API error
