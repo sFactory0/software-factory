@@ -1,4 +1,4 @@
-"""Provider-gated Writing Model options, reusing the Builder's ``ModelChoice`` shape.
+"""Provider-gated Writing Model options, reusing the ``ModelChoice`` shape.
 
 A Provider is offered when one of its Sign-ins is eligible now (ADR 0204). Antigravity is always offered, as before, and
 its readiness says whether a Sign-in can be leased. ``env`` is accepted for the existing callers and is not consulted:

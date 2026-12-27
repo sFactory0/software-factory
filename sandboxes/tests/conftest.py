@@ -87,7 +87,7 @@ def factory_reservation_ledger(tmp_path_factory, monkeypatch):
     monkeypatch.delenv("FACTORY_RESERVATION_TOKEN", raising=False)
     # Not tmp_path: some tests list that directory, and the ledger must not appear there.
     state = tmp_path_factory.mktemp("factory-reservations")
-    monkeypatch.setenv("FACTORY_DEPLOYMENT_DIR", str(state))
+    monkeypatch.setenv("FACTORY_RESERVATIONS_DIR", str(state))
     ledger = ReservationLedger(state / LEDGER_FILE)
     monkeypatch.setattr(_remote, "resolve_transport", lambda config=None: ledger)
     monkeypatch.setattr(_cli, "resolve_transport", lambda config=None: ledger)

@@ -35,6 +35,11 @@ RUN_SUCCEEDED = {
 }
 
 
+@pytest.fixture(autouse=True)
+def no_legacy_deployment_cleanup(monkeypatch):
+    monkeypatch.setattr(t3_host_deploy, "cleanup_legacy_deployment_stack", lambda *a, **k: False)
+
+
 def _config() -> VpsSshConfig:
     return VpsSshConfig(host="host.example", user="root", port=22, key_path=Path("/key"), remote_dir="/root")
 
@@ -47,7 +52,7 @@ def _lift_the_pytest_guard_offline(monkeypatch, handler) -> None:
     """Sends the production GHCR gate's ensure_stack_images call to the offline handler, with a fake clock.
 
     resolve_or_build_stack_images skips verification while pytest is loaded. This lifts that guard only (a sys.modules
-    copy without pytest, as test_image_workflow_errors.py does); the token selection and the image path are production.
+    copy without pytest); the token selection and the image path are production.
     """
     now = {"t": 0.0}
 
@@ -187,7 +192,7 @@ def test_a_ghcr_refusal_exits_one_with_the_named_error_before_the_host_is_change
     err = capsys.readouterr().err
     assert "GHCR refused access to" in err
     assert "(HTTP 401)" in err
-    assert "Factory Settings → Deployment → Deploy Core Deployment Stack" in err
+    assert "Set GHCR_TOKEN or GH_TOKEN with read:packages access to private GHCR images" in err
     assert "Traceback" not in err
     assert "ghp_rejected" not in err
 

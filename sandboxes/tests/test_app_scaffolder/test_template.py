@@ -1,4 +1,4 @@
-"""Tests for App Template materialization, overlays, mobile identifiers, and workspace safety."""
+"""Tests for App Template materialization, copies, mobile identifiers, and workspace safety."""
 
 from __future__ import annotations
 
@@ -64,6 +64,7 @@ class TestAppScaffolderTemplate(unittest.TestCase):
         self.assertEqual(root_pkg["name"], "minimal-web")
         self.assertNotIn("mobile", root_pkg["scripts"])
         self.assertNotIn("skills:update", root_pkg["scripts"])
+        self.assertIn("postinstall", root_pkg["scripts"])
 
         self.assertTrue((target / "apps" / "web" / "lib" / "env.ts").is_file())
         self.assertTrue((target / "apps" / "web" / "next.config.ts").is_file())
@@ -75,19 +76,11 @@ class TestAppScaffolderTemplate(unittest.TestCase):
         next_cfg = (target / "apps" / "web" / "next.config.ts").read_text(encoding="utf-8")
         self.assertIn("loadWorkspaceEnv()", next_cfg)
         self.assertIn('output: "standalone"', next_cfg)
-        # The web feature's payload files are written from the package, not kept as a second copy in the starter.
-        self.assertTrue((target / "Dockerfile").is_file())
-        self.assertTrue((target / ".dockerignore").is_file())
-        self.assertTrue((target / "docker-compose.yml").is_file())
+        for file in ("Dockerfile", ".dockerignore", "docker-compose.yml", "pnpm-workspace.yaml"):
+            self.assertTrue((target / file).is_file(), file)
         self.assertFalse((target / "docker-compose.db.yml").exists())
         compose_text = (target / "docker-compose.yml").read_text(encoding="utf-8")
-        # The scaffolded compose file is the portable one; the Factory Host's network, mount and CA path are the Host Overlay's (ADR 0144).
-        for host_only in (
-            "dbhost-network",
-            ".certs",
-            "RESOURCE_PLANE_CA_CERT",
-            "container_name",
-        ):
+        for host_only in ("dbhost-network", ".certs", "RESOURCE_PLANE_CA_CERT", "container_name"):
             self.assertNotIn(host_only, compose_text.split("services:", 1)[1])
         dockerfile_text = (target / "Dockerfile").read_text(encoding="utf-8")
         self.assertLess(
@@ -98,15 +91,20 @@ class TestAppScaffolderTemplate(unittest.TestCase):
         self.assertFalse((target / "apps" / "web" / "db").exists())
         self.assertFalse((target / "apps" / "web" / "lib" / "auth.ts").exists())
         self.assertFalse((target / ".agents").exists())
+        self.assertTrue((target / "packages" / "web" / "src" / "index.ts").is_file())
+        self.assertTrue((target / "packages" / "styling" / "src" / "theme.css").is_file())
+        self.assertFalse((target / "packages" / "db").exists())
+        self.assertFalse((target / "packages" / "auth").exists())
+        self.assertFalse((target / "packages" / "web" / "payload").exists())
+        for forbidden in ("features.json", "VERSION", ".npmrc", "scripts/assert-prebuilt.mjs"):
+            self.assertFalse((target / forbidden).exists(), forbidden)
 
         web_pkg = json.loads((target / "apps" / "web" / "package.json").read_text(encoding="utf-8"))
         self.assertNotIn("drizzle-orm", web_pkg["dependencies"])
         self.assertNotIn("better-auth", web_pkg["dependencies"])
-        self.assertEqual(
-            sorted(a for a in web_pkg["dependencies"] if a.startswith("@repo/")),
-            ["@repo/styling", "@repo/web"],
-        )
-        self.assertEqual([item.feature_id for item in res.features], ["web", "styling"])
+        self.assertEqual(web_pkg["dependencies"]["@repo/web"], "workspace:*")
+        self.assertEqual(web_pkg["dependencies"]["@repo/styling"], "workspace:*")
+        self.assertNotIn("@repo/db", web_pkg["dependencies"])
         self.assertNotIn("DATABASE_URL", (target / ".env").read_text(encoding="utf-8"))
 
     def test_full_stack_scaffold_with_mobile_db_auth_and_random_secret(self):
@@ -133,15 +131,16 @@ class TestAppScaffolderTemplate(unittest.TestCase):
 
         web_pkg = json.loads((target / "apps" / "web" / "package.json").read_text(encoding="utf-8"))
         self.assertIn("drizzle-orm", web_pkg["dependencies"])
-        self.assertNotIn("pg", web_pkg["dependencies"], "the database package owns its driver")
+        self.assertNotIn("pg", web_pkg["dependencies"], "the database module owns its driver")
         self.assertIn("better-auth", web_pkg["dependencies"])
         self.assertEqual(web_pkg["scripts"]["db:migrate"], "node scripts/migrate.mjs")
-        self.assertEqual(
-            [item.feature_id for item in res.features],
-            ["web", "styling", "auth", "database", "mobile", "agent-skills"],
-        )
+        self.assertEqual(web_pkg["dependencies"]["@repo/db"], "workspace:*")
+        self.assertEqual(web_pkg["dependencies"]["@repo/auth"], "workspace:*")
+        for name in ("web", "styling", "db", "auth"):
+            self.assertTrue((target / "packages" / name / "package.json").is_file(), name)
+            manifest = json.loads((target / "packages" / name / "package.json").read_text(encoding="utf-8"))
+            self.assertEqual(manifest["name"], f"@repo/{name}")
 
-        # Local Environment database of the database feature's compose file; local sign-up is open by default.
         self.assertIn(
             "resolveDatabaseConfig",
             (target / "apps" / "web" / "drizzle.config.ts").read_text(encoding="utf-8"),
@@ -152,10 +151,8 @@ class TestAppScaffolderTemplate(unittest.TestCase):
         )
         self.assertTrue((target / "docker-compose.db.yml").is_file())
 
-        # Random auth secret generated rather than static placeholder
         env_text = (target / ".env").read_text(encoding="utf-8")
         self.assertIn("DATABASE_URL=postgres://postgres:postgres@localhost:5432/app\n", env_text)
-        # The guidance for running the portable compose file with the local database: the service name replaces localhost.
         for text in (env_text, (target / ".env.example").read_text(encoding="utf-8")):
             self.assertIn("postgres://postgres:postgres@database:5432/app", text)
             self.assertIn(
@@ -167,17 +164,10 @@ class TestAppScaffolderTemplate(unittest.TestCase):
         self.assertIn("BETTER_AUTH_SECRET=", env_text)
         self.assertIn("\nSIGNUP_OPEN=true\n", env_text)
         self.assertIn("\nSIGNUP_ALLOWLIST=\n", env_text)
-        for env_file in (
-            env_text,
-            (target / ".env.example").read_text(encoding="utf-8"),
-        ):
-            self.assertIn("\nSIGNUP_OPEN=true\n", env_file)
-            self.assertIn("\nSIGNUP_ALLOWLIST=\n", env_file)
         self.assertNotIn("development-insecure-secret-key-32chars!!", env_text)
         self.assertNotIn("replace-with-32-char-random-secret", env_text)
         self.assertEqual((target / ".env").stat().st_mode & 0o777, 0o600)
 
-        # Parameterized mobile identifiers
         app_json = json.loads((target / "apps" / "mobile" / "app.json").read_text(encoding="utf-8"))
         self.assertEqual(app_json["expo"]["name"], "Full-Stack-App")
         self.assertEqual(app_json["expo"]["slug"], "full-stack-app")
@@ -187,10 +177,9 @@ class TestAppScaffolderTemplate(unittest.TestCase):
 
         mobile_pkg = json.loads((target / "apps" / "mobile" / "package.json").read_text(encoding="utf-8"))
         self.assertIn("expo-secure-store", mobile_pkg["dependencies"])
-        self.assertTrue(mobile_pkg["dependencies"]["@repo/styling"].endswith("/styling-1.0.0.tgz"))
-        self.assertTrue(mobile_pkg["dependencies"]["@repo/web"].endswith("/web-1.3.0.tgz"))
+        self.assertEqual(mobile_pkg["dependencies"]["@repo/styling"], "workspace:*")
+        self.assertEqual(mobile_pkg["dependencies"]["@repo/web"], "workspace:*")
         self.assertNotIn("@repo/theme", mobile_pkg["dependencies"])
-        self.assertNotIn("@repo/types", mobile_pkg["dependencies"])
 
         if shutil.which("node"):
             serve_apk = target / "apps" / "mobile" / "scripts" / "serve-apk.js"
@@ -209,9 +198,7 @@ class TestAppScaffolderTemplate(unittest.TestCase):
             self.assertEqual(meta["slug"], "full-stack-app")
             self.assertEqual(meta["basePackageId"], "com.app.fullstackapp")
 
-    def test_existing_standalone_sandbox_workspace_merges_gitignore_and_preserves_git(
-        self,
-    ):
+    def test_existing_standalone_sandbox_workspace_merges_gitignore_and_preserves_git(self):
         target = self.tmp_path / "sandbox-app"
         target.mkdir()
         subprocess.run(["git", "init", "-b", "main", str(target)], capture_output=True, check=True)
@@ -224,11 +211,7 @@ class TestAppScaffolderTemplate(unittest.TestCase):
             "GIT_COMMITTER_EMAIL": "tester@example.com",
         }
         subprocess.run(["git", "-C", str(target), "add", ".gitignore"], check=True, env=git_env)
-        subprocess.run(
-            ["git", "-C", str(target), "commit", "-m", "initial commit"],
-            check=True,
-            env=git_env,
-        )
+        subprocess.run(["git", "-C", str(target), "commit", "-m", "initial commit"], check=True, env=git_env)
 
         with unittest.mock.patch.dict(os.environ, git_env):
             res = scaffold_app(
@@ -251,12 +234,7 @@ class TestAppScaffolderTemplate(unittest.TestCase):
         gitignore = (target / ".gitignore").read_text(encoding="utf-8")
         self.assertIn("my-custom-ignore/", gitignore)
         self.assertIn("node_modules/", gitignore)
-        log = subprocess.run(
-            ["git", "-C", str(target), "log", "--oneline"],
-            capture_output=True,
-            text=True,
-            check=True,
-        )
+        log = subprocess.run(["git", "-C", str(target), "log", "--oneline"], capture_output=True, text=True, check=True)
         self.assertEqual(len(log.stdout.strip().splitlines()), 2)
 
     def test_non_empty_directory_refused_without_force_and_allowed_with_force(self):

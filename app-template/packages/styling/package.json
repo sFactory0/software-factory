@@ -1,13 +1,8 @@
 {
-  "name": "@software-factory/styling",
-  "version": "1.0.0",
-  "description": "Software Factory styling feature: the design tokens as a Tailwind CSS v4 theme and as TypeScript. Prebuilt: compiled JavaScript, type declarations and CSS only.",
+  "name": "@repo/styling",
+  "version": "0.1.0",
+  "description": "Warm Canvas design tokens as a Tailwind CSS v4 theme and TypeScript.",
   "license": "MIT",
-  "repository": {
-    "type": "git",
-    "url": "git+https://github.com/YoungMahesh/software-factory.git",
-    "directory": "app-template/packages/styling"
-  },
   "type": "module",
   "sideEffects": [
     "**/*.css"
@@ -42,15 +37,11 @@
     "./theme.css": "./dist/theme.css",
     "./package.json": "./package.json"
   },
-  "files": [
-    "dist"
-  ],
   "engines": {
     "node": ">=20.9.0"
   },
   "scripts": {
     "build": "node -e \"require('node:fs').rmSync('dist',{recursive:true,force:true})\" && tsc -p tsconfig.build.json && node -e \"require('node:fs').copyFileSync('src/theme.css','dist/theme.css')\"",
-    "prepack": "pnpm run build",
     "typecheck": "tsc --noEmit",
     "test": "vitest run"
   },
@@ -58,5 +49,6 @@
     "@types/node": "^20",
     "typescript": "^5",
     "vitest": "^5.0.0"
-  }
+  },
+  "private": true
 }

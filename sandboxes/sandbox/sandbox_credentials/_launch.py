@@ -13,7 +13,7 @@ from sandbox.config import resolve_factory_endpoint
 from sandbox.provenance import factory_repository_identity, is_factory_repository
 
 # Contract section 1: every Modal Development Sandbox may submit Agent Feedback, and a repository launch also reads
-# its Project Records. A standalone launch has no Target Repository, so its credential is feedback-only.
+# its repository environment records. A standalone launch has no Target Repository, so its credential is feedback-only.
 _REPOSITORY_ACTIONS: tuple[str, ...] = ("project-records", "agent-feedback")
 _FEEDBACK_ACTIONS: tuple[str, ...] = ("agent-feedback",)
 # ADR 0234: run-project reads the Factory Test User through this action. Factory-repository sandboxes never run

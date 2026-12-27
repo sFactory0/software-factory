@@ -2,15 +2,15 @@ export type SettingsGroupId = "workspace" | "integrations" | "data";
 
 export type SettingsSectionId =
   | "general"
-  | "orchestration"
   | "prompts"
+  | "orchestration"
+  | "opencode"
   | "host-defaults"
   | "factory-test-user"
   | "connections"
   | "devices"
   | "providers"
   | "quota-refresher"
-  | "deployment"
   | "backup-transfer";
 
 /** Query parameters that select the sub-tab holding an entry: `provider`, `schema`, or `sandbox`. */
@@ -19,6 +19,8 @@ export type SettingsParams = Readonly<Record<string, string>>;
 export interface SettingsEntryMeta {
   /** Element ID of the card or control inside the section, used for search jump targets. */
   id: string;
+  /** Real element ID to reveal when the entry indexes content that has no element named by `id`. */
+  targetId?: string;
   label: string;
   description: string;
   keywords: readonly string[];
@@ -57,7 +59,7 @@ export const SETTINGS_SECTIONS: readonly SettingsSectionMeta[] = [
     id: "general",
     group: "workspace",
     label: "General",
-    description: "Writing Model and Default Repository used for new sandboxes and Scratchpad Issues.",
+    description: "Writing Model selection and catalog, Default Repository, and applying settings to running sandboxes.",
     entries: [
       {
         id: "settings-writing-model",
@@ -66,10 +68,16 @@ export const SETTINGS_SECTIONS: readonly SettingsSectionMeta[] = [
         keywords: ["model", "writing", "effort", "thinking", "t3", "antigravity", "codex", "claude", "opencode"],
       },
       {
+        id: "settings-writing-catalog",
+        label: "Writing Model catalog",
+        description: "Override, add custom, hide, or reset Writing Model catalog entries.",
+        keywords: ["catalog", "writing", "model", "override", "custom", "hide", "reset", "antigravity", "codex", "claude", "opencode"],
+      },
+      {
         id: "settings-default-repository",
         label: "Default Repository",
-        description: "Preselected in the Builder, Launch Sandbox form, and new Issue Drafts.",
-        keywords: ["repository", "repo", "catalog", "builder", "default"],
+        description: "Preselected in the Launch Sandbox form and new Issue Drafts.",
+        keywords: ["repository", "repo", "catalog", "default"],
       },
       {
         id: "settings-apply-btn",
@@ -97,16 +105,24 @@ export const SETTINGS_SECTIONS: readonly SettingsSectionMeta[] = [
     id: "orchestration",
     group: "workspace",
     label: "Orchestration",
-    description: "Agent roles, model catalogs, prompts, and runtime defaults for new sandboxes.",
+    description: "T3 runtime defaults and the advanced whole-spec Raw YAML editor.",
     entries: [
-      { id: "settings-orchestration-structured", label: "Structured controls", description: "Schema-driven controls for every Orchestration Spec section.", keywords: ["agents", "models", "t3", "opencode"] },
-      { id: "settings-orchestration-schema-t3", label: "T3 defaults", description: "Default T3 Code thread and runtime settings.", keywords: ["thread", "environment", "mode", "sandbox", "default", "worktree"], params: { schema: "t3" } },
-      { id: "settings-orchestration-schema-models", label: "Model catalogs", description: "Writing and provider model catalog entries.", keywords: ["catalog", "writing", "provider", "model", "effort", "antigravity", "codex", "claude", "opencode"], params: { schema: "models" } },
-      { id: "settings-orchestration-schema-writing_model", label: "Writing Model spec", description: "Selected Writing Model catalog entry.", keywords: ["writing", "selected", "model", "scratchpad", "builder"], params: { schema: "writing_model" } },
-      { id: "settings-orchestration-schema-prompts", label: "Prompt spec", description: "Issue Improvement prompt.", keywords: ["prompts", "issue_improvement_prompt", "scratchpad", "improve"], params: { schema: "prompts" } },
-      { id: "settings-orchestration-schema-opencode", label: "OpenCode spec", description: "OpenCode defaults and configuration.", keywords: ["opencode", "default", "provider", "model", "configuration"], params: { schema: "opencode" } },
-      { id: "settings-orchestration-yaml", label: "Raw YAML editor", description: "Edit, validate, compare, upload, and download the Orchestration Spec.", keywords: ["yaml", "validate", "diff", "upload", "download"] },
-      { id: "settings-orchestration-apply", label: "Apply to running sandboxes", description: "Apply the saved Orchestration Spec to running sandboxes.", keywords: ["apply", "running", "sandbox", "session", "relaunch"] },
+      { id: "settings-orchestration-structured", label: "T3 defaults", description: "T3 thread environment, driver order, auto-settle, favorites, and curated model defaults.", keywords: ["t3", "thread", "environment", "mode", "sandbox", "default", "worktree", "driver", "order", "auto-settle", "favorites", "models"] },
+      { id: "settings-orchestration-yaml", label: "Raw YAML editor", description: "Edit, validate, compare, upload, download, and save the whole Orchestration Spec.", keywords: ["yaml", "validate", "diff", "upload", "download", "raw", "spec"] },
+    ],
+  },
+  {
+    id: "opencode",
+    group: "workspace",
+    label: "OpenCode",
+    description: "Non-secret OpenCode MCP, formatter, web search, language server, and provider settings.",
+    entries: [
+      {
+        id: "settings-opencode-settings",
+        label: "OpenCode settings",
+        description: "Structured controls for non-secret OpenCode MCP, formatter, and provider configuration.",
+        keywords: ["opencode", "settings", "mcp", "formatter", "websearch", "lsp", "provider", "configuration", "non-secret"],
+      },
     ],
   },
   {
@@ -151,7 +167,7 @@ export const SETTINGS_SECTIONS: readonly SettingsSectionMeta[] = [
     id: "factory-test-user",
     group: "workspace",
     label: "Factory Test User",
-    description: "One local-only sign-in identity that run-project uses on local sandboxes. Every connected Factory Project shares it, and it is never created in staging or production.",
+    description: "One local-only sign-in identity that run-project uses on local sandboxes. Every project shares it, and it is never created in staging or production.",
     entries: [
       {
         id: "settings-factory-test-user-enabled",
@@ -193,9 +209,9 @@ export const SETTINGS_SECTIONS: readonly SettingsSectionMeta[] = [
       },
       {
         id: "settings-vercel",
-        label: "Vercel hosting",
-        description: "Sign in to Vercel and choose the team used for on-request Factory Project deployments.",
-        keywords: ["vercel", "sign-in", "login", "team", "deploy", "hosting", "production"],
+        label: "Vercel deployments",
+        description: "Sign in to Vercel and choose the team used for the Factory Dashboard and Factory Docs releases.",
+        keywords: ["vercel", "sign-in", "login", "team", "deploy", "dashboard", "docs"],
       },
       {
         id: "settings-opencode",
@@ -232,6 +248,12 @@ export const SETTINGS_SECTIONS: readonly SettingsSectionMeta[] = [
         label: "Modal Profiles",
         description: "Modal workspaces and tokens sandboxes run in.",
         keywords: ["modal", "profile", "token", "workspace"],
+      },
+      {
+        id: "settings-modal-apps",
+        label: "Modal Apps",
+        description: "Live Modal Apps across Modal Profiles, with explicit Refresh and Stop cleanup.",
+        keywords: ["modal", "apps", "app", "stop", "cleanup", "live"],
       },
       {
         id: "settings-github-access",
@@ -354,24 +376,10 @@ export const SETTINGS_SECTIONS: readonly SettingsSectionMeta[] = [
     ],
   },
   {
-    id: "deployment",
-    group: "data",
-    label: "Deployment",
-    description: "Upgrade the Core Deployment Stack — Deployment Backend, Deployment Dashboard and deployment workers/images — so the Deployment Dashboard and deployment jobs stay current.",
-    entries: [
-      {
-        id: "settings-deployment-stack",
-        label: "Core Deployment Stack",
-        description: "Deploy one pinned commit of the Deployment Backend and Deployment Dashboard (Vercel) and update deployment workers/images.",
-        keywords: ["deployment", "deployer", "deployment stack", "backend", "core deployment stack", "upgrade", "workers", "images", "vercel"],
-      },
-    ],
-  },
-  {
     id: "backup-transfer",
     group: "data",
     label: "Backup & Transfer",
-    description: "Protect T3 usage in Google Drive, or move your configuration or encrypted credentials to another Factory Dashboard.",
+    description: "Protect T3 usage in Google Drive, or move your configuration to another Factory Dashboard.",
     entries: [
       {
         id: "settings-drive-backup",
@@ -397,12 +405,6 @@ export const SETTINGS_SECTIONS: readonly SettingsSectionMeta[] = [
         description: "Preview and apply sections from a Settings Export file.",
         keywords: ["import", "restore", "preview", "json"],
       },
-      {
-        id: "settings-credentials-transfer",
-        label: "Credentials Transfer",
-        description: "Passphrase-encrypted archive of Connections, Antigravity Sign-ins, and OpenCode Sign-in.",
-        keywords: ["credentials", "transfer", "age", "passphrase", "encrypted"],
-      },
     ],
   },
 ];
@@ -418,6 +420,7 @@ const HASH_SECTION_PREFIXES: readonly [string, SettingsSectionId][] = [
 const HASH_TO_SECTION: Record<string, SettingsSectionId> = {
   "settings-general": "general",
   "settings-writing-model": "general",
+  "settings-writing-catalog": "general",
   "settings-subagent-model": "general",
   "settings-default-repository": "general",
   "settings-apply-results": "general",
@@ -426,13 +429,14 @@ const HASH_TO_SECTION: Record<string, SettingsSectionId> = {
   "settings-orchestration-structured": "orchestration",
   "settings-orchestration-schema-subagents": "orchestration",
   "settings-orchestration-schema-t3": "orchestration",
-  "settings-orchestration-schema-models": "orchestration",
-  "settings-orchestration-schema-writing_model": "orchestration",
-  "settings-orchestration-schema-prompts": "orchestration",
-  "settings-orchestration-schema-opencode": "orchestration",
+  "settings-orchestration-schema-models": "general",
+  "settings-orchestration-schema-writing_model": "general",
+  "settings-orchestration-schema-prompts": "prompts",
+  "settings-orchestration-schema-opencode": "opencode",
   "settings-orchestration-yaml": "orchestration",
-  "settings-orchestration-apply": "orchestration",
+  "settings-orchestration-apply": "general",
   "settings-issue-improvement": "prompts",
+  "settings-opencode-settings": "opencode",
   "settings-host-defaults": "host-defaults",
   "settings-connections": "connections",
   "settings-vercel": "connections",
@@ -446,6 +450,7 @@ const HASH_TO_SECTION: Record<string, SettingsSectionId> = {
   "settings-context7": "connections",
   "settings-docker": "connections",
   "settings-modal-profiles": "connections",
+  "settings-modal-apps": "connections",
   "settings-github-access": "connections",
   "settings-cloudflare-tunnel": "connections",
   "settings-config-store": "connections",
@@ -454,14 +459,11 @@ const HASH_TO_SECTION: Record<string, SettingsSectionId> = {
   "settings-resource-plane": "connections",
   "settings-credential-health": "connections",
   "settings-quota-refresher": "quota-refresher",
-  "settings-deployment": "deployment",
-  "settings-deployment-stack": "deployment",
   "settings-backup-transfer": "backup-transfer",
   "settings-drive-backup": "backup-transfer",
   "settings-drive-restore": "backup-transfer",
   "settings-export": "backup-transfer",
   "settings-import": "backup-transfer",
-  "settings-credentials-transfer": "backup-transfer",
 };
 
 export function settingsSectionMeta(id: SettingsSectionId): SettingsSectionMeta {
@@ -493,14 +495,94 @@ export function resolveSectionFromHash(hash: string | null | undefined): Setting
   return null;
 }
 
-/** Resolve `?section=` with optional legacy `#settings-*` fallback, defaulting to `general`. */
+/** Legacy `?schema=` values from the retired Orchestration schema tabs, and the section that now owns each. */
+const LEGACY_SCHEMA_SECTIONS: Record<string, SettingsSectionId> = {
+  models: "general",
+  writing_model: "general",
+  prompts: "prompts",
+  opencode: "opencode",
+  t3: "orchestration",
+};
+
+/** Legacy moved anchors and the real element each now reveals. */
+const LEGACY_ANCHOR_TARGETS: Record<string, string> = {
+  "settings-orchestration-schema-models": "settings-writing-catalog",
+  "settings-orchestration-schema-writing_model": "settings-writing-model",
+  "settings-orchestration-schema-prompts": "settings-issue-improvement",
+  "settings-orchestration-schema-opencode": "settings-opencode-settings",
+  "settings-orchestration-apply": "settings-apply-btn",
+  "settings-orchestration-schema-t3": "settings-orchestration-structured",
+};
+
+export function resolveLegacySchemaSection(schema: string | null | undefined): SettingsSectionId | null {
+  return schema ? LEGACY_SCHEMA_SECTIONS[schema] ?? null : null;
+}
+
+/** The real element ID a legacy anchor now reveals, or the cleaned anchor itself. */
+export function canonicalSettingsAnchor(hash: string | null | undefined): string | null {
+  if (!hash) return null;
+  const clean = hash.startsWith("#") ? hash.slice(1) : hash;
+  return clean ? LEGACY_ANCHOR_TARGETS[clean] ?? clean : null;
+}
+
+export interface SettingsLocation {
+  sectionId: SettingsSectionId;
+  targetId: string | null;
+  /** Whether the URL still carries a legacy section, anchor, or obsolete `schema` parameter to rewrite. */
+  rewrite: boolean;
+}
+
+/** Resolve `?section=`, legacy `?schema=`, and `#settings-*` anchors to the current section and real anchor. */
+export function resolveSettingsLocation({
+  section,
+  schema,
+  hash,
+}: {
+  section?: string | null;
+  schema?: string | null;
+  hash?: string | null;
+}): SettingsLocation {
+  const explicit = SETTINGS_SECTIONS.find((entry) => entry.id === section)?.id;
+  const schemaSection = resolveLegacySchemaSection(schema);
+  const cleanHash = hash ? (hash.startsWith("#") ? hash.slice(1) : hash) : "";
+  const hashSection = resolveSectionFromHash(hash);
+  const canonicalTarget = canonicalSettingsAnchor(hash);
+  const movedAnchor = Boolean(cleanHash) && canonicalTarget !== cleanHash;
+
+  let sectionId: SettingsSectionId;
+  if (explicit) {
+    if (schemaSection && explicit === "orchestration") sectionId = schemaSection;
+    else if (hashSection && explicit === "orchestration" && hashSection !== explicit) sectionId = hashSection;
+    else if (hashSection && movedAnchor && explicit !== hashSection && explicit === "orchestration") sectionId = hashSection;
+    else sectionId = explicit;
+  } else if (schemaSection) {
+    sectionId = schemaSection;
+  } else if (hashSection) {
+    sectionId = hashSection;
+  } else {
+    sectionId = SETTINGS_SECTIONS[0].id;
+  }
+
+  const rewrite =
+    (schema !== null && schema !== undefined) ||
+    Boolean(hashSection && !explicit) ||
+    Boolean(hashSection && explicit === "orchestration" && hashSection !== explicit) ||
+    Boolean(movedAnchor && explicit && explicit === hashSection);
+
+  return {
+    sectionId,
+    targetId: canonicalTarget ?? (cleanHash || null),
+    rewrite,
+  };
+}
+
+/** Resolve `?section=` with optional legacy `?schema=` and `#settings-*` fallback, defaulting to `general`. */
 export function resolveSettingsSection(
   sectionParam: string | null | undefined,
   hash?: string | null,
+  schemaParam?: string | null,
 ): SettingsSectionId {
-  const match = SETTINGS_SECTIONS.find((section) => section.id === sectionParam);
-  if (match) return match.id;
-  return resolveSectionFromHash(hash) ?? SETTINGS_SECTIONS[0].id;
+  return resolveSettingsLocation({ section: sectionParam, schema: schemaParam, hash }).sectionId;
 }
 
 export interface FilteredSettingsSection {
@@ -557,16 +639,16 @@ export function findSettingsEntry(
   return settingsSectionEntries(settingsSectionMeta(sectionId), extras).find((entry) => entry.id === entryId);
 }
 
-/** Sub-tab parameters a legacy `#settings-*` anchor implies, such as `schema=models` for the Models schema tab. */
+/** Sub-tab parameters a legacy `#settings-*` anchor implies, such as `provider=claude` for a Provider tab. */
 export function settingsHashParams(targetId: string): SettingsParams | undefined {
   return SETTINGS_SECTIONS.flatMap((section) => section.entries).find((entry) => entry.id === targetId)?.params;
 }
 
-/** The sub-tab parameters in a Settings URL: every query parameter except `section`. */
+/** The current sub-tab parameters in a Settings URL: every query parameter except `section` and obsolete `schema`. */
 export function settingsSubTabParams(search: URLSearchParams): SettingsParams {
   const params: Record<string, string> = {};
   search.forEach((value, key) => {
-    if (key !== "section") params[key] = value;
+    if (key !== "section" && key !== "schema") params[key] = value;
   });
   return params;
 }
@@ -602,7 +684,7 @@ export function searchSettings(query: string, extras: SettingsIndexExtras = {}):
     return matchingEntries.map((entry) => ({
       ...base,
       entry,
-      href: settingsSectionHref(section.id, entry.id, entry.params),
+      href: settingsSectionHref(section.id, entry.targetId ?? entry.id, entry.params),
     }));
   });
 }

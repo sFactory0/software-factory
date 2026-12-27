@@ -1,5 +1,4 @@
-# Factory-owned (ADR 0137, ADR 0144): synced into the project by `modal-sandbox projects sync`,
-# never edited by hand. The pnpm workspace globs and build policy of the App Template.
+# Project-owned starter file. The pnpm workspace globs and build policy of the App Template.
 packages:
   - 'apps/*'
   - 'packages/*'

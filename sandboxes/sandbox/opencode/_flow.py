@@ -14,7 +14,7 @@ from ._usage import KeyRejected, SubscriptionRequired, Unavailable, fetch_usage,
 
 logger = logging.getLogger(__name__)
 PROVIDER = "opencode"
-HOST_KIND = "host_refresh"  # the consumer kind of a short host read: a check, a transfer, a test-run claim
+HOST_KIND = "host_refresh"  # the consumer kind of a short host read: a check, a test-run claim
 (BLOB,) = sign_in_blob_names(PROVIDER)
 MAX_KEY_CHARS = 512
 HOST_TTL_SECONDS = 300
@@ -85,31 +85,9 @@ def release(lease) -> None:
         logger.info("An OpenCode use outlived its shared Sign-in lease; the store had already dropped it")
 
 
-def primary_card(signs: SignIns) -> dict | None:
-    """The first OpenCode card in automatic order that is not being removed."""
-    return next((card for card in signs.accounts(PROVIDER) if not card["removal_pending"]), None)
-
-
 def _store(signs: SignIns, sign_in_id: str, key: str) -> dict:
     # An empty hint, not none, so a key too short to show a hint cannot leave the previous key's hint on the card.
     return signs.set_credentials(sign_in_id, {BLOB: key.encode("utf-8")}, account_hint=hint_of(key) or "")
-
-
-def save_key(signs: SignIns, key: str, *, fetch: Callable[[str], dict] = fetch_usage) -> str:
-    """Verify ``key``, then store it on the primary OpenCode card, creating the card when there is none.
-
-    Returns ``added`` or ``replaced``, the outcome a Credentials Transfer reports.
-    """
-    key = key.strip()
-    verify(key, fetch)
-    card = primary_card(signs)
-    if card is None:
-        card = signs.create_account(PROVIDER, "OpenCode")
-        outcome = "added"
-    else:
-        outcome = "replaced" if card["sign_ins"][0]["state"] in ("ready", "sign_in_required") else "added"
-    _store(signs, card["sign_ins"][0]["id"], key)
-    return outcome
 
 
 class OpenCodeFlow:

@@ -1,9 +1,0 @@
-{
-  "name": "my-app",
-  "version": "0.1.0",
-  "private": true,
-  "scripts": {
-    "build": "pnpm --filter ./apps/web build"
-  },
-  "packageManager": "pnpm@12.25.1"
-}

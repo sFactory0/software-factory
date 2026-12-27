@@ -1,16 +1,6 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
-import type { ModelChoice } from "@dashboard/types";
-import { createLaunchFollower, createModelCatalog, DEFAULT_MODEL, requestRelaunch } from "@/lib/dashboard/launches";
+import { createLaunchFollower, requestRelaunch } from "@/lib/dashboard/launches";
 import { launchBackend } from "./support/launch-backend";
-
-const model = (provider: string, name: string, extra: Partial<ModelChoice> = {}): ModelChoice => ({
-  provider,
-  model: name,
-  label: `${provider} ${name}`,
-  is_default: false,
-  thought_levels: [],
-  ...extra,
-});
 
 function follower() {
   const publish = vi.fn();
@@ -23,27 +13,6 @@ function follower() {
 afterEach(() => {
   vi.useRealTimers();
   vi.unstubAllGlobals();
-});
-
-describe("model catalog", () => {
-  it("publishes the models it loads and returns them", async () => {
-    const items = [model("codex", "a"), model("antigravity", "gemini-helium", { is_default: true })];
-    vi.stubGlobal("fetch", vi.fn(async () => Response.json(items)));
-    const catalog = createModelCatalog();
-    await expect(catalog.load()).resolves.toEqual(items);
-    expect(catalog.snapshot().models).toEqual(items);
-  });
-
-  it("keeps the built-in model when none can be loaded", async () => {
-    const catalog = createModelCatalog();
-    vi.stubGlobal("fetch", vi.fn(async () => Response.json([])));
-    await expect(catalog.load()).resolves.toBeNull();
-    expect(catalog.snapshot().models).toEqual([DEFAULT_MODEL]);
-
-    vi.stubGlobal("fetch", vi.fn(async () => { throw new Error("offline"); }));
-    await expect(catalog.load()).rejects.toThrow("offline");
-    expect(catalog.snapshot().models).toEqual([DEFAULT_MODEL]);
-  });
 });
 
 describe("following a launch", () => {

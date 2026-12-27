@@ -3,12 +3,12 @@
 import type { ComponentType } from "react";
 import {
   Archive,
+  Code2,
   FileText,
   Gauge,
   KeyRound,
   Link2,
   MonitorSmartphone,
-  Rocket,
   SlidersHorizontal,
   Terminal,
   UserRound,
@@ -25,15 +25,15 @@ import { SettingsSearchField, type SettingsSearchControls } from "./settings-sea
 
 const SECTION_ICONS: Record<SettingsSectionId, ComponentType<{ className?: string }>> = {
   general: SlidersHorizontal,
-  orchestration: Terminal,
   prompts: FileText,
+  orchestration: Terminal,
+  opencode: Code2,
   "host-defaults": Terminal,
   "factory-test-user": UserRound,
   connections: Link2,
   devices: MonitorSmartphone,
   providers: KeyRound,
   "quota-refresher": Gauge,
-  deployment: Rocket,
   "backup-transfer": Archive,
 };
 
@@ -174,7 +174,7 @@ export function SettingsSidebar({
                               <li key={entry.id}>
                                 <button
                                   type="button"
-                                  onClick={() => onSelect(section.id, entry.id)}
+                                  onClick={() => onSelect(section.id, entry.targetId ?? entry.id)}
                                   className="w-full text-left px-2 py-1 rounded-md text-xs text-muted hover:text-ink hover:bg-surface-card/60 truncate"
                                   title={`${settingsGroupLabel(section.group)} → ${section.label} → ${entry.label}`}
                                 >

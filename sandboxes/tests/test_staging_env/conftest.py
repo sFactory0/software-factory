@@ -90,7 +90,7 @@ def github(monkeypatch):
     monkeypatch.delenv("SOPS_AGE_KEY", raising=False)
 
     class GitHubBackedRecordStore:
-        """The Project Store seam backed by the fake contents API, so read and write tracking stays intact."""
+        """The repository environment record store seam backed by the fake contents API, so read and write tracking stays intact."""
 
         def __init__(self):
             self._store = CentralConfigStore(OWNER, "token")
@@ -99,25 +99,9 @@ def github(monkeypatch):
             return getattr(self._store, name)
 
     monkeypatch.setattr(
-        "sandbox.projects._remote_store.open_project_record_store",
+        "sandbox.environment_records._remote_store.open_project_record_store",
         lambda: GitHubBackedRecordStore(),
     )
-    import importlib
-
-    for module_name in (
-        "sandbox.projects._provision",
-        "sandbox.projects._provision_cli",
-        "sandbox.projects._cli",
-        "sandbox.projects._verify_cli",
-        "sandbox.projects._adopt_cli",
-        "sandbox.projects._operations",
-        "sandbox.projects._compare_cli",
-    ):
-        module = importlib.import_module(module_name)
-        if hasattr(module, "open_project_record_store"):
-            monkeypatch.setattr(
-                module, "open_project_record_store", lambda: GitHubBackedRecordStore()
-            )
     return fake
 
 

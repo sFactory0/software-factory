@@ -38,7 +38,7 @@ def _deploy(monkeypatch, change) -> None:
 
 
 def _save_writing(store, writing: list) -> None:
-    store.save_agent_config({"models": {"builder": load_default()["models"]["builder"], "writing": writing}})
+    store.save_agent_config({"models": {"writing": writing}})
 
 
 def _customized(store) -> None:
@@ -58,10 +58,13 @@ def test_the_raw_view_carries_the_stored_delta_while_the_structured_catalog_stay
 
     body = _client(monkeypatch, store).get("/api/agent-config").json()
 
-    writing = pyyaml.safe_load(body["yaml"])["models"]["writing"]
+    raw_models = pyyaml.safe_load(body["yaml"])["models"]
+    assert set(raw_models) == {"writing"}
+    writing = raw_models["writing"]
     assert [row["id"] for row in writing["overrides"]] == ["claude-haiku"]
     assert [row["id"] for row in writing["additions"]] == ["custom"]
     assert sorted(writing["hidden"]) == ["codex-luna", "opencode-go-deepseek"]
+    assert set(body["document"]["models"]) == {"writing"}
     assert [row["id"] for row in body["document"]["models"]["writing"]] == ["antigravity-helium", "claude-haiku", "custom"]
     # The Built-in Default has no delta, so the raw Built-in Default diff shows exactly what the operator changed.
     assert pyyaml.safe_load(body["default_yaml"])["models"]["writing"] == {"overrides": [], "additions": [], "hidden": []}
@@ -434,26 +437,24 @@ def test_a_replace_that_omits_models_still_resets_the_other_unnamed_sections(tmp
     assert saved.json()["document"]["prompts"] == load_default()["prompts"]
 
 
-def _stored_models(store) -> CustomizedSection:
-    with store._tx(read_only=True) as conn:
-        return store._db_get_singleton(conn, "agent_config", AgentConfigRecord).sections["models"]
-
-
-def test_a_replace_that_omits_models_keeps_the_stored_models_record_exactly_as_saved(tmp_path):
+def test_a_replace_that_omits_models_drops_the_retired_models_record(tmp_path):
     store = FactoryStateStore(db_path=tmp_path / "factory.db")
-    builder = load_default()["models"]["builder"]
-    # A Builder record saved before the schema gained a field: the replace keeps it as saved, without re-deriving its hash.
-    older = {key: value for key, value in builder[0].items() if key != "default_thought_level"}
-    record = CustomizedSection(content={"builder": [older, *builder[1:]]}, default_hash="old", saved_at="2026-01-01T00:00:00Z")
+    record = CustomizedSection(
+        content={"builder": [{"provider": "codex", "model": "old"}]},
+        default_hash="old",
+        saved_at="2026-01-01T00:00:00Z",
+    )
     with store._tx() as conn:
         store._db_put_singleton(conn, "agent_config", AgentConfigRecord(
             migrated=True, entry_deltas_migrated=True, sections={"models": record},
         ))
-    before = _stored_models(store)
 
-    store.save_agent_config({"prompts": PROMPT}, replace=True)
+    saved, _ = store.save_agent_config({"prompts": PROMPT}, replace=True)
 
-    assert _stored_models(store) == before
+    with store._tx(read_only=True) as conn:
+        stored = store._db_get_singleton(conn, "agent_config", AgentConfigRecord)
+    assert "models" not in stored.sections
+    assert saved["models"] == {"writing": load_default()["models"]["writing"]}
 
 
 def test_a_replace_that_names_models_still_needs_the_base_hash_and_applies_the_catalog(tmp_path, monkeypatch):
@@ -461,7 +462,6 @@ def test_a_replace_that_names_models_still_needs_the_base_hash_and_applies_the_c
     client = _client(monkeypatch, store)
     view = _view(client)
     models = {
-        "builder": view["document"]["models"]["builder"],
         "writing": [row for row in view["document"]["models"]["writing"] if row["id"] != "codex-luna"],
     }
 

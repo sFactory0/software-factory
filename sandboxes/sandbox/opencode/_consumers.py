@@ -1,4 +1,4 @@
-"""Host-side use of the OpenCode Shared Sign-in: the Writing Model, the Credentials Transfer and the Builder gate.
+"""Host-side use of the OpenCode Shared Sign-in: the Writing Model and the Builder gate.
 
 Each use reads the key under a shared lease and releases it, so no consumer blocks another. The environment is not a
 Sign-in source: a Factory Host seeds its store from the environment once (ADR 0204).
@@ -12,7 +12,6 @@ from sandbox.sign_ins import SignIns, sign_ins
 from ._flow import BLOB, HOST_KIND, PROVIDER, SignInUnavailable, acquire, release
 
 RUN_TTL_SECONDS = 900
-TRANSFER_LABEL = "Credentials Transfer"
 
 
 def _signs(store) -> SignIns:
@@ -38,11 +37,6 @@ def read_key(signs: SignIns, *, consumer_label: str, consumer_kind: str = HOST_K
             return key
     except SignInUnavailable:
         return None
-
-
-def stored_key(signs: SignIns) -> str | None:
-    """The key a Credentials Transfer carries: the automatic choice's, or None when no Sign-in can be used."""
-    return read_key(signs, consumer_label=TRANSFER_LABEL)
 
 
 def is_available(env: Mapping[str, str] | None = None, store=None) -> bool:

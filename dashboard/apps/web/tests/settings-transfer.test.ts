@@ -147,12 +147,13 @@ function render(initial = {}) {
 }
 
 describe("Backup and Transfer section", () => {
-  it("offers the export and the import, and says a Settings Export carries no credential", () => {
+  it("offers the export and the import, says a Settings Export carries no credential, and has no Credentials Transfer", () => {
     const html = render();
     expect(html).toContain('id="settings-export-btn"');
     expect(html).toContain('id="settings-import-file"');
     expect(html).toMatch(/never contains a Connection or a Sign-in/);
-    expect(html).toContain("Credentials Transfer");
+    expect(html).not.toContain("Credentials Transfer");
+    expect(html).not.toContain('id="settings-credentials-transfer"');
   });
 
   it("lists each section with its status, differences, skipped fields with reasons, and warnings", () => {

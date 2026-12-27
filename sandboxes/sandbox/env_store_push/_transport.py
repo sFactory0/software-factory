@@ -1,4 +1,4 @@
-"""Transport, SOPS encryption, Project Store write, and Git identity helpers for repository environments."""
+"""Transport, SOPS encryption, repository environment record write, and Git identity helpers for repository environments."""
 
 from __future__ import annotations
 
@@ -110,13 +110,13 @@ def write_project_record(
     commit_message: str | None = None,
     store: Any = None,
 ) -> str:
-    """Write one environment record to the Factory Project Store, replacing its content (ADR 0182).
+    """Write one environment record to the factory repository environment records, replacing its content (ADR 0182).
 
     ``owner``, ``env_repo`` and ``token`` are unused. They keep the call shape of the retired GitHub writer
     that the push tooling still passes; nothing here writes to GitHub.
     """
     del owner, env_repo, token
-    from sandbox.projects._remote_store import open_project_record_store
+    from sandbox.environment_records._remote_store import open_project_record_store
 
     parts = [p for p in path.strip("/").split("/") if p]
     scope = parts[1] if len(parts) >= 3 and parts[0] in ("env", "caddy") else (parts[0] if parts else "config")
@@ -198,7 +198,7 @@ def push_repo_git_identity(
     encrypt_fn: Any = None,
     commit_fn: Any = None,
 ) -> PushResult:
-    """Encrypts repository-specific Git authorship and writes env/<repo>/git.env to the Project Store."""
+    """Encrypts repository-specific Git authorship and writes env/<repo>/git.env to the repository environment record store."""
     from sandbox.env_store import DEFAULT_VAULT_REPO, ENV_STORE_PREFIX
 
     target_vault_repo = vault_repo or DEFAULT_VAULT_REPO

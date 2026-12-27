@@ -206,10 +206,6 @@ def test_the_default_filer_uses_the_factory_repository_and_connection(monkeypatc
     from sandbox.agent_feedback import _github as feedback_github_module
 
     monkeypatch.setattr("sandbox.scratchpad.resolve_github_context", lambda: ("factory-org", "runtime-token"))
-    monkeypatch.setattr(
-        "sandbox.projects._registry.load_registry",
-        lambda: SimpleNamespace(distribution=SimpleNamespace(repository="factory-org/factory")),
-    )
     created = {}
 
     def fake_issue_github(token):
@@ -220,7 +216,7 @@ def test_the_default_filer_uses_the_factory_repository_and_connection(monkeypatc
 
     filer = feedback_github_module.get_agent_feedback_filer()
 
-    assert filer.repository == "factory-org/factory"
+    assert filer.repository == "factory-org/software-factory"
     assert filer.github.token == "runtime-token"
     assert created["token"] == "runtime-token"
 
