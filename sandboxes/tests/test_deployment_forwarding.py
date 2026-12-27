@@ -29,6 +29,15 @@ def test_forwarding_uses_private_origin_and_shared_authentication():
     assert request.call_args.kwargs["auth"] == ("operator", "password")
 
 
+def test_forwarding_reaches_a_configured_host_loopback_origin(monkeypatch):
+    # Issue #880 (S1): a host-service Deployment Backend is reached by configuration, not by its Docker name.
+    monkeypatch.setenv("DEPLOYMENT_BACKEND_URL", "http://127.0.0.1:18001/")
+    response = Mock(is_success=True, json=lambda: {"deploy": None})
+    with patch("sandbox._deployment_forwarding.httpx.request", return_value=response) as request:
+        assert forward_deployment("/api/dashboard/deploy") == {"deploy": None}
+    assert request.call_args.args == ("GET", "http://127.0.0.1:18001/api/dashboard/deploy")
+
+
 def test_conflict_is_preserved_for_public_callers():
     response = Mock(is_success=False, status_code=409, json=lambda: {"detail": "Recovery required"})
     with patch("sandbox._deployment_forwarding.httpx.request", return_value=response):

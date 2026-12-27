@@ -2,6 +2,11 @@
 
 from __future__ import annotations
 
+from sandbox.backend_addresses import (
+    DEFAULT_DEPLOYMENT_BACKEND_UPSTREAM,
+    factory_backend_upstream,
+    staging_backend_upstream,
+)
 from sandbox.caddy_wildcard import normalize_base_domain
 
 from ._origin import host_api_domain, validate_host_api_origin
@@ -9,14 +14,13 @@ from ._origin import host_api_domain, validate_host_api_origin
 HOST_API_APP_SLUG = "factory-host-api"
 DEPLOYMENT_API_PREFIX = "/deployment-api"
 PREVIEW_API_LABEL = "preview-api"
-PREVIEW_API_UPSTREAM = "factory-staging-backend:8000"
 
 
 def render_host_api_route(
     origin: str,
     *,
-    factory_upstream: str = "factory-backend:8000",
-    deployment_upstream: str = "deployment-backend-api:8000",
+    factory_upstream: str | None = None,
+    deployment_upstream: str = DEFAULT_DEPLOYMENT_BACKEND_UPSTREAM,
     secrets_store_upstream: str | None = None,
 ) -> str:
     """Render ``conf/apps/factory-host-api.caddy``.
@@ -28,6 +32,7 @@ def render_host_api_route(
     with the prefix stripped; the route is omitted otherwise, so the rendered file is unchanged.
     """
     host = host_api_domain(validate_host_api_origin(origin))
+    factory_upstream = factory_upstream or factory_backend_upstream()
     matcher = "factory_host_api"
     secrets_block = ""
     if secrets_store_upstream and secrets_store_upstream.strip():
@@ -68,7 +73,7 @@ def render_host_api_route(
     )
 
 
-def render_preview_api_route(base_domain: str, *, upstream: str = PREVIEW_API_UPSTREAM) -> str:
+def render_preview_api_route(base_domain: str, *, upstream: str | None = None) -> str:
     """Render the Preview backend's API host, ``preview-api.<App Base Domain>`` (ADR 0184).
 
     The Preview dashboard on Vercel calls this origin, and an agent's Agent Session login exchange and validation
@@ -76,6 +81,7 @@ def render_preview_api_route(base_domain: str, *, upstream: str = PREVIEW_API_UP
     own bearer and session checks guard it. The browser pages stay behind the dashboard's Basic Auth gate.
     """
     host = f"{PREVIEW_API_LABEL}.{normalize_base_domain(base_domain)}"
+    upstream = upstream or staging_backend_upstream()
     matcher = "factory_preview_api"
     return (
         f"@{matcher}_factory {{\n"

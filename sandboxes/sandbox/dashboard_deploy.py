@@ -15,6 +15,7 @@ from sandbox._dashboard_env import (
     build_factory_backend_remote_env,
     build_staging_remote_env,
 )
+from sandbox.backend_addresses import factory_backend_upstream
 from sandbox.caddy_deploy import setup_reverse_proxy
 from sandbox.host_api import render_host_api_route, resolve_host_api_origin
 from sandbox.config import parse_env_file, resolve_factory_root
@@ -93,6 +94,7 @@ def deploy_dashboard(
             dashboard_upstream=upstream,
             host_api_route=render_host_api_route(
                 host_api_origin,
+                factory_upstream=factory_backend_upstream(env_map),
                 secrets_store_upstream=_secrets_store_upstream(env_map),
             ),
             dotenv=env_map,

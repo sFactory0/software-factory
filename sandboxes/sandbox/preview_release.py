@@ -22,12 +22,12 @@ from pydantic import BaseModel
 
 from sandbox._dashboard_env import (
     DEFAULT_STAGING_APP_SLUG,
-    DEFAULT_STAGING_BACKEND_CONTAINER,
     DEFAULT_STAGING_CONTAINER,
     DEFAULT_STAGING_REMOTE_DIR,
     DEFAULT_STAGING_SUBDOMAIN,
     PREVIEW_DASHBOARD_ORIGIN,
 )
+from sandbox.backend_addresses import staging_backend_origin
 from sandbox.app_deploy._caddy import ensure_app_caddy_route
 from sandbox.caddy_wildcard import render_dashboard_split_route, resolve_apps_base_domain
 from sandbox.deployments._progress import WaitingCheckpoint
@@ -145,7 +145,9 @@ def staging_route_snippet(fqdn: str, backend: str, base_domain: str, *, web_upst
         browser = render_dashboard_split_route(fqdn, backend, None, browser_redirect_origin=PREVIEW_DASHBOARD_ORIGIN)
     else:
         browser = render_dashboard_split_route(fqdn, backend, web_upstream)
-    return browser + "\n" + render_preview_api_route(base_domain)
+    # The API host proxies to the same Preview backend as the browser route. A plain http origin keeps the host:port form
+    # the snippet has always rendered, so the default route is byte-identical; an https origin passes through whole.
+    return browser + "\n" + render_preview_api_route(base_domain, upstream=backend.removeprefix("http://"))
 
 
 class HostPreviewPlatform:
@@ -225,7 +227,7 @@ def preview_checkpoint(*, commit: str, state: PreviewState, provider_state: str,
     )
 
 
-def retire_preview_web(vps_config: VpsSshConfig, base_domain: str) -> None:
+def retire_preview_web(vps_config: VpsSshConfig, base_domain: str, *, backend_origin: str | None = None) -> None:
     """Retire the Preview host web container after its Vercel alias is verified (ADR 0212, decision 7; issue #774).
 
     The staging route stops proxying browser pages first: they redirect to the Preview origin with the same path, and
@@ -238,7 +240,7 @@ def retire_preview_web(vps_config: VpsSshConfig, base_domain: str) -> None:
         key_path=vps_config.key_path, remote_dir=DEFAULT_STAGING_REMOTE_DIR,
     )
     fqdn = f"{DEFAULT_STAGING_SUBDOMAIN}.{base_domain}"
-    backend = f"http://{DEFAULT_STAGING_BACKEND_CONTAINER}:8000"
+    backend = backend_origin or staging_backend_origin()
     # The whole managed snippet is written, Preview API host included: a browser-only route drops preview-api (#765).
     route = staging_route_snippet(fqdn, backend, base_domain, web_upstream=None)
     route_ok, route_msg = ensure_app_caddy_route(
