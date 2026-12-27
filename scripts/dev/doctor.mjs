@@ -13,7 +13,14 @@ export const TIERS = ["required", "provisioned", "detected"];
 export const INSTALL_GUIDANCE = {
   antigravity:
     "Download the pinned linux-x64 CLI named in sandboxes/Dockerfile, extract it, and put `antigravity` on PATH.",
-  opencode: "Install it with `curl -fsSL https://opencode.ai/v2/install | bash`, which puts `opencode` in ~/.opencode/bin.",
+  // The pinned npm tarball and its sha512 (sandboxes/shared/image/manifest.yaml, versions.opencode_*). The doctor test
+  // checks this text against the manifest; the installer script is not used (ADR 0131 decision 4, ADR 0025).
+  opencode:
+    "On Linux x64 with glibc and AVX2 (WSL2 included), install the pinned OpenCode 2.6.7 CLI, checking the npm tarball's sha512 before extraction: " +
+    "`curl -fsSL -o /tmp/opencode.tgz https://registry.npmjs.org/@opencode/cli-linux-x64/-/cli-linux-x64-2.6.7.tgz && " +
+    "echo 'e297e99b4aa662eac53d625edf47affe1c3a053b9bd2681d2e4060aae913b10c703a1fc3205d1eac9b01d2649b4fa5523094bc8bf6721e530e41502f49f6ef44  /tmp/opencode.tgz' | sha512sum -c - && " +
+    "tar -xzf /tmp/opencode.tgz -C /tmp package/bin/opencode && install -D -m 0755 /tmp/package/bin/opencode ~/.opencode/bin/opencode && rm -rf /tmp/opencode.tgz /tmp/package`. " +
+    "No verified artifact exists on macOS, on CPUs without AVX2 or on musl libc, so OpenCode features stay gated there.",
 };
 
 export function runVersion(command, args = ["--version"]) {
