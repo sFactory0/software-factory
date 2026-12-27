@@ -1,12 +1,12 @@
 ---
 name: complete-pending-work
-description: Implement, repair and merge the oldest ready-for-agent PRs and issues, handle bugs under the shared gate, move pending live checks into one verification issue, relabel unblocked items, and record new operator decisions and actions.
+description: Implement, repair and merge ready-for-agent PRs and issues in bounded claim rounds under one count cap, handle bugs under the shared gate, move pending live checks into one verification issue, relabel directly unblocked items before refilling, and record new operator decisions and actions.
 disable-model-invocation: true
 ---
 
 # Complete Pending Work
 
-Implement the oldest `count` free `ready-for-agent` work items (PRs and issues) in FIFO order in one repository, including the decisions [`create-pending-work`](../create-pending-work/SKILL.md) recorded. It implements, checks and merges; it never deploys, verifies live or runs an [operator action](../../../docs/agents/pending-work.md#operator-actions).
+Implement up to `count` free `ready-for-agent` work items (PRs and issues) in FIFO order in one repository through bounded claim rounds, including the decisions [`create-pending-work`](../create-pending-work/SKILL.md) recorded. `count` is a run-wide hard cap on total selected work items. It implements, checks and merges; it never deploys, verifies live or runs an [operator action](../../../docs/agents/pending-work.md#operator-actions).
 
 The shared [pending-work contract](../../../docs/agents/pending-work.md) holds the rules; this file holds the invocation, the steps and this skill's own limits.
 
@@ -20,11 +20,13 @@ The shared [pending-work contract](../../../docs/agents/pending-work.md) holds t
   - Allow nested delegation only when the brief explicitly authorizes it for a major task, under `AGENTS.md`: depth is at most coordinator -> child -> grandchild, with one PR owner per branch and at most 3 active grandchildren per parent. Grandchildren never delegate, merge, edit issues, open PRs or submit feedback; they default to read-only research, review or tests, write only in separate isolated worktrees that their parent integrates, and the parent verifies their results.
 - Settle routine engineering choices yourself under [decision authority](../../../docs/agents/pending-work.md#decision-authority) and implement them in this run.
 - Never ask the operator a question, in chat or with the AskUserQuestion tool or any other question tool; record new operator decisions and actions, in step 7.
+- Run-level outcomes remain singular across all claim rounds: one final work-item update/report phase, at most one new pending decision issue batch, at most one Live Verification Issue, one Agent Feedback submission after the final merge, and one final claim release.
 
 ## Invocation
 
 - `$complete-pending-work [count]` takes one optional positive integer, default `1`.
 - On any other argument print `Usage: complete-pending-work [count]` and change nothing.
+- `count` is a hard cap on all selected work items claimed across the run's claim rounds. Each round claims at most the remaining capacity (`count` minus selected work items already claimed); a run stops at `count` or when a walk claims nothing. Rounds are finite and never wait, sleep or poll for future ready items.
 - Runs may overlap in one sandbox: each claims its work items before doing anything else, so no two runs take the same item ([work claims](../../../docs/agents/pending-work.md#work-claims)).
 - Code changes only through writing-subagent worktrees.
 
@@ -33,33 +35,36 @@ The shared [pending-work contract](../../../docs/agents/pending-work.md) holds t
 ```mermaid
 flowchart TD
     A{"Valid argument?"} -->|No| U["Print usage, change nothing"]
-    A -->|Yes| B["1. Select and claim"]
-    B --> C["2. Classify and check conflicts"]
+    A -->|Yes| B["1. Claim a round for remaining count"]
+    B -->|"Walk claims nothing"| I["7. Update, record, report once"]
+    B -->|"Claimed at least one"| C["2. Classify and check conflicts per round"]
     C -->|"Conflict needs the operator"| E["Own decision issue for the conflict"]
     C -->|"Settled, unaffected work"| D["3. Implement"]
-    C -->|"Nothing to implement"| H["6. Move live checks"]
-    D -->|"Operator decision or blocker"| I["7. Update, record, report"]
+    C -->|"Nothing to implement"| H["6. Finish round: live checks, unblocked relabel, release relabel-only claims"]
+    D -->|"Operator decision or blocker"| H
     D --> F["4. Review and merge"]
     F --> G["5. Handle bugs"]
     G -->|"Settled in-scope defect: within repair budget"| D
-    G -->|"Out-of-scope bug issue or observation"| H
-    H --> I
-    E --> I
+    G -->|"Round work complete"| H
+    H -->|"Total claimed < count: refill"| B
+    H -->|"Count reached or no free ready items"| I
+    E --> H
 ```
 
-## 1. Select and claim
+## 1. Claim a round
 
 1. Claim with the helper, never by listing items yourself.
 2. Resolve the repository with `gh repo view --json nameWithOwner --jq .nameWithOwner`.
-3. Run `python3 sandboxes/scripts/pending_work_claims walk --repo <owner/name> --select ready-for-agent --count <count> --order oldest`. It claims the oldest free ready work items first (FIFO) and prints JSON with `claimed`, `held` and `failed`.
-4. Do not inspect held items; report their numbers.
+3. Start a claim round with `python3 sandboxes/scripts/pending_work_claims walk --repo <owner/name> --select ready-for-agent --count <remaining> --order oldest`. On the first round `<remaining>` is `count`; later it is `count` minus the selected work items claimed in earlier rounds. It claims the oldest free ready work items first (FIFO) and prints JSON with `claimed`, `held` and `failed`.
+4. Fix the round's selection once claimed, before any inspection. Its selected items consume their count slots even if fixed, outdated, duplicate or newly blocked; never replace a selected item. Held or failed items take no count slot and are never inspected; report their numbers across all rounds.
+5. If the walk claims nothing, continue to step 7. Otherwise continue this round.
 
-What the helper claims and why the selection is then fixed: [Selection](../../../docs/agents/pending-work.md#selection) and [work claims](../../../docs/agents/pending-work.md#work-claims).
+What the helper claims and why each round's selection is fixed: [Selection](../../../docs/agents/pending-work.md#selection) and [work claims](../../../docs/agents/pending-work.md#work-claims).
 
-## 2. Classify
+## 2. Classify and check conflicts (per round)
 
-1. A read-only subagent per selected work item applies the shared [classification brief](../../../docs/agents/pending-work.md#classification-brief) against `main`. It returns a triage report: the parts an agent can start, settled work with evidence, routine choices, operator decisions and actions, defects classified for the [bug-filing gate](../../../docs/agents/pending-work.md#bugs-found-during-the-run), and external blockers. Never ask a [settled decision](../../../docs/agents/pending-work.md#recorded-answers-pending-questions-and-routing) again.
-2. Run the [conflict check](../../../docs/agents/pending-work.md#conflict-check): claimed items against each other and every other open `ready-for-agent` item.
+1. A read-only subagent per newly claimed work item applies the shared [classification brief](../../../docs/agents/pending-work.md#classification-brief) against `main`. It returns a triage report: the parts an agent can start, settled work with evidence, routine choices, operator decisions and actions, defects classified for the [bug-filing gate](../../../docs/agents/pending-work.md#bugs-found-during-the-run), and external blockers. Never ask a [settled decision](../../../docs/agents/pending-work.md#recorded-answers-pending-questions-and-routing) again.
+2. Run the [conflict check](../../../docs/agents/pending-work.md#conflict-check) for this round: the round's newly claimed items against each other and every other open `ready-for-agent` item.
 3. Settle routine conflicts; when one makes an item wait for work this run does not deliver, add the native blocker or `Blocked by:` line and the `waiting-on-issue` cause label.
 4. For each conflict that needs the operator, do not ask: publish its own decision issue with `create-issue`, label the affected items per the [conflict check](../../../docs/agents/pending-work.md#conflict-check) (`needs-operator-decision` and links to the question; state label `blocked` unless an agent can start an untouched part), and leave the conflicting work out of steps 3–4. Continue with every unaffected item.
 
@@ -84,7 +89,7 @@ What the helper claims and why the selection is then fixed: [Selection](../../..
 2. Keep one independent review round per PR (parallel slice reviewers count as that one round), then allow at most two consolidated repair + focused re-review rounds per PR in this run. Only blocking findings require repair or re-review: issues affecting correctness, security or privacy, data loss, an accepted ADR or recorded operator decision, or a required check or evidence gate. Record non-blocking findings on the PR or issue; they never block merge or trigger another round. Do not routinely defer work to another run; after the second repair/re-review round, remaining blocking findings leave the PR open as a rare exception with a concrete blocker, while normal work finishes in the same run.
 3. When `main` moved, a clean sync does not restart full review; a conflicting resolution that changes code gets a focused delta review from the coordinator, not a new full review round. Run final required verification on each PR's final reviewed and synced head before merge as affected `pnpm check` per [ADR 0187](../../../docs/adr/0187-developer-checks-and-prepared-test-run-builds.md); run `--all` only for a broad or uncertain change, shared configuration changes, or check-runner changes. Do not run `--all` after every repair or clean sync.
 4. [`save-changes`](../save-changes/SKILL.md) step 5 takes the [merge lock](../../../docs/agents/pending-work.md#work-claims) for each merge; do not wrap it in another lock.
-5. Defer feedback until the final merge of the invocation, including repairs, in step 7.
+5. Defer feedback until the final merge of the invocation across all rounds, including repairs, in step 7.
 
 ## 5. Handle bugs
 
@@ -93,32 +98,38 @@ Apply the shared [bug-filing gate](../../../docs/agents/pending-work.md#bugs-fou
 1. Fix settled, small defects within the selected item's scope in the current PR or within the run's bounded repair budget through `implement-work` in steps 3–4; open no new issue for them. This uses the same at most two consolidated repair + focused re-review rounds per PR and adds no extra rounds.
 2. Publish accepted evidenced, actionable out-of-scope defects individually through [`create-issue`](../create-issue/SKILL.md), one ordinary bug issue per defect; never batch bugs or publish incidental observations, and record non-issue observations on the origin or in the report.
 
-## 6. Move live checks
+## 6. Finish round, relabel, and refill
 
-Never deploy or verify live: that is [`complete-live-verification`](../complete-live-verification/SKILL.md), which only the operator invokes. Move all pending post-merge live checks of merged code, including blocked ones and ones that need an operator action, from every selected item with nothing else left, including any selected bug issue fixed in this run, and close it, following [Live Verification Issues](../../../docs/agents/pending-work.md#live-verification-issues) and [moving checks](../../../docs/agents/pending-work.md#moving-checks).
+1. Never deploy or verify live: that is [`complete-live-verification`](../complete-live-verification/SKILL.md), which only the operator invokes. Move all pending post-merge live checks of merged code, including blocked ones and ones that need an operator action, from every item with nothing else left, including any selected bug issue fixed in this run, and close it, following [Live Verification Issues](../../../docs/agents/pending-work.md#live-verification-issues) and [moving checks](../../../docs/agents/pending-work.md#moving-checks). The run creates at most one Live Verification Issue across all rounds; a later round adds tasks to that issue or links an existing task, never creating another.
+2. Close each item from this round whose requirements are satisfied, including moved-check originals, per [issue maintenance](../../../docs/agents/pending-work.md#issue-maintenance); keep an item with remaining requirements, decisions, checks or blockers open with its remaining scope.
+3. After the round's merges and closures, apply direct-unblocked label updates for open items whose recorded blocker (native `blocked_by`, `Blocked by: #<n>`, or a body gate) names a PR merged or an item closed in that round:
+   - Claim each one first, leaving an item held by another run unchanged.
+   - Clear `waiting-on-issue` when no dependency or routed-scope gate remains. Apply `ready-for-agent` only when nothing else gates the item; otherwise keep or apply `blocked` with the remaining cause labels. Record an evidence comment.
+   - Release each claim made only to relabel the item after relabeling and before the next walk (or the final phase when no next walk starts), so this run can claim a newly ready item as work and other runs are not blocked. An item already claimed as selected work stays held until the final release.
+4. If total claimed is below `count`, start another claim round in step 1 with `remaining = count - total claimed`; the walk claims nothing when no free ready item exists. Stop and continue to step 7 when total claimed reaches `count` or a walk claims nothing. Each claiming round adds at least one item; never wait, sleep or poll for future ready items. Do not start the final work-item update/report phase, run-level pending decision issue batch, feedback or final claim release until all rounds are done.
 
-## 7. Update, record, report
+## 7. Update, record, report (once after all rounds)
 
-- **Work items.** Comment completed work. Close a work item or keep it open, and tick checklists, per [issue maintenance](../../../docs/agents/pending-work.md#issue-maintenance).
-- **Labels.** Label each handled work item, and the issue or PR paired with it, per [Labels](../../../docs/agents/pending-work.md#labels-and-live-gates): `ready-for-agent` or `blocked`, never both, plus its cause labels (`needs-operator-decision`, `needs-operator-action`, `waiting-on-issue`). Apply `waiting-on-issue` when an open native blocker or remaining scope routed to an open origin issue gates any required part, naming the blocking issue(s) in the body, and clear it when no dependency or routed-scope gate remains. An item with nothing left that an agent can start becomes `blocked`.
-- **Unblocked items.** After merging, relabel the open items the merges [directly unblocked](../../../docs/agents/pending-work.md#selection), even outside the selection.
+- **Work items.** In this single final pass across all rounds, comment completed work, close any satisfied work item not already closed or keep it open, and tick or annotate checklists, per [issue maintenance](../../../docs/agents/pending-work.md#issue-maintenance).
+- **Labels.** Label each handled work item from every round, and the issue or PR paired with it, per [Labels](../../../docs/agents/pending-work.md#labels-and-live-gates): `ready-for-agent` or `blocked`, never both, plus its cause labels (`needs-operator-decision`, `needs-operator-action`, `waiting-on-issue`). Apply `waiting-on-issue` when an open native blocker or remaining scope routed to an open origin issue gates any required part, naming the blocking issue(s) in the body, and clear it when no dependency or routed-scope gate remains. An item with nothing left that an agent can start becomes `blocked`.
+- **Unblocked items.** If this final pass closes an item, apply the step 6 direct-unblocked relabeling to the open items it unblocks; no further claim round starts.
 - **Actions.** Record each new [operator action](../../../docs/agents/pending-work.md#operator-actions) on its item.
-- **Decisions.** Apart from the per-conflict issues of step 2, use `create-issue` to publish at most one new [pending decision issue](../../../docs/agents/pending-work.md#pending-question-issues) for the run, holding every other new operator decision as `Status: pending` blocks, and apply `needs-operator-decision` and the correct state label (`blocked` unless an agent can start a part) to each open origin yourself.
-- **Feedback.** After the final merge, including repairs, follow [`save-changes`](../save-changes/SKILL.md) step 6 once for the coordinated run. No subagent or individual PR submits a separate batch; submit no empty batch and do not duplicate bug issues.
-- **Claims.** After the final work-item updates, release every claim this run made, including conflict-check claims, complete or not:
-  - `python3 sandboxes/scripts/pending_work_claims release-own --repo <owner/name> --issues <n,...> --prs <n,...>`, passing each claimed item and its `linked_issues` from the walk output.
-  - Include any item claimed to relabel it.
+- **Decisions.** Apart from the per-conflict issues of step 2, use `create-issue` to publish at most one new [pending decision issue](../../../docs/agents/pending-work.md#pending-question-issues) for the entire run across all rounds, holding every other new operator decision as `Status: pending` blocks, and apply `needs-operator-decision` and the correct state label (`blocked` unless an agent can start a part) to each open origin yourself.
+- **Feedback.** After the final merge of the invocation across all rounds, including repairs, follow [`save-changes`](../save-changes/SKILL.md) step 6 once for the coordinated run. No subagent or individual PR submits a separate batch; submit no empty batch and do not duplicate bug issues.
+- **Claims.** After the final work-item updates, release every claim this run still holds in one final release, including selected-item and conflict-check claims from every round, complete or not:
+  - `python3 sandboxes/scripts/pending_work_claims release-own --repo <owner/name> --issues <n,...> --prs <n,...>`, passing each claimed item and its `linked_issues` from the walk outputs.
+  - Relabel-only claims were released after relabeling and before refill; release any still held here too.
   - Report any item the helper keeps or fails to release. Ownership and crash rules: [work claims](../../../docs/agents/pending-work.md#work-claims).
 
 **Report:**
 
-- claimed work items and held items;
+- claimed work items and held or failed items across all rounds;
 - merged PRs, and open items with reasons;
 - updated items;
 - agent choices;
 - recorded operator actions and relabeled unblocked items;
 - the [progress report](../../../docs/agents/pending-work.md#progress-report): pre-existing work items closed; follow-up issues filed by kind (bug, decision, Live Verification) with URLs or none; net issue change attributable to the run (closed minus opened); current open counts by state (ready, blocked, operator decision, live verification) from read-only label counts only;
-- the Live Verification Issue URL or none, with the tasks moved or linked;
+- the Live Verification Issue URL or none, with the tasks moved or linked across rounds;
 - blockers and released claims.
 
 Then stop; a run never starts another.
