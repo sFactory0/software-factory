@@ -44,7 +44,7 @@ class ChainRuntime:
     def component_changes(self, commit, previous):
         return {"backend": self.backend_changed, "vercel_dashboard": True}
 
-    def preflight_backend(self, root, rollback_baseline=False):
+    def preflight_backend(self, root, rollback_baseline=False, pinned_commit_accepted=False):
         pass
 
     def stop_backend(self):
