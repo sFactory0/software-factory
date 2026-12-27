@@ -233,6 +233,12 @@ export const SETTINGS_SECTIONS: readonly SettingsSectionMeta[] = [
         keywords: ["modal", "profile", "token", "workspace"],
       },
       {
+        id: "settings-modal-apps",
+        label: "Modal Apps",
+        description: "Live Modal Apps across Modal Profiles, with explicit Refresh and Stop cleanup.",
+        keywords: ["modal", "apps", "app", "stop", "cleanup", "live"],
+      },
+      {
         id: "settings-github-access",
         label: "GitHub Organization Connection",
         description: "One GitHub App and organization for the Repository Catalog, Issues, and runtime access.",
@@ -431,6 +437,7 @@ const HASH_TO_SECTION: Record<string, SettingsSectionId> = {
   "settings-context7": "connections",
   "settings-docker": "connections",
   "settings-modal-profiles": "connections",
+  "settings-modal-apps": "connections",
   "settings-github-access": "connections",
   "settings-cloudflare-tunnel": "connections",
   "settings-config-store": "connections",

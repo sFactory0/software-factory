@@ -29,6 +29,7 @@ function backend(overrides: Record<string, () => Response | Promise<Response>> =
     if (url === "/api/profiles") return Response.json([{ name: "alpha", active: true }, { name: "beta", active: false }]);
     if (url === "/api/models") return Response.json([]);
     if (url === "/api/host-config") return Response.json({ settings: [], credentials: [] });
+    if (url === "/api/modal-apps") return Response.json({ groups: [] });
     if (url === "/api/settings") return Response.json({ writing_model: "m", default_repository: "sFactory0/software-factory", org: "sFactory0", updated_at: null, options: [] });
     if (url === "/api/github/repos") return Response.json({ org: "sFactory0", refreshed_at: null, repos: [{ full_name: "sFactory0/software-factory", name: "software-factory", owner: "sFactory0", private: false, default_branch: "develop" }] });
     if (url === "/api/scratchpad/notes") return Response.json({ raw_directory: "raw", raw: [] });
@@ -83,6 +84,18 @@ describe("first load", () => {
     vi.spyOn(console, "error").mockImplementation(() => undefined);
     hostConfig.resolve(Response.json({ detail: "down" }, { status: 503 }));
     await vi.waitFor(() => expect(dashboard.hostConfig.snapshot().status).toBe("unavailable"));
+    stop();
+  });
+
+  it("loads saved Modal Apps once on startup and never posts refresh or stop", async () => {
+    const calls = backend();
+    const dashboard = createDashboard({ path: "/", browser: fakeBrowser().browser });
+    const stop = dashboard.start();
+    await vi.waitFor(() => expect(calls).toContain("/api/modal-apps"));
+    await new Promise((resolve) => setTimeout(resolve, 20));
+    expect(calls.filter((u) => u === "/api/modal-apps")).toHaveLength(1);
+    expect(calls.some((u) => u.includes("/api/modal-apps/"))).toBe(false);
+    expect(dashboard.modalApps.snapshot().status).toBe("ready");
     stop();
   });
 

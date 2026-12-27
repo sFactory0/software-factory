@@ -32,6 +32,9 @@ export const useGithubConnection = () => useModule(useDashboardModules().githubC
 /** The stored Modal Profiles of Connections, with add, replace token, default and remove actions. */
 export const useConnections = () => useModule(useDashboardModules().connections);
 
+/** Saved live Modal Apps per Profile in Connections, with explicit refresh and stop cleanup. */
+export const useModalApps = () => useModule(useDashboardModules().modalApps);
+
 /** The Local Factory's startup tool report, for the Setup Checklist. */
 export const useToolsReport = () => useModule(useDashboardModules().toolsReport);
 

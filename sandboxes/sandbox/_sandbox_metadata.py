@@ -129,13 +129,20 @@ def resolve_sandbox_connection_info(sb: modal.Sandbox) -> tuple[str | None, str 
     return ssh_command, t3_pair_url
 
 
-def resolve_instance_name(sb: modal.Sandbox, allow_exec: bool = True) -> str | None:
+def _tags_for(sb: modal.Sandbox, tags: dict | None) -> dict:
+    """The sandbox's tag dict, reading Modal once only when the caller did not pass one."""
+    if tags is None:
+        tags = sb.get_tags() if hasattr(sb, "get_tags") else {}
+    return tags if isinstance(tags, dict) else {}
+
+
+def resolve_instance_name(sb: modal.Sandbox, allow_exec: bool = True, tags: dict | None = None) -> str | None:
     """Attempts to resolve the instance name configured inside the sandbox container.
 
-    The tags are read for any sandbox. The exec probes run only when allow_exec is true,
-    because a finished sandbox cannot exec.
+    The tags are read for any sandbox unless the caller already fetched them. The exec probes run only when
+    allow_exec is true, because a finished sandbox cannot exec.
     """
-    tags = sb.get_tags() if hasattr(sb, "get_tags") else {}
+    tags = _tags_for(sb, tags)
     if "instance_name" in tags:
         return tags["instance_name"]
     if "name" in tags:
@@ -179,13 +186,18 @@ def resolve_instance_name(sb: modal.Sandbox, allow_exec: bool = True) -> str | N
     return None
 
 
-def resolve_app_name(sb: modal.Sandbox, fallback: str | None = None, allow_exec: bool = True) -> str | None:
+def resolve_app_name(
+    sb: modal.Sandbox,
+    fallback: str | None = None,
+    allow_exec: bool = True,
+    tags: dict | None = None,
+) -> str | None:
     """Attempts to resolve the logical Modal App name or ID for a sandbox.
 
-    The tag is read for any sandbox. The printenv exec runs only when allow_exec is true,
-    because a finished sandbox cannot exec.
+    The tag is read for any sandbox unless the caller already fetched it. The printenv exec runs only when
+    allow_exec is true, because a finished sandbox cannot exec.
     """
-    tags = sb.get_tags() if hasattr(sb, "get_tags") else {}
+    tags = _tags_for(sb, tags)
     if "app_name" in tags:
         return tags["app_name"]
 

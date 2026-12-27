@@ -452,6 +452,54 @@ describe("Control Plane BFF proxy", () => {
     for (const { auth } of seen) expect(auth).toBe(`Basic ${Buffer.from("operator:secret").toString("base64")}`);
   });
 
+  it("forwards Modal Apps GET, refresh POST, and stop POST with server-side auth and no-store", async () => {
+    const env = {
+      SANDBOX_CONTROL_PLANE_URL: "https://ws.modal.run",
+      WEB_UI_USERNAME: "operator",
+      WEB_UI_PASSWORD: "secret",
+    } as unknown as NodeJS.ProcessEnv;
+    const seen: { url: string; method: string; auth: string | null; body: string }[] = [];
+    const fetchImpl: typeof fetch = async (input, init) => {
+      const request = new Request(String(input), init);
+      seen.push({
+        url: request.url,
+        method: request.method,
+        auth: request.headers.get("authorization"),
+        body: await request.text(),
+      });
+      return Response.json(
+        { detail: "Modal Apps could not be refreshed. Try again." },
+        { status: 503, headers: { "Cache-Control": "no-store" } },
+      );
+    };
+    const stopBody = JSON.stringify({ profile: "work", app_ids: ["ap-1"] });
+    const calls: [string, string[], string?][] = [
+      ["GET", ["modal-apps"]],
+      ["POST", ["modal-apps", "refresh"]],
+      ["POST", ["modal-apps", "stop"], stopBody],
+    ];
+    for (const [method, path, body] of calls) {
+      const res = await proxyToControlPlane(
+        new Request(`http://localhost:3000/api/${path.join("/")}`, {
+          method,
+          headers: { "Content-Type": "application/json" },
+          body,
+        }),
+        path,
+        { env, fetchImpl },
+      );
+      expect(res.status).toBe(503);
+      expect(res.headers.get("cache-control")).toBe("no-store");
+      expect(await res.json()).toEqual({ detail: "Modal Apps could not be refreshed. Try again." });
+    }
+    expect(seen.map(({ method, url, body }) => [method, url, body])).toEqual([
+      ["GET", "https://ws.modal.run/api/modal-apps", ""],
+      ["POST", "https://ws.modal.run/api/modal-apps/refresh", ""],
+      ["POST", "https://ws.modal.run/api/modal-apps/stop", stopBody],
+    ]);
+    for (const { auth } of seen) expect(auth).toBe(`Basic ${Buffer.from("operator:secret").toString("base64")}`);
+  });
+
   it("streams text/event-stream responses unbuffered", async () => {
     const encoder = new TextEncoder();
     const stream = new ReadableStream({

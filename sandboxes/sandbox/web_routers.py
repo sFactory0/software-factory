@@ -34,6 +34,7 @@ def include_routers(router) -> None:
     from sandbox.factory_database import factory_database_router
     from sandbox.factory_records import config_records_router
     from sandbox.modal_launches._api import router as modal_launches_router
+    from sandbox.modal_apps import create_router as create_modal_apps_router
     from sandbox.openshell._api import router as openshell_launches_router
     from sandbox.environment_records._record_routes import router as project_records_router
     from sandbox.providers import router as providers_router
@@ -112,6 +113,7 @@ def include_routers(router) -> None:
         openshell_launches_router,
         docker_launches_router,
         modal_launches_router,
+        create_modal_apps_router(),
         docker_login_router,
         create_docker_usage_router(docker_usage),
         context7_login_router,
