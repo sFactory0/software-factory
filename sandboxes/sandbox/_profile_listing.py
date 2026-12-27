@@ -122,6 +122,14 @@ def _record_profile_list_failure(lookup_failures: list[dict[str, str]], exc: Exc
     _record_failure(lookup_failures, "all", "profile list", str(exc))
 
 
+def _no_configured_profile() -> bool:
+    """Whether no Modal Profile is configured. An unreadable profile list is already named under `all`, so it is False."""
+    try:
+        return not load_profiles_config()
+    except Exception:
+        return False
+
+
 def _query_profile_sandboxes(
     client: modal.Client,
     profile_name: str,
@@ -205,9 +213,10 @@ def get_sandboxes(
                         error = "client could not be built"
                     _record_failure(lookup_failures, name, "client creation", error)
         if not all_clients:
-            if lookup_failures is not None:
-                # get_all_clients logs the environment client's failure and returns nothing; ask again to name it.
-                _, error = _client_or_error("default")
+            # With configured profiles, each failed profile is named above and no environment "default" row stands in
+            # (#827 Q3). With no configured profile, the environment client is the target: name its failure.
+            if lookup_failures is not None and _no_configured_profile():
+                _, error = _client_or_error(None)
                 _record_failure(
                     lookup_failures, "default", "client creation", error or "no Modal client could be built"
                 )
@@ -240,7 +249,8 @@ def get_sandboxes(
         return []
     profile_label = target_profile or "default"
     try:
-        client = get_client_for_profile(target_profile)
+        # The caller's name, not the resolved active one: a named profile must be usable with its own credentials.
+        client = get_client_for_profile(profile)
     except Exception as exc:
         logger.error("Failed to create client for profile '%s': %s", profile_label, exc)
         _record_failure(lookup_failures, profile_label, "client creation", str(exc))

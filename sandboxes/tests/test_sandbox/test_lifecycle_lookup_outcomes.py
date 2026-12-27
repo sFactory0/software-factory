@@ -13,6 +13,7 @@ from sandbox.profiles import (
     PROFILE_ERROR,
     PROFILE_OK,
     PROFILE_UNKNOWN,
+    ProfileConfigError,
     clear_client_cache,
     get_all_clients,
     get_client_for_profile,
@@ -200,7 +201,8 @@ def test_unknown_named_profile_is_reported_as_not_configured(workspaces):
 
     assert sandbox is None
     assert profile == "ghost"
-    assert "ghost (not configured, environment client): not found" in error
+    assert "ghost (not configured): error: profile 'ghost' is not configured" in error
+    assert "environment client" not in error
     assert "absence is not proven" in error
 
 
@@ -211,7 +213,8 @@ def test_credential_less_named_profile_is_reported_as_such(workspaces):
 
     assert sandbox is None
     assert profile == "legacy"
-    assert "legacy (no token credentials, environment client): not found" in error
+    assert "legacy (no token credentials): error: profile 'legacy' has no token credentials" in error
+    assert "environment client" not in error
     assert "absence is not proven" in error
 
 
@@ -234,11 +237,15 @@ def test_profile_status_gives_each_outcome_explicitly(workspaces, name, expected
     assert (status.error is None) == (expected == PROFILE_OK)
 
 
-def test_client_helpers_keep_the_environment_fallback_for_credential_less_names(workspaces):
+def test_client_helpers_never_fall_back_to_the_environment_for_a_named_profile(workspaces):
     workspaces.use_config(ALPHA_BETA, LEGACY)
 
-    assert get_client_for_profile("legacy").token_id == "env"
-    assert get_all_clients()["legacy"].token_id == "env"
+    with pytest.raises(ProfileConfigError, match="profile 'legacy' has no token credentials"):
+        get_client_for_profile("legacy")
+    with pytest.raises(ProfileConfigError, match="profile 'ghost' is not configured"):
+        get_client_for_profile("ghost")
+    assert "legacy" not in get_all_clients()
+    assert "default" not in get_all_clients()
 
 
 def test_termination_still_acts_on_a_sandbox_in_the_preferred_profile(workspaces):
@@ -259,3 +266,26 @@ def test_termination_refuses_when_the_named_profile_cannot_be_checked(workspaces
 
     assert result["status"] == "error"
     assert workspaces.terminated == []
+
+
+def test_unnamed_lookup_with_no_configured_profile_finds_the_environment_sandbox(workspaces):
+    workspaces.use_config()
+    workspaces.holds["env"] = {"sb-env"}
+
+    sandbox, profile, error = lookup_sandbox("sb-env")
+
+    assert sandbox is not None
+    assert profile == "default"
+    assert error is None
+
+
+def test_named_lookup_with_no_configured_profile_never_uses_the_environment_client(workspaces):
+    workspaces.use_config()
+    workspaces.holds["env"] = {"sb-env2"}
+
+    sandbox, profile, error = lookup_sandbox("sb-env2", profile="ghost")
+
+    assert sandbox is None
+    assert profile == "ghost"
+    assert "ghost (not configured): error: profile 'ghost' is not configured" in error
+    assert "absence is not proven" in error
