@@ -399,8 +399,10 @@ export function formatResult(result) {
  * when no on-demand check ran. Elapsed time is the span from the first start to the last finish, which is shorter than
  * the summed check time when checks ran together.
  * @param {"regular" | "ondemand"} tier
+ * @param {{oneMinute: number, cpus: number} | undefined} load the 1-minute load average and usable CPU count sampled
+ *   before the run started; the regular line reports them beside its unchanged budget label
  */
-export function tierSummary(results, tier) {
+export function tierSummary(results, tier, load) {
   const rows = results.filter((result) => result.tier === tier);
   const ran = rows.filter((result) => result.ran);
   const notRun = rows.filter((result) => !result.ran && result.status !== "covered");
@@ -412,9 +414,10 @@ export function tierSummary(results, tier) {
   } else {
     const elapsed = Math.max(...ran.map((result) => result.finishedAt)) - Math.min(...ran.map((result) => result.startedAt));
     const summed = ran.reduce((total, result) => total + result.durationMs, 0);
+    const loaded = tier === "regular" && load ? `, 1-minute load ${load.oneMinute.toFixed(2)} on ${load.cpus} CPUs at start` : "";
     const budget = tier === "regular" ? " (budget 60s)" : "";
     const name = tier === "ondemand" ? "On-demand tests" : "Regular tests";
-    lines.push(`${name}: ${ran.length} ${ran.length === 1 ? "check" : "checks"} ran in ${seconds(elapsed)}s elapsed, ${seconds(summed)}s summed over checks${budget}.`);
+    lines.push(`${name}: ${ran.length} ${ran.length === 1 ? "check" : "checks"} ran in ${seconds(elapsed)}s elapsed, ${seconds(summed)}s summed over checks${loaded}${budget}.`);
     for (const result of ran) lines.push(`  ${result.status.toUpperCase().padEnd(10)} ${result.id.padEnd(32)} ${String(seconds(result.durationMs)).padStart(4)}s`);
   }
   for (const result of notRun) lines.push(`  not run: ${result.id} (${result.reason})`);
