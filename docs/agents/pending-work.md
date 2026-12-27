@@ -41,7 +41,7 @@ The three backlog skills:
     - It uses `implement-work` for implementation and repair through merging, handles bugs under [Bugs found during the run](#bugs-found-during-the-run), moves every pending post-merge live check into one [Live Verification Issue](#live-verification), and records newly discovered operator decisions in one pending decision issue per run.
     - It never deploys, verifies live, or asks the operator questions.
 - **`complete-live-verification` runs only when the operator invokes it.**
-    - It claims every free Live Verification Issue and every other free item labeled `needs-operator`, asks for every approval in one session, runs the approved [operator actions](#operator-actions), deploys pinned `main` once, runs the pending checks, and files an individual ready-for-agent bug issue for each failed check.
+    - It claims every free Live Verification Issue and every other free item labeled `needs-operator-action`, asks for every approval in one session, runs the approved [operator actions](#operator-actions), deploys pinned `main` once, runs the pending checks, and files an individual ready-for-agent bug issue for each failed check.
     - The only fix it writes is for a [deployment bug](#approval-session-and-action-execution).
 
 Target repository and overlap:
@@ -131,7 +131,7 @@ Publication by `create-issue`:
 - pre-existing work items closed by the run;
 - follow-up issues filed by the run by kind: bug, decision, Live Verification;
 - net issue change attributable to the run: issues closed minus issues opened by the run, including follow-ups;
-- current open counts by state: ready (`ready-for-agent`), blocked (`blocked`), needs-decision (`needs-decision`), and live verification (`only-live-verification`), across open PRs and issues.
+- current open counts by state: ready (`ready-for-agent`), blocked (`blocked`), operator decision (`needs-operator-decision`), and live verification (`only-live-verification`), across open PRs and issues.
 
 Obtain the current open counts with read-only label counts only; never inspect or update work items outside the scope the run handles to produce them.
 
@@ -183,7 +183,7 @@ An **operator action** is a step that needs the operator's approval or the opera
 - **Not an action:** work an agent is already authorized to do. The only deployment in it is `complete-live-verification`'s own [rollout](#running-live-verification), which the invocation authorizes.
 - **Other deployments and production records:** any deployment outside that rollout, such as of a recorded commit, and any production record edit, is an action that needs approval. Such a deployment is not operator-only: after approval an agent runs it through the Factory Host ([ADR 0220](../adr/0220-live-verification-runs-from-factory-repository-sandboxes-through-the-factory-host.md)). Reclassify an issue body that says it is.
 
-Record each action in the body of the item it gates, and label that item `needs-operator`:
+Record each action in the body of the item it gates, and label that item `needs-operator-action`:
 
 ```markdown
 ### Action <k>: <action name>
@@ -311,11 +311,11 @@ Work items **conflict** when their requested outcomes cannot both hold, one dupl
 
 - Close a duplicate or replaced item, narrow its scope per [issue maintenance](#issue-maintenance), or set an order.
 - Record the outcome, rationale and evidence in each affected item.
-- When an item must wait for one this run does not deliver, add the native blocker or `Blocked by:` line and apply the [state label](#labels-and-live-gates).
+- When an item must wait for one this run does not deliver, add the native blocker or `Blocked by:` line and apply the [state label](#labels-and-live-gates) and the `waiting-on-issue` cause label, naming the blocking issue(s) in the body.
 
 **Conflicts that need the operator** are never guessed:
 
-- Each affected item gets `needs-decision` and links to the question, and the conflicting work is neither implemented nor merged. Its [state label](#labels-and-live-gates) is `blocked` unless an agent can start a part the conflict does not touch.
+- Each affected item gets `needs-operator-decision` and links to the question, and the conflicting work is neither implemented nor merged. Its [state label](#labels-and-live-gates) is `blocked` unless an agent can start a part the conflict does not touch.
 - Each conflict gets **its own decision issue**, using the [pending decision issue](#pending-question-issues) schema with one `Originating PR:` or `Originating issue:` line per affected item. This is the exception to one pending decision issue per run.
 - Reuse an existing block for the same conflict.
 - `complete-pending-work` files the issue and continues with every unaffected item.
@@ -418,7 +418,7 @@ A triage report with settled work, recorded answers, agent resolutions, or non-d
 - Each block has `Status: pending`, the complete numbered question with origin, Mermaid diagram, recommended answer, consequences, and links, and its explicit `Originating PR: #<n>` or `Originating issue: #<n>` field.
 - The caller supplies the complete canonical question records, origins, required outcomes, relevant deduplication context and labels, and maintains existing canonical records in place.
 - Include no secrets or private project details; omit sensitive material and report the omission.
-- The publisher applies `blocked` and `needs-decision` to the new issue; the caller applies them to each open origin, per [Labels and live gates](#labels-and-live-gates).
+- The publisher applies `blocked` and `needs-operator-decision` to the new issue; the caller applies `needs-operator-decision` and the correct state label to each open origin, per [Labels and live gates](#labels-and-live-gates).
 
 **Afterwards:**
 
@@ -448,7 +448,7 @@ A triage report with settled work, recorded answers, agent resolutions, or non-d
 
 ## Labels and live gates
 
-The labels and live check rules come from [`triage-labels.md`](triage-labels.md), and [ADR 0237](../adr/0237-pending-work-counts-bound-the-queue-and-labels-are-the-handoff.md) amends [ADR 0228](../adr/0228-blocked-issues-carry-a-blocked-label.md) to record the contract.
+The labels and live check rules come from [`triage-labels.md`](triage-labels.md), and [ADR 0237](../adr/0237-pending-work-counts-bound-the-queue-and-labels-are-the-handoff.md) amends [ADR 0228](../adr/0228-blocked-issues-carry-a-blocked-label.md) to record the contract; [ADR 0244](../adr/0244-operator-actions-are-approved-once-and-blocked-means-nothing-can-start.md) (amended 2026-12-27) owns startable work, operator actions and the cause-label names.
 
 - The issue or PR body is the source of truth: pending questions, the live check record, blocker links, and the checklist explain a label; labels mirror them.
 - Record each change in a comment with its evidence.
@@ -464,9 +464,10 @@ The labels and live check rules come from [`triage-labels.md`](triage-labels.md)
     - A live check that a PR needs before it is safe to merge is one of its checks and still gates that merge: a run that cannot run it without deploying does not merge the PR.
     - Name the cause with a cause label and record it in the body.
 - **Linked pair.** A PR and an issue it references as the whole `#<n>`, other than a Live Verification Issue, share one state: both are `blocked` only when no agent can start any part of either, and otherwise both are `ready-for-agent`, so a waiting PR never blocks its own prerequisite. Apply each change to both, even when one is outside the selection.
-- **Cause labels** sit beside either state label:
-    - **`needs-decision`:** at least one unanswered operator decision, including the open origin of a pending block (its body links to the decision issue). Clear it once every decision is `answered`, `resolved-by-agent`, or obsolete. These states clear only the decision gate.
-    - **`needs-operator`:** the item or a check on it waits on a pending [operator action](#operator-actions), and the body records that action. Clear it when no action is pending.
+- **Cause labels** may sit beside either state label; an item can carry more than one:
+    - **`needs-operator-decision`:** at least one unanswered operator decision, including the open origin of a pending block (its body links to the decision issue). Clear it once every decision is `answered`, `resolved-by-agent`, or obsolete. These states clear only the decision gate.
+    - **`needs-operator-action`:** the item or a check on it waits on a pending [operator action](#operator-actions), and the body records that action. Clear it when no action is pending.
+    - **`waiting-on-issue`:** an open native blocker (`blocked_by` or `Blocked by: #<n>`) or remaining scope routed to an open origin issue gates any required part of the item. The body names the blocking issue(s). Apply it in both skills' label reconciliation and whenever a [conflict check](#conflict-check) adds a native blocker or `Blocked by:` line; clear it when no dependency or routed-scope gate remains.
 - **Claim marker.** `claimed` is a process marker, not a state. It sits beside the state label, never changes `blocked` or `ready-for-agent`, and is not described by the body. Its claim comment names the holding thread ([work claims](#work-claims)).
 - **Live Verification Issue.** `only-live-verification` marks the kind, not a state. It sits beside the state label under [Live Verification Issues](#live-verification-issues).
 - **Live checks** have no label.
@@ -478,10 +479,10 @@ The labels and live check rules come from [`triage-labels.md`](triage-labels.md)
 - `create-issue` applies labels at creation for its caller.
 - `implement-work` prepares PR labels and returns discovered state changes; the coordinator updates the handled records within the caller's scope.
 - Direct design delivery uses the same state and live check meanings without selecting backlog work or modifying unrelated records.
-- `create-pending-work` labels each selected work item from its current facts, and changes only the labels of the direct origin of a block it answers or resolves, even outside the selection. It applies `ready-for-agent` when an agent can start any part, otherwise `blocked`, and adds or removes each cause label.
+- `create-pending-work` labels each selected work item from its current facts, and changes only the labels of the direct origin of a block it answers or resolves, even outside the selection. It applies `ready-for-agent` when an agent can start any part, otherwise `blocked`, and adds or removes each cause label. It applies `waiting-on-issue` when an open native blocker or remaining scope routed to an open origin issue gates any required part, and clears it when no dependency or routed-scope gate remains.
 - `complete-pending-work` labels what it creates and handles.
     - It opens PRs and accepted bug issues as `ready-for-agent` (a bug issue is `blocked` when no agent can start it), and a Live Verification Issue with the labels its tasks give.
-    - It adds the cause label when it finds an operator decision, operator action or external prerequisite; a decision issue carries `blocked` and `needs-decision`, and each open origin of a new pending block carries `needs-decision`.
+    - It applies the cause label matching each gate it records or confirms: a decision issue carries `blocked` and `needs-operator-decision`, each open origin of a new pending block carries `needs-operator-decision`, an item waiting on an operator action carries `needs-operator-action`, and an item gated by an open native blocker or remaining scope routed to an open origin issue carries `waiting-on-issue` with the blocking issue(s) named in the body. It clears each cause label when its gate is gone, including `waiting-on-issue` when no dependency or routed-scope gate remains.
     - After handling an item, if nothing is left that an agent can start, it labels the item `blocked`, so a later run does not select it again.
     - It relabels outside the selection only for items in a [conflict](#conflict-check) and items its merges [unblocked](#selection).
 - `complete-live-verification` labels the items it claimed, their linked pair (claiming an unclaimed partner first), and the bug and decision issues it files with their open origins. It relabels nothing else.
@@ -509,7 +510,7 @@ flowchart TD
     B --> C[Move every post-merge check into one only-live-verification issue]
     C --> D[Close originals with nothing else left]
     C --> E[Operator runs complete-live-verification]
-    E --> S[Claim verification issues and needs-operator items, classify checks and actions]
+    E --> S[Claim verification issues and needs-operator-action items, classify checks and actions]
     S --> Q[One approval session]
     Q --> R[Run approved actions]
     R --> F[Deploy pinned main, run actions that depend on it, then pending checks]
@@ -574,7 +575,7 @@ Steps:
 
 **Claim and classify:**
 
-- `complete-live-verification` claims every free open Live Verification Issue and every other free open item labeled `needs-operator`, ready or blocked, because blockers may have cleared. It stops without deploying only when the claimed items hold neither a check nor an action, and reports held items.
+- `complete-live-verification` claims every free open Live Verification Issue and every other free open item labeled `needs-operator-action`, ready or blocked, because blockers may have cleared. It stops without deploying only when the claimed items hold neither a check nor an action, and reports held items.
 - Read-only subagents classify every check and every action before anything runs, reading the settled blocks of decision issues that originate from a claimed item. A check is runnable, blocked or deferred, with its required targets and prerequisites.
 - Deduplicate actions with the same target and commands or steps. Order operator steps first, then by how many items each action unblocks, most first; an action never runs before something it depends on, including the rollout.
 - One pending check, or one approved action that depends on the rollout, is enough to deploy.
@@ -669,7 +670,7 @@ Claims let parallel runs in one sandbox take disjoint work ([ADR 0237](../adr/02
 - **Record.** A claim is the `claimed` label on a PR or issue, plus one claim comment that names the holding T3 thread and the claim time. The label is the held state. The comment names the holder.
 - **Claim.**
     - `walk --select only-live-verification` claims every free open Live Verification Issue with no count; the other selections skip them.
-    - `walk --select needs-operator` claims every other free open non-draft PR and issue labeled `needs-operator`, also with no count.
+    - `walk --select needs-operator-action` claims every other free open non-draft PR and issue labeled `needs-operator-action`, also with no count.
     - `walk --order newest|oldest` selects the order (default `newest`); `complete-pending-work` passes `oldest` ([Selection](#selection)).
     - A run claims under the sandbox claim lock, an exclusive `flock` on an empty file in `~/.config/software-factory/`.
     - Selection reads labels only: a labeled item is held and is not inspected further.

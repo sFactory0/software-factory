@@ -24,7 +24,7 @@ Handle the steps that wait on the operator, then deploy and verify the merged wo
 ```mermaid
 flowchart TD
     A{"Any argument?"} -->|Yes| U["Print usage, change nothing"]
-    A -->|No| B["1. Claim verification issues and needs-operator items"]
+    A -->|No| B["1. Claim verification issues and needs-operator-action items"]
     B -->|"No check and no action"| Z["Release claims, report held and failed, stop"]
     B --> C["2. Classify every check and action, deduplicate, order"]
     C --> P["3. Pin main, one approval session"]
@@ -48,7 +48,7 @@ flowchart TD
 1. Resolve the repository with `gh repo view --json nameWithOwner --jq .nameWithOwner`.
 2. Claim with the helper, both selections ([work claims](../../../docs/agents/pending-work.md#work-claims)):
    - `python3 sandboxes/scripts/pending_work_claims walk --repo <owner/name> --select only-live-verification` claims every free open Live Verification Issue.
-   - `python3 sandboxes/scripts/pending_work_claims walk --repo <owner/name> --select needs-operator` claims every other free open PR and issue labeled `needs-operator`.
+   - `python3 sandboxes/scripts/pending_work_claims walk --repo <owner/name> --select needs-operator-action` claims every other free open PR and issue labeled `needs-operator-action`.
 3. If the claimed items hold neither a check nor an action, release any claims, report the held and failed ones and stop without deploying.
 
 ## 2. Classify
@@ -91,7 +91,7 @@ flowchart TD
 
 ## 8. Update, release, report
 
-1. [Close or rewrite](../../../docs/agents/pending-work.md#running-live-verification) each claimed item, then apply [Labels](../../../docs/agents/pending-work.md#labels-and-live-gates): `needs-operator` comes off when no action is pending.
+1. [Close or rewrite](../../../docs/agents/pending-work.md#running-live-verification) each claimed item, then apply [Labels](../../../docs/agents/pending-work.md#labels-and-live-gates): `needs-operator-action` comes off when no action is pending, and `waiting-on-issue` comes off when no dependency or routed-scope gate remains.
 2. After the run's final repair merge, follow [`save-changes`](../save-changes/SKILL.md) step 6 once.
 3. Release every claim this run made: `python3 sandboxes/scripts/pending_work_claims release-own --repo <owner/name> --issues <n,...> --prs <n,...>`, passing each claimed item and its `linked_issues` from the walk output.
 

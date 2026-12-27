@@ -60,8 +60,8 @@ What the helper claims and why the selection is then fixed: [Selection](../../..
 
 1. A read-only subagent per selected work item applies the shared [classification brief](../../../docs/agents/pending-work.md#classification-brief) against `main`. It returns a triage report: the parts an agent can start, settled work with evidence, routine choices, operator decisions and actions, defects classified for the [bug-filing gate](../../../docs/agents/pending-work.md#bugs-found-during-the-run), and external blockers. Never ask a [settled decision](../../../docs/agents/pending-work.md#recorded-answers-pending-questions-and-routing) again.
 2. Run the [conflict check](../../../docs/agents/pending-work.md#conflict-check): claimed items against each other and every other open `ready-for-agent` item.
-3. Settle routine conflicts.
-4. For each conflict that needs the operator, do not ask: publish its own decision issue with `create-issue`, label the affected items per the [conflict check](../../../docs/agents/pending-work.md#conflict-check), and leave the conflicting work out of steps 3–4. Continue with every unaffected item.
+3. Settle routine conflicts; when one makes an item wait for work this run does not deliver, add the native blocker or `Blocked by:` line and the `waiting-on-issue` cause label.
+4. For each conflict that needs the operator, do not ask: publish its own decision issue with `create-issue`, label the affected items per the [conflict check](../../../docs/agents/pending-work.md#conflict-check) (`needs-operator-decision` and links to the question; state label `blocked` unless an agent can start an untouched part), and leave the conflicting work out of steps 3–4. Continue with every unaffected item.
 
 ## 3. Implement
 
@@ -100,10 +100,10 @@ Never deploy or verify live: that is [`complete-live-verification`](../complete-
 ## 7. Update, record, report
 
 - **Work items.** Comment completed work. Close a work item or keep it open, and tick checklists, per [issue maintenance](../../../docs/agents/pending-work.md#issue-maintenance).
-- **Labels.** Label each handled work item, and the issue or PR paired with it, per [Labels](../../../docs/agents/pending-work.md#labels-and-live-gates): `ready-for-agent` or `blocked`, never both, plus its cause labels. An item with nothing left that an agent can start becomes `blocked`.
+- **Labels.** Label each handled work item, and the issue or PR paired with it, per [Labels](../../../docs/agents/pending-work.md#labels-and-live-gates): `ready-for-agent` or `blocked`, never both, plus its cause labels (`needs-operator-decision`, `needs-operator-action`, `waiting-on-issue`). Apply `waiting-on-issue` when an open native blocker or remaining scope routed to an open origin issue gates any required part, naming the blocking issue(s) in the body, and clear it when no dependency or routed-scope gate remains. An item with nothing left that an agent can start becomes `blocked`.
 - **Unblocked items.** After merging, relabel the open items the merges [directly unblocked](../../../docs/agents/pending-work.md#selection), even outside the selection.
 - **Actions.** Record each new [operator action](../../../docs/agents/pending-work.md#operator-actions) on its item.
-- **Decisions.** Apart from the per-conflict issues of step 2, use `create-issue` to publish at most one new [pending decision issue](../../../docs/agents/pending-work.md#pending-question-issues) for the run, holding every other new operator decision as `Status: pending` blocks, and apply `blocked` and `needs-decision` to each open origin yourself.
+- **Decisions.** Apart from the per-conflict issues of step 2, use `create-issue` to publish at most one new [pending decision issue](../../../docs/agents/pending-work.md#pending-question-issues) for the run, holding every other new operator decision as `Status: pending` blocks, and apply `needs-operator-decision` and the correct state label (`blocked` unless an agent can start a part) to each open origin yourself.
 - **Feedback.** After the final merge, including repairs, follow [`save-changes`](../save-changes/SKILL.md) step 6 once for the coordinated run. No subagent or individual PR submits a separate batch; submit no empty batch and do not duplicate bug issues.
 - **Claims.** After the final work-item updates, release every claim this run made, including conflict-check claims, complete or not:
   - `python3 sandboxes/scripts/pending_work_claims release-own --repo <owner/name> --issues <n,...> --prs <n,...>`, passing each claimed item and its `linked_issues` from the walk output.
@@ -117,7 +117,7 @@ Never deploy or verify live: that is [`complete-live-verification`](../complete-
 - updated items;
 - agent choices;
 - recorded operator actions and relabeled unblocked items;
-- the [progress report](../../../docs/agents/pending-work.md#progress-report): pre-existing work items closed; follow-up issues filed by kind (bug, decision, Live Verification) with URLs or none; net issue change attributable to the run (closed minus opened); current open counts by state (ready, blocked, needs-decision, live verification) from read-only label counts only;
+- the [progress report](../../../docs/agents/pending-work.md#progress-report): pre-existing work items closed; follow-up issues filed by kind (bug, decision, Live Verification) with URLs or none; net issue change attributable to the run (closed minus opened); current open counts by state (ready, blocked, operator decision, live verification) from read-only label counts only;
 - the Live Verification Issue URL or none, with the tasks moved or linked;
 - blockers and released claims.
 
