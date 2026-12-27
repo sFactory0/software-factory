@@ -9,6 +9,7 @@ from typing import Any
 
 from . import _state
 from ._models import ConnectState, now_iso
+from ._profiles import resolve_link_profile
 from ._service import _clear_account
 
 
@@ -163,6 +164,7 @@ class ConnectWorker:
         _state.modify(self.store, lambda state: state.model_copy(update={"reauth_required": True}))
 
     def _reconcile_links(self) -> None:
+        self._migrate_default_profiles()
         state = _state.read(self.store)
         if not state.account_user_id:
             return
@@ -199,6 +201,21 @@ class ConnectWorker:
                 continue
             self._reconcile_link(current, token)
         self._finish_disconnect_if_clean()
+
+    def _migrate_default_profiles(self) -> None:
+        state = _state.read(self.store)
+        if not any(row.profile == "default" for row in state.links):
+            return
+        resolved = resolve_link_profile("default")
+        if resolved == "default" or resolved is None:
+            return
+
+        def migrate(current: ConnectState) -> ConnectState:
+            for row in current.links:
+                if row.profile == "default":
+                    row.profile = resolved
+            return current
+        _state.modify(self.store, migrate)
 
     def _reconcile_cleanup(self, link, token: str) -> None:
         if link.creation_started and not link.remote_id:

@@ -163,3 +163,20 @@ def test_default_label_with_a_configured_profile_stays_a_named_profile(modal_env
         get_client_for_profile("default")
 
     modal_env.from_env.assert_not_called()
+
+
+def test_t3_connect_legacy_default_link_uses_the_configured_profile(modal_env):
+    modal_env.config.write_text('[work]\ntoken_id = "ak-work"\ntoken_secret = "as-work"\n', encoding="utf-8")
+    sandbox = MagicMock(name="sandbox")
+    sandbox.poll.return_value = None
+    proc = MagicMock(name="proc")
+    proc.stdout.read.return_value = '{"environment_id": "env-1", "port": 4100, "name": "demo"}'
+    proc.wait.return_value = 0
+    sandbox.exec.return_value = proc
+    with patch("modal.Sandbox.from_id", return_value=sandbox) as from_id:
+        details = SandboxAdapter().describe("sb-legacy", "default")
+
+    assert details["profile"] == "work"
+    assert from_id.call_args.kwargs["client"] is not ENVIRONMENT_CLIENT
+    modal_env.from_credentials.assert_called_once_with("ak-work", "as-work")
+    modal_env.from_env.assert_not_called()
