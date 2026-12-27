@@ -303,8 +303,9 @@ def get_all_clients(
 ) -> dict[str, modal.Client]:
     """Returns authenticated modal.Client instances for the configured profiles whose clients can be built.
 
-    A profile whose client cannot be built is logged and omitted. The environment client is never returned as a
-    profile: with no usable profile the result is empty, and each failed profile is named by get_profile_status."""
+    With no configured profile, the environment client is the one target and is returned as "default" (ADR 0045,
+    Ambient Cloud Fallback). With configured profiles, a profile whose client cannot be built is logged and omitted,
+    and the environment client is never returned: each failed profile is named by get_profile_status."""
     profiles = load_profiles_config(config_path)
     clients: dict[str, modal.Client] = {}
 
@@ -313,6 +314,12 @@ def get_all_clients(
             clients[name] = get_client_for_profile(name, config_path=config_path, use_cache=use_cache)
         except Exception as exc:
             logger.warning("Could not initialize client for profile %s: %s", name, exc)
+
+    if not profiles:
+        try:
+            clients["default"] = modal.Client.from_env()
+        except Exception as exc:
+            logger.warning("Could not initialize default modal client: %s", exc)
 
     return clients
 

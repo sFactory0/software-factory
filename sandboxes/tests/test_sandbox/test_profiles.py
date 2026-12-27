@@ -350,13 +350,17 @@ token_secret = "as-2"
         mock_from_env.assert_not_called()
 
     @patch("modal.Client.from_env")
-    def test_get_all_clients_never_returns_the_environment_client(self, mock_from_env):
+    def test_get_all_clients_lists_the_environment_only_when_no_profile_is_configured(self, mock_from_env):
+        environment_client = MagicMock(name="environment")
+        mock_from_env.return_value = environment_client
         with tempfile.TemporaryDirectory() as td:
             toml_path = Path(td) / ".modal.toml"
             toml_path.write_text('[legacy]\ntoken_id = "ak-legacy"\n', encoding="utf-8")
-            self.assertEqual(get_all_clients(Path(td) / "absent.toml"), {})
+            # No profile configured: the environment client is the one target, listed as "default" (ADR 0045).
+            self.assertEqual(get_all_clients(Path(td) / "absent.toml"), {"default": environment_client})
+            # A configured profile that cannot be used: no environment row stands in for it (#827 Q3).
             self.assertEqual(get_all_clients(toml_path), {})
-        mock_from_env.assert_not_called()
+        mock_from_env.assert_called_once()
 
     @patch("modal.Client.from_credentials")
     def test_one_profile_name_in_two_config_files_yields_each_files_client(self, mock_from_credentials):

@@ -266,3 +266,26 @@ def test_termination_refuses_when_the_named_profile_cannot_be_checked(workspaces
 
     assert result["status"] == "error"
     assert workspaces.terminated == []
+
+
+def test_unnamed_lookup_with_no_configured_profile_finds_the_environment_sandbox(workspaces):
+    workspaces.use_config()
+    workspaces.holds["env"] = {"sb-env"}
+
+    sandbox, profile, error = lookup_sandbox("sb-env")
+
+    assert sandbox is not None
+    assert profile == "default"
+    assert error is None
+
+
+def test_named_lookup_with_no_configured_profile_never_uses_the_environment_client(workspaces):
+    workspaces.use_config()
+    workspaces.holds["env"] = {"sb-env2"}
+
+    sandbox, profile, error = lookup_sandbox("sb-env2", profile="ghost")
+
+    assert sandbox is None
+    assert profile == "ghost"
+    assert "ghost (not configured): error: profile 'ghost' is not configured" in error
+    assert "absence is not proven" in error

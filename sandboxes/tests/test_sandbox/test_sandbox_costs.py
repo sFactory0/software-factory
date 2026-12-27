@@ -387,14 +387,24 @@ class TestProfileCostStatus(unittest.TestCase):
             {"profile": "ghost", "status": "error", "error": "profile 'ghost' is not configured"},
         ])
 
-    def test_no_configured_profile_never_reports_the_environment_client_as_a_default_row(self):
+    def test_no_configured_profile_and_no_environment_client_is_named_not_empty(self):
         patches = _profile_patches(profiles={}) + [
             patch("modal.Client.from_env", side_effect=RuntimeError("no Modal credentials")),
         ]
         res = _costs_with(patches, profile="all")
 
         self.assertEqual(res.costs, {})
-        self.assertEqual(_statuses(res), [])
+        self.assertEqual(_statuses(res), [{"profile": "default", "status": "error", "error": "no Modal credentials"}])
+
+    def test_configured_profiles_that_all_fail_show_no_default_row(self):
+        patches = _profile_patches(
+            profiles={"alpha": {"token_id": "ak-alpha", "token_secret": "as-alpha"}},
+            client_errors={"ak-alpha": "bad token"},
+        ) + [patch("modal.Client.from_env", side_effect=AssertionError("environment read"))]
+        res = _costs_with(patches, profile="all")
+
+        self.assertEqual(res.costs, {})
+        self.assertEqual(_statuses(res), [{"profile": "alpha", "status": "error", "error": "bad token"}])
 
 
 if __name__ == "__main__":

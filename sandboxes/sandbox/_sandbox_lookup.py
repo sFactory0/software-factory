@@ -13,7 +13,6 @@ import modal
 
 from sandbox._profile_listing import _client_or_error
 from sandbox.profiles import (
-    PROFILE_CREDENTIAL_LESS,
     PROFILE_ERROR,
     PROFILE_OK,
     PROFILE_UNKNOWN,
@@ -48,12 +47,18 @@ def _status_label(candidate: _Candidate) -> str:
 
 def _lookup_candidates(named: str | None) -> list[_Candidate]:
     """Profiles to ask, the named one (or else the active one) first. A named profile is asked only with its own
-    credentials; the unnamed default target keeps the environment client it has always had."""
+    credentials. With no configured profile, the environment client is the one unnamed target (ADR 0045, Ambient
+    Cloud Fallback), asked under the active name or "default"; a named lookup never uses it."""
+    configured = load_profiles_config()
+    if named is None and not configured:
+        name = get_active_profile_name() or "default"
+        client, error = _client_or_error(None)
+        return [_Candidate(name, get_profile_status(name).outcome, client, error)]
     preferred = named or get_active_profile_name()
-    clients = get_all_clients()
+    clients = get_all_clients() if configured else {}
     names = [preferred] if preferred else []
     names += [name for name in clients if name != preferred]
-    names += [name for name in load_profiles_config() if name not in clients and name != preferred]
+    names += [name for name in configured if name not in clients and name != preferred]
     candidates = []
     for name in names:
         status = get_profile_status(name).outcome

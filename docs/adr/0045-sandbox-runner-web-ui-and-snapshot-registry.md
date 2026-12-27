@@ -87,12 +87,21 @@ With the default `use_cache=True`:
 - A target Modal Profile without credentials, or an unknown name, gets an uncached `modal.Client.from_env()` client (`:278-280`).
 - Only the environment client for the `__default__` target is cached (`:281-282`).
 
-## Amendment (2026-12-27): named profiles use their own credentials only
+## Amendment (2026-12-27): named profiles use their own credentials; configured profiles do not degrade to the environment
 
-The operator answered #827 question 2 with answer A (recorded in [issue #810](https://github.com/sFactory0/software-factory/issues/810)): a named unknown or credential-less profile raises an explicit error instead of falling back to the environment client. On 2026-12-25 the operator confirmed that no launch or billing path relies on environment-only credentials, which was the answer's precondition. Applying the recorded answer needs no new approval ([ADR 0236](0236-routine-engineering-decisions-belong-to-agents.md) decision 2). The decision text is unchanged.
+This amendment supersedes, in part, two accepted statements:
 
-- `get_client_for_profile` with a profile name other than `all` raises `ProfileConfigError` (`profile '<name>' is not configured` or `has no token credentials`) when the name is unknown or has no credentials. It never calls `modal.Client.from_env()` and caches nothing. This supersedes the 2026-12-26 bullets above that describe an uncached environment client for those names (`:278-280`).
-- The unnamed default target (no name, or `all`) keeps its environment client, cached under `__default__`.
-- `get_all_clients` returns no environment `default` client when no profile's client can be built. Each failed profile is named by its own error. No `default` row appears in profile listings, lookups or cost statuses (#827 question 3: wrong data is not shown).
-- Snapshot capture for a named profile raises the same error. It does not capture through the environment client.
-- Accepted consequence: on a host with no configured profile, `profile=all` and the all-profile sandbox lookup no longer list or check the environment's sandboxes, and billing reports a read error instead of an environment balance. The unnamed default listing still uses the environment client.
+- Line 57 (Ambient Cloud Fallback), for two cases only: a named profile request, and a list of configured profiles in which every profile fails. Neither degrades to the ambient client any more. Line 57 still applies when no profile is configured.
+- The 2026-12-26 amendment's bullets at `:278-280`, which describe an uncached environment client for a named target without credentials or with an unknown name.
+
+Line 67 is unchanged.
+
+**Named profiles (ADR 0236 decision 2).** The operator answered #827 question 2 with answer A, recorded in [issue #810](https://github.com/sFactory0/software-factory/issues/810): a named unknown or credential-less profile raises an explicit error instead of falling back to the environment client. The precondition, that no launch or billing path relies on environment-only credentials, was confirmed on 2026-12-25. Applying a recorded answer needs no new approval.
+
+**Configured profiles that all fail (#827 question 3).** Wrong data must not be shown: when profiles are configured and none can be built, no environment `default` row appears in profile listings, cost statuses or lookups. Each failed profile is named by its own error.
+
+**Unchanged.** An unnamed default target keeps its environment client, cached under `__default__`. With no configured profile, the environment client is the one target and is still listed as `default` by the listing, cost, lookup and snapshot-discovery paths. Line 57 and line 67 keep their text for that case.
+
+- `get_client_for_profile` with a profile name other than `all` raises `ProfileConfigError` (`profile '<name>' is not configured` or `has no token credentials`). It never calls `modal.Client.from_env()` and caches nothing. Both launch routes reach this error: the `profile=` route answers 400 from `_resolve_client`, and the CLI route answers 500 from the launcher.
+- Snapshot capture and billing for a named profile raise or report the same error. Neither captures or reads through the environment client.
+- `get_all_clients` lists `default` only when no profile is configured. Its environment client is then the one target, as before.

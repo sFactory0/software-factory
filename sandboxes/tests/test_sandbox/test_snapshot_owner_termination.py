@@ -263,16 +263,16 @@ class TestCaptureOwnerTermination(unittest.TestCase):
         self.assertEqual(result.profile, "default")
         self.assertEqual(mock_record.call_args.kwargs["profile"], "default")
 
-    def test_incomplete_credentials_served_by_the_environment_do_not_keep_the_profile_name(self, mock_record):
-        # get_all_clients falls back to the environment client under a configured name whose credentials are incomplete.
-        environment = MagicMock(name="environment-client")
+    def test_incomplete_credentials_leave_the_profile_out_so_no_profile_name_is_kept(self, mock_record):
+        # get_all_clients omits a configured name whose credentials are incomplete (it never falls back to the
+        # environment client under that name), so capture goes through the default target and keeps no name.
         self.profile_status.side_effect = lambda name: ProfileStatus(PROFILE_CREDENTIAL_LESS, f"{name} has no token")
         sandbox = _sandbox("im-credential-less")
 
         _, output = self._capture(
             sandbox,
-            (None, environment),
-            {"legacy": environment},
+            (None,),
+            {},
             terminate=True,
             refuse_owner_termination=True,
             echo=True,
