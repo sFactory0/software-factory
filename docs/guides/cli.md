@@ -660,7 +660,7 @@ modal-sandbox agent-session start
 modal-sandbox agent-session end <workflow_id>
 ```
 
-`start` prints JSON with `workflow_id`, `login_url`, `bootstrap_expires_at`, `session_ttl_seconds`, and `workflow_deadline`. Open `login_url` in the shared T3 Code browser. It contains a one-time code valid for two minutes; the dashboard exchanges it for an HttpOnly session cookie and redirects to `/`. The session lasts 30 minutes and renews automatically while a dashboard page is open, but never beyond the workflow deadline. Existing password re-entry checks (for example Credentials Transfer) and operator confirmations still apply.
+`start` prints JSON with `workflow_id`, `login_url`, `bootstrap_expires_at`, `session_ttl_seconds`, and `workflow_deadline`. Open `login_url` in the shared T3 Code browser. It contains a one-time code valid for two minutes; the dashboard exchanges it for an HttpOnly session cookie and redirects to `/`. The session lasts 30 minutes and renews automatically while a dashboard page is open, but never beyond the workflow deadline. Operator confirmations still apply.
 
 `end <workflow_id>` revokes the workflow and all sessions it issued. A workflow whose agent stops without calling `end` still ends at its deadline; expiry is the backstop. `--ttl-seconds` and `--session-ttl-seconds` shorten the bounds, while the host clamps them to eight hours and 30 minutes. `--local` operates the current host's store directly (the default inside the Factory Backend container).
 
@@ -688,7 +688,7 @@ The commands below reserve automatically for their own duration. A session reser
 
 Backups, status, logs, docs deployments, sandbox launches, and a Local Factory database take no reservation.
 
-Not yet guarded: Factory Backend web routes (settings import, Credentials Transfer apply, and host-ingress changes made from the dashboard), `deployment pause`, `resume`, and `refresh-config`. Dashboards do not yet show reservations.
+Not yet guarded: Factory Backend web routes (settings import and host-ingress changes made from the dashboard), `deployment pause`, `resume`, and `refresh-config`. Dashboards do not yet show reservations.
 
 ## Fresh Factory Host order
 

@@ -340,7 +340,7 @@ test("the slow sandbox marker maps to one on-demand section with existing paths 
   assert.ok(section.paths.includes("sandboxes/tests/test_state_backup.py"));
 });
 
-test("moved slow test files are on-demand only and Credentials Transfer stays regular", () => {
+test("moved slow test files are on-demand only while age_passphrase tests stay regular", () => {
   const listed = spawnSync("git", ["ls-files"], {cwd: repoRoot, encoding: "utf8"});
   const files = listed.stdout.split("\n").filter(Boolean);
   const suites = buildTestSuites({repoRoot, files, checks});
@@ -351,10 +351,7 @@ test("moved slow test files are on-demand only and Credentials Transfer stays re
     assert.ok(slow.has(file), `${file} must belong to the slow-sandbox section`);
     assert.equal(regular.has(file), false, `${file} must leave the regular suite`);
   }
-  const transferFiles = files.filter((file) => file.startsWith("sandboxes/tests/test_credentials_transfer/test_") && file.endsWith(".py"));
-  assert.ok(transferFiles.length > 0, "Credentials Transfer test files must exist");
-  for (const file of transferFiles) {
-    assert.ok(regular.has(file), `${file} must stay in the regular suite`);
-    assert.equal(slow.has(file), false, `${file} must not be marked slow_sandbox`);
-  }
+  const ageFile = "sandboxes/tests/test_age_passphrase.py";
+  assert.ok(regular.has(ageFile), `${ageFile} must stay in the regular suite`);
+  assert.equal(slow.has(ageFile), false, `${ageFile} must not be marked slow_sandbox`);
 });

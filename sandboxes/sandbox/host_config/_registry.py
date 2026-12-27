@@ -211,7 +211,7 @@ REGISTRY = validate_registry(Registry((
     # The Factory Test User (ADR 0234): one local-only identity that run-project signs in with, edited under Factory
     # Settings → Workspace → Factory Test User. No launch variable and no environment seed: a sandbox reads it only
     # through GET /api/factory-test-user, with the factory-test-user action (ADR 0130 decision 4). The password is
-    # write-only with no hint, and Credentials Transfer leaves it out.
+    # write-only with no hint.
     Key("factory_test_user_enabled", "Factory Test User enabled", type="boolean", default="false", validate=validators.boolean, section="workspace"),
     Key("factory_test_user_email", "Factory Test User email", type="email", validate=validators.email, section="workspace"),
     Key("factory_test_user_name", "Factory Test User name", type="text", validate=validators.person_name, section="workspace"),

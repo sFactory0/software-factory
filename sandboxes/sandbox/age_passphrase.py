@@ -1,4 +1,4 @@
-"""Passphrase encryption in the age format, shared by the Credentials Transfer and ``modal-sandbox state backup``.
+"""Passphrase encryption in the age format, shared by off-host backups and ``modal-sandbox state backup``.
 
 There is no unencrypted path through this module: ``encrypt`` always asks for a passphrase and always returns an age
 file, which the standard ``age -d`` command opens without the Factory. Every failure is fixed text, because an
@@ -55,7 +55,7 @@ def encrypt(data: bytes, passphrase: str, *, armored: bool = False) -> bytes:
     """``data`` encrypted to ``passphrase`` as an age file; ``armored`` gives the text form safe to paste or upload."""
     check_passphrase(passphrase)
     try:
-        # Imported here so that loading the routes never needs the package; only a transfer does.
+        # Imported here so that loading callers never needs the package; only encryption does.
         import pyrage
 
         return pyrage.passphrase.encrypt(data, passphrase, armored)

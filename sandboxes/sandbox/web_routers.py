@@ -13,7 +13,6 @@ def include_routers(router) -> None:
     from sandbox.commit_status import create_router as create_commit_status_router
     from sandbox.context7_login import router as context7_login_router
     from sandbox.costs import costs_router
-    from sandbox.credentials_transfer import router as credentials_transfer_router
     from sandbox.deployments._api import router as dashboard_deploy_router
     from sandbox.device_signins import create_router as create_device_signins_router
     from sandbox.docker._api import router as docker_launches_router
@@ -137,7 +136,6 @@ def include_routers(router) -> None:
         factory_test_user_router,
         create_host_api_router(),
         settings_transfer_router,
-        credentials_transfer_router,
         scratchpad_router,
         issue_router,
         t3_pairing_router,

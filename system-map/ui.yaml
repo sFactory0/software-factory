@@ -169,13 +169,12 @@ entries:
       - "dashboard/apps/web/lib/dashboard/modal-profile.ts"
       - "dashboard/apps/web/lib/dashboard/settings-transfer.ts"
       - "dashboard/apps/web/lib/dashboard/drive-backup.ts"
-      - "dashboard/apps/web/lib/dashboard/credentials-transfer.ts"
       - "dashboard/apps/web/lib/dashboard/github-connection.ts"
     docs:
       - "dashboard/README.md"
       - "docs/guides/control-plane.md"
-    adrs: ["0130", "0132", "0145", "0172", "0173", "0185", "0211", "0219", "0220", "0235", "0239", "0241"]
-    terms: ["Factory Settings", "Connection", "Modal Profile", "Settings Export", "Credentials Transfer", "GitHub Organization Connection"]
+    adrs: ["0130", "0132", "0145", "0172", "0173", "0185", "0211", "0219", "0220", "0235", "0239", "0241", "0245"]
+    terms: ["Factory Settings", "Connection", "Modal Profile", "Settings Export", "GitHub Organization Connection"]
     related: ["ui-settings-shell-components", "ui-settings-section-components", "ui-settings-connection-components"]
 
   - id: ui-factory-api-routes
@@ -415,7 +414,7 @@ entries:
   - id: ui-settings-connection-components
     name: Factory Settings connection cards
     kind: component-family
-    summary: "Connection cards in Factory Settings for Modal Profiles, the GitHub Organization Connection, Docker, the Factory Host, Cloudflare, Resource Plane, Vercel, Tailscale, OpenCode, Staging Keys and transfers."
+    summary: "Connection cards in Factory Settings for Modal Profiles, the GitHub Organization Connection, Docker, the Factory Host, Cloudflare, Resource Plane, Vercel, Tailscale, OpenCode, Staging Keys, Credential health, and Drive backup and restore."
     code:
       - "dashboard/apps/web/components/settings/modal-profiles-card.tsx"
       - "dashboard/apps/web/components/settings/github-access-card.tsx"
@@ -434,14 +433,13 @@ entries:
       - "dashboard/apps/web/components/settings/connection-fields.tsx"
       - "dashboard/apps/web/components/settings/credential-health-card.tsx"
       - "dashboard/apps/web/lib/dashboard/credential-health.ts"
-      - "dashboard/apps/web/components/settings/credentials-transfer-card.tsx"
       - "dashboard/apps/web/components/settings/drive-backup-card.tsx"
       - "dashboard/apps/web/components/settings/restore-usage-card.tsx"
       - "dashboard/apps/web/components/settings/devices-section.tsx"
     docs:
       - "dashboard/README.md"
-    adrs: ["0111", "0112", "0130", "0131", "0132", "0145", "0156", "0169", "0172", "0173", "0185", "0199", "0200", "0203", "0205", "0210", "0211", "0215", "0219", "0218", "0220", "0221", "0225", "0226", "0227", "0233", "0235", "0239", "0241", "0242", "0244"]
-    terms: ["Connection", "Modal Profile", "Docker Connection", "Factory Host Connection", "Central Config Store", "Cloudflare Tunnel", "Staging Key", "Credentials Transfer", "Vercel Hosting", "Tailscale Connection", "GitHub Organization Connection"]
+    adrs: ["0111", "0112", "0130", "0131", "0132", "0145", "0156", "0169", "0172", "0173", "0185", "0199", "0200", "0203", "0205", "0210", "0211", "0215", "0219", "0218", "0220", "0221", "0225", "0226", "0227", "0233", "0235", "0239", "0241", "0242", "0244", "0245"]
+    terms: ["Connection", "Modal Profile", "Docker Connection", "Factory Host Connection", "Central Config Store", "Cloudflare Tunnel", "Staging Key", "Vercel Hosting", "Tailscale Connection", "GitHub Organization Connection"]
     related: ["ui-factory-settings-page", "ui-t3-connect-components"]
 
   - id: ui-projects-components
