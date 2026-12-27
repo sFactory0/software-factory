@@ -5,7 +5,6 @@ from __future__ import annotations
 import unittest
 
 from pydantic import ValidationError
-from sandbox.agent_config._core import load_default
 
 from sandbox.apps import (
     CreateAppPayload,
@@ -28,9 +27,9 @@ class TestAppModels(unittest.TestCase):
         self.assertTrue(payload.modal)
         self.assertTrue(payload.sops)
         self.assertTrue(payload.no_cloudflare)
-        default = next(row for row in load_default()["models"]["builder"] if row["is_default"])
-        self.assertEqual(payload.provider, default["provider"])
-        self.assertEqual(payload.model, default["model"])
+        # The Builder catalog retired: no spec-catalog provider or model default remains.
+        self.assertIsNone(payload.provider)
+        self.assertIsNone(payload.model)
         self.assertIsNone(payload.thought_level)
 
         with self.assertRaises(ValidationError):

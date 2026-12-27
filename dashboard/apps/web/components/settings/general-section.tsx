@@ -35,9 +35,9 @@ const field =
   "w-full bg-canvas border border-hairline focus:border-primary rounded-lg px-3 py-2.5 sm:py-2 text-base sm:text-sm text-ink focus:outline-none";
 const button =
   "inline-flex items-center justify-center gap-2 px-4 py-2.5 sm:py-2 rounded-lg text-sm font-semibold transition-colors disabled:opacity-50";
-/** One Reset clears every model catalog delta and the interim Builder catalog record; the backend resets `models` as one record. */
+/** One Reset clears every Writing Model catalog delta; the backend resets `models` as one record. */
 const MODEL_RESET_MESSAGE =
-  "Reset the model catalogs to the Built-in Default? This clears every Writing Model override, custom entry and hide, and any Builder catalog customization.";
+  "Reset the Writing Model catalog to the Built-in Default? This clears every Writing Model override, custom entry and hide.";
 
 function ModelAndEffortPair({
   modelIdPrefix,
@@ -260,14 +260,12 @@ export function GeneralSettingsSection() {
     try {
       let effectiveSpec: AgentConfigResponse | null = null;
       if (writingDirty || catalogDirty) {
-        const builderValue = document?.models?.builder ?? config?.document.models?.builder;
         const result = await saveGeneralAgentConfig({
           writingModelChanged: writingDirty,
           catalogChanged: catalogDirty,
           writingModel,
           writingEffort: writingEffort || undefined,
           writingCatalog: catalog,
-          builderCatalog: Array.isArray(builderValue) ? (builderValue as unknown[]) : [],
           writingBaseHash: writingBase,
           options,
           reloadSettings: settings.load,
@@ -453,8 +451,8 @@ export function GeneralSettingsSection() {
             <div>
               <h4 className="text-base font-semibold text-ink">Default Repository</h4>
               <p className="text-xs sm:text-sm text-muted">
-                Preselected in the Launch Sandbox form, the Builder, and new Issue Drafts. Choose
-                another repository there at any time, or clear it here for no preselection.
+                Preselected in the Launch Sandbox form and new Issue Drafts. Choose another repository
+                there at any time, or clear it here for no preselection.
               </p>
             </div>
             <div className="flex flex-col sm:flex-row gap-2">

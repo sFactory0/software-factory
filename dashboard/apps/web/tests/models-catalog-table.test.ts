@@ -4,7 +4,6 @@ import { describe, expect, it, vi } from "vitest";
 import { WritingCatalogTable } from "@/components/settings/writing-catalog-table";
 import { WritingReappearedNotice } from "@/components/settings/writing-reappeared-notice";
 import {
-  builderSectionYaml,
   deriveWritingCatalogRows,
   orderWritingCatalog,
   removeWritingEntry,
@@ -166,27 +165,6 @@ describe("General → Writing Model catalog table actions", () => {
   it("reads only catalog entries from a models.writing value", () => {
     expect(writingCatalogEntries([LOCAL, "bad", null, { label: "no id" }])).toEqual([LOCAL]);
     expect(writingCatalogEntries(undefined)).toEqual([]);
-  });
-});
-
-describe("Models drift notice scope (interim Builder catalog)", () => {
-  it("keeps the Builder half of a models section YAML, without Writing Model entries", () => {
-    // The backend writes models with builder first and writing after (yaml.safe_dump, sort_keys=False).
-    const sectionYaml = [
-      "models:",
-      "  builder:",
-      "  - provider: codex",
-      "    model: gpt-5.4",
-      "    label: Codex · Default",
-      "  writing:",
-      "  - id: codex-luna",
-      "    provider: codex",
-      "",
-    ].join("\n");
-    expect(builderSectionYaml(sectionYaml)).toBe(
-      ["models:", "  builder:", "  - provider: codex", "    model: gpt-5.4", "    label: Codex · Default"].join("\n"),
-    );
-    expect(builderSectionYaml("models:\n  builder: []")).toBe("models:\n  builder: []");
   });
 });
 

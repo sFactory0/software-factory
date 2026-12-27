@@ -44,8 +44,7 @@ def _stored(store) -> AgentConfigRecord:
 
 
 def _save_writing(store, writing: list) -> None:
-    builder = load_default()["models"]["builder"]
-    store.save_agent_config({"models": {"builder": builder, "writing": writing}})
+    store.save_agent_config({"models": {"writing": writing}})
 
 
 def test_merge_applies_overrides_then_additions_then_hides():
@@ -169,8 +168,8 @@ def test_an_unknown_selection_is_refused_but_a_saved_one_survives_a_raw_replace(
 
 
 def _models_save(writing: list) -> dict:
-    """The payload the Orchestration models save sends: a partial save that carries only the models section."""
-    return {"models": {"builder": load_default()["models"]["builder"], "writing": writing}}
+    """The General catalog save sends only the models section and its Writing Model catalog."""
+    return {"models": {"writing": writing}}
 
 
 def test_a_partial_models_save_removing_the_saved_writing_model_falls_back_with_a_notice(tmp_path):
@@ -225,23 +224,18 @@ def test_a_partial_save_still_refuses_an_explicit_unknown_selection(tmp_path):
     assert _stored(store).sections["writing_model"].content == {"selected": "opencode-go-deepseek", "effort": "high"}
 
 
-def test_a_stored_full_catalog_migrates_once_into_a_delta(tmp_path):
+def test_a_stored_full_catalog_migrates_once_into_a_delta_and_drops_builder(tmp_path):
     store = FactoryStateStore(db_path=tmp_path / "factory.db")
-    default = load_default()
-    builder = [{**default["models"]["builder"][0], "label": "Old builder"}, *default["models"]["builder"][1:]]
+    builder = [{"provider": "codex", "model": "old-builder", "label": "Old builder"}]
     full_copy = [
         _entry("antigravity-helium"),
         _entry("claude-haiku", label="Mine"),
         {**_entry("codex-luna"), "id": "custom", "model": "custom-model"},
     ]
+    record = CustomizedSection(content={"builder": builder, "writing": full_copy}, default_hash="old",
+                               saved_at="2026-01-01T00:00:00Z")
     with store._tx() as conn:
-        store._db_put_singleton(conn, "agent_config", AgentConfigRecord(migrated=True, sections={
-            "models": CustomizedSection(
-                content={"builder": builder, "writing": full_copy},
-                default_hash="old",
-                saved_at="2026-01-01T00:00:00Z",
-            ),
-        }))
+        store._db_put_singleton(conn, "agent_config", AgentConfigRecord(migrated=True, sections={"models": record}))
 
     effective, _ = store.get_agent_config()
 
@@ -249,13 +243,13 @@ def test_a_stored_full_catalog_migrates_once_into_a_delta(tmp_path):
     assert [row["id"] for row in effective["models"]["writing"]] == [
         "antigravity-helium", "codex-luna", "claude-haiku", "opencode-go-deepseek", "custom",
     ]
+    assert set(effective["models"]) == {"writing"}
     stored = _stored(store)
     assert stored.entry_deltas_migrated is True
     assert [row.id for row in stored.writing_delta.overrides] == ["claude-haiku"]
     assert [row.id for row in stored.writing_delta.additions] == ["custom"]
     assert stored.writing_delta.hidden == []
-    assert set(stored.sections) == {"models"}
-    assert stored.sections["models"].content == {"builder": builder}
+    assert "models" not in stored.sections
     assert store.get_agent_config()[0]["models"] == effective["models"]
 
 
@@ -281,8 +275,8 @@ def _legacy_copy() -> list:
 
 
 def _legacy_full_copy(store, writing: list, *, marker: bool = False) -> None:
-    """Store models.writing as one full copy, as before the per-entry delta (ADR 0235 decision 4)."""
-    content = {"builder": load_default()["models"]["builder"], "writing": writing}
+    """Store models.writing as one full copy with the retired Builder catalog (ADR 0235 decision 4)."""
+    content = {"builder": [{"provider": "legacy", "model": "old"}], "writing": writing}
     record = AgentConfigRecord(
         migrated=True,
         entry_deltas_migrated=marker,
@@ -416,7 +410,7 @@ def test_the_agent_config_view_exposes_the_reappeared_list(tmp_path, monkeypatch
         "models_reappeared", "writing_base_hash", "writing_shadowed_additions",
     }
     saved = client.put("/api/agent-config", json={"sections": {
-        "models": {"builder": body["document"]["models"]["builder"], "writing": body["document"]["models"]["writing"]},
+        "models": {"writing": body["document"]["models"]["writing"]},
     }, "base_writing_hash": body["writing_base_hash"]})
     assert saved.status_code == 200
     assert saved.json()["models_reappeared"] == []
@@ -442,9 +436,8 @@ def test_a_pinned_override_stays_an_override_across_a_full_save(tmp_path, monkey
 # --- A replace that omits models keeps the stored catalog (#919) -----------------------------------------------------
 
 def _customize_catalog(store) -> None:
-    """An override of claude-haiku, an addition, codex-luna and opencode-go-deepseek hidden, and a Builder label."""
-    builder = load_default()["models"]["builder"]
-    store.save_agent_config({"models": {"builder": [{**builder[0], "label": "Mine"}, *builder[1:]], "writing": _legacy_copy()}})
+    """An override of claude-haiku, an addition, codex-luna and opencode-go-deepseek hidden."""
+    store.save_agent_config({"models": {"writing": _legacy_copy()}})
 
 
 def test_a_replace_that_omits_models_keeps_the_stored_override_addition_and_hides(tmp_path):
@@ -463,15 +456,19 @@ def test_a_replace_that_omits_models_keeps_the_stored_override_addition_and_hide
     assert effective[1]["label"] == "Mine"
 
 
-def test_a_replace_that_omits_models_keeps_the_builder_record_unchanged(tmp_path):
+def test_a_stored_builder_record_is_dropped_on_read_without_restoring_a_models_section(tmp_path):
     store = FactoryStateStore(db_path=tmp_path / "factory.db")
-    _customize_catalog(store)
-    before = _stored(store).sections["models"]
+    section = CustomizedSection(content={"builder": [{"provider": "codex", "model": "old"}]},
+                                default_hash="old", saved_at="2026-01-01T00:00:00Z")
+    record = AgentConfigRecord(migrated=True, entry_deltas_migrated=True, sections={"models": section})
+    with store._tx() as conn:
+        store._db_put_singleton(conn, "agent_config", record)
 
-    store.save_agent_config({"prompts": {"issue_improvement_prompt": "Operator prompt"}}, replace=True)
+    effective, statuses = store.get_agent_config()
 
-    assert _stored(store).sections["models"] == before
-    assert store.get_agent_config()[0]["models"]["builder"][0]["label"] == "Mine"
+    assert effective["models"] == {"writing": load_default()["models"]["writing"]}
+    assert statuses["models"] == {"state": "following", "default_changed": False}
+    assert "models" not in _stored(store).sections
 
 
 def test_a_replace_that_omits_models_keeps_the_reappeared_notice(tmp_path):
@@ -488,9 +485,8 @@ def test_a_replace_that_omits_models_keeps_the_reappeared_notice(tmp_path):
 def test_naming_models_in_a_replace_still_applies_the_catalog(tmp_path):
     store = FactoryStateStore(db_path=tmp_path / "factory.db")
     _customize_catalog(store)
-    models = load_default()["models"]
 
-    store.save_agent_config({"models": {"builder": models["builder"], "writing": _without("codex-luna")}}, replace=True)
+    store.save_agent_config({"models": {"writing": _without("codex-luna")}}, replace=True)
 
     assert store.get_writing_delta() == {"overrides": [], "additions": [], "hidden": ["codex-luna"]}
-    assert store.get_agent_config()[0]["models"]["builder"] == models["builder"]
+    assert store.get_agent_config()[0]["models"] == {"writing": _without("codex-luna")}

@@ -53,6 +53,7 @@ def test_builtin_default_characterizes_every_migrated_source():
     }
     assert all(entry["model"] != "gemini-3.8-flash" for entry in default["t3"]["models"])
     assert default["writing_model"] == {"selected": "antigravity-helium", "effort": "low"}
+    assert set(default["models"]) == {"writing"}
     assert [entry["id"] for entry in default["models"]["writing"]] == [
         "antigravity-helium", "codex-luna", "claude-haiku", "opencode-go-deepseek",
     ]
@@ -62,11 +63,6 @@ def test_builtin_default_characterizes_every_migrated_source():
     assert efforts_by_id["claude-haiku"]["efforts"] == ["low", "medium", "high", "xhigh", "max", "ultrathink"]
     assert efforts_by_id["opencode-go-deepseek"]["efforts"] == ["low", "high", "max"]
     assert efforts_by_id["opencode-go-deepseek"]["default_effort"] == "high"
-    assert len(default["models"]["builder"]) == 5
-    assert all(entry["model"] != "gemini-3.8-flash" for entry in default["models"]["builder"])
-    assert [(entry["provider"], entry["model"]) for entry in default["models"]["builder"][2:]] == [
-        ("opencode", "default"), ("codex", "gpt-5.4"), ("claudeAgent", "claude-opus-5-5")
-    ]
     assert default["prompts"] == {"issue_improvement_prompt": DEFAULT_ISSUE_IMPROVEMENT_PROMPT}
     assert "exa" not in default["opencode"]["settings"]["mcp"]
     assert default["opencode"]["settings"]["mcp"]["context7"]["headers"]["CONTEXT7_API_KEY"] == "{env:CONTEXT7_API_KEY}"

@@ -27,7 +27,6 @@ function backend(overrides: Record<string, () => Response | Promise<Response>> =
     const key = Object.keys(overrides).find((prefix) => url.startsWith(prefix));
     if (key) return overrides[key]();
     if (url === "/api/profiles") return Response.json([{ name: "alpha", active: true }, { name: "beta", active: false }]);
-    if (url === "/api/models") return Response.json([]);
     if (url === "/api/host-config") return Response.json({ settings: [], credentials: [] });
     if (url === "/api/modal-apps") return Response.json({ groups: [] });
     if (url === "/api/settings") return Response.json({ writing_model: "m", default_repository: "sFactory0/software-factory", org: "sFactory0", updated_at: null, options: [] });
@@ -55,7 +54,7 @@ describe("first load", () => {
     stop();
   });
 
-  it("loads the model catalog, then waits for settings before it loads Inventory", async () => {
+  it("waits for Factory Settings before it loads Inventory", async () => {
     const settings = deferred<Response>();
     const calls = backend({ "/api/settings": () => settings.promise });
     const dashboard = createDashboard({ path: "/", browser: fakeBrowser().browser });
@@ -63,7 +62,7 @@ describe("first load", () => {
 
     await vi.waitFor(() => expect(calls).toContain("/api/scratchpad/notes"));
     await new Promise((resolve) => setTimeout(resolve, 20));
-    expect(calls).toContain("/api/models");
+    expect(calls).not.toContain("/api/models");
     expect(inventoryCalls(calls)).toEqual([]);
 
     settings.resolve(Response.json({ writing_model: "m", default_repository: "sFactory0/software-factory", org: "sFactory0", updated_at: null, options: [] }));
