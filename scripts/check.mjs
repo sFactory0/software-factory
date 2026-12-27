@@ -195,6 +195,7 @@ async function main(argv) {
   const onDemandCount = selected.length - regularCount;
   const jobs = options.jobs ?? Math.min(4, os.availableParallelism());
   out(`Developer checks (${mode}): ${selected.length} selected, ${regularCount} regular, ${onDemandCount} on-demand, up to ${jobs} at once. Logs: .cache/checks/`);
+  const load = {oneMinute: os.loadavg()[0], cpus: os.availableParallelism()};
   const results = await runChecks({
     checks: selected,
     mode,
@@ -211,7 +212,7 @@ async function main(argv) {
   out("Summary");
   for (const result of results) out(formatResult(result));
   out("");
-  for (const line of [...tierSummary(results, "regular"), ...tierSummary(results, "ondemand")]) out(line);
+  for (const line of [...tierSummary(results, "regular", load), ...tierSummary(results, "ondemand")]) out(line);
   out("");
   out(`Verdict: ${verdict} (${counts.passed} passed, ${counts.failed} failed, ${counts.incomplete} incomplete, ${counts.covered} covered)`);
   return exitCode;
