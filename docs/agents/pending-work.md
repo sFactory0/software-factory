@@ -298,7 +298,7 @@ Work items **conflict** when their requested outcomes cannot both hold, one dupl
 
 **When and how:**
 
-- Both backlog skills check after selection and before recording answers or implementing. `complete-pending-work` checks each claim round's newly claimed items before classifying or implementing that round.
+- Both backlog skills check after selection and before recording answers or implementing. `complete-pending-work` checks each claim round's newly claimed items after selection and before recording answers or implementing that round.
 - One read-only subagent compares titles and bodies, reading linked records and code only to confirm a suspected conflict.
 - Every run and every `complete-pending-work` claim round checks again; no "already checked" marker is kept.
 
