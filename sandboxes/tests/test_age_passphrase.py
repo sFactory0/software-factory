@@ -2,7 +2,7 @@
 
 import pytest
 
-from ct_support import AGE_AVAILABLE, age_decrypt
+from age_support import AGE_AVAILABLE, age_decrypt
 from sandbox import age_passphrase as age
 
 PASSPHRASE = "correct horse battery staple"

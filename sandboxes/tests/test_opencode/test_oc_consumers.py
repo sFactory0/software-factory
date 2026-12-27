@@ -1,15 +1,12 @@
-"""Consumers of the OpenCode Shared Sign-in: the gates, the Writing Model's shared lease, the transfer, and the launch."""
+"""Consumers of the OpenCode Shared Sign-in: the gates, the Writing Model's shared lease, and the launch."""
 
 from types import SimpleNamespace
 
 import pytest
 
-from opencode_support import KEY, OTHER, stored_key
+from opencode_support import KEY, OTHER
 from sandbox._launcher_secrets import build_sandbox_secrets, provider_env_from_leases
-from sandbox.opencode import (
-    KeyRefused, KeyRejected, SignInUnavailable, is_available, read_key, save_key, shared_key,
-    stored_key as carried_key,
-)
+from sandbox.opencode import SignInUnavailable, is_available, read_key, shared_key
 from sandbox.opencode._consumers import RUN_TTL_SECONDS
 from sandbox.sign_ins import ProviderLeases, SignIns
 
@@ -134,34 +131,6 @@ def test_read_key_returns_the_key_then_none_without_leaving_a_lease(signs, card)
     assert labels(signs, card) == []
     signs.mark_sign_in_required(card)
     assert read_key(signs, consumer_label="Testing run claim") is None
-
-
-def test_a_transfer_carries_the_usable_key_and_nothing_when_none_is_usable(signs, card):
-    assert carried_key(signs) == KEY
-    signs.mark_sign_in_required(card)
-    assert carried_key(signs) is None
-
-
-def test_saving_a_key_adds_the_first_then_replaces_it_on_the_same_card(signs, usage):
-    assert save_key(signs, KEY, fetch=usage) == "added"
-    [card] = signs.accounts("opencode")
-    assert save_key(signs, OTHER, fetch=usage) == "replaced"
-    assert [c["id"] for c in signs.accounts("opencode")] == [card["id"]]
-    assert stored_key(signs, card["sign_ins"][0]["id"]) == OTHER
-
-
-def test_a_key_that_opencode_refuses_creates_no_card(signs, usage):
-    usage.outcome = KeyRejected("rejected")
-    with pytest.raises(KeyRefused):
-        save_key(signs, KEY, fetch=usage)
-    assert signs.accounts("opencode") == []
-
-
-def test_a_removing_card_is_not_chosen_for_a_saved_key(signs, card, usage):
-    signs.lease("opencode", consumer_kind="modal_sandbox", consumer_label="Sandbox", ttl_seconds=600)
-    signs.remove_account(signs.accounts("opencode")[0]["id"])
-    assert save_key(signs, OTHER, fetch=usage) == "added"
-    assert [c["removal_pending"] for c in signs.accounts("opencode")] == [True, False]
 
 
 def test_a_use_that_outlives_its_shared_lease_still_completes(tmp_path):

@@ -9,12 +9,12 @@ entries:
     docs: [docs/guides/control-plane.md, docs/guides/local-factory.md, docs/reference/environment.md, dashboard/README.md, resource-plane/README.md]
     adrs: ["0046", "0060", "0103", "0107", "0111", "0112", "0131", "0156", "0169", "0185", "0199", "0200", "0203", "0209", "0211", "0213", "0215", "0218", "0220", "0221", "0225", "0226", "0233", "0241", "0242", "0244", "0246", "0247", "0248"]
     terms: [Factory Dashboard, Resources Dashboard, Factory Backend]
-    related: [auth-agent-session, auth-host-direct-transfer-grant, auth-sandbox-environment-record-credential, auth-credentials-transfer]
+    related: [auth-agent-session, auth-host-direct-transfer-grant, auth-sandbox-environment-record-credential]
 
   - id: auth-agent-session
     name: "Agent Session"
     kind: scoped-credential
-    summary: "A 30-minute, revocable dashboard credential issued through the Factory Host SSH connection for an authorized factory-repository agent workflow, with a one-time login code, automatic renewal capped at the workflow deadline (at most eight hours), normal dashboard permissions, and unchanged password re-entry and operator-confirmation checks."
+    summary: "A 30-minute, revocable dashboard credential issued through the Factory Host SSH connection for an authorized factory-repository agent workflow, with a one-time login code, automatic renewal capped at the workflow deadline (at most eight hours), normal dashboard permissions, and unchanged operator-confirmation checks."
     code: ["sandboxes/sandbox/agent_sessions/", "sandboxes/sandbox/_auth.py", "dashboard/apps/web/lib/agent-session.ts", "dashboard/apps/web/lib/control-plane.ts", "dashboard/apps/web/app/api/agent-session/login/route.ts"]
     docs: ["docs/guides/cli.md", "docs/guides/ai-tooling.md", "docs/guides/control-plane.md", "docs/adr/0232-agent-sessions-for-autonomous-factory-dashboard-testing.md"]
     adrs: ["0111", "0112", "0131", "0156", "0169", "0185", "0199", "0200", "0203", "0208", "0211", "0215", "0216", "0218", "0219", "0220", "0221", "0225", "0226", "0232", "0233", "0241", "0242", "0244", "0246", "0247", "0248"]
@@ -58,9 +58,9 @@ entries:
     summary: "The global bearer credential that authorizes Resource Plane MCP and stdio administration, checked by the Resource Plane web app and kept on the Factory Host as a Connection."
     code: [resource-plane/apps/web/services/admin-token.ts, resource-plane/apps/web/lib/auth-middleware.ts, resource-plane/apps/web/routes/mcp.ts, resource-plane/apps/web/mcp/stdio.ts, resource-plane/apps/web/app/mcp/route.ts, resource-plane/apps/web/app/api/mcp/route.ts]
     docs: [resource-plane/README.md, resource-plane/docs/adr/0008-global-admin-token-for-mcp.md, docs/reference/environment.md]
-    adrs: ["0130", "0132", "0145", "0172", "0173", "0185", "0194", "0208", "0211", "0216", "0219", "0220", "0226", "0235", "0239", "0241", "0246", "0247", "0248"]
+    adrs: ["0130", "0132", "0145", "0172", "0173", "0185", "0194", "0208", "0211", "0216", "0219", "0220", "0226", "0235", "0239", "0241", "0245", "0246", "0247", "0248"]
     terms: [Admin Token, Connection, Resource Plane]
-    related: [auth-credentials-transfer, auth-dashboard-login]
+    related: [auth-dashboard-login]
 
   - id: auth-factory-host-ssh-key
     name: "Factory Host SSH key and Pinned Host Key"
@@ -263,15 +263,6 @@ entries:
     terms: [Staging Key, Staging Credentials, Factory Host]
     related: [auth-sops-age-key-injection]
 
-  - id: auth-credentials-transfer
-    name: "Credentials Transfer"
-    kind: secret-injection
-    summary: "The passphrase-encrypted age file that moves Connections and host-held Sign-ins, which needs the dashboard login typed again and a passphrase for each direction."
-    code: [sandboxes/sandbox/credentials_transfer/, sandboxes/sandbox/age_passphrase.py]
-    docs: [docs/guides/control-plane.md, docs/reference/environment.md]
-    adrs: ["0132", "0185", "0211", "0220", "0235", "0239", "0247", "0248"]
-    terms: [Credentials Transfer, Connection, Settings Export]
-    related: [auth-dashboard-login, auth-resource-plane-admin-token]
   - id: auth-google-drive-backup-connection
     name: Google Drive backup connection
     kind: oauth-flow

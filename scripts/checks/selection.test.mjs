@@ -493,7 +493,7 @@ test("a system-map edit is docs-owned and narrows to the System Map contract and
   }
 });
 
-test("the slow sandbox marker leaves the regular suite while Credentials Transfer stays regular", () => {
+test("the slow sandbox marker leaves the regular suite while age_passphrase stays regular", () => {
   const checks = developerChecks(repoRoot);
   const moved = selectAffected(checks, ["sandboxes/tests/test_drive_backup/test_service.py"], {repoRoot});
   assert.deepEqual(moved.details.get("sandboxes:slow-sandbox").tests, ["sandboxes/tests/test_drive_backup/test_service.py"]);
@@ -501,10 +501,10 @@ test("the slow sandbox marker leaves the regular suite while Credentials Transfe
   assert.equal(movedRegular.full, false);
   assert.ok(!movedRegular.tests.includes("sandboxes/tests/test_drive_backup/test_service.py"), "a marked file must not run in the regular suite");
   assert.deepEqual(moved.widened, []);
-  const transfer = selectAffected(checks, ["sandboxes/tests/test_credentials_transfer/test_ct_age.py"], {repoRoot});
-  assert.ok(transfer.details.get("sandboxes:pytest").tests.includes("sandboxes/tests/test_credentials_transfer/test_ct_age.py"));
-  assert.equal(transfer.details.has("sandboxes:slow-sandbox"), false);
-  assert.deepEqual(transfer.widened, []);
+  const age = selectAffected(checks, ["sandboxes/tests/test_age_passphrase.py"], {repoRoot});
+  assert.ok(age.details.get("sandboxes:pytest").tests.includes("sandboxes/tests/test_age_passphrase.py"));
+  assert.equal(age.details.has("sandboxes:slow-sandbox"), false);
+  assert.deepEqual(age.widened, []);
 });
 
 test("production directory literals do not fan out, while test/support files still name directories", () => {
@@ -601,7 +601,7 @@ test("the real setup selection preserves genuine image/startup tests without sha
   }
   for (const test of [
     "sandboxes/tests/test_billing.py",
-    "sandboxes/tests/test_credentials_transfer/test_ct_age.py",
+    "sandboxes/tests/test_age_passphrase.py",
     "sandboxes/tests/test_apps/test_models.py",
     "sandboxes/tests/test_host_config/test_hc_launch.py",
   ]) {
@@ -645,7 +645,7 @@ test("the six-file PR #604 change keeps startup and image coverage with no widen
     assert.ok(selected.includes(test), `${test} must stay selected`);
   }
   assert.ok(!regular.tests.includes("sandboxes/tests/test_billing.py"));
-  assert.ok(!regular.tests.includes("sandboxes/tests/test_credentials_transfer/test_ct_age.py"));
+  assert.ok(!regular.tests.includes("sandboxes/tests/test_age_passphrase.py"));
   const whole = [...plan.details].filter(([, detail]) => detail.full).map(([id]) => id);
   assert.deepEqual(whole, ["docs:build"], "only the docs build runs whole for the ADR change");
 });

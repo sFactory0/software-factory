@@ -379,7 +379,7 @@ export const SETTINGS_SECTIONS: readonly SettingsSectionMeta[] = [
     id: "backup-transfer",
     group: "data",
     label: "Backup & Transfer",
-    description: "Protect T3 usage in Google Drive, or move your configuration or encrypted credentials to another Factory Dashboard.",
+    description: "Protect T3 usage in Google Drive, or move your configuration to another Factory Dashboard.",
     entries: [
       {
         id: "settings-drive-backup",
@@ -404,12 +404,6 @@ export const SETTINGS_SECTIONS: readonly SettingsSectionMeta[] = [
         label: "Import settings",
         description: "Preview and apply sections from a Settings Export file.",
         keywords: ["import", "restore", "preview", "json"],
-      },
-      {
-        id: "settings-credentials-transfer",
-        label: "Credentials Transfer",
-        description: "Passphrase-encrypted archive of Connections, Antigravity Sign-ins, and OpenCode Sign-in.",
-        keywords: ["credentials", "transfer", "age", "passphrase", "encrypted"],
       },
     ],
   },
@@ -470,7 +464,6 @@ const HASH_TO_SECTION: Record<string, SettingsSectionId> = {
   "settings-drive-restore": "backup-transfer",
   "settings-export": "backup-transfer",
   "settings-import": "backup-transfer",
-  "settings-credentials-transfer": "backup-transfer",
 };
 
 export function settingsSectionMeta(id: SettingsSectionId): SettingsSectionMeta {

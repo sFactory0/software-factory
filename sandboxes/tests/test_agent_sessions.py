@@ -128,9 +128,7 @@ def client(tmp_path, monkeypatch):
         yield operator, sessions, clock
 
 
-def test_agent_session_reaches_normal_routes_but_not_password_reauth(client):
-    from sandbox.credentials_transfer import LOGIN_GATE
-
+def test_agent_session_reaches_normal_routes_until_revoked(client):
     operator, sessions, _ = client
     started = sessions.start()
     exchanged = operator.post("/api/agent-session/exchange", json={"code": started.code})
@@ -147,14 +145,6 @@ def test_agent_session_reaches_normal_routes_but_not_password_reauth(client):
     assert operator.get("/api/version", headers=headers).status_code == 200
     refreshed = operator.post("/api/agent-session/refresh", headers=headers)
     assert refreshed.status_code == 200 and refreshed.headers["cache-control"] == "no-store"
-
-    reauth = operator.post(
-        "/api/credentials-transfer/export",
-        headers=headers,
-        json={"login_password": "wrong", "passphrase": "a long enough passphrase"},
-    )
-    assert reauth.status_code == 403
-    LOGIN_GATE.reset()
     assert operator.get("/api/version", headers={"X-Agent-Session": "not-a-session"}).status_code == 401
 
     sessions.end(started.workflow_id)

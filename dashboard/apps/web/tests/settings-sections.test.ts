@@ -134,6 +134,7 @@ describe("Factory Settings section registry, routing, and search", () => {
     expect(resolveSettingsSection(null, "#settings-orchestration-schema-opencode")).toBe("opencode");
     expect(resolveSettingsSection(null, "#settings-orchestration-schema-t3")).toBe("orchestration");
     expect(resolveSettingsSection(null, "#settings-orchestration-apply")).toBe("general");
+    expect(resolveSectionFromHash("#settings-credentials-transfer")).toBeNull();
     expect(resolveSectionFromHash("#unrecognized")).toBeNull();
     expect(settingsSectionHref("prompts", "settings-issue-improvement")).toBe(
       "/settings?section=prompts#settings-issue-improvement",
@@ -184,6 +185,8 @@ describe("Factory Settings section registry, routing, and search", () => {
 
     // Model Fallback is retired (ADR 0239): no section, entry or Orchestration tab still answers to its name.
     expect(filterSettingsSections("fallback")).toEqual([]);
+    // Credentials Transfer is retired (ADR 0245): no section, entry or hash still answers to it.
+    expect(filterSettingsSections("credentials transfer")).toEqual([]);
 
     const modalApps = filterSettingsSections("modal apps");
     expect(modalApps.map((r) => r.section.id)).toEqual(["connections"]);
@@ -423,14 +426,18 @@ describe("Host Defaults section", () => {
     expect(html).toContain("Try again");
   });
 
-  it("keeps Provider Sign-ins in their own Settings section and encrypted Credentials Transfer on Backup & Transfer", () => {
+  it("keeps Provider Sign-ins in their own Settings section and no Credentials Transfer on Backup & Transfer", () => {
     const connectionsHtml = render(freshHost(), { section: "connections" });
     expect(connectionsHtml).toContain('href="/settings?section=providers"');
     const providersHtml = render(freshHost(), { section: "providers" });
     expect(providersHtml).toContain('id="settings-providers"');
     expect(providersHtml).toContain(">Codex accounts</h2>");
     const backupHtml = render(freshHost(), { section: "backup-transfer" });
-    expect(backupHtml).toMatch(/id="settings-backup-transfer"[\s\S]*Re-enter dashboard password/);
+    expect(backupHtml).toContain('id="settings-backup-transfer"');
+    expect(backupHtml).toContain('id="settings-export"');
+    expect(backupHtml).not.toContain('id="settings-credentials-transfer"');
+    expect(backupHtml).not.toContain("Credentials Transfer");
+    expect(backupHtml).not.toContain("Re-enter dashboard password");
   });
 
   it("manages OpenCode, Exa, and Context7 under Connections", () => {
@@ -501,6 +508,7 @@ describe("Factory Settings search: deep links and index completeness", () => {
       ["quota-refresher", null],
     ]);
     expect(searchSettings("integrations")[0]).toMatchObject({ href: "/settings?section=connections" });
+    expect(searchSettings("credentials transfer")).toEqual([]);
     expect(searchSettings("   ")).toEqual([]);
   });
 

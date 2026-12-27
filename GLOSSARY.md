@@ -73,7 +73,7 @@ The **Factory Settings → Integrations** section for managing each Provider's P
 _Avoid_: Profiles page, provider accounts page
 
 **Factory Settings**:
-The area of the Factory Dashboard, shared by all operators, for the Orchestration Spec (which holds the Writing Model and the Issue Improvement Prompt), Default Repository, host defaults (such as git identity, timezone, and the sandbox SSH public key), Connections, Devices, Providers, Quota Refresher settings (the Ping Settings, Ping Interval, and No-ping Period), the Google Drive usage backup and restore, and the Settings Export and Credentials Transfer.
+The area of the Factory Dashboard, shared by all operators, for the Orchestration Spec (which holds the Writing Model and the Issue Improvement Prompt), Default Repository, host defaults (such as git identity, timezone, and the sandbox SSH public key), Connections, Devices, Providers, Quota Refresher settings (the Ping Settings, Ping Interval, and No-ping Period), the Google Drive usage backup and restore, and the Settings Export.
 
 **Modal Sandbox CLI**:
 The factory's command-line interface for provisioning and managing Development Sandboxes.
@@ -196,7 +196,7 @@ A short-lived HMAC token bound to one method and one allowlisted bulk route (bac
 _Avoid_: API key, host credential, signed URL (when a header is used)
 
 **Agent Session**:
-A short-lived, revocable browser session issued for a factory-repository agent's authorized dashboard testing. A one-time login code from `modal-sandbox agent-session start` exchanges for an HttpOnly cookie; the session lasts 30 minutes, renews automatically only until its Agent Workflow deadline (at most eight hours), and is revoked by `modal-sandbox agent-session end`. It carries normal dashboard permissions while existing password re-entry checks and operator confirmations remain in force (ADR 0232).
+A short-lived, revocable browser session issued for a factory-repository agent's authorized dashboard testing. A one-time login code from `modal-sandbox agent-session start` exchanges for an HttpOnly cookie; the session lasts 30 minutes, renews automatically only until its Agent Workflow deadline (at most eight hours), and is revoked by `modal-sandbox agent-session end`. It carries normal dashboard permissions while operator confirmations remain in force (ADR 0232).
 _Avoid_: Dashboard password, Basic Auth session, sandbox credential
 
 **Agent Workflow**:
@@ -631,10 +631,6 @@ _Avoid_: Docker token, Docker profile
 **Settings Export**:
 A portable file of an operator's Factory Settings that another Factory Dashboard can import. It never contains a Connection or a Sign-in, so it is safe to share.
 _Avoid_: Backup, config dump
-
-**Credentials Transfer**:
-A separate, passphrase-encrypted file that moves Connections and the Antigravity and OpenCode Sign-ins from one Factory Dashboard to another. Codex and Claude Sign-ins are not part of it, and the host-specific Factory Host connection is never transferred.
-_Avoid_: Credentials export, secrets backup
 
 **Central Config Store**:
 The private GitHub `config` repository. It keeps the Host Ingress Proxy backup and the pre-migration archive. Raw Notes and the Pinned Host Key moved to the Factory Config Store (ADR 0211), and repository environment records live on the Factory Host.

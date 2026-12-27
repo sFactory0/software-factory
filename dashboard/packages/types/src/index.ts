@@ -26,7 +26,5 @@ export * from "./credential-health";
 export * from "./usage";
 export * from "./factory-database";
 
-export * from "./credentials-transfer";
-
 export * from "./vercel";
 export * from "./timezones";
