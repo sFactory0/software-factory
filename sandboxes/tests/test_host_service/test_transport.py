@@ -144,6 +144,23 @@ def test_release_activation_and_systemd_commands():
         host.enable_service("bad; rm -rf /")
 
 
+def test_stop_service_propagates_failure_when_unit_remains_active():
+    runner = Runner([(1, "", "stop denied"), (0, "", "")])
+    host = _host(runner)
+    with pytest.raises(HostServiceError, match="stop denied"):
+        host.stop_service("factory-backend-live.service")
+    assert runner.calls[0][0][-1] == "systemctl disable --now -- factory-backend-live.service"
+    assert runner.calls[1][0][-1] == "systemctl is-active --quiet -- factory-backend-live.service"
+
+
+@pytest.mark.parametrize("inactive_code", [1, 3, 4])
+def test_stop_service_tolerates_absent_or_inactive_unit(inactive_code):
+    runner = Runner([(1, "", "Unit not loaded"), (inactive_code, "", "")])
+    _host(runner).stop_service("factory-backend-live.service")
+    assert len(runner.calls) == 2
+    assert runner.calls[1][0][-1] == "systemctl is-active --quiet -- factory-backend-live.service"
+
+
 def test_remove_tree_refuses_root_and_quotes_paths():
     runner = Runner()
     host = _host(runner)

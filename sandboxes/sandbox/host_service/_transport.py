@@ -214,10 +214,22 @@ class SshHost:
     def stop_service(self, unit_name: str) -> None:
         if not _UNIT_RE.fullmatch(unit_name):
             raise HostServiceError(f"Invalid host-service unit name: {unit_name!r}")
-        self._must_run(
-            f"systemctl disable --now -- {shlex.quote(unit_name)} >/dev/null 2>&1 || true",
+        quoted = shlex.quote(unit_name)
+        code, stdout, stderr = self._run(
+            f"systemctl disable --now -- {quoted}",
             action=f"Stop {unit_name}",
         )
+        if code == 0:
+            return
+        active_code, _, _ = self._run(
+            f"systemctl is-active --quiet -- {quoted}",
+            action=f"Check {unit_name} after failed stop",
+        )
+        if active_code == 0:
+            detail = (stderr or stdout).strip()[-400:]
+            raise HostServiceError(
+                f"Stop {unit_name} failed (exit {code}) while the unit remained active. {detail}".rstrip()
+            )
 
     def install_environment(self, release_dir: str) -> None:
         release = _safe_absolute(release_dir, label="host-service release directory")

@@ -67,6 +67,64 @@ def test_lock_agreement_checks_specifiers_and_requires_pyproject(tmp_path):
     assert "Unverifiable pyproject specifier" in (lock_agreement_problem(lock, malformed) or "")
 
 
+def _agreement_problem(tmp_path, pin: str, requirement: str) -> str | None:
+    lock = tmp_path / "synthetic.lock"
+    lock.write_text(f"modal=={pin} --hash=sha256:{'a' * 64}\n", encoding="utf-8")
+    pyproject = tmp_path / "synthetic-pyproject.toml"
+    pyproject.write_text(
+        f'[project]\nname = "x"\ndependencies = ["modal{requirement}"]\n', encoding="utf-8"
+    )
+    return lock_agreement_problem(lock, pyproject)
+
+
+@pytest.mark.parametrize(
+    ("pin", "requirement"),
+    [
+        ("1!1.2", "==1.2.*"),
+        ("1!1.0", "~=1.0"),
+        ("1.0.post1", ">1.0"),
+        ("1.0a1.dev1", ">=1.0a1"),
+        ("1.0.post1.dev1", ">=1.0.post1"),
+        ("1.0rc1.post1", "==1.0rc1"),
+        ("1.0.post1.dev1", "<1.0.post1"),
+        ("0!2.0", "~=1!1.0"),
+        ("1.0+abc", "==1.0+abd"),
+    ],
+)
+def test_lock_agreement_refuses_incompatible_pep440_pins(tmp_path, pin, requirement):
+    problem = _agreement_problem(tmp_path, pin, requirement)
+    assert problem is not None
+    assert "does not satisfy pyproject requirement" in problem
+    assert "modal" in problem
+
+
+@pytest.mark.parametrize(
+    ("pin", "requirement"),
+    [
+        ("1!1.2", "!=1.2.*"),
+        ("1!1.5", "~=1!1.0"),
+        ("1.0a2", ">1.0a1"),
+        ("1.0", ">1.0a1"),
+        ("1.0.post2", ">1.0.post1"),
+        ("1.0.dev2", ">1.0.dev1"),
+        ("1.0a1.dev1", "<1.0a1"),
+        ("1.0.post0", "<1.0.post1"),
+        ("1.0a1.dev1", "==1.0a1.dev1"),
+        ("1.0+local", "==1.0"),
+        ("1.0+abc", "==1.0+abc"),
+        ("1.2", "==1.2.0.*"),
+    ],
+)
+def test_lock_agreement_accepts_satisfied_pep440_pins(tmp_path, pin, requirement):
+    assert _agreement_problem(tmp_path, pin, requirement) is None
+
+
+def test_lock_agreement_refuses_unsupported_specifier_forms(tmp_path):
+    for requirement in ("~=1", "~=1.0+abc", ">1.0+abc", "==1.2a1.*", "==1.2.*+abc"):
+        problem = _agreement_problem(tmp_path, "1.0", requirement)
+        assert problem is not None and "Unverifiable pyproject specifier" in problem
+
+
 def test_host_lock_validation_refuses_unpinned_or_unhashed_requirements():
     with pytest.raises(HostLockError, match="exact == pin"):
         parse_lock_text("modal>=1.6.4\n")

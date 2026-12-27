@@ -94,7 +94,7 @@ def run_host_operation(
     runner: Callable[..., subprocess.CompletedProcess] = subprocess.run,
     environ: Mapping[str, str] | None = None,
 ) -> dict[str, Any]:
-    """Run one operation locally on the Factory Host or inside its Factory Backend through strict SSH."""
+    """Run one operation locally on the Factory Host or in the installed host-service release through strict SSH (ADR 0248)."""
     if _local_mode(environ):
         return (local_fn or (lambda body: _local_execute(operation, body)))(dict(payload))
     from sandbox.host_key import HostKeyError
