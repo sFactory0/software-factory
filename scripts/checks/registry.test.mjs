@@ -98,6 +98,7 @@ test("explicit dependencies name existing tests and exact existing file paths", 
   for (const [test, dependency] of [
     ["sandboxes/tests/test_sandbox/test_t3_startup.py", "sandboxes/scripts/setup.sh"],
     ["sandboxes/tests/test_sandbox/test_claude_runtime.py", "sandboxes/shared/startup.sh"],
+    ["sandboxes/tests/test_sandbox/test_startup_git_identity.py", "sandboxes/shared/startup.sh"],
     ["sandboxes/tests/test_openshell/test_image.py", "sandboxes/shared/image/manifest.yaml"],
     ["sandboxes/tests/test_openshell/test_image.py", "sandboxes/shared/openshell-startup.sh"],
   ]) {
