@@ -104,8 +104,6 @@ def test_the_header_documents_the_one_line_run_with_the_local_database_and_its_d
 
 
 def test_the_overlay_is_the_factorys_own_and_not_in_the_web_payload():
-    registry = json.loads((REPO / "app-template" / "features.json").read_text(encoding="utf-8"))["features"]
-    assert HOST_OVERLAY_NAME not in registry["web"]["payload"]
     assert not (WEB / "payload" / HOST_OVERLAY_NAME).exists()
     assert not list((REPO / "app-template").rglob(HOST_OVERLAY_NAME)), "no project and no template carries the overlay"
     # It holds no secret: its variables name the selected image and container, and the certificate path is not a credential.

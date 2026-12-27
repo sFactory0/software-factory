@@ -12,7 +12,8 @@ export interface ReappearedWritingEntry {
 /**
  * Names the built-in Writing Models the one-time merge brought back. They are now in the Built-in
  * Default. The merge cannot tell an old removal from a stale copy, so the notice never calls them
- * hidden: the operator decides by hiding them again. It clears when the Models section is saved or reset.
+ * hidden: the operator decides by hiding them again. It clears when the General Writing Model
+ * catalog is saved or reset.
  */
 export function WritingReappearedNotice({
   entries,
@@ -32,8 +33,8 @@ export function WritingReappearedNotice({
         <h5 className="text-sm font-semibold text-ink">Now in the Built-in Default</h5>
         <p className="text-xs text-muted">
           The one-time catalog merge brought these back. It cannot tell an old removal from a stale copy, so hide
-          any you removed on purpose in Orchestration → Models. This notice clears when you save or reset that
-          section.
+          any you removed on purpose in General → Writing Model. This notice clears when you save or reset that
+          catalog.
         </p>
       </div>
       <ul className="space-y-1.5">

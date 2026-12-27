@@ -3,7 +3,7 @@
 The Preview Factory dashboard is served at the Vercel alias ``PREVIEW_DASHBOARD_HOST``
 (Hobby cannot attach a custom subdomain, #765). A Preview release uploads with
 ``vercel deploy --environment=preview`` (``_source.py``); this module then aliases that
-deployment to the alias. The outcome is a plain record so a checkpoint can keep it.
+deployment to the alias. The outcome is a plain record the Preview release can verify.
 """
 
 from __future__ import annotations
@@ -34,7 +34,7 @@ class AliasResult:
     detail: str | None = None
 
     def as_record(self) -> dict[str, str | None]:
-        """The JSON-ready form a checkpoint stores."""
+        """The JSON-ready form the Preview release reports."""
         return {"alias": self.alias, "deployment": self.deployment, "state": self.state, "detail": self.detail}
 
 

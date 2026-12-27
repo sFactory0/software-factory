@@ -70,15 +70,12 @@ class ReservationUnavailable(ReservationError):
     code = "unavailable"
 
 
-class ReservationNotInstalled(ReservationUnavailable):
-    """The Deployment Backend, which holds the ledger, is not installed yet (for example during the first bootstrap)."""
-
-    code = "not_installed"
+DEFAULT_HOST_STATE_DIR = "/opt/factory-reservations"
 
 
 def default_ledger_path() -> Path:
-    """The ledger inside a Deployment Backend container, where the Deployment Backend state is mounted at /state."""
-    return Path(os.environ.get("FACTORY_DEPLOYMENT_DIR", "/state")) / LEDGER_FILE
+    """The standalone Factory Host reservation ledger path."""
+    return Path(os.environ.get("FACTORY_RESERVATIONS_DIR", DEFAULT_HOST_STATE_DIR)) / LEDGER_FILE
 
 
 def _digest(token: str) -> str:
@@ -291,6 +288,10 @@ class ReservationLedger:
 
     def _initialize(self) -> None:
         self.path.parent.mkdir(parents=True, exist_ok=True, mode=0o700)
+        try:
+            self.path.parent.chmod(0o700)
+        except OSError:
+            pass
         db = sqlite3.connect(self.path, timeout=15, isolation_level=None)
         try:
             db.execute("PRAGMA journal_mode=WAL")

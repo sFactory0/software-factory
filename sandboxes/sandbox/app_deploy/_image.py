@@ -78,7 +78,7 @@ def resolve_hosted_image(
     if run is None:
         raise RuntimeError(
             f"No Hosted App image workflow run exists for {owner}/{repo}@{sha[:7]}. "
-            "Run `modal-sandbox projects sync` to install the workflow, or use --build-on-host."
+            "Add the project-owned .github/workflows/factory-image.yml workflow, or use --build-on-host."
         )
     url = run.get("html_url") or f"https://github.com/{owner}/{repo}/actions"
     _check_workflow_outcome(run, url)

@@ -35,7 +35,9 @@ def workers():
 
 def _create_and_claim(db_path, index):
     store = FactoryStateStore(db_path=db_path)
-    app, launch = LaunchCoordinator(store=store, env={}).create_and_dispatch(CreateAppPayload(prompt="Same app"))
+    app, launch = LaunchCoordinator(store=store, env={}).create_and_dispatch(CreateAppPayload(
+        prompt="Same app", provider="antigravity", model="gemini-helium",
+    ))
     return app, launch, store.claim_launch_execution(launch.request_id)
 
 
@@ -72,7 +74,9 @@ def test_ports_already_listening_inside_the_sandbox_are_skipped(tmp_path):
     coordinator = LaunchCoordinator(store=store, env={})
     ports = []
     for prompt in ("One", "Two"):
-        _, launch = coordinator.create_and_dispatch(CreateAppPayload(prompt=prompt))
+        _, launch = coordinator.create_and_dispatch(CreateAppPayload(
+            prompt=prompt, provider="antigravity", model="gemini-helium",
+        ))
         ports.append(store.reserve_dev_port("sb-shared", request_id=launch.request_id, skip=frozenset({3001, 3003})))
     assert ports == [3002, 3004]
 
@@ -135,7 +139,9 @@ def test_full_launch_and_duplicate_delivery_is_inert(tmp_path):
         store=FactoryStateStore(root_dir=tmp_path), env={}, launch_fn=launch_fn,
         sandbox_from_id_fn=lambda *args, **kwargs: sb,
     )
-    _, request = coordinator.create_and_dispatch(CreateAppPayload(prompt="Test remote state"))
+    _, request = coordinator.create_and_dispatch(CreateAppPayload(
+        prompt="Test remote state", provider="antigravity", model="gemini-helium",
+    ))
     response = coordinator.execute_launch_request(request.request_id)
     assert response.request.status == "ready"
     assert response.app.dev_port == 3001

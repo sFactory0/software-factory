@@ -59,6 +59,8 @@ class _Fixture(unittest.TestCase):
         )
 
     def run_prompt(self, coord: LaunchCoordinator, **payload):
+        payload.setdefault("provider", "antigravity")
+        payload.setdefault("model", "gemini-helium")
         _, launch = coord.create_and_dispatch(CreateAppPayload(**payload))
         return coord.execute_launch_request(launch.request_id)
 
@@ -116,7 +118,9 @@ class TestAttachToExistingSandbox(_Fixture):
         self.sandboxes["sb-ext"] = MultiAppFakeSandbox("sb-ext")
         self.store.record_sandbox_features(_elsewhere())
         coord = self.coordinator()
-        _, launch = coord.create_and_dispatch(CreateAppPayload(prompt="Racing", sandbox_id="sb-ext"))
+        _, launch = coord.create_and_dispatch(CreateAppPayload(
+            prompt="Racing", sandbox_id="sb-ext", provider="antigravity", model="gemini-helium",
+        ))
         self.store.delete_apps_for_sandbox("sb-ext")  # the sandbox was terminated meanwhile
 
         result = coord.execute_launch_request(launch.request_id)
@@ -160,14 +164,18 @@ class TestQueueBehindBootingSandbox(_Fixture):
         entered, release = threading.Event(), threading.Event()
         self.launch.side_effect = self._slow_boot(entered, release)
         coord = self.coordinator()
-        _, req1 = coord.create_and_dispatch(CreateAppPayload(prompt="App One"))
+        _, req1 = coord.create_and_dispatch(CreateAppPayload(
+            prompt="App One", provider="antigravity", model="gemini-helium",
+        ))
 
         with ThreadPoolExecutor(max_workers=2) as pool:
             fut1 = pool.submit(coord.execute_launch_request, req1.request_id)
             self.assertTrue(entered.wait(timeout=3.0))
             booting = [item for item in self.store.list_sandbox_features() if item.status == "booting"]
             self.assertEqual([item.sandbox_id for item in booting], [f"booting-{req1.request_id}"])
-            _, req2 = coord.create_and_dispatch(CreateAppPayload(prompt="App Two", sandbox_id=booting[0].sandbox_id))
+            _, req2 = coord.create_and_dispatch(CreateAppPayload(
+                prompt="App Two", sandbox_id=booting[0].sandbox_id, provider="antigravity", model="gemini-helium",
+            ))
             fut2 = pool.submit(coord.execute_launch_request, req2.request_id)
             threading.Timer(0.15, release.set).start()
             res1, res2 = fut1.result(timeout=10.0), fut2.result(timeout=10.0)
@@ -182,12 +190,17 @@ class TestQueueBehindBootingSandbox(_Fixture):
         entered, release = threading.Event(), threading.Event()
         self.launch.side_effect = self._slow_boot(entered, release, fail=True)
         coord = self.coordinator()
-        _, req1 = coord.create_and_dispatch(CreateAppPayload(prompt="Flaky One"))
+        _, req1 = coord.create_and_dispatch(CreateAppPayload(
+            prompt="Flaky One", provider="antigravity", model="gemini-helium",
+        ))
 
         with ThreadPoolExecutor(max_workers=2) as pool:
             fut1 = pool.submit(coord.execute_launch_request, req1.request_id)
             self.assertTrue(entered.wait(timeout=3.0))
-            _, req2 = coord.create_and_dispatch(CreateAppPayload(prompt="Queued Two", sandbox_id=f"booting-{req1.request_id}"))
+            _, req2 = coord.create_and_dispatch(CreateAppPayload(
+                prompt="Queued Two", sandbox_id=f"booting-{req1.request_id}",
+                provider="antigravity", model="gemini-helium",
+            ))
             fut2 = pool.submit(coord.execute_launch_request, req2.request_id)
             threading.Timer(0.1, release.set).start()
             res1, res2 = fut1.result(timeout=10.0), fut2.result(timeout=10.0)

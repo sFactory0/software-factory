@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
-"""Pull decrypted environment secrets from the Factory Project Store.
+"""Pull decrypted environment secrets from the factory repository environment record store.
 
-Retrieves and decrypts target repository secrets from the Project Store
+Retrieves and decrypts target repository secrets from the repository environment record store
 (`factory.db`, under env/<repo>/) to a local workstation .env file.
 """
 
@@ -109,7 +109,7 @@ def _pull_named_file(
         print(f"❌ {exc}", file=sys.stderr)
         return False
     if text is None:
-        print(f"❌ No '{name}' found for repository '{repo}' in the Project Store ({vault_repo}).", file=sys.stderr)
+        print(f"❌ No '{name}' found for repository '{repo}' in the repository environment record store ({vault_repo}).", file=sys.stderr)
         return False
     dest.parent.mkdir(parents=True, exist_ok=True)
     try:
@@ -134,7 +134,7 @@ def pull_repo_env(
     name: str | None = None,
     force: bool = False,
 ) -> bool:
-    """Pulls and decrypts environment secrets and Git identity from the Project Store.
+    """Pulls and decrypts environment secrets and Git identity from the repository environment record store.
 
     A sandbox with no age key takes its bundle from the Factory Host instead of decrypting it (ADR 0208).
     ``name`` selects one named file instead (the only way to read ``staging.env``); see ``_pull_named_file``.
@@ -164,7 +164,7 @@ def pull_repo_env(
         )
     except Exception as e:
         if optional:
-            print(f"ℹ️ Could not read secrets from the Project Store ({vault_repo}) for repository '{final_repo}': {e}", file=sys.stderr)
+            print(f"ℹ️ Could not read secrets from the repository environment record store ({vault_repo}) for repository '{final_repo}': {e}", file=sys.stderr)
             return False
         raise
 
@@ -203,7 +203,7 @@ def pull_repo_env(
 
     if raw_env is None and not git_configured:
         if optional:
-            print(f"ℹ️ No secrets found for repository '{final_repo}' in the Project Store ({vault_repo}).", file=sys.stderr)
+            print(f"ℹ️ No secrets found for repository '{final_repo}' in the repository environment record store ({vault_repo}).", file=sys.stderr)
         return False
 
     if bundle and bundle.get("mappings") and bundle.get("files"):
@@ -240,7 +240,7 @@ def pull_repo_env(
 
 
 def main() -> None:
-    parser = argparse.ArgumentParser(description="Pull decrypted .env secrets from the Factory Project Store.")
+    parser = argparse.ArgumentParser(description="Pull decrypted .env secrets from the factory repository environment record store.")
     parser.add_argument("-r", "--repo", help="Target repository name (defaults to git remote origin).")
     parser.add_argument("-o", "--org", help="Target GitHub organization (defaults to GH_ORG_NAME).")
     parser.add_argument("-t", "--token", help="GitHub Personal Access Token (defaults to GH_TOKEN / GITHUB_TOKEN / gh auth token).")

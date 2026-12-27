@@ -53,9 +53,8 @@ FACTORY_BACKEND_PASSTHROUGH_KEYS: tuple[str, ...] = (
     "GH_TOKEN",
     "GH_ORG_NAME",
     "DOCKERHUB_OWNER",
-    "DEPLOYMENT_BACKEND_URL",
     "FACTORY_DASHBOARD_VERCEL_PROJECT_ID",
-    "FACTORY_DEPLOYER_VERCEL_PROJECT_ID",
+    "FACTORY_DOCS_VERCEL_PROJECT_ID",
     "FACTORY_DEPLOYMENT_CHANNEL",
     "FACTORY_RELEASE_MANIFEST_URL",
 )
@@ -146,8 +145,8 @@ def sync_backend_sources_to_vps(
     *,
     timeout: int = 240,
 ) -> bool:
-    """Uploads sandboxes/, scripts/, app-template/, pyproject.toml, GLOSSARY.md into .backend-src for --local-build."""
-    items = ["pyproject.toml", "GLOSSARY.md", "sandboxes", "scripts", "app-template"]
+    """Uploads sandboxes/, scripts/, app-template/, pyproject.toml, requirements-host.lock, GLOSSARY.md into .backend-src for --local-build."""
+    items = ["pyproject.toml", "requirements-host.lock", "GLOSSARY.md", "sandboxes", "scripts", "app-template"]
     for item in items:
         if not (factory_root / item).exists():
             print(f"❌ Missing required backend build input '{item}' in {factory_root}", file=sys.stderr)
@@ -209,7 +208,7 @@ def build_dashboard_remote_env(
             env_vars["FACTORY_HOST_API_ORIGIN"] = host_api_origin
             env_vars["NEXT_PUBLIC_FACTORY_HOST_API_ORIGIN"] = host_api_origin
         env_vars["FACTORY_DASHBOARD_ORIGINS"] = ",".join(
-            f"https://{prefix}{base_domain}" for prefix in ("", "deploy.", "staging.")
+            f"https://{prefix}{base_domain}" for prefix in ("", "staging.")
         )
     if dashboard_commit and dashboard_commit != "unknown":
         env_vars["NEXT_PUBLIC_DASHBOARD_COMMIT"] = dashboard_commit
@@ -330,7 +329,7 @@ def build_staging_remote_env(
 
     official = official_release_mode(env_map)
     collected = collect_control_plane_secrets_dict(repo_root=root, env=dict(env_map))
-    # Staging must never reach the Live Deployment Backend or inherit its credentials.
+    # Staging must never inherit Live deployment credentials or reach Live host state.
     for key in ("GH_TOKEN", "GH_ORG_NAME", "DOCKERHUB_OWNER"):
         if official:
             continue

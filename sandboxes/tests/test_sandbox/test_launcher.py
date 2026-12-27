@@ -193,10 +193,8 @@ class TestSandboxLauncher(unittest.TestCase):
         mock_create.return_value = mock_sandbox
 
         mock_git_id = MagicMock(return_value={
-            "GIT_AUTHOR_NAME": "Test Author",
-            "GIT_AUTHOR_EMAIL": "author@test.com",
-            "GIT_COMMITTER_NAME": "Test Author",
-            "GIT_COMMITTER_EMAIL": "author@test.com",
+            "DEFAULT_GIT_NAME": "Test Author",
+            "DEFAULT_GIT_EMAIL": "author@test.com",
         })
 
         launcher = SandboxLauncher(
@@ -210,10 +208,12 @@ class TestSandboxLauncher(unittest.TestCase):
 
         mock_git_id.assert_called_once()
         call_env = mock_create.call_args.kwargs["env"]
-        self.assertEqual(call_env["GIT_AUTHOR_NAME"], "Test Author")
-        self.assertEqual(call_env["GIT_AUTHOR_EMAIL"], "author@test.com")
-        self.assertEqual(call_env["GIT_COMMITTER_NAME"], "Test Author")
-        self.assertEqual(call_env["GIT_COMMITTER_EMAIL"], "author@test.com")
+        self.assertEqual(call_env["DEFAULT_GIT_NAME"], "Test Author")
+        self.assertEqual(call_env["DEFAULT_GIT_EMAIL"], "author@test.com")
+        self.assertNotIn("GIT_AUTHOR_NAME", call_env)
+        self.assertNotIn("GIT_AUTHOR_EMAIL", call_env)
+        self.assertNotIn("GIT_COMMITTER_NAME", call_env)
+        self.assertNotIn("GIT_COMMITTER_EMAIL", call_env)
 
     @patch("modal.Sandbox.create")
     @patch("modal.App.lookup")

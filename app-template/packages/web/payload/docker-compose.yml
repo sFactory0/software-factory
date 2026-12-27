@@ -1,7 +1,6 @@
-# Factory-owned (ADR 0137, ADR 0144): synced into the project by `modal-sandbox
-# projects sync`, never edited by hand. The Portable Core of the Hosted App: the
-# `web` service and the `migrate` profile service that applies the factory's
-# migrations and then the project's (the web workspace's `db:migrate` script,
+# Project-owned Hosted App compose file: the
+# `web` service and the `migrate` profile service that applies the shared
+# schema migrations and then the project's (the web workspace's `db:migrate` script,
 # ADR 0139). It runs on any Docker host with `docker compose`. Every per-project
 # value comes from environment variables (the project's `.env`, copied from
 # `.env.example`); there is no external network, no certificate mount and no

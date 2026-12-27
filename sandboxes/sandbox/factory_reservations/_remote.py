@@ -1,7 +1,9 @@
-"""Reaches the Factory Host reservation ledger and runs commands under a reservation (ADR 0188).
+"""Reaches the standalone Factory Host reservation ledger and runs commands under a reservation (ADR 0188, ADR 0247).
 
-A factory-repository Development Sandbox or the Factory Host reaches the ledger over SSH by running the operator inside the Deployment
-Backend worker image. A process on the Factory Host itself opens the ledger file directly.
+A Factory Host process opens the ledger file directly. A factory-repository Development Sandbox, the operator
+machine, or a Factory Host shell before the directory exists sends one JSON request over the strict host-key-checked
+SSH path; the host runs the same stdlib-only ledger module against `/opt/factory-reservations`, creating the 0700
+directory and 0600 SQLite file on first use.
 """
 
 from __future__ import annotations
@@ -19,49 +21,75 @@ from sandbox.config import parse_env_file, resolve_factory_root
 from sandbox.host_key import HostKeyError
 from ._guard import BLOCKED_EXIT_STATUS, held, is_blocked
 from ._ledger import (
+    DEFAULT_HOST_STATE_DIR,
     LEDGER_FILE,
     ReservationConflict,
     ReservationError,
     ReservationLedger,
-    ReservationNotInstalled,
     ReservationRefused,
     ReservationUnavailable,
 )
 
-DEPLOYMENT_BACKEND_DIR = "/opt/deployment-backend"
 HOST_STATE_ENV = "FACTORY_RESERVATION_HOST_STATE_DIR"
-DEFAULT_HOST_STATE_DIR = f"{DEPLOYMENT_BACKEND_DIR}/.data/state"
 OPERATOR_TIMEOUT_SECONDS = 120
-NOT_INSTALLED_EXIT_STATUS = 44
+HOST_PYTHON_REQUIREMENT = "Python 3.10 or newer"
+HOST_PYTHON_HELP = (
+    "Factory Host needs Python 3.10 or newer for Factory Reservations. "
+    "Install python3 (3.10+) on the Factory Host and retry."
+)
 
 T = TypeVar("T")
 
 
-def operator_command() -> str:
-    """The one-shot worker command, sharing the Deployment Backend's state volume at /state.
-
-    Without the Deployment Backend's compose file there is no ledger yet, so the command exits with
-    NOT_INSTALLED_EXIT_STATUS rather than failing for an unrelated reason.
-    """
-    compose = f"{DEPLOYMENT_BACKEND_DIR}/compose.yml"
-    env_file = f"{DEPLOYMENT_BACKEND_DIR}/.env"
-    missing = f"{{ echo 'Deployment Backend is not installed' >&2; exit {NOT_INSTALLED_EXIT_STATUS}; }}"
-    ledger = Path(DEFAULT_HOST_STATE_DIR) / LEDGER_FILE
-    # A backend installed before Factory Reservations lacks the operator module. Treat it like a host without a
-    # ledger, so the Deployment Backend upgrade that installs the module may run with allow_not_installed.
-    legacy = (
-        f"test -f {shlex.quote(str(ledger))} || "
-        f"docker compose --env-file {shlex.quote(env_file)} -p deployment-backend -f {shlex.quote(compose)} "
-        "run -T --rm --no-deps --entrypoint python dashboard-worker -c 'import sandbox.factory_reservations' "
-        f"</dev/null >/dev/null 2>&1 || {{ echo 'Deployment Backend predates Factory Reservations' >&2; "
-        f"exit {NOT_INSTALLED_EXIT_STATUS}; }}; "
-    )
+def _remote_script() -> str:
+    """A stdlib-only host bootstrap that runs the same ledger module sent with the request."""
     return (
-        f"test -f {shlex.quote(compose)} || {missing}; "
-        + legacy
-        + f"docker compose --env-file {shlex.quote(env_file)} -p deployment-backend -f {shlex.quote(compose)} "
-        "run -T --rm --no-deps --entrypoint python dashboard-worker -m sandbox.factory_reservations._operator"
+        "import json, sys, types\n"
+        "raw = json.load(sys.stdin)\n"
+        "pkg = types.ModuleType('factory_reservations_host')\n"
+        "pkg.__path__ = []\n"
+        "sys.modules['factory_reservations_host'] = pkg\n"
+        "scopes = types.ModuleType('factory_reservations_host._scopes')\n"
+        "scopes.__package__ = 'factory_reservations_host'\n"
+        "sys.modules['factory_reservations_host._scopes'] = scopes\n"
+        "exec(compile(raw['scopes'], '<scopes>', 'exec'), scopes.__dict__)\n"
+        "ledger_mod = types.ModuleType('factory_reservations_host._ledger')\n"
+        "ledger_mod.__package__ = 'factory_reservations_host'\n"
+        "sys.modules['factory_reservations_host._ledger'] = ledger_mod\n"
+        "exec(compile(raw['ledger'], '<ledger>', 'exec'), ledger_mod.__dict__)\n"
+        "request = raw['request']\n"
+        "try:\n"
+        "    ledger = ledger_mod.ReservationLedger(raw['ledger_path'])\n"
+        "    op = request.get('op')\n"
+        "    result = getattr(ledger, op)(**{k: v for k, v in request.items() if k != 'op'})\n"
+        "    payload = {'ok': True, 'result': result}\n"
+        "except ledger_mod.ReservationError as exc:\n"
+        "    payload = {'ok': False, 'code': exc.code, 'error': str(exc), 'holders': exc.holders}\n"
+        "except (TypeError, ValueError) as exc:\n"
+        "    payload = {'ok': False, 'code': 'invalid', 'error': str(exc)}\n"
+        "print(json.dumps(payload, sort_keys=True, default=str))\n"
     )
+
+
+def _remote_command() -> str:
+    """The host shell command: check its Python version, then run the sent stdlib-only ledger sources."""
+    message = shlex.quote(HOST_PYTHON_HELP)
+    return (
+        "if ! command -v python3 >/dev/null 2>&1; then "
+        f"printf '%s\\n' {message} >&2; exit 127; fi; "
+        "python3 -c 'import sys; raise SystemExit(0 if sys.version_info >= (3, 10) else 1)' || "
+        f"{{ printf '%s\\n' {message} >&2; exit 127; }}; "
+        "exec python3 -c " + shlex.quote(_remote_script())
+    )
+
+
+def _ledger_sources() -> tuple[str, str]:
+    base = Path(__file__).resolve().parent
+    return (base / "_scopes.py").read_text(encoding="utf-8"), (base / "_ledger.py").read_text(encoding="utf-8")
+
+
+def _state_dir() -> Path:
+    return Path(os.environ.get(HOST_STATE_ENV) or DEFAULT_HOST_STATE_DIR)
 
 
 class RemoteLedger:
@@ -96,24 +124,31 @@ class RemoteLedger:
         self._call("check", scope=scope)
 
     def _call(self, operation: str, **fields):
-        request = json.dumps({"op": operation, **fields}).encode("utf-8")
+        scopes_source, ledger_source = _ledger_sources()
+        body = {
+            "scopes": scopes_source,
+            "ledger": ledger_source,
+            "ledger_path": str(_state_dir() / LEDGER_FILE),
+            "request": {"op": operation, **fields},
+        }
+        request = json.dumps(body).encode("utf-8")
         try:
-            command = build_ssh_cmd(self._config, operator_command())
+            command = build_ssh_cmd(self._config, _remote_command())
         except HostKeyError as exc:
             raise ReservationUnavailable(str(exc)) from exc
         try:
             completed = self._runner(
-                command, input=request, capture_output=True, timeout=OPERATOR_TIMEOUT_SECONDS, check=False
+                command, input=request, capture_output=True, timeout=OPERATOR_TIMEOUT_SECONDS, check=False,
             )
         except (OSError, subprocess.TimeoutExpired) as exc:
             raise ReservationUnavailable(f"The Factory Host reservation ledger did not answer: {exc}") from exc
-        if completed.returncode == NOT_INSTALLED_EXIT_STATUS:
-            raise ReservationNotInstalled(
-                "The Factory Host has no reservation ledger because the Deployment Backend is not installed."
-            )
         payload = _last_json(completed.stdout)
         if payload is None:
             detail = (completed.stderr or b"").decode("utf-8", "replace").strip()[-400:]
+            if completed.returncode == 127 or "Python 3.10" in detail:
+                raise ReservationUnavailable(
+                    f"{HOST_PYTHON_HELP} ({detail})" if detail else HOST_PYTHON_HELP
+                )
             raise ReservationUnavailable(
                 f"The Factory Host reservation ledger did not answer (exit {completed.returncode}). {detail}".rstrip()
             )
@@ -151,29 +186,30 @@ def host_config(dotenv: dict[str, str] | None = None):
         root = resolve_factory_root()
         dotenv = parse_env_file(root / ".env") if (root / ".env").is_file() else {}
     try:
-        return resolve_vps_ssh_config(remote_dir=DEPLOYMENT_BACKEND_DIR, dotenv=dotenv)
+        return resolve_vps_ssh_config(remote_dir=DEFAULT_HOST_STATE_DIR, dotenv=dotenv)
     except (ValueError, FileNotFoundError) as exc:
         raise ReservationUnavailable(f"Cannot reach the Factory Host to read reservations: {exc}") from exc
 
 
+def _on_factory_host() -> bool:
+    return os.environ.get("FACTORY_BACKEND_LOCAL") == "1" or os.environ.get("FACTORY_LOCAL_FACTORY") == "1"
+
+
 def resolve_transport(config=None):
     """The ledger this process should use: the local file on the Factory Host, otherwise SSH to it."""
-    state_dir = Path(os.environ.get(HOST_STATE_ENV) or DEFAULT_HOST_STATE_DIR)
-    if state_dir.is_dir():
+    state_dir = _state_dir()
+    if state_dir.is_dir() or _on_factory_host():
         return ReservationLedger(state_dir / LEDGER_FILE)
     return RemoteLedger(config if config is not None else host_config())
 
 
-def reserve_scope(scope: str, purpose: str, *, config=None, allow_not_installed: bool = False):
-    """Context manager that holds `scope` for the length of a command. Raises ReservationError when refused.
-
-    `allow_not_installed` is for the Deployment Backend install alone, the one command that creates the ledger.
-    """
-    return held(resolve_transport(config), scope=scope, purpose=purpose, allow_not_installed=allow_not_installed)
+def reserve_scope(scope: str, purpose: str, *, config=None):
+    """Context manager that holds `scope` for the length of a command. Raises ReservationError when refused."""
+    return held(resolve_transport(config), scope=scope, purpose=purpose)
 
 
 def run_reserved(
-    scope: str | None, purpose: str, call: Callable[[], T], *, config=None, allow_not_installed: bool = False,
+    scope: str | None, purpose: str, call: Callable[[], T], *, config=None,
 ) -> T | int:
     """Runs `call` under `scope`; a refused or unreachable reservation prints the reason and returns an exit status.
 
@@ -182,7 +218,7 @@ def run_reserved(
     if scope is None:
         return call()
     try:
-        with reserve_scope(scope, purpose, config=config, allow_not_installed=allow_not_installed):
+        with reserve_scope(scope, purpose, config=config):
             return call()
     except ReservationError as exc:
         return report_refusal(exc)

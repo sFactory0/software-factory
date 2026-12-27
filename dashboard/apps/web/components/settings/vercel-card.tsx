@@ -8,8 +8,8 @@ import { VercelUsageCard } from "@/components/settings/vercel-usage-card";
 const message = (err: unknown, fallback: string) => (err instanceof Error ? err.message : fallback);
 
 /**
- * Vercel Hosting (ADR 0196): one host-wide sign-in through Vercel's official CLI device flow. The browser
- * never receives the token; the Factory Host keeps it and refreshes it in place.
+ * One host-wide Vercel sign-in through Vercel's official CLI device flow for the Factory Dashboard and
+ * Factory Docs releases. The browser never receives the token; the Factory Host keeps it and refreshes it in place.
  */
 export function VercelCard() {
   const [connection, setConnection] = useState<VercelConnection | null>(null);
@@ -57,8 +57,8 @@ export function VercelCard() {
         <div>
           <h2 className="text-xl font-semibold">Vercel</h2>
           <p className="mt-1 text-sm text-muted">
-            Sign in once to let the Factory deploy a selected Factory Project commit. Credentials stay on the Factory
-            Host; pushes never deploy on their own.
+            Sign in once to let Software Factory submit its own Factory Dashboard and Factory Docs releases to Vercel.
+            Credentials stay on the Factory Host; pushes never deploy on their own.
           </p>
         </div>
         <span className={`rounded-full px-2 py-1 text-xs ${connected ? "bg-success/10 text-success" : "bg-surface-card text-muted"}`}>
@@ -163,7 +163,7 @@ export function VercelCard() {
               type="button"
               disabled={busy !== null}
               onClick={() => {
-                if (!window.confirm("Disconnect Vercel? Linked projects stay linked but cannot deploy until you reconnect.")) return;
+                if (!window.confirm("Disconnect Vercel? The Factory Dashboard and Factory Docs cannot deploy until you reconnect.")) return;
                 void run("disconnect", vercelApi.disconnect);
               }}
               className="ml-auto rounded-lg border border-hairline px-3 py-1.5 text-sm text-error disabled:opacity-50"
@@ -172,8 +172,8 @@ export function VercelCard() {
             </button>
           </div>
           <p className="text-xs text-muted">
-            Vercel Hobby is for personal, non-commercial use and its Git deployment path excludes private
-            organization repositories. Confirm the plan fits before relying on it.
+            The connection serves the factory&apos;s Factory Dashboard and Factory Docs releases. Vercel Hobby is for personal, non-commercial
+            use; confirm the plan fits before relying on it.
           </p>
           <VercelUsageCard key={connection.team?.id ?? "personal"} />
         </div>

@@ -50,9 +50,10 @@ def build_ssh_cmd(
     """Builds SSH commands, wrapping host deployment operations in remote flock.
 
     By default every command checks the Factory Host's key strictly against the pinned ``known_hosts`` (ADR 0143)
-    and raises ``HostKeyError`` before any connection when nothing is pinned or the pin cannot be read. Deployment
-    jobs use the known_hosts file materialized from their immutable configuration snapshot, and a caller that holds
-    an explicit pin (the Dashboard connection probe) passes it as ``known_hosts``.
+    and raises ``HostKeyError`` before any connection when nothing is pinned or the pin cannot be read. When
+    ``FACTORY_DEPLOYMENT_HOST=1`` the command uses the pinned known_hosts file named by
+    ``FACTORY_DEPLOYMENT_KNOWN_HOSTS_FILE``, and a caller that holds an explicit pin (the Dashboard connection
+    probe) passes it as ``known_hosts``.
     """
     cmd = [
         "ssh",

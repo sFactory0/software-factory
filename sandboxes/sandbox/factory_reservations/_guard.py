@@ -14,7 +14,7 @@ import sys
 import threading
 from typing import Iterator, Mapping
 
-from ._ledger import ReservationConflict, ReservationError, ReservationNotInstalled, ReservationRefused
+from ._ledger import ReservationConflict, ReservationError, ReservationRefused
 
 RESERVATION_ID_ENV = "FACTORY_RESERVATION_ID"
 RESERVATION_TOKEN_ENV = "FACTORY_RESERVATION_TOKEN"
@@ -33,7 +33,6 @@ def held(
     owner: str | None = None,
     environ: Mapping[str, str] | None = None,
     heartbeat_seconds: float = HEARTBEAT_SECONDS,
-    allow_not_installed: bool = False,
 ) -> Iterator[dict]:
     """Yields the reservation record for `scope`. `transport` is a ReservationLedger or RemoteLedger."""
     env = os.environ if environ is None else environ
@@ -45,22 +44,12 @@ def held(
         yield transport.verify(reservation_id=reservation_id, token=token, scope=scope)
         return
 
-    try:
-        record = transport.acquire(
-            scope=scope,
-            owner=owner or env.get(OWNER_ENV, "").strip() or _default_owner(),
-            purpose=purpose,
-            ttl_seconds=AUTO_TTL_SECONDS,
-        )
-    except ReservationNotInstalled as exc:
-        if not allow_not_installed:
-            raise ReservationNotInstalled(
-                f"{exc} Bootstrap the Deployment Backend first with `modal-sandbox infra deployment-backend bootstrap`."
-            ) from exc
-        # Only the Deployment Backend install reaches here. It creates the ledger, so nothing can be reserved yet.
-        print(f"Warning: {exc} Running without a Factory Reservation.", file=sys.stderr)
-        yield {"id": None, "scope": scope, "state": "unrecorded"}
-        return
+    record = transport.acquire(
+        scope=scope,
+        owner=owner or env.get(OWNER_ENV, "").strip() or _default_owner(),
+        purpose=purpose,
+        ttl_seconds=AUTO_TTL_SECONDS,
+    )
     beat = _Heartbeat(transport, record["id"], record["token"], heartbeat_seconds)
     beat.start()
     try:

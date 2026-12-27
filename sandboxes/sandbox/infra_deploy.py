@@ -26,6 +26,7 @@ from sandbox._infra_helpers import (
 from sandbox import host_ssh
 from sandbox._remote_token import read_remote_admin_token
 from sandbox.factory_reservations._remote import run_reserved
+from sandbox.host_cleanup import cleanup_legacy_deployment_stack
 from sandbox.host_key import HostKeyError, explain_ssh_failure
 from sandbox.config import parse_env_file, resolve_factory_root, resolve_web_ui_credentials
 from sandbox.source_transfer import stream_source_archive
@@ -366,6 +367,15 @@ def deploy_resource_plane(
         print(f"❌ {docker_msg}", file=sys.stderr)
         return 1
     print(f"   ✓ {docker_msg}")
+
+    try:
+        cleanup_legacy_deployment_stack(
+            cfg, factory_root=factory_root,
+            log_cb=lambda message: print(f"   ✓ {message}"),
+        )
+    except RuntimeError as exc:
+        print(f"❌ {exc}", file=sys.stderr)
+        return 1
 
     # 3. Synchronize files
     print("==> Synchronizing resource-plane files to remote VPS...")

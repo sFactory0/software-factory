@@ -1,10 +1,10 @@
 """One host-side Vercel connection and coordinated token refresh for every Factory component.
 
-The connection lives in factory.db. The Factory Backend and the Deployment Backend's docs worker
-both open that same file through ``VercelCredentials``. A short SQLite lease makes only one process
-refresh an expiring access token; the others wait for the refreshed row instead of racing with a
-rotated refresh token. The docs worker therefore publishes while the Factory Backend is stopped
-and does not call the Factory Backend HTTP API.
+The connection lives in factory.db. The Factory Backend, the host `infra dashboards` command and the
+host `infra docs` command all open that same file through ``VercelCredentials``. A short SQLite lease
+makes only one process refresh an expiring access token; the others wait for the refreshed row instead
+of racing with a rotated refresh token. A host CLI operation called through the Factory Backend runs
+against the same database and does not need the HTTP API.
 """
 
 from __future__ import annotations
@@ -23,8 +23,7 @@ from sandbox.vercel._store import VercelStore
 def host_vercel_store() -> VercelStore:
     """Open the Factory Host's factory.db for Vercel connection reads and refreshes.
 
-    On the Factory Host the CLI path is the live factory database. The Deployment Backend
-    docs-worker sets FACTORY_STATE_DB_PATH to its read-write mount of that same directory.
+    On the Factory Host the CLI path is the live factory database.
     """
     from sandbox.apps._sqlite import resolve_cli_db_path
 

@@ -157,9 +157,11 @@ class AgentFeedbackFiler:
 
 def get_agent_feedback_filer() -> AgentFeedbackFiler:
     """Resolve the factory repository and runtime GitHub token lazily."""
-    from sandbox.projects._proposal_issue import filing_repository
-    from sandbox.projects._registry import load_registry
+    from sandbox.provenance import factory_repository_identity
     from sandbox.scratchpad import resolve_github_context
 
-    _owner, token = resolve_github_context()
-    return AgentFeedbackFiler(filing_repository(load_registry()), IssueGitHub(token))
+    owner, token = resolve_github_context()
+    repository = factory_repository_identity(owner)
+    if repository is None:
+        raise ValueError("The factory repository identity could not be resolved from the GitHub organization.")
+    return AgentFeedbackFiler(repository, IssueGitHub(token))

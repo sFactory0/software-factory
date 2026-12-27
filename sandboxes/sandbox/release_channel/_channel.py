@@ -461,33 +461,29 @@ class OfficialReleaseChannel:
 
     # -- applied release state ----------------------------------------------------------------------------------
     def applied_release(self) -> dict[str, Any] | None:
-        target = self.cache_dir / "applied.json"
-        if not target.is_file():
-            return None
-        try:
-            data = json.loads(target.read_text(encoding="utf-8"))
-            return data if isinstance(data, dict) else None
-        except (OSError, ValueError):
-            return None
+        from ._applied import applied_release
+        return applied_release(self.cache_dir)
 
     def applied_version(self) -> str | None:
-        applied = self.applied_release()
-        version = str((applied or {}).get("version") or "").strip()
-        return version or None
+        from ._applied import applied_version
+        return applied_version(self.cache_dir)
 
     def record_applied(self, release: VerifiedRelease) -> dict[str, Any]:
-        self.cache_dir.mkdir(parents=True, exist_ok=True)
-        record = {
-            "version": release.manifest.version,
-            "commit": release.manifest.commit,
-            "release_tag": release.manifest.release_tag,
-            "manifest_url": release.manifest_url,
-            "fingerprint": release.fingerprint,
-            "applied_at": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime()),
-        }
-        target = self.cache_dir / "applied.json"
-        temp = target.with_suffix(".tmp")
-        temp.write_text(json.dumps(record, sort_keys=True), encoding="utf-8")
-        temp.chmod(0o600)
-        temp.replace(target)
-        return record
+        return self.record_applied_fields(
+            version=release.manifest.version,
+            commit=release.manifest.commit,
+            release_tag=release.manifest.release_tag,
+            manifest_url=release.manifest_url,
+            fingerprint=release.fingerprint,
+        )
+
+    def record_applied_fields(self, *, version: str, commit: str, release_tag: str, manifest_url: str, fingerprint: str) -> dict[str, Any]:
+        from ._applied import record_applied_fields
+        return record_applied_fields(
+            self.cache_dir,
+            version=version,
+            commit=commit,
+            release_tag=release_tag,
+            manifest_url=manifest_url,
+            fingerprint=fingerprint,
+        )

@@ -57,6 +57,7 @@ ol.steps li:last-child { border-bottom: 0; }
       <label for="onboarding-ssh-key-path">SSH private key path on this computer</label>
       <input id="onboarding-ssh-key-path" name="ssh_key_path" placeholder="/home/you/.ssh/factory-host">
       <p class="help">The key stays on this computer and is used by the existing deployment CLI over SSH.</p>
+      <p class="help">The Factory Host must already have Docker Engine, Docker Compose V2, and Python 3.10 or newer installed and usable by the SSH user. Python runs the standalone Factory Reservation ledger.</p>
     </section>
     <section>
       <h2>3. Domain, Dashboard Login, and DNS</h2>

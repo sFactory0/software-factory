@@ -1,4 +1,4 @@
-"""FastAPI REST endpoints for Factory Apps, Launch Requests, and model choices."""
+"""FastAPI REST endpoints for Factory Apps and Launch Requests."""
 
 from __future__ import annotations
 
@@ -19,7 +19,6 @@ from ._models import (
     FactoryAppView,
     LaunchRequestRecord,
     LaunchStatusResponse,
-    ModelChoice,
     OpenAppResponse,
 )
 
@@ -67,12 +66,6 @@ def _launch_accepted_payload(app: FactoryAppRecord, launch: LaunchRequestRecord)
         "app": app.model_dump(),
         "request": launch.model_dump(),
     }
-
-
-@apps_router.get("/api/models", response_model=list[ModelChoice])
-def api_list_models() -> list[ModelChoice]:
-    """Lists available builder provider/model selections."""
-    return get_coordinator().list_available_models()
 
 
 @apps_router.get("/api/github/repos", response_model=RepositoryCatalogCache)

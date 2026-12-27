@@ -140,9 +140,10 @@ class TestCaddyDeploy(unittest.TestCase):
         ret = caddy_main(["--email", "ops@example.com", "--domain", "db.dev"])
         self.assertEqual(ret, 1)
 
+    @patch("sandbox.caddy_deploy.cleanup_legacy_deployment_stack", return_value=False)
     @patch("sandbox.caddy_deploy.resolve_vps_ssh_config")
     @patch("sandbox.caddy_deploy.setup_reverse_proxy")
-    def test_cli_bootstrap_only_without_domain(self, mock_setup, mock_cfg):
+    def test_cli_bootstrap_only_without_domain(self, mock_setup, mock_cfg, mock_cleanup):
         mock_cfg.return_value = self.vps_config
         mock_setup.return_value = (True, "Bootstrapped")
         ret = caddy_main(["--bootstrap"])
@@ -150,6 +151,7 @@ class TestCaddyDeploy(unittest.TestCase):
         mock_setup.assert_called_once()
         self.assertIsNone(mock_setup.call_args.kwargs["domain"])
         self.assertTrue(mock_setup.call_args.kwargs["bootstrap"])
+        mock_cleanup.assert_called_once()
 
     @patch("sandbox.caddy_deploy.resolve_vps_ssh_config")
     @patch("sandbox.caddy_deploy.check_caddy_running")
@@ -172,9 +174,10 @@ class TestCaddyDeploy(unittest.TestCase):
         self.assertEqual(caddy_main(["restore", "--prune"]), 0)
         mock_sub.assert_called_with("restore", ["--prune"])
 
+    @patch("sandbox.caddy_deploy.cleanup_legacy_deployment_stack", return_value=False)
     @patch("sandbox.caddy_deploy.resolve_vps_ssh_config")
     @patch("sandbox.caddy_deploy.setup_reverse_proxy")
-    def test_cli_normalizes_domain_and_ignores_env_domain_when_omitted(self, mock_setup, mock_cfg):
+    def test_cli_normalizes_domain_and_ignores_env_domain_when_omitted(self, mock_setup, mock_cfg, mock_cleanup):
         mock_cfg.return_value = self.vps_config
         mock_setup.return_value = (True, "Updated")
         with patch.dict("os.environ", {"RESOURCE_PLANE_DOMAIN": "env.example.com"}):

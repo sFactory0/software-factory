@@ -1,6 +1,6 @@
 # Multi-Tier Git Identity and Env-Store Authorship Separation
 
-**Status**: Accepted (Amends [ADR 0054](0054-codebase-de-hardcoding-and-parameterization.md) and [ADR 0057](0057-central-env-store-and-host-side-secret-injection.md))
+**Status**: Accepted (Amends [ADR 0054](0054-codebase-de-hardcoding-and-parameterization.md) and [ADR 0057](0057-central-env-store-and-host-side-secret-injection.md)); amended 2026-12-27: Tier 2 identity is written to Git global config only and is not exported, so Tier 1 repo-local config wins.
 
 We introduce multi-tier Git identity support across Modal sandboxes and developer CLI workflows, allowing global fallback authorship via `DEFAULT_GIT_NAME` and `DEFAULT_GIT_EMAIL` in `.env`, coupled with repository-specific identity overrides stored in `<repo>/git.env` within the Central Environment Store (`env-store`), while completely removing synthetic fallback identities and strictly decoupling Git authorship from application `.env` files.
 
@@ -42,3 +42,7 @@ When committing from T3 Code Web UI or automated agent processes inside Modal sa
 - **Multi-Account Authorship**: Different target repositories automatically receive their correct, designated Git commit author and email without manual configuration.
 - **Clean Separation of Concerns**: Application secrets and Git identity remain strictly partitioned in `env-store` and on the local filesystem.
 - **Zero Synthetic Identities**: Commits are never attributed to dummy or synthetic sandbox users.
+
+## Amendment (2026-12-27): Tier 2 identity stays in global config
+
+Tier 2 identity (`DEFAULT_GIT_NAME` and `DEFAULT_GIT_EMAIL`) is written only to Git global configuration (`git config --global user.name` and `user.email`) and is not exported to `~/.bashrc`, `/etc/environment`, or the process environment. Startup unsets inherited `GIT_AUTHOR_*` and `GIT_COMMITTER_*` overrides, and launch identity resolution emits only `DEFAULT_GIT_*`. Environment variables therefore no longer shadow local configuration, so Tier 1 repo-local identity (`TARGET_GIT_AUTHOR_NAME` and `TARGET_GIT_AUTHOR_EMAIL` applied with `git config --local`) wins over Tier 2, which wins over the Tier 3 host fallback. The historical decisions above otherwise stand.

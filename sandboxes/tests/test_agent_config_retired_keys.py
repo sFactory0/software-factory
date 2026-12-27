@@ -89,6 +89,18 @@ def test_validate_document_ignores_retired_sections_and_keys():
     assert "work_on_issues_template" not in parsed["prompts"]
 
 
+def test_validate_and_save_ignore_the_retired_models_builder_catalog(tmp_path):
+    document = load_default()
+    seeded = {**document, "models": {"builder": [{"provider": "codex", "model": "old"}], "writing": document["models"]["writing"]}}
+    parsed = validate_document(seeded)
+    assert parsed["models"] == {"writing": document["models"]["writing"]}
+
+    store = FactoryStateStore(db_path=tmp_path / "factory.db")
+    store.save_agent_config(seeded, replace=True)
+    assert store.get_agent_config()[0]["models"] == parsed["models"]
+    assert "models" not in _stored(store).sections
+
+
 def test_the_first_import_ignores_the_retired_model_fallback_and_template(tmp_path):
     store = FactoryStateStore(db_path=tmp_path / "factory.db")
     with store._tx() as conn:

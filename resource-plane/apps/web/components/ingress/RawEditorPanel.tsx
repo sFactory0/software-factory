@@ -295,9 +295,8 @@ export function RawEditorPanel({
 								</div>
 								<p className="m-0">
 									Editing or deleting Factory Core files can break wildcard TLS or
-									lock out <strong>Resources Dashboard</strong>,{" "}
-									<strong>Factory Dashboard</strong>, or{" "}
-									<strong>Dashboard Deployer</strong>.
+									lock out <strong>Resources Dashboard</strong> or{" "}
+									<strong>Factory Dashboard</strong>.
 								</p>
 							</div>
 						)}

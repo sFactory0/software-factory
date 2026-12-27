@@ -41,8 +41,8 @@ def open_store() -> Any:
             "login: MODAL_SANDBOX_ENDPOINT_URL or APPS_BASE_DOMAIN, WEB_UI_USERNAME and WEB_UI_PASSWORD, in the "
             "environment or the factory-root .env"
         )
-    # Imported here: the Project Store client imports host modules, and this module is imported by them.
-    from sandbox.projects._remote_store import RemoteProjectRecordStore
+    # Imported here: the repository environment record store client imports host modules, and this module is imported by them.
+    from sandbox.environment_records._remote_store import RemoteProjectRecordStore
 
     return RemoteProjectRecordStore(endpoint, user, password, api=CONFIG_RECORD_API)
 

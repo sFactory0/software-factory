@@ -1,6 +1,6 @@
 # Resources Dashboard Deployment, Container Renames, and Naming Consolidation
 
-**Status**: Accepted. Confirmed after the design interview. Amends [ADR 0099](0099-standalone-dashboard-deployer-and-staging-removal.md), [ADR 0100](0100-cloudflare-documentation-deployer-and-modal-docs-retirement.md), [ADR 0103](0103-factory-ui-consolidation-and-resources-dashboard-auth.md), and [ADR 0105](0105-combined-factory-backend-and-dashboard-deployment.md).
+**Status**: Accepted. Confirmed after the design interview. Amends [ADR 0099](0099-standalone-dashboard-deployer-and-staging-removal.md), [ADR 0100](0100-cloudflare-documentation-deployer-and-modal-docs-retirement.md), [ADR 0103](0103-factory-ui-consolidation-and-resources-dashboard-auth.md), and [ADR 0105](0105-combined-factory-backend-and-dashboard-deployment.md). **Amended by** [ADR 0247](0247-remove-the-core-deployment-stack.md) (Core Deployment Stack removal).
 
 Add a single-unit **Resources Dashboard** deployment trigger to **Deployment Dashboard** (`dashboard-deployer/`) backed by **Deployment Backend** (`sandboxes/sandbox/deployment_function.py`), consolidate UI/API naming on **Deployment Dashboard** and **Resources API**, and rename Resource Plane containers from legacy `db-host-*` / `neon-*` names to `resources-*`.
 

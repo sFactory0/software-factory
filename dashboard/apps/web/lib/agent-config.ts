@@ -77,12 +77,19 @@ export interface AgentConfigApplyResult {
 
 export class AgentConfigSaveError extends Error {
   validation: AgentConfigValidationResult | null;
+  status: number;
 
-  constructor(message: string, validation: AgentConfigValidationResult | null = null) {
+  constructor(message: string, validation: AgentConfigValidationResult | null = null, status = 0) {
     super(message);
     this.name = "AgentConfigSaveError";
     this.validation = validation;
+    this.status = status;
   }
+}
+
+/** Whether a save was refused because the Writing Model catalog view was missing (428) or stale (409). */
+export function isStaleWritingCatalogError(reason: unknown): boolean {
+  return reason instanceof AgentConfigSaveError && (reason.status === 409 || reason.status === 428);
 }
 
 function stableSortValue(value: unknown): unknown {
@@ -156,13 +163,14 @@ async function readErrorOrThrow(response: Response, fallback: string): Promise<n
       throw new AgentConfigSaveError(
         candidate.errors.map((err) => `${err.section} · ${err.path}: ${err.message}`).join("; "),
         { valid: false, errors: candidate.errors },
+        response.status,
       );
     }
   } catch (err) {
     if (err instanceof AgentConfigSaveError) throw err;
   }
   const apiError = await extractApiError(response);
-  throw new AgentConfigSaveError(apiError.message || fallback);
+  throw new AgentConfigSaveError(apiError.message || fallback, null, response.status);
 }
 
 export async function fetchAgentConfig(): Promise<AgentConfigResponse> {
@@ -308,6 +316,68 @@ export interface WritingCatalogEntry {
   [field: string]: unknown;
 }
 
+export interface GeneralAgentConfigWrite {
+  writingModelChanged: boolean;
+  catalogChanged: boolean;
+  writingModel: string;
+  writingEffort?: string;
+  /** The full merged Writing Model catalog; the backend converts it to its stored delta (ADR 0235). */
+  writingCatalog?: WritingCatalogEntry[];
+  /** The writing_base_hash the catalog draft was edited against. */
+  writingBaseHash?: string | null;
+}
+
+export interface GeneralAgentConfigPayload {
+  sections: Record<string, unknown>;
+  baseWritingHash?: string;
+}
+
+/**
+ * One combined PUT /api/agent-config body for General's Save. A catalog-only change omits
+ * writing_model so the backend's selected-entry fallback applies (ADR 0235 decision 5).
+ */
+export function buildGeneralAgentConfigWrite(input: GeneralAgentConfigWrite): GeneralAgentConfigPayload {
+  const sections: Record<string, unknown> = {};
+  if (input.catalogChanged) {
+    sections.models = { writing: input.writingCatalog ?? [] };
+  }
+  if (input.writingModelChanged) {
+    const writingModel: Record<string, string> = { selected: input.writingModel };
+    if (input.writingEffort) writingModel.effort = input.writingEffort;
+    sections.writing_model = writingModel;
+  }
+  return {
+    sections,
+    baseWritingHash: input.catalogChanged && input.writingBaseHash ? input.writingBaseHash : undefined,
+  };
+}
+
+export interface SaveGeneralAgentConfigInput extends GeneralAgentConfigWrite {
+  options: WritingModelOption[];
+  reloadSettings: () => Promise<void>;
+  notify: Notify;
+}
+
+/** Save General's Writing Model and/or catalog in one request, then refresh Factory Settings. */
+export async function saveGeneralAgentConfig(
+  input: SaveGeneralAgentConfigInput,
+): Promise<{ response: AgentConfigResponse; writtenSections: string[] }> {
+  const { sections, baseWritingHash } = buildGeneralAgentConfigWrite(input);
+  const writtenSections = Object.keys(sections);
+  const response = await saveAgentConfigSections(sections, false, baseWritingHash);
+  await input.reloadSettings();
+  const option = input.options.find((o) => o.id === response.document.writing_model?.selected);
+  input.notify(
+    option && !option.issues_ready
+      ? `Saved. Scratchpad Issues cannot use ${option.label} yet: ${option.issues_detail}`
+      : input.catalogChanged && !input.writingModelChanged
+        ? "Writing Model catalog saved."
+        : "Writing Model saved.",
+    option && !option.issues_ready ? "info" : "success",
+  );
+  return { response, writtenSections };
+}
+
 /** How a Writing Model row resolves: its Built-in Default entry, changed, hidden, or operator-only. */
 export type WritingCatalogRowKind = "built_in" | "overridden" | "hidden" | "custom";
 
@@ -358,7 +428,7 @@ export function orderWritingCatalog(
 }
 
 /**
- * Derives the one Orchestration → Models table from the effective catalog (`document`) and the
+ * Derives the one General → Writing Model catalog table from the effective catalog (`document`) and the
  * Built-in Default (`default_document`). A built-in ID missing from the effective catalog is hidden;
  * one that differs from its default is overridden; any other ID is operator-only (ADR 0235 decision 2).
  */
@@ -459,14 +529,4 @@ export function writingEntryProblem(
     if (!String(entry[field] ?? "").trim()) return `Enter a ${field}.`;
   }
   return null;
-}
-
-/**
- * The `builder` half of a `models` section's YAML. The drift notice compares Builder catalogs only,
- * because Writing Model entries are per-entry deltas (ADR 0235). The backend writes the section with
- * `builder` first and `writing` after, so the Builder text ends before the top-level `writing:` key.
- */
-export function builderSectionYaml(sectionYaml: string): string {
-  const index = sectionYaml.search(/^  writing:$/m);
-  return index < 0 ? sectionYaml : sectionYaml.slice(0, index).trimEnd();
 }
