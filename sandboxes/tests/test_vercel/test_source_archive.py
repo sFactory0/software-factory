@@ -339,7 +339,7 @@ def test_a_release_without_an_upload_is_refused_and_names_the_upload(tmp_path):
 
 def _client(sources):
     app = FastAPI()
-    app.include_router(create_router(None, None, sources=sources))
+    app.include_router(create_router(None, sources=sources))
     return TestClient(app)
 
 

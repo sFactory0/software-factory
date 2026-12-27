@@ -1,13 +1,8 @@
 {
-  "name": "@software-factory/db",
-  "version": "1.2.0",
-  "description": "Software Factory database feature: connection config, Drizzle client, factory schema migrations, migration runner and the Drizzle config and local PostgreSQL definition synced into a project. Prebuilt: compiled JavaScript, type declarations, migrations and payload files only.",
+  "name": "@repo/db",
+  "version": "0.1.0",
+  "description": "Database connection settings, Drizzle client, shared schema migrations, migration runner and local PostgreSQL starter files.",
   "license": "MIT",
-  "repository": {
-    "type": "git",
-    "url": "git+https://github.com/YoungMahesh/software-factory.git",
-    "directory": "app-template/packages/db"
-  },
   "type": "module",
   "sideEffects": false,
   "main": "./dist/index.js",
@@ -19,17 +14,11 @@
     },
     "./package.json": "./package.json"
   },
-  "files": [
-    "dist",
-    "migrations",
-    "payload"
-  ],
   "engines": {
     "node": ">=20.9.0"
   },
   "scripts": {
     "build": "node -e \"require('node:fs').rmSync('dist',{recursive:true,force:true})\" && tsc -p tsconfig.build.json",
-    "prepack": "pnpm run build",
     "typecheck": "tsc --noEmit",
     "test": "vitest run",
     "db:generate": "drizzle-kit generate"
@@ -47,5 +36,6 @@
     "drizzle-orm": "1.0.0-rc.4",
     "typescript": "^5",
     "vitest": "^5.0.0"
-  }
+  },
+  "private": true
 }

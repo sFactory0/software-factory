@@ -56,8 +56,7 @@ def _build_parser(*, suppress_defaults: bool = False) -> argparse.ArgumentParser
     epilog = (
         "Subcommands:\n"
         "  modal-sandbox onboard                          Open the pre-dashboard Official Release onboarding wizard\n"
-        "  modal-sandbox infra <deploy|dashboard|deployer|dashboards|deployment-backend|t3-host|caddy>   Manage Factory Host stacks\n"
-        "  modal-sandbox deployment <status|pause|resume|refresh-config|backup|restore|import|recover>   Operate Deployment Backend\n"
+        "  modal-sandbox infra <deploy|dashboard|dashboards|docs|caddy|t3-host>   Manage Factory Host stacks and Vercel sites\n"
         "  modal-sandbox agent-session <start|end>        Give the shared browser a short-lived Agent Session without the Basic password\n"
         "  modal-sandbox host pin                         Pin the Factory Host's SSH key once (stored in the Factory Config Store)\n"
         "  modal-sandbox host migrate-staging-key         Re-encrypt existing staging.env files to the Staging Key (dry run by default)\n"
@@ -67,7 +66,6 @@ def _build_parser(*, suppress_defaults: bool = False) -> argparse.ArgumentParser
         "  modal-sandbox workstation [--json]             Show this workstation's identity and capabilities\n"
         "  modal-sandbox openshell <dockerfile|context|reference>   Render the OpenShell image, or print its published GHCR reference\n"
         "  modal-sandbox t3-usage <import|verify|status|compact|prune|backup|restore>   Manage Factory Host T3 usage store\n"
-        "  modal-sandbox projects <connect|detect|provision|sync|verify|retry|migrate-manifests> Register projects, detect services, sync payload files, verify and record features\n"
         "  modal-sandbox create-app [OPTIONS]             Scaffold a new Next.js / Expo application\n"
         "  modal-sandbox deploy-app [OPTIONS]             Deploy a Hosted App to the VPS"
     )

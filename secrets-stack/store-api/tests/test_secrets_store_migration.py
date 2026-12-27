@@ -1,4 +1,4 @@
-"""The one-time migration command: reading the Project Store read-only, SOPS round trips, and dry runs (ADR 0241)."""
+"""The one-time migration command: reading the repository environment record store read-only, SOPS round trips, and dry runs (ADR 0241)."""
 
 from __future__ import annotations
 

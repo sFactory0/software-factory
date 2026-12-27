@@ -1,4 +1,4 @@
-"""Factory Docs Vercel publisher submits once; explicit Refresh checks readiness and deploy-info."""
+"""Factory Docs Vercel publisher and production deploy-info verification."""
 
 from __future__ import annotations
 
@@ -7,9 +7,8 @@ from pathlib import Path
 import httpx
 import pytest
 
-from sandbox.deployments._progress import WaitingCheckpoint
 from sandbox.vercel._credentials import VercelCredentials, host_vercel_store
-from sandbox.vercel._docs import publish_docs_to_vercel, refresh_docs_deployment, verify_docs_deployment
+from sandbox.vercel._docs import publish_docs_to_vercel, verify_docs_deployment
 from sandbox.vercel._errors import VercelError
 from sandbox.vercel._source import SourceDeployment
 from sandbox.vercel._store import VercelStore
@@ -17,16 +16,6 @@ from sandbox.vercel._store import VercelStore
 COMMIT = "a" * 40
 OTHER = "b" * 40
 PROJECT = "prj-docs"
-
-
-class FakeApi:
-    def __init__(self, states):
-        self.states = list(states)
-        self.calls = []
-
-    def deployment(self, deployment_id):
-        self.calls.append(deployment_id)
-        return self.states.pop(0)
 
 
 class FakeCredentials:
@@ -46,19 +35,7 @@ def _response(status=200, payload=None):
     return httpx.Response(status, json=payload, request=httpx.Request("GET", "https://docs.example.com"))
 
 
-def _checkpoint(**updates) -> WaitingCheckpoint:
-    fields = {
-        "wait_kind": "deployment", "kind": "docs", "stack": "docs", "commit": COMMIT,
-        "plan": {"project_id": PROJECT, "target_url": "https://docs.apps.example.com"},
-        "deployment_ids": {"docs": "dpl_1"}, "deployment_commits": {"docs": COMMIT},
-        "deployment_states": {"docs": "BUILDING"}, "provider_state": "BUILDING",
-        "started_at": "2026-12-20T00:00:00Z", "updated_at": "2026-12-20T00:00:00Z",
-    }
-    fields.update(updates)
-    return WaitingCheckpoint(**fields)
-
-
-def test_publish_submits_without_waiting_and_refresh_verifies_once(tmp_path):
+def test_publish_submits_once_with_the_shared_connection(tmp_path):
     site = tmp_path / "site"
     site.mkdir()
     calls = []
@@ -76,49 +53,6 @@ def test_publish_submits_without_waiting_and_refresh_verifies_once(tmp_path):
     assert calls == [("deploy", site, PROJECT, COMMIT)]
     assert any("Created Vercel deployment dpl_1" in line for line in logs)
 
-    api = FakeApi([{"readyState": "READY"}])
-    outcome, checkpoint, error = refresh_docs_deployment(
-        _checkpoint().touched(refresh_requested_at="2026-12-20T00:05:00Z"),
-        credentials=FakeCredentials(),
-        api_factory=lambda token, *, team_id=None: api,
-        request=lambda *_a, **_kw: _response(payload={"commit": COMMIT}),
-    )
-    assert outcome == "ready"
-    assert error is None
-    assert checkpoint.refresh_requested_at is None
-    assert checkpoint.last_refresh_at is not None
-    assert checkpoint.deployment_states["docs"] == "READY"
-    assert api.calls == ["dpl_1"]
-
-
-def test_publish_stops_on_a_failed_deployment_without_verifying(tmp_path):
-    site = tmp_path / "site"
-    site.mkdir()
-    api = FakeApi([{"readyState": "ERROR"}])
-    outcome, checkpoint, error = refresh_docs_deployment(
-        _checkpoint(),
-        credentials=FakeCredentials(),
-        api_factory=lambda token, *, team_id=None: api,
-        request=lambda *_a, **_kw: pytest.fail("verification must not run"),
-    )
-    assert outcome == "failed"
-    assert "failed" in (error or "")
-    assert checkpoint.error
-
-
-def test_refresh_while_building_stays_waiting_without_verification():
-    api = FakeApi([{"readyState": "BUILDING"}])
-    outcome, checkpoint, error = refresh_docs_deployment(
-        _checkpoint(),
-        credentials=FakeCredentials(),
-        api_factory=lambda token, *, team_id=None: api,
-        request=lambda *_a, **_kw: pytest.fail("verification must not run"),
-    )
-    assert outcome == "waiting"
-    assert error is None
-    assert checkpoint.provider_state == "BUILDING"
-    assert api.calls == ["dpl_1"]
-
 
 def test_publish_requires_the_docs_project_id(tmp_path):
     site = tmp_path / "site"
@@ -128,6 +62,22 @@ def test_publish_requires_the_docs_project_id(tmp_path):
             site, project_id=" ", commit=COMMIT, target_url="https://docs.apps.example.com",
             credentials=FakeCredentials(), deploy_fn=lambda *_a: pytest.fail("deploy must not run"),
         )
+
+
+def test_publish_requires_a_connected_vercel_account(tmp_path):
+    site = tmp_path / "site"
+    site.mkdir()
+    class Disconnected(FakeCredentials):
+        def connection(self):
+            return None
+
+    with pytest.raises(VercelError, match="not connected") as error:
+        publish_docs_to_vercel(
+            site, project_id=PROJECT, commit=COMMIT, target_url="https://docs.apps.example.com",
+            credentials=Disconnected(),
+            deploy_fn=lambda *_a: pytest.fail("deploy must not run"),
+        )
+    assert error.value.status == 401
 
 
 def test_verify_checks_the_public_commit_once():
@@ -146,7 +96,7 @@ def test_verify_reports_a_mismatched_commit():
         )
 
 
-def test_publish_refreshes_an_expired_shared_connection_and_uses_the_new_token(tmp_path):
+def test_publisher_refreshes_an_expired_shared_connection(tmp_path):
     from sandbox.vercel._device import DISCOVERY_URL
 
     class Transport:
@@ -171,32 +121,22 @@ def test_publish_refreshes_an_expired_shared_connection_and_uses_the_new_token(t
         account_id="user_1", account_name="Operator", account_email="op@example.test",
         teams=[], team=None, access_token="access-old", refresh_token="refresh-old", expires_at=1000.0,
     )
-    transport = Transport()
-    credentials = VercelCredentials(store, transport=transport, clock=lambda: 2000.0)
+    credentials = VercelCredentials(store, transport=Transport(), clock=lambda: 2000.0)
     site = tmp_path / "site"
     site.mkdir()
+    seen = {}
+
+    def deploy(_site, _project, _commit):
+        seen["token"] = credentials.access_token()
+        return SourceDeployment(id="dpl_3", url="dpl-3.vercel.app", state="READY")
+
     publish_docs_to_vercel(
         site, project_id=PROJECT, commit=COMMIT, target_url="https://docs.apps.example.com",
-        credentials=credentials,
-        deploy_fn=lambda *_a: SourceDeployment(id="dpl_3", url="dpl-3.vercel.app", state="READY"),
+        credentials=credentials, deploy_fn=deploy,
     )
-    seen_tokens = []
-    api = FakeApi([{"readyState": "READY"}])
-
-    def api_factory(token, *, team_id=None):
-        seen_tokens.append((token, team_id))
-        return api
-
-    outcome, _, error = refresh_docs_deployment(
-        _checkpoint(deployment_ids={"docs": "dpl_3"}),
-        credentials=credentials,
-        api_factory=api_factory,
-        request=lambda *_a, **_kw: _response(payload={"commit": COMMIT}),
-    )
-    assert outcome == "ready" and error is None
+    assert seen["token"] == "access-new"
     assert store.connection()["access_token"] == "access-new"
     assert store.connection()["refresh_token"] == "refresh-new"
-    assert seen_tokens == [("access-new", None)]
 
 
 def test_publisher_uses_the_shared_factory_db_connection_without_the_backend(tmp_path, monkeypatch):

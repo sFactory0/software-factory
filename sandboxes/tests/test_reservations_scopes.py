@@ -2,8 +2,7 @@
 
 import pytest
 
-from sandbox.deployments._kinds import DEPLOY_KINDS
-from sandbox.factory_reservations import DEPLOY_KIND_SCOPES, SCOPES, covers, deploy_kind_scope, scope_for_factory_db
+from sandbox.factory_reservations import SCOPES, covers, scope_for_factory_db
 from sandbox.factory_reservations._scopes import checked_scope
 
 
@@ -35,19 +34,6 @@ def test_conflicts_are_symmetric_and_every_scope_blocks_itself(first, second):
 )
 def test_a_held_scope_covers_only_its_own_factory_or_host_work(held, needed, expected):
     assert covers(held, needed) is expected
-
-
-def test_every_deploy_kind_declares_the_scope_it_changes():
-    assert set(DEPLOY_KIND_SCOPES) == {kind.name for kind in DEPLOY_KINDS}
-    assert deploy_kind_scope("dashboard") == "live"
-    assert deploy_kind_scope("resources") == "host"
-    assert deploy_kind_scope("docs") is None
-    assert deploy_kind_scope("staging") == "staging"
-
-
-def test_an_unknown_deploy_kind_is_rejected():
-    with pytest.raises(ValueError, match="Unknown deployment kind"):
-        deploy_kind_scope("nonexistent")
 
 
 def test_an_unknown_scope_is_rejected_with_the_valid_choices():

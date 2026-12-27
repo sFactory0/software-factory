@@ -13,7 +13,6 @@ import { useFactorySettings, useHostConfig } from "@/hooks/use-dashboard";
 import { formatDate } from "@/lib/format";
 import { BackupTransferSection } from "./backup-transfer-section";
 import { ConnectionsSection } from "./connections-section";
-import { DeploymentStackSection } from "./deployment-stack-section";
 import { DevicesSection } from "./devices-section";
 import { FactoryTestUserSection } from "./factory-test-user-section";
 import { GeneralSettingsSection } from "./general-section";
@@ -62,7 +61,6 @@ const SECTION_PANELS: Record<SettingsSectionId, ComponentType<SettingsPanelProps
   devices: DevicesSection,
   providers: ProvidersPanel,
   "quota-refresher": QuotaRefresherSection,
-  deployment: DeploymentStackSection,
   "backup-transfer": BackupTransferSection,
 };
 
@@ -195,7 +193,6 @@ function SettingsContent({ initialSection }: { initialSection?: SettingsSectionI
     devices: false,
     providers: false,
     "quota-refresher": false,
-    deployment: false,
     "backup-transfer": false,
   };
 

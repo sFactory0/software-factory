@@ -86,7 +86,7 @@ beforeEach(() => {
 });
 
 describe("Factory Settings section registry, routing, and search", () => {
-  it("defines the twelve sections under Workspace, Integrations, and Data", () => {
+  it("defines the eleven sections under Workspace, Integrations, and Data", () => {
     expect(SETTINGS_GROUPS.map((g) => g.label)).toEqual(["Workspace", "Integrations", "Data"]);
     expect(SETTINGS_SECTIONS.map((s) => [s.group, s.id, s.label])).toEqual([
       ["workspace", "general", "General"],
@@ -99,7 +99,6 @@ describe("Factory Settings section registry, routing, and search", () => {
       ["integrations", "devices", "Devices"],
       ["integrations", "providers", "Providers"],
       ["integrations", "quota-refresher", "Quota Refresher"],
-      ["data", "deployment", "Deployment"],
       ["data", "backup-transfer", "Backup & Transfer"],
     ]);
   });
@@ -123,13 +122,12 @@ describe("Factory Settings section registry, routing, and search", () => {
     expect(resolveSettingsSection(null, "#settings-exa")).toBe("connections");
     expect(resolveSettingsSection(null, "#settings-context7")).toBe("connections");
     expect(resolveSettingsSection(null, "#settings-modal-profiles")).toBe("connections");
+    expect(resolveSettingsSection(null, "#settings-modal-apps")).toBe("connections");
     expect(resolveSettingsSection(null, "#settings-quota-refresher")).toBe("quota-refresher");
     expect(resolveSettingsSection(null, "#settings-host-defaults")).toBe("host-defaults");
     expect(resolveSettingsSection(null, "#settings-host-ssh_public_key")).toBe("host-defaults");
     expect(resolveSettingsSection(null, "#settings-issue-improvement")).toBe("prompts");
     expect(resolveSettingsSection(null, "#settings-backup-transfer")).toBe("backup-transfer");
-    expect(resolveSettingsSection(null, "#settings-deployment")).toBe("deployment");
-    expect(resolveSettingsSection(null, "#settings-deployment-stack")).toBe("deployment");
     expect(resolveSettingsSection(null, "#settings-orchestration-schema-models")).toBe("general");
     expect(resolveSettingsSection(null, "#settings-orchestration-schema-writing_model")).toBe("general");
     expect(resolveSettingsSection(null, "#settings-orchestration-schema-prompts")).toBe("prompts");
@@ -165,7 +163,7 @@ describe("Factory Settings section registry, routing, and search", () => {
   });
 
   it("filters sections and sub-entries by keywords", () => {
-    expect(filterSettingsSections("")).toHaveLength(12);
+    expect(filterSettingsSections("")).toHaveLength(11);
     const ssh = filterSettingsSections("ssh key");
     expect(ssh.map((r) => r.section.id)).toEqual(["host-defaults", "connections"]);
     expect(ssh[0].matchingEntries.map((e) => e.id)).toEqual(["settings-host-ssh_public_key"]);
@@ -186,6 +184,13 @@ describe("Factory Settings section registry, routing, and search", () => {
 
     // Model Fallback is retired (ADR 0239): no section, entry or Orchestration tab still answers to its name.
     expect(filterSettingsSections("fallback")).toEqual([]);
+
+    const modalApps = filterSettingsSections("modal apps");
+    expect(modalApps.map((r) => r.section.id)).toEqual(["connections"]);
+    expect(modalApps[0].matchingEntries.map((e) => e.id)).toEqual(["settings-modal-apps"]);
+    expect(searchSettings("modal apps").map((result) => result.href)).toEqual([
+      "/settings?section=connections#settings-modal-apps",
+    ]);
 
     const rawYaml = filterSettingsSections("raw yaml");
     expect(rawYaml.map((r) => r.section.id)).toEqual(["orchestration"]);
@@ -240,7 +245,6 @@ describe("Factory Settings single-section layout", () => {
     connections: 'id="settings-connections"',
     providers: 'id="settings-providers"',
     "quota-refresher": 'id="settings-quota-refresher"',
-    deployment: 'id="settings-deployment"',
     "backup-transfer": 'id="settings-backup-transfer"',
   };
 
@@ -308,7 +312,6 @@ describe("Factory Settings single-section layout", () => {
       devices: false,
       providers: false,
       "quota-refresher": false,
-      deployment: false,
       "backup-transfer": false,
     };
     const unfiltered = renderToStaticMarkup(
@@ -355,7 +358,6 @@ describe("Factory Settings single-section layout", () => {
         devices: false,
         providers: false,
         "quota-refresher": false,
-        deployment: false,
         "backup-transfer": false,
       },
       onSearchChange,
@@ -515,7 +517,6 @@ describe("Factory Settings search: deep links and index completeness", () => {
       "settings-devices",
       "settings-providers",
       "settings-quota-refresher",
-      "settings-deployment",
       "settings-backup-transfer",
     ]);
     // Layout wrappers, read-only status panels, and the OpenCode Go pointer inside its card (the card's entry leads there).

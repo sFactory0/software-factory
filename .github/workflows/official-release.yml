@@ -8,7 +8,7 @@ on:
   workflow_dispatch:
     inputs:
       commit:
-        description: Full 40-character commit SHA already built by images.yml (stack all or factory+deployment-backend+resource-plane)
+        description: Full 40-character commit SHA already built by images.yml (stack all or factory+resource-plane)
         required: true
         type: string
       version:
@@ -111,14 +111,13 @@ jobs:
           import json
           data = json.load(open('/tmp/published-release.json'))
           expected = {
-              'factory-backend', 't3-host',
-              'deployment-backend-api', 'deployment-backend-worker', 'resources-web',
+              'factory-backend', 't3-host', 'resources-web',
               'environment-default', 'environment-modal',
           }
           assert data['channel'] == 'official' and data['version'] == '${{ inputs.version }}', 'published manifest mismatch'
           images = set(data['images'])
           assert images == expected, (
-              'published manifest must hold exactly the 7-image Official Release set (ADR 0215, ADR 0221); '
+              'published manifest must hold exactly the 5-image Official Release set (ADR 0215, ADR 0221, ADR 0247); '
               f"missing {sorted(expected - images)}, unexpected {sorted(images - expected)}"
           )
           print(f"Verified anonymous Official Release manifest {data['version']} ({len(images)} images)")

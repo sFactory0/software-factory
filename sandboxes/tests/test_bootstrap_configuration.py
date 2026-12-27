@@ -4,8 +4,6 @@ import json
 
 from sandbox.bootstrap_config import DEPLOYMENT_KEYS, deployment_values
 from sandbox.config import collect_control_plane_secrets_dict, resolve_factory_endpoint
-from sandbox.deployments._configuration import write_snapshot
-from sandbox.deployment_host import SnapshotStore
 
 
 def test_collection_and_host_snapshot_never_carry_runtime_credentials(tmp_path, monkeypatch):
@@ -20,10 +18,10 @@ def test_collection_and_host_snapshot_never_carry_runtime_credentials(tmp_path, 
         monkeypatch.delenv(key, raising=False)
     collected = collect_control_plane_secrets_dict(repo_root=tmp_path, env={}, provenance={})
     assert collected == {key: source[key] for key in ("WEB_UI_USERNAME", "WEB_UI_PASSWORD", "GH_TOKEN")}
-    monkeypatch.setenv("FACTORY_DEPLOYMENT_SNAPSHOT_DIR", str(tmp_path / "snapshots"))
-    stored = SnapshotStore().get(write_snapshot(source))
-    assert stored == deployment_values(source)
+    stored = deployment_values(source)
+    assert stored == {key: source[key] for key in ("WEB_UI_USERNAME", "WEB_UI_PASSWORD", "GH_TOKEN")}
     assert "private-" not in json.dumps(stored)
+    assert not {"DEPLOYMENT_BACKEND_URL", "FACTORY_DEPLOYER_VERCEL_PROJECT_ID"} & set(DEPLOYMENT_KEYS)
 
 
 def test_host_endpoint_is_derived_and_local_factory_keeps_its_loopback_url(monkeypatch):

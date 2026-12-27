@@ -5,6 +5,8 @@ from pathlib import Path
 import subprocess
 import tempfile
 import unittest
+
+import pytest
 from unittest.mock import patch
 
 from sandbox._remote_token import FOUND, RemoteTokenResult
@@ -22,6 +24,13 @@ from sandbox.infra_deploy import (
 )
 
 from sandbox.main import main as sandbox_main
+
+
+@pytest.fixture(autouse=True)
+def no_legacy_deployment_cleanup(monkeypatch):
+    import sandbox.infra_deploy as infra_deploy
+
+    monkeypatch.setattr(infra_deploy, "cleanup_legacy_deployment_stack", lambda *a, **k: False)
 
 
 class TestInfraDeploy(unittest.TestCase):

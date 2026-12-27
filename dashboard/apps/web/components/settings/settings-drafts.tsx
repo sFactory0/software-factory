@@ -414,7 +414,6 @@ export function SettingsDraftsProvider({ children }: { children: ReactNode }) {
       devices: false,
       providers: false,
       "quota-refresher": quotaDirty,
-      deployment: false,
       "backup-transfer": false,
     },
   };

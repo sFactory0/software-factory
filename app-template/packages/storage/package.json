@@ -1,13 +1,8 @@
 {
-  "name": "@software-factory/storage",
-  "version": "1.1.0",
-  "description": "Software Factory object-storage feature: S3 client factory, configuration from the AWS SDK variables Provisioning records in staging.env and the storage health check. Prebuilt: compiled JavaScript, type declarations and the local object-storage definition only.",
+  "name": "@repo/storage",
+  "version": "0.1.0",
+  "description": "S3 client factory, health probe and local SeaweedFS starter files.",
   "license": "MIT",
-  "repository": {
-    "type": "git",
-    "url": "git+https://github.com/YoungMahesh/software-factory.git",
-    "directory": "app-template/packages/storage"
-  },
   "type": "module",
   "sideEffects": false,
   "main": "./dist/index.js",
@@ -19,16 +14,11 @@
     },
     "./package.json": "./package.json"
   },
-  "files": [
-    "dist",
-    "payload"
-  ],
   "engines": {
     "node": ">=20.9.0"
   },
   "scripts": {
     "build": "node -e \"require('node:fs').rmSync('dist',{recursive:true,force:true})\" && tsc -p tsconfig.build.json",
-    "prepack": "pnpm run build",
     "typecheck": "tsc --noEmit",
     "test": "vitest run"
   },
@@ -39,5 +29,6 @@
     "@types/node": "^20",
     "typescript": "^5",
     "vitest": "^5.0.0"
-  }
+  },
+  "private": true
 }

@@ -127,7 +127,7 @@ def test_a_fresh_database_still_registers_every_store_schema(tmp_path):
         "github_app_connection", "github_app_flows",  # github_app_connection
         "github_launch_credentials", "github_launch_tokens",  # github_app_launch
         "provider_snapshots", "sandbox_credentials", "agent_workflows", "agent_session_bootstraps", "agent_sessions",
-        "vercel_connection", "vercel_sign_in", "vercel_deployments", "vercel_token_refresh",  # vercel
+        "vercel_connection", "vercel_sign_in", "vercel_token_refresh",  # vercel
         "factory_project_records",  # factory_records
         "sign_in_working_copies",  # sign_in_volumes
     }

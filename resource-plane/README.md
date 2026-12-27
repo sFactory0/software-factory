@@ -64,7 +64,7 @@ On the **Factory Host**, `docker-compose.prod.yml` mounts `/opt/caddy` (`CADDY_D
 
 ## Authentication and MCP
 
-- Resources Dashboard Credentials: `WEB_UI_USERNAME` / `WEB_UI_PASSWORD` (shared with Factory Dashboard and Deployment Dashboard; fails closed with HTTP `500` in production if unset, with no fallback).
+- Resources Dashboard Credentials: `WEB_UI_USERNAME` / `WEB_UI_PASSWORD` (shared with the Factory Dashboard; fails closed with HTTP `500` in production if unset, with no fallback).
 - Resources API: server `ADMIN_TOKEN` (fallback `NEON_ADMIN_TOKEN`); clients pass it as `Authorization: Bearer <token>` to `POST /api/mcp` or `POST /mcp`.
 - Public metadata: `GET /api/ca.crt` and `GET /api/health` bypass Basic authentication.
 

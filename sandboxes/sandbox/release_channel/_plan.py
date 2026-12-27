@@ -20,13 +20,9 @@ def release_markers(manifest: OfficialReleaseManifest) -> dict[str, str]:
         return f"{name}:{images[name].reference}" if name in images else f"{name}:missing"
     return {
         "FACTORY_BACKEND_FINGERPRINT": _digest_hash([component("factory-backend")]),
-        "DEPLOYMENT_BACKEND_FINGERPRINT": _digest_hash(
-            [component(name) for name in ("deployment-backend-api", "deployment-backend-worker")]
-        ),
-        # The Vercel dashboards release from the verified source archive and pin no image (ADR 0218 amendment),
-        # so the release commit is their marker: every release re-releases them, never skipping a change.
+        # The Vercel dashboard releases from the verified source archive and pins no image (ADR 0218 amendment),
+        # so the release commit is its marker: every release re-releases it, never skipping a change.
         "FACTORY_DASHBOARD_VERCEL_FINGERPRINT": _digest_hash([f"dashboard:{manifest.commit}"]),
-        "FACTORY_DEPLOYER_VERCEL_FINGERPRINT": _digest_hash([f"dashboard-deployer:{manifest.commit}"]),
     }
 
 
@@ -67,9 +63,7 @@ def official_deployment_plan(manifest: OfficialReleaseManifest) -> dict[str, Any
         components=components,
         groups={
             "factory-backend": markers["FACTORY_BACKEND_FINGERPRINT"],
-            "deployment-backend": markers["DEPLOYMENT_BACKEND_FINGERPRINT"],
             "vercel-dashboard": markers["FACTORY_DASHBOARD_VERCEL_FINGERPRINT"],
-            "vercel-deployer": markers["FACTORY_DEPLOYER_VERCEL_FINGERPRINT"],
         },
         markers=markers,
         images=images,

@@ -33,6 +33,7 @@ from sandbox.caddy_wildcard import (
 from sandbox.config import parse_env_file, resolve_factory_root
 from sandbox.factory_reservations import ReservationError
 from sandbox.factory_reservations._remote import report_refusal, reserve_scope, run_reserved
+from sandbox.host_cleanup import cleanup_legacy_deployment_stack
 from sandbox.host_ingress import apply_configuration, prepare_runtime
 from sandbox.infra_deploy import (
     VpsSshConfig,
@@ -353,6 +354,14 @@ def main(argv: Sequence[str] | None = None) -> int:
     print(f"🔒 Configuring Host Ingress Proxy (/opt/caddy) on {vps_config.user}@{vps_config.host} ({target_desc})...")
     try:
         with reserve_scope("host", "Host Ingress Proxy update", config=vps_config):
+            try:
+                cleanup_legacy_deployment_stack(
+                    vps_config, factory_root=root, dotenv=file_env,
+                    log_cb=lambda message: print(f"   ✓ {message}"),
+                )
+            except RuntimeError as exc:
+                print(f"❌ {exc}", file=sys.stderr)
+                return 1
             success, message = setup_reverse_proxy(
                 vps_config=vps_config,
                 domain=domain,

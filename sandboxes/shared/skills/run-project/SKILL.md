@@ -1,34 +1,29 @@
 ---
 name: run-project
-description: Run a connected Factory Project's Local Environment inside a running sandbox on port 3000 or an allocated preview port, with an optional local auth login.
+description: Run an existing project's Local Environment inside a running sandbox on port 3000 or an allocated preview port, with an optional local auth login.
 disable-model-invocation: true
 ---
 
-# Run a Factory Project
+# Run a Project
 
-**Instruction contract: 1.** Run `modal-sandbox projects status <repo>` before preparing the checkout. If it reports incompatible instructions, use the refresh action it prints; if it reports a fact as unknown, do not guess it.
-
-Run a **Factory Project** from the configured GitHub organization in a checkout outside `software-factory` and start its development server inside the sandbox where this skill is invoked. Use port 3000 by default, or pass `--port <port>` when the workspace has an allocated preview port.
+Run a repository from the configured GitHub organization in a checkout outside `software-factory` and start its development server inside the sandbox where this skill is invoked. Use port 3000 by default, or pass `--port <port>` when the workspace has an allocated preview port.
 
 Local login:
 
-- When the project has the factory `auth` feature and the Factory Test User is enabled, also provision that local development user on the running app and sign the sandbox's local session in as it (ADR 0234).
+- When the project has the local auth starter and the Factory Test User is enabled, also provision that local development user on the running app and sign the sandbox's local session in as it (ADR 0234).
 - The identity is read from the Factory Host at run time, never from the environment.
 - An unreachable Factory Host skips login without blocking the app.
-- Pass `--no-login` after the repository name to skip login (for example, `run-project loan-tracker --no-login`).
+- Pass `--no-login` after the repository name to skip login (for example, `run-project my-app --no-login`).
 
 ```mermaid
 flowchart TD
   G{"0 Running sandbox, not factory-repository?"} -->|"no"| S["Stop"]
   G -->|"yes"| R{"1 Owner and GitHub token resolved?"}
   R -->|"no"| S
-  R -->|"yes"| C{"2 Factory Project connected?"}
-  C -->|"no"| Q{"Operator accepts adopt-project?"}
-  Q -->|"no"| S
-  Q -->|"yes"| A["Follow adopt-project and its gates"]
-  A -->|"no adoption changes needed before running"| K["3 Clone or update checkout"]
-  C -->|"yes"| K
-  K --> E["4 Local .env"]
+  R -->|"yes"| V{"2 Repository exists?"}
+  V -->|"no"| S
+  V -->|"yes"| K["3 Clone or update checkout"]
+  K --> E["4 Local .env and auth presence"]
   E --> D["5 Dependencies, local services, migrations"]
   D --> P["6 Port check, dev server"]
   P --> L{"7 Login applies?"}
@@ -44,13 +39,12 @@ This skill never launches a sandbox. It runs only where this file is already ins
 1. **Inside a running sandbox.** Confirm `SANDBOX_NAME` is set. If it is not, stop and say: "`run-project` runs inside a running Development Sandbox. Select or launch a Standalone Sandbox in the Factory Dashboard, then invoke it there. This skill never launches one."
 2. **Not a factory-repository sandbox.** If `FACTORY_REPOSITORY_SANDBOX=1`, refuse and say: "This is a factory-repository sandbox. Project code would run beside the Staging Key, the Resource Plane admin token and the Factory Host SSH key. Use a Standalone Sandbox instead."
 
-Decide where a fix belongs before editing anything. Never hand-edit a factory-owned file in the checkout: a later `projects sync` overwrites it, and the change never reaches another project.
+Decide where a fix belongs before editing anything. Every file in the project checkout is project-owned. A fix to project code belongs in the project repository, changed through its own plan and pull-request process. This skill never edits project code.
 
 | Bucket | Owns | How to change it |
 | --- | --- | --- |
-| Connected project | `.env.example` (the documented local contract), `README`, application code, project tables and migrations, seed scripts, project-owned glue | Change it in the project repository through the project's own plan/PR process. This skill never edits project code. |
-| Factory | `Dockerfile`, `.dockerignore`, `docker-compose.yml`, `docker-compose.db.yml`, `pnpm-workspace.yaml`, `apps/web/drizzle.config.ts`, every `@repo/*` package, and Feature Versions | Change it in `software-factory`, release the package or feature, then `modal-sandbox projects sync` or upgrade the feature. |
-| Project Store | `projects/<repo>/features.yml`, `env/<repo>/default.env` (Local Environment), and `env/<repo>/staging.env` (Staging Credentials) | Operator-owned private data on the Factory Host. Read the manifest through the Project API; pull only `default.env` here. Never commit `.env` and never read Staging Credentials. |
+| Project | `.env.example`, application code, project tables and migrations, local workspace modules under `packages/`, Dockerfile, compose files, build and test scripts | Change it in the project repository through the project's own plan and pull-request process. This skill never edits project code. |
+| Repository environment records | `env/<repo>/default.env` (Local Environment) and `env/<repo>/staging.env` (Staging Credentials) | Operator-owned private data on the Factory Host. Pull only `default.env` with `pull-repo-env`; never commit `.env` and never read Staging Credentials. |
 | This skill | Sandbox gates, environment reconciliation, local login, timing, diagnosis and reporting | Edit the files in `sandboxes/shared/skills/run-project/`. |
 
 - The checkout's `.env` is the only file in the checkout this skill may write; its logs and temporary overrides go under `/tmp`. Keep `.env` untracked and mode `0600`.
@@ -76,26 +70,17 @@ Then:
    - If either variable is unset, login is skipped and recorded in section 8; the app still starts.
 5. **Gate**: If `<owner>` or a GitHub token cannot be resolved, stop and name the missing setting (`GH_ORG_NAME`, `GH_TOKEN`, or `gh auth login`).
 
-## 2. Require a Factory Project and Detect Auth
+## 2. Confirm the Repository Exists
 
-Before cloning or starting anything, confirm the repository is a Factory Project through the Project Store, not through a file in its repository.
+Check that `<owner>/<repo>` is reachable before cloning:
 
 ```bash
-modal-sandbox projects detect "<repo>" --org "<owner>" --json
+gh repo view "<owner>/<repo>" --json nameWithOwner
 ```
 
-- Read `"connected": true`. Any registered project, including one with an empty Project Feature Manifest, counts.
-- Treat the project as having auth when an entry in `adopted` has `feature` equal to `auth`.
-- If the command is unavailable, read the same store with the [Python fallback](store-fallback.md), keeping tokens out of process arguments.
+If it does not exist or is not accessible, stop without cloning or modifying anything.
 
-**If unconnected**: stop before cloning and ask with [`detailed-questions`](../detailed-questions/SKILL.md):
-
-`Q1 — Register <owner>/<repo> as a Factory Project? I recommend yes: the repository stays outside the factory until it is adopted. Shall we run adopt-project now?`
-
-- If the operator accepts, follow [`adopt-project`](../adopt-project/SKILL.md), honoring its operator-approval and PR/merge gates. Continue to step 3 only when no adoption changes are needed before running.
-- If the operator declines, stop without cloning or modifying anything.
-
-**Done when**: the Project Store reports the repository connected, and auth presence is known.
+**Done when**: the repository is reachable by the resolved credential.
 
 ## 3. Clone or Cleanly Update Outside `software-factory`
 
@@ -111,7 +96,9 @@ Use `<target>` (`~/<repo>` by default, strictly outside any `software-factory` c
 
 ## 4. Populate and Reconcile the Local Environment
 
-Pull only non-staging **Local Environment** config from the **Project Store** (`default.env` / `env.map` and repo Git authorship — never pass `--name staging.env` or read **Staging Credentials**):
+Detect whether the checkout includes the auth starter by reading its files (for example `apps/web/lib/auth.ts`, `apps/web/package.json` with `better-auth`, or its `README.md`). Record whether auth applies before starting the app.
+
+Pull only non-staging **Local Environment** config from the repository environment records (`default.env` / `env.map` and repo Git authorship — never pass `--name staging.env` or read **Staging Credentials**):
 
 ```bash
 pull-repo-env --optional -r "<repo>" -o "<owner>" -d "<target>/.env"
@@ -132,7 +119,6 @@ Then reconcile local-only defaults without overwriting the pulled values:
 2. If the selected port differs from `3000` and `NEXT_PUBLIC_APP_URL` is the generated `http://localhost:3000`, update only that local URL in `.env` to `http://localhost:<port>`. Preserve non-local URLs and every other value.
 3. If the project has auth and `--no-login` was not passed, run `local-dev-login --prepare-env "<target>/.env"` before starting the server, because the app process reads `.env` only at startup.
    - It fetches the Factory Test User from the Factory Host and appends its email to `SIGNUP_ALLOWLIST` in `.env` when absent (case-insensitive), keeping every other line and mode `0600`. It prints no password.
-   - A project on auth 1.2.0 or later provisions through the ensure capability and does not need the entry; it keeps the sign-up fallback working until that release.
    - Exit `4` means login is skipped and the reason is printed: record it, skip section 7, and continue.
    - If the helper is absent, record that login was not possible and do not install it.
 4. Never write a secret into a tracked file. If an example key is missing from `.env` and is secret-like, leave it for the store or the app's documented development fallback.
@@ -151,8 +137,8 @@ Then reconcile local-only defaults without overwriting the pulled values:
 3. When they apply, probe Docker with `docker info >/dev/null 2>&1`:
    - **If Docker is available**: before starting anything, read and follow [local database](local-database.md) to reconcile credentials, start Compose and run migrations.
      - If `POSTGRES_*` values in `.env` conflict with `DATABASE_URL`, stop and ask instead of guessing.
-     - Never edit the checkout's Compose file. Change Compose settings only through the temporary override, record it for section 8, and recommend the factory fix.
-   - **If Docker is unavailable** (such as a **Standard Sandbox** or a stopped local Docker daemon): warn clearly that local Docker services and migrations were skipped, and proceed to attempt starting the dev server (which in `app-template` starts degraded).
+     - Never edit the checkout's Compose file silently. Change Compose settings only through the temporary override, record it for section 8, and recommend a project fix.
+   - **If Docker is unavailable** (such as a **Standard Sandbox** or a stopped local Docker daemon): warn clearly that local Docker services and migrations were skipped, and proceed to attempt starting the dev server (which in a starter project starts degraded).
 
 **Done when**: Dependencies are installed and any available local backing services and migrations have finished (or been warned and skipped due to missing Docker).
 
@@ -162,7 +148,7 @@ Then reconcile local-only defaults without overwriting the pulled values:
    - If this `<repo>`'s own dev server is already listening and responding cleanly on `http://localhost:<port>`, reuse it. Restart only if unhealthy or stale, and restart when section 4 changed `.env` in a way the running process needs.
    - If an unrelated process holds the selected port, **stop and ask the user** whether to terminate that listener or use another port; leave unrelated listeners running.
 2. **Start in development mode on the selected port**:
-   - Inspect `package.json` (`scripts.dev`, `apps/web/package.json`) or Python/web entrypoints and start the dev server on `<port>` via environment (`PORT=<port> HOSTNAME=0.0.0.0`) or CLI flags (`--port <port>` / `-p <port>`), without editing tracked repository files. For `app-template` repositories, run `PORT=<port> pnpm run dev`.
+   - Inspect `package.json` (`scripts.dev`, `apps/web/package.json`) or Python/web entrypoints and start the dev server on `<port>` via environment (`PORT=<port> HOSTNAME=0.0.0.0`) or CLI flags (`--port <port>` / `-p <port>`), without editing tracked repository files. For starter projects, run `PORT=<port> pnpm run dev`.
    - Launch in the background, capture output in `/tmp/run-project-<repo>.log`, and record its PID.
 3. **Verify readiness**:
    - Poll `http://localhost:<port>` until it returns an HTTP response. Probe `http://localhost:<port>/api/health` when present, reporting degraded status transparently if Docker DB was skipped.
@@ -187,7 +173,7 @@ Run this only when the project has auth, `--no-login` was not passed, the app is
 2. Act on the exit code:
    - `0`: record the login as signed in, with the `ensure` value and the `action` the helper printed.
    - `4`: the app keeps running. Record the skip reason in the report. Do not retry in a loop.
-   - `3`: stop and report. Upgrade the project's auth feature to a release with the ensure capability, or delete and recreate that local user in the app database. Do not retry with another password, and never print one.
+   - `3`: stop and report. Update the project's local auth module or delete and recreate that local user in the app database. Do not retry with another password, and never print one.
    - `2`: report the refusal and its message. Section 8 names the next action.
    - `1`: report the exact message, as section 8 describes.
 
@@ -215,8 +201,8 @@ Before writing the report, read [signal ownership](signal-ownership.md). Always 
 
 For each fired signal:
 
-- **Connected project**: state the exact file and change, but do not make it in this run. A closed sign-up is never fixed by weakening auth in code.
-- **Factory**: state the package/payload and the release/sync step. Do not hand-edit the checkout.
+- **Project**: state the exact file and change, but do not make it in this run. A closed sign-up is never fixed by weakening auth in code.
+- **Starter template**: state the template file and change; do not hand-edit another project's checkout.
 - **This skill**: state the preflight that should be added.
 - Do not widen the sandbox credential's scope.
 
@@ -226,4 +212,4 @@ This is how the next run gets faster without violating the project's ownership b
 
 ## Report a Problem
 
-When a step fails where it should not, or a workaround was needed, follow [`report-bug`](../report-bug/SKILL.md) before finishing: name the failing command and its error, say who owns the fix, never print a secret value, and never file an issue on your own. A normal gate, such as a refused factory-repository sandbox or an unapproved adoption, is not a bug.
+When a step fails where it should not, or a workaround was needed, follow [`report-bug`](../report-bug/SKILL.md) before finishing: name the failing command and its error, say who owns the fix, never print a secret value, and never file an issue on your own. A normal gate, such as a refused factory-repository sandbox, is not a bug.

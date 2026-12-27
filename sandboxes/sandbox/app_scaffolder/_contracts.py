@@ -5,9 +5,6 @@ from __future__ import annotations
 from dataclasses import dataclass
 from pathlib import Path
 
-from sandbox.app_scaffolder._features import AdoptedFeature
-from sandbox.app_scaffolder._release import TemplateRelease
-
 
 @dataclass
 class CloudWiringOptions:
@@ -16,8 +13,6 @@ class CloudWiringOptions:
     github: bool = False
     public_repo: bool = False
     repo_name: str | None = None
-    provision_db: bool = False
-    provision_s3: bool = False
     deploy: bool = False
     subdomain: str | None = None
     base_domain: str | None = None
@@ -56,11 +51,6 @@ class AppScaffoldResult:
     git_committed: bool
     reused_existing_git: bool
     template_dir: Path
-    template_release: TemplateRelease | None
-    template_release_error: str | None
     git_commit: str | None
     git_branch: str | None
-    features: tuple[AdoptedFeature, ...] = ()
     install_message: str | None = None
-    install_notes: tuple[str, ...] = ()
-    payload_resynced: tuple[str, ...] = ()
