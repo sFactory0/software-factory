@@ -19,7 +19,7 @@ from ._ghcr import (
     _fetch_ghcr_pull_token, _parse_ghcr_image_ref, resolve_ghcr_coordinates,
 )
 from ._progress import ProviderWaitFailed, WaitingCheckpoint, WaitingForProvider, _now_iso
-from ._workflow import find_workflow_run_once, parse_gh_timestamp
+from ._workflow import WorkflowPollingError, find_workflow_run_once, parse_gh_timestamp
 
 _MANIFEST_ACCEPT = ", ".join((
     "application/vnd.oci.image.index.v1+json",
@@ -305,7 +305,7 @@ def check_build_wait(
                 client, owner=owner, repo=repo, workflow_file=workflow_file,
                 gh_token=token, dispatched_at=dispatched_at, run_id=checkpoint.workflow_run_id,
             )
-        except httpx.HTTPError as exc:
+        except (httpx.HTTPError, WorkflowPollingError) as exc:
             cp = checkpoint.touched(last_refresh_at=_now_iso(), error=f"Could not refresh GitHub build status: {exc}")
             return "waiting", cp, None
         now = _now_iso()
