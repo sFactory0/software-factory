@@ -12,7 +12,7 @@ import pytest
 from sandbox import backend_addresses as addresses
 from sandbox import preview_release
 from sandbox._dashboard_env import build_staging_remote_env
-from sandbox.caddy_wildcard import normalize_dashboard_upstream
+from sandbox.caddy_wildcard import normalize_dashboard_upstream, render_wildcard_site
 from sandbox.deployment_stack import _service
 from sandbox.host_api import render_host_api_route, render_preview_api_route
 
@@ -213,8 +213,52 @@ def test_an_https_factory_upstream_keeps_its_own_host_header(monkeypatch):
 def test_a_host_port_factory_upstream_has_no_host_override(monkeypatch):
     monkeypatch.setenv(addresses.FACTORY_BACKEND_UPSTREAM_VAR, "127.0.0.1:8000")
     content = render_host_api_route("https://api.apps.example.com")
-    assert "reverse_proxy 127.0.0.1:8000 {\n\t\tflush_interval -1\n" in content
+    # The block origin/main renders for a host:port upstream, unchanged.
+    assert (
+        "handle @factory_host_api_factory {\n"
+        "\treverse_proxy 127.0.0.1:8000 {\n"
+        "\t\tflush_interval -1\n"
+        "\t}\n"
+        "}\n"
+    ) in content
     assert "header_up" not in content
+
+
+def test_a_bare_hostname_factory_upstream_renders_as_https_like_the_apex_route(monkeypatch):
+    # A bare hostname is HTTPS on the apex route; the host API route must name the same backend the same way.
+    monkeypatch.setenv(addresses.FACTORY_BACKEND_UPSTREAM_VAR, "api.example.com")
+    content = render_host_api_route("https://api.apps.example.com")
+    assert (
+        "handle @factory_host_api_factory {\n"
+        "\treverse_proxy https://api.example.com {\n"
+        "\t\theader_up Host {upstream_hostport}\n"
+        "\t\tflush_interval -1\n"
+        "\t}\n"
+        "}\n"
+    ) in content
+    apex = render_wildcard_site("apps.example.com", dashboard_upstream="api.example.com")
+    assert "reverse_proxy https://api.example.com {\n\t\t\theader_up Host {upstream_hostport}\n" in apex
+
+
+def test_the_host_api_factory_upstream_refuses_the_base_domain_like_the_apex_route():
+    # The apex route refuses an upstream under its base domain (a reverse-proxy loop); the host API route does too.
+    with pytest.raises(ValueError):
+        render_host_api_route(
+            "https://api.apps.example.com",
+            factory_upstream="api.apps.example.com",
+            base_domain="apps.example.com",
+        )
+
+
+def test_a_bare_hostname_preview_upstream_renders_as_https_like_the_browser_route(monkeypatch):
+    monkeypatch.setenv(addresses.STAGING_BACKEND_UPSTREAM_VAR, "preview.example.net")
+    api = render_preview_api_route("apps.example.com")
+    assert "reverse_proxy https://preview.example.net {\n\t\theader_up Host {upstream_hostport}\n" in api
+    snippet = preview_release.staging_route_snippet(
+        "staging.apps.example.com", addresses.staging_backend_origin(), "apps.example.com", web_upstream=None,
+    )
+    assert snippet.count("reverse_proxy https://preview.example.net {") == 2
+    assert snippet.count("header_up Host {upstream_hostport}") == 2
 
 
 def test_an_https_preview_upstream_keeps_its_own_host_header(monkeypatch):

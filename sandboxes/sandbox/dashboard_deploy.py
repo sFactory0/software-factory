@@ -96,6 +96,7 @@ def deploy_dashboard(
                 host_api_origin,
                 factory_upstream=factory_backend_upstream(env_map),
                 secrets_store_upstream=_secrets_store_upstream(env_map),
+                base_domain=resolved_base,
             ),
             dotenv=env_map,
             env_file_path=root / ".env",

@@ -7,7 +7,7 @@ from sandbox.backend_addresses import (
     factory_backend_upstream,
     staging_backend_upstream,
 )
-from sandbox.caddy_wildcard import normalize_base_domain
+from sandbox.caddy_wildcard import normalize_base_domain, normalize_dashboard_upstream
 
 from ._origin import host_api_domain, validate_host_api_origin
 
@@ -29,6 +29,7 @@ def render_host_api_route(
     factory_upstream: str | None = None,
     deployment_upstream: str = DEFAULT_DEPLOYMENT_BACKEND_UPSTREAM,
     secrets_store_upstream: str | None = None,
+    base_domain: str | None = None,
 ) -> str:
     """Render ``conf/apps/factory-host-api.caddy``.
 
@@ -37,9 +38,14 @@ def render_host_api_route(
     through ``/deployment-api`` so one browser-facing origin serves both dashboards.
     When ``secrets_store_upstream`` is set (ADR 0241), ``/secrets-api`` reaches the Secrets Store API
     with the prefix stripped; the route is omitted otherwise, so the rendered file is unchanged.
+
+    The factory upstream goes through the apex route's normalizer, with the same base domain check, so a bare hostname
+    renders as https in both routes (issue #880, S1).
     """
     host = host_api_domain(validate_host_api_origin(origin))
-    factory_upstream = factory_upstream or factory_backend_upstream()
+    factory_upstream = normalize_dashboard_upstream(
+        factory_upstream or factory_backend_upstream(), base_domain=base_domain,
+    )
     matcher = "factory_host_api"
     secrets_block = ""
     if secrets_store_upstream and secrets_store_upstream.strip():
@@ -89,7 +95,7 @@ def render_preview_api_route(base_domain: str, *, upstream: str | None = None) -
     own bearer and session checks guard it. The browser pages stay behind the dashboard's Basic Auth gate.
     """
     host = f"{PREVIEW_API_LABEL}.{normalize_base_domain(base_domain)}"
-    upstream = upstream or staging_backend_upstream()
+    upstream = normalize_dashboard_upstream(upstream or staging_backend_upstream())
     matcher = "factory_preview_api"
     return (
         f"@{matcher}_factory {{\n"
