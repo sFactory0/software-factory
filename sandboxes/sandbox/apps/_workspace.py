@@ -203,8 +203,15 @@ def exec_in_sandbox(
     return rc, stdout, stderr
 
 
+# A commit uses only the identity git resolves from configuration (ADR 0066 decision 3); no env or -c override.
+_IDENTITY_CONFIGURED_SH = '[ -n "$(git config --get user.name)" ] && [ -n "$(git config --get user.email)" ]'
+
+
 def ensure_blank_git_workspace(sb: Any, app_dir: str) -> None:
-    """Initializes a Git-backed empty workspace directory inside the sandbox for blank apps."""
+    """Initializes a Git-backed empty workspace directory inside the sandbox for blank apps.
+
+    The initial commit is skipped when no Git identity is configured, and a failed commit is an error.
+    """
     q_dir = shlex.quote(app_dir)
     script = (
         f"mkdir -p {q_dir} && cd {q_dir} && "
@@ -214,11 +221,7 @@ def ensure_blank_git_workspace(sb: Any, app_dir: str) -> None:
         ".env\n.env.*\nnode_modules/\ndist/\n.venv/\n__pycache__/\n*.pyc\n"
         "EOF\n"
         "git add .gitignore && "
-        "GIT_AUTHOR_NAME=\"${DEFAULT_GIT_NAME:-Factory Operator}\" "
-        "GIT_AUTHOR_EMAIL=\"${DEFAULT_GIT_EMAIL:-operator@software-factory.local}\" "
-        "GIT_COMMITTER_NAME=\"${DEFAULT_GIT_NAME:-Factory Operator}\" "
-        "GIT_COMMITTER_EMAIL=\"${DEFAULT_GIT_EMAIL:-operator@software-factory.local}\" "
-        "git commit -m 'initial commit' >/dev/null 2>&1 || true; "
+        f"if {_IDENTITY_CONFIGURED_SH}; then git commit -m 'initial commit'; fi; "
         "fi"
     )
     rc, out, err = exec_in_sandbox(sb, "bash", "-lc", script, timeout=60)
@@ -267,13 +270,11 @@ def configure_nextjs_dev_port(sb: Any, app_dir: str, dev_port: int) -> None:
         "    pass\n"
         "if changed_files and os.path.isdir(os.path.join(app_dir, '.git')):\n"
         "    has_head = subprocess.run(['git', '-C', app_dir, 'rev-parse', '--verify', 'HEAD'], capture_output=True).returncode == 0\n"
-        "    if has_head:\n"
-        "        subprocess.run(['git', '-C', app_dir, 'add', *changed_files], check=False)\n"
-        "        subprocess.run([\n"
-        "            'git', '-C', app_dir,\n"
-        "            '-c', 'user.name=Factory Operator', '-c', 'user.email=operator@software-factory.local',\n"
-        "            'commit', '--no-verify', '-m', f'chore: bind web dev port {dev_port}',\n"
-        "        ], capture_output=True, check=False)\n"
+        "    identity = [subprocess.run(['git', '-C', app_dir, 'config', '--get', key], capture_output=True, text=True).stdout.strip() for key in ('user.name', 'user.email')]\n"
+        "    if has_head and all(identity):\n"
+        "        subprocess.run(['git', '-C', app_dir, 'add', *changed_files], check=True)\n"
+        "        if subprocess.run(['git', '-C', app_dir, 'diff', '--cached', '--quiet']).returncode:\n"
+        "            subprocess.run(['git', '-C', app_dir, 'commit', '--no-verify', '-m', f'chore: bind web dev port {dev_port}'], check=True)\n"
     )
     rc, out, err = exec_in_sandbox(sb, "python3", "-c", script, app_dir, str(dev_port), timeout=30)
     if rc != 0:
