@@ -412,7 +412,22 @@ modal-sandbox agent-session end <workflow_id>
 
 `start` prints JSON with `workflow_id`, `login_url`, `bootstrap_expires_at`, `session_ttl_seconds`, and `workflow_deadline`. Open `login_url` in the shared T3 Code browser. It contains a one-time code valid for two minutes; the dashboard exchanges it for an HttpOnly session cookie and redirects to `/`. The session lasts 30 minutes and renews automatically while a dashboard page is open, but never beyond the workflow deadline. Existing password re-entry checks (for example Credentials Transfer) and operator confirmations still apply.
 
-`end <workflow_id>` revokes the workflow and all sessions it issued. A workflow whose agent stops without calling `end` still ends at its deadline; expiry is the backstop. `--ttl-seconds` and `--session-ttl-seconds` shorten the bounds, while the host clamps them to eight hours and 30 minutes. `--local` operates the current host's store directly (the default inside the Factory Backend container).
+`end <workflow_id>` revokes the workflow and all sessions it issued. A workflow whose agent stops without calling `end` still ends at its deadline; expiry is the backstop. `--ttl-seconds` and `--session-ttl-seconds` shorten the bounds, while the host clamps them to eight hours and 30 minutes. `--local` operates the current host's store directly (the default when invoked inside the installed host-service environment). Remote commands invoke the installed Factory Backend host-service release directly over strict SSH through `sandbox.host_service._runtime`, loading the host `.env` only in the host process and copying no credential into the sandbox (ADR 0248).
+
+## Factory Backend Host Service (`modal-sandbox host-service`)
+
+**Status:** offline packaging and install/update/rollback slices are implemented; Preview and Production cutovers are deferred to #723/#901 and explicit operator authorization. Until cutover, `modal-sandbox infra dashboard` continues to deploy the container-backed Factory Backend and `factory-backend` stays in the Core Factory Stack/Official Release manifest (ADR 0248).
+
+The host service runs the same `sandbox.server:app` FastAPI process as a role-scoped systemd unit on the Factory Host from a verified Official Release source archive and its committed hash-verified `requirements-host.lock` (the Factory Host needs Python 3.11 or newer with `venv` and `pip`):
+
+| Command | Purpose |
+| :--- | :--- |
+| `modal-sandbox host-service install --role live\|staging [--version <tag>\|--commit <sha>]` | Fresh-install a release into `/opt/factory-backend/<role>/releases/<version>-<commit[:12]>` with its own `.venv`, rendered `.env` and unit; enable/restart and verify `/health` and `/api/version`. |
+| `modal-sandbox host-service update --role live\|staging [--version <tag>\|--commit <sha>]` | Install a newer release, retain the previous one, and restore it on install, health, or version verification failure. Downgrades are refused against the applied release marker. |
+| `modal-sandbox host-service rollback --role live\|staging` | Restore the retained previous release and swap the active/previous pointers without touching the data directory. |
+| `modal-sandbox host-service status --role live\|staging` | Print the saved active/previous release state and unit/bind addresses as JSON (no credential values). |
+
+The live role binds `172.24.0.1:8780` and the Preview (`staging`) role binds `172.24.0.1:8781` — the `dbhost-network` bridge address, never `0.0.0.0` or host loopback because Caddy runs in a container. `FACTORY_HOST_SERVICE_BIND_ADDRESS`, `FACTORY_HOST_SERVICE_LIVE_PORT`, `FACTORY_HOST_SERVICE_STAGING_PORT`, and `FACTORY_HOST_SERVICE_ROOT` override these defaults; `SANDBOX_DASHBOARD_UPSTREAM` and `FACTORY_STAGING_BACKEND_UPSTREAM` point existing Caddy and env-builder seams at the host-service address when cutover config is chosen. Services install at `/etc/systemd/system/factory-backend-<role>.service`, read `<root>/<role>/current/.env` (mode `0600`), run one `uvicorn --workers 1`, use `Restart=on-failure` and `UMask=0077`, bind after Docker, and have no Docker socket or host credential store. The data directories (`/opt/sandbox-dashboard/.data` live, `/opt/factory-preview/.data` staging) are never copied, rolled back or overwritten. The state file records only active/previous release metadata and is not an accepted-deployment record, deployment job or waiting checkpoint (ADR 0247, ADR 0248). Pinned CLI versions/checksums (#948) and the Local Factory backend unit migration remain deferred.
 
 ## Factory Reservations (`modal-sandbox reservation`)
 
@@ -446,7 +461,7 @@ Set up a clean VPS in this order. **Enforced** means the command refuses or fail
 
 ### Consumer path: Official Release
 
-For a new consumer Factory Host, run `modal-sandbox onboard` from the operator computer. The loopback wizard verifies and extracts the chosen Official Release, then runs steps 1–3 below in order with `FACTORY_DEPLOYMENT_CHANNEL=official-release` and GitHub/GHCR credential variables scrubbed; `infra dashboards --deploy`, `infra docs`, and the optional `t3-host` step remain separate. No root `.env` GitHub token, organization, GHCR credential, registry login, or GitHub App for deployment is needed.
+For a new consumer Factory Host, run `modal-sandbox onboard` from the operator computer. The loopback wizard verifies and extracts the chosen Official Release, then runs steps 1–3 below in order with `FACTORY_DEPLOYMENT_CHANNEL=official-release` and GitHub/GHCR credential variables scrubbed; `infra dashboards --deploy`, `infra docs`, and the optional `t3-host` step remain separate. No root `.env` GitHub token, organization, GHCR credential, registry login, or GitHub App for deployment is needed. The separate `host-service` path remains an opt-in transition path until cutover (ADR 0248).
 
 The host must have Docker Engine, Docker Compose V2, and Python 3.10 or newer (`python3`, used by the Factory Reservation ledger) installed and usable by the SSH user; the Factory Host SSH private key path must exist on the operator computer; and the operator supplies the SSH target, App Base Domain, dashboard login, and optional Cloudflare DNS API token in the wizard. After the dashboard is reachable, connect the runtime **GitHub Organization Connection** and Provider Sign-ins under **Factory Settings**.
 

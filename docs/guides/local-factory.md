@@ -154,6 +154,6 @@ software-factory uninstall --purge --yes
 
 ## Limits
 
-The installed distribution runs the Factory Dashboard and Factory Backend only. It installs no Resources Dashboard, T3 host, Caddy, or Hosted Apps, and it does not deploy a Factory Host; those stay on the Factory Host, which also remains the way to run the factory always-on. macOS, native Windows, WSL2, and arm64 are outside the installed path; the contributor checkout keeps its broader platforms.
+The installed distribution runs the Factory Dashboard and Factory Backend only. It installs no Resources Dashboard, T3 host, Caddy, or Hosted Apps, and it does not deploy a Factory Host; those stay on the Factory Host, which also remains the way to run the factory always-on. macOS, native Windows, WSL2, and arm64 are outside the installed path; the contributor checkout keeps its broader platforms. The Factory Backend host-service systemd packaging in [ADR 0248](../adr/0248-factory-backend-host-service.md) applies to the Factory Host only; migrating the installed Local Factory backend off its Compose image and Python/CLI installer remains deferred and blocked by #948 and the host-service work.
 
 See [ADR 0209](../adr/0209-installed-local-factory-on-linux.md) and [environment variables](../reference/environment.md#installed-local-factory) for the variables the installer and launcher read.

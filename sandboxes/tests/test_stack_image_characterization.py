@@ -57,7 +57,7 @@ COMPONENT_FACTS = {
     "environment-default": ("software-factory-environment", "environment", None, ".", None, None),
     "environment-modal": ("software-factory-environment", "environment", None, ".", None, None),
 }
-BACKEND_INPUTS = ("pyproject.toml", "readme.md", "sandboxes")
+BACKEND_INPUTS = ("pyproject.toml", "requirements-host.lock", "readme.md", "sandboxes")
 
 
 def test_component_packages_kinds_env_vars_and_build_targets_are_pinned():

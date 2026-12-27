@@ -27,6 +27,10 @@ _Avoid_: Resource Plane Management API, Resources Backend, unqualified control p
 The shared backend for the Factory Dashboard and Modal Sandbox CLI, responsible for managing Development Sandboxes, Launch Requests, and Filesystem Snapshots.
 _Avoid_: Hosted Sandbox Control Plane, Hosted Modal Control Plane, Factory Dashboard Backend, unqualified control plane
 
+**Factory Backend Host Service**:
+The role-scoped systemd service that runs the Factory Backend on the Factory Host from a verified Official Release source archive and committed Python dependency lock (`modal-sandbox host-service`). Its `live` role binds `172.24.0.1:8780` for the Production Factory and its `staging` role binds `172.24.0.1:8781` for the Preview Factory, with a 0600 runtime environment file, one uvicorn worker, no Docker socket and no host credential store. The container-backed Factory Backend stack remains the default until operator cutover (ADR 0248).
+_Avoid_: Backend daemon, host-service container, replacement backend
+
 **Deployment Backend**:
 Retired (ADR 0247). Removed with the Core Deployment Stack; `modal-sandbox infra` is the only deployment path.
 

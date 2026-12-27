@@ -12,12 +12,11 @@ import argparse
 import json
 import os
 from pathlib import Path
-import shlex
 import subprocess
 import sys
 from typing import Any, Callable, Mapping
 
-from sandbox.backend_addresses import DEFAULT_FACTORY_BACKEND_CONTAINER
+from sandbox.host_service import installed_module_command
 
 OPERATION_TIMEOUT_SECONDS = 1200
 SERVE_COMMAND = "serve"
@@ -56,10 +55,11 @@ def _local_execute(operation: str, payload: Mapping[str, Any]) -> dict[str, Any]
     raise ValueError(f"Unknown Factory Host operation: {operation}")
 
 
-def _remote_command(container: str, operation: str) -> str:
-    return (
-        f"docker exec -i {shlex.quote(container)} python -m sandbox.host_operations "
-        f"{SERVE_COMMAND} {shlex.quote(operation)}"
+def _remote_command(operation: str, environ: Mapping[str, str] | None = None) -> str:
+    return installed_module_command(
+        "sandbox.host_operations",
+        [SERVE_COMMAND, operation],
+        environ=environ,
     )
 
 
@@ -101,8 +101,7 @@ def run_host_operation(
     try:
         ssh_config = config or _resolve_config()
         env = _runtime_env() if environ is None else environ
-        container = (env.get("FACTORY_BACKEND_CONTAINER_NAME") or DEFAULT_FACTORY_BACKEND_CONTAINER).strip()
-        command = _build_ssh(ssh_config, _remote_command(container, operation))
+        command = _build_ssh(ssh_config, _remote_command(operation, environ=env))
     except HostKeyError as exc:
         raise RuntimeError(str(exc)) from None
     request = json.dumps({"operation": operation, "payload": dict(payload)}).encode("utf-8")

@@ -29,7 +29,7 @@ entries:
     docs:
       - "dashboard/README.md"
       - "docs/guides/local-factory.md"
-    adrs: ["0131", "0145", "0204", "0206", "0209", "0214", "0219"]
+    adrs: ["0131", "0145", "0204", "0206", "0209", "0214", "0219", "0248"]
     terms: ["Local Factory", "Setup Checklist", "Connection", "Providers", "GitHub Organization Connection"]
     related: ["ui-factory-landing-redirect", "ui-factory-settings-page", "ui-settings-connection-components"]
 
@@ -94,7 +94,7 @@ entries:
       - "dashboard/apps/web/lib/issue-editor.ts"
     docs:
       - "dashboard/README.md"
-    adrs: ["0093", "0095", "0110", "0111", "0112", "0115", "0123", "0128", "0131", "0156", "0169", "0176", "0185", "0199", "0200", "0203", "0211", "0215", "0218", "0220", "0221", "0225", "0226", "0233", "0239", "0240", "0241", "0242", "0244", "0246", "0247"]
+    adrs: ["0093", "0095", "0110", "0111", "0112", "0115", "0123", "0128", "0131", "0156", "0169", "0176", "0185", "0199", "0200", "0203", "0211", "0215", "0218", "0220", "0221", "0225", "0226", "0233", "0239", "0240", "0241", "0242", "0244", "0246", "0247", "0248"]
     terms: ["Scratchpad", "Raw Note", "Issue Draft", "Repository Catalog"]
     related: ["ui-scratchpad-components"]
 
@@ -158,7 +158,7 @@ entries:
     docs:
       - "dashboard/README.md"
       - "docs/guides/control-plane.md"
-    adrs: ["0130", "0132", "0145", "0172", "0173", "0185", "0211", "0219", "0220", "0235", "0239", "0241", "0246", "0247"]
+    adrs: ["0130", "0132", "0145", "0172", "0173", "0185", "0211", "0219", "0220", "0235", "0239", "0241", "0246", "0247", "0248"]
     terms: ["Factory Settings", "Connection", "Modal Profile", "Settings Export", "Credentials Transfer", "GitHub Organization Connection"]
     related: ["ui-settings-shell-components", "ui-settings-section-components", "ui-settings-connection-components"]
 
@@ -174,7 +174,7 @@ entries:
     docs:
       - "dashboard/README.md"
       - "docs/guides/control-plane.md"
-    adrs: ["0046", "0096", "0103", "0107", "0111", "0112", "0131", "0156", "0169", "0185", "0199", "0200", "0203", "0211", "0215", "0218", "0220", "0221", "0225", "0226", "0233", "0241", "0242", "0244", "0246", "0247"]
+    adrs: ["0046", "0096", "0103", "0107", "0111", "0112", "0131", "0156", "0169", "0185", "0199", "0200", "0203", "0211", "0215", "0218", "0220", "0221", "0225", "0226", "0233", "0241", "0242", "0244", "0246", "0247", "0248"]
     terms: ["Factory Backend", "Factory Dashboard"]
     related: ["ui-factory-shell"]
 
@@ -190,7 +190,7 @@ entries:
     docs:
       - "docs/guides/cli.md"
       - "docs/guides/deployment-backend.md"
-    adrs: ["0218", "0221", "0225", "0226", "0246", "0247"]
+    adrs: ["0218", "0221", "0225", "0226", "0246", "0247", "0248"]
     terms: ["Official Release Onboarding Wizard", "Official Release Channel"]
     related: ["official-release-onboarding-wizard", "modal-sandbox-cli"]
 
@@ -220,7 +220,7 @@ entries:
     docs:
       - "dashboard/README.md"
       - "docs/guides/control-plane.md"
-    adrs: ["0096", "0103", "0107", "0111", "0112", "0131", "0145", "0156", "0169", "0185", "0199", "0200", "0203", "0211", "0213", "0215", "0218", "0220", "0221", "0225", "0226", "0233", "0241", "0242", "0244", "0246", "0247"]
+    adrs: ["0096", "0103", "0107", "0111", "0112", "0131", "0145", "0156", "0169", "0185", "0199", "0200", "0203", "0211", "0213", "0215", "0218", "0220", "0221", "0225", "0226", "0233", "0241", "0242", "0244", "0246", "0247", "0248"]
     terms: ["Factory Dashboard", "Resources Dashboard", "Factory Docs"]
     related: ["ui-factory-state-modules", "ui-factory-dialog-feedback-hosts", "ui-factory-design-tokens", "ui-factory-components"]
 
@@ -236,7 +236,7 @@ entries:
       - "dashboard/apps/web/lib/host-direct.ts"
     docs:
       - "dashboard/README.md"
-    adrs: ["0096", "0111", "0112", "0119", "0121", "0131", "0156", "0169", "0185", "0199", "0200", "0203", "0211", "0215", "0218", "0220", "0221", "0225", "0226", "0233", "0239", "0241", "0242", "0244", "0246", "0247"]
+    adrs: ["0096", "0111", "0112", "0119", "0121", "0131", "0156", "0169", "0185", "0199", "0200", "0203", "0211", "0215", "0218", "0220", "0221", "0225", "0226", "0233", "0239", "0241", "0242", "0244", "0246", "0247", "0248"]
     terms: ["Factory Dashboard", "Host API origin", "Direct-transfer grant"]
     related: ["ui-factory-shell", "ui-factory-components"]
 
@@ -391,7 +391,7 @@ entries:
       - "dashboard/apps/web/components/settings/connections-section.tsx"
     docs:
       - "dashboard/README.md"
-    adrs: ["0111", "0112", "0115", "0123", "0127", "0128", "0131", "0145", "0146", "0156", "0169", "0185", "0199", "0200", "0203", "0211", "0215", "0218", "0220", "0221", "0225", "0226", "0233", "0239", "0240", "0241", "0242", "0244", "0246", "0247"]
+    adrs: ["0111", "0112", "0115", "0123", "0127", "0128", "0131", "0145", "0146", "0156", "0169", "0185", "0199", "0200", "0203", "0211", "0215", "0218", "0220", "0221", "0225", "0226", "0233", "0239", "0240", "0241", "0242", "0244", "0246", "0247", "0248"]
     terms: ["Writing Model", "Default Repository", "Orchestration Spec", "Issue Improvement Prompt", "Quota Refresher", "Providers", "GitHub Organization Connection"]
     related: ["ui-factory-settings-page", "ui-provider-sign-in-components", "ui-quota-usage-components"]
 
@@ -423,7 +423,7 @@ entries:
       - "dashboard/apps/web/components/settings/devices-section.tsx"
     docs:
       - "dashboard/README.md"
-    adrs: ["0111", "0112", "0130", "0131", "0132", "0145", "0156", "0169", "0172", "0173", "0185", "0199", "0200", "0203", "0205", "0210", "0211", "0215", "0218", "0219", "0220", "0221", "0225", "0226", "0227", "0233", "0235", "0239", "0241", "0242", "0244", "0246", "0247"]
+    adrs: ["0111", "0112", "0130", "0131", "0132", "0145", "0156", "0169", "0172", "0173", "0185", "0199", "0200", "0203", "0205", "0210", "0211", "0215", "0218", "0219", "0220", "0221", "0225", "0226", "0227", "0233", "0235", "0239", "0241", "0242", "0244", "0246", "0247", "0248"]
     terms: ["Connection", "Modal Profile", "Docker Connection", "Factory Host Connection", "Central Config Store", "Cloudflare Tunnel", "Staging Key", "Credentials Transfer", "Vercel Connection", "Tailscale Connection", "GitHub Organization Connection"]
     related: ["ui-factory-settings-page", "ui-t3-connect-components"]
 
@@ -437,7 +437,7 @@ entries:
       - "dashboard/apps/web/components/scratchpad/open-issues-panel.tsx"
     docs:
       - "dashboard/README.md"
-    adrs: ["0110", "0111", "0112", "0115", "0123", "0128", "0131", "0156", "0169", "0176", "0185", "0199", "0200", "0203", "0211", "0215", "0218", "0220", "0221", "0225", "0226", "0233", "0239", "0240", "0241", "0242", "0244", "0246", "0247"]
+    adrs: ["0110", "0111", "0112", "0115", "0123", "0128", "0131", "0156", "0169", "0176", "0185", "0199", "0200", "0203", "0211", "0215", "0218", "0220", "0221", "0225", "0226", "0233", "0239", "0240", "0241", "0242", "0244", "0246", "0247", "0248"]
     terms: ["Issue Draft", "Repository Catalog", "Issue Improvement Prompt"]
     related: ["ui-factory-scratchpad-page"]
 
@@ -471,7 +471,7 @@ entries:
       - "dashboard/apps/web/components/modals/snapshot-launch-modal.tsx"
     docs:
       - "dashboard/README.md"
-    adrs: ["0049", "0118", "0150", "0161", "0166", "0205", "0210", "0217", "0220", "0221", "0239", "0247"]
+    adrs: ["0049", "0118", "0150", "0161", "0166", "0205", "0210", "0217", "0220", "0221", "0239", "0247", "0248"]
     terms: ["Launch Option", "Launch Request", "Sandbox Launch Configuration", "Filesystem Snapshot"]
     related: ["ui-factory-sandboxes-page", "ui-factory-snapshots-page", "ui-factory-dialog-feedback-hosts"]
 
@@ -486,7 +486,7 @@ entries:
     docs:
       - "dashboard/README.md"
       - "docs/guides/ai-tooling.md"
-    adrs: ["0189", "0190", "0206", "0214", "0220", "0247"]
+    adrs: ["0189", "0190", "0206", "0214", "0220", "0247", "0248"]
     terms: ["Workstation Context", "Development Sandbox"]
     related: ["ui-factory-sandboxes-page", "ui-sandbox-dialog-components"]
 
@@ -516,7 +516,7 @@ entries:
     docs:
       - "resource-plane/README.md"
       - "docs/architecture/resource-plane.md"
-    adrs: ["0078", "0081", "0107", "0247"]
+    adrs: ["0078", "0081", "0107", "0247", "0248"]
     terms: ["Resources Dashboard", "Resource Plane Project"]
     related: ["ui-resources-components", "ui-resources-project-page"]
 
@@ -563,7 +563,7 @@ entries:
     docs:
       - "resource-plane/README.md"
       - "resource-plane/docs/adr/0007-dual-mcp-transport.md"
-    adrs: ["0103", "0107", "0111", "0112", "0131", "0156", "0169", "0185", "0199", "0200", "0203", "0211", "0215", "0218", "0220", "0221", "0225", "0226", "0233", "0241", "0242", "0244", "0246", "0247"]
+    adrs: ["0103", "0107", "0111", "0112", "0131", "0156", "0169", "0185", "0199", "0200", "0203", "0211", "0215", "0218", "0220", "0221", "0225", "0226", "0233", "0241", "0242", "0244", "0246", "0247", "0248"]
     terms: ["Resources API", "Admin Token"]
     related: ["ui-resources-api-routes"]
 
@@ -598,7 +598,7 @@ entries:
       - "resource-plane/apps/web/lib/auth-middleware.ts"
     docs:
       - "resource-plane/README.md"
-    adrs: ["0103", "0107", "0111", "0112", "0131", "0156", "0169", "0185", "0199", "0200", "0203", "0211", "0215", "0218", "0220", "0221", "0225", "0226", "0233", "0241", "0242", "0244", "0246", "0247"]
+    adrs: ["0103", "0107", "0111", "0112", "0131", "0156", "0169", "0185", "0199", "0200", "0203", "0211", "0215", "0218", "0220", "0221", "0225", "0226", "0233", "0241", "0242", "0244", "0246", "0247", "0248"]
     terms: ["Resources Dashboard", "Resources Dashboard Credentials", "App Base Domain"]
     related: ["ui-resources-design-tokens", "ui-resources-components"]
 
@@ -610,7 +610,7 @@ entries:
       - "resource-plane/apps/web/app/globals.css"
     docs:
       - "resource-plane/AGENTS.md"
-    adrs: ["0081", "0107", "0247"]
+    adrs: ["0081", "0107", "0247", "0248"]
     terms: ["Resources Dashboard"]
     related: ["ui-resources-shell"]
 
@@ -625,7 +625,7 @@ entries:
       - "resource-plane/apps/web/components"
     docs:
       - "resource-plane/README.md"
-    adrs: ["0081", "0107", "0247"]
+    adrs: ["0081", "0107", "0247", "0248"]
     terms: ["Resources Dashboard", "SQL Scratchpad", "Object Browser"]
     related: ["ui-resources-shell", "ui-resources-ingress-components", "ui-resources-project-panels"]
 
@@ -656,6 +656,6 @@ entries:
     docs:
       - "resource-plane/docs/adr/0006-in-dashboard-scratchpad-and-browser.md"
       - "resource-plane/docs/adr/0016-hydration-affordance-and-bundle-splitting.md"
-    adrs: ["0081", "0107", "0247"]
+    adrs: ["0081", "0107", "0247", "0248"]
     terms: ["SQL Scratchpad", "Object Browser", "Object Storage", "Database"]
     related: ["ui-resources-project-page"]

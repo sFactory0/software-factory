@@ -180,7 +180,7 @@ def test_execute_docs_publish_reads_project_id_from_the_container_root_env(tmp_p
     assert result["verified"] is True
 
 
-def test_remote_docs_operation_uses_docker_exec_inside_the_factory_backend(monkeypatch):
+def test_remote_docs_operation_uses_installed_host_service_module(monkeypatch):
     calls = []
 
     def runner(command, **kwargs):
@@ -200,7 +200,10 @@ def test_remote_docs_operation_uses_docker_exec_inside_the_factory_backend(monke
 
     assert result == {"commit": COMMIT, "verified": True}
     command, kwargs = calls[0]
-    assert command[-1] == "docker exec -i factory-backend python -m sandbox.host_operations serve docs"
+    script = command[-1]
+    assert "docker exec" not in script and "docker compose" not in script
+    assert "/opt/factory-backend/live/current/.venv/bin/python" in script
+    assert "--module sandbox.host_operations -- serve docs" in script
     assert json.loads(kwargs["input"]) == {"operation": "docs", "payload": {"commit": COMMIT}}
 
 

@@ -106,7 +106,7 @@ def test_cli_removed_kind_and_fingerprint_options_and_missing_commit_are_refused
     assert error.value.code == 2
 
 
-def test_remote_host_operation_uses_docker_exec_inside_the_factory_backend(monkeypatch):
+def test_remote_host_operation_uses_installed_host_service_module(monkeypatch):
     calls = []
 
     def runner(command, **kwargs):
@@ -127,7 +127,11 @@ def test_remote_host_operation_uses_docker_exec_inside_the_factory_backend(monke
     assert result == {"available": True}
     command, kwargs = calls[0]
     assert command[0] == "ssh"
-    assert command[-1] == "docker exec -i factory-backend python -m sandbox.host_operations serve dashboards"
+    script = command[-1]
+    assert "docker exec" not in script and "docker compose" not in script
+    assert "/opt/factory-backend/live/current/.venv/bin/python" in script
+    assert "--env-file /opt/factory-backend/live/current/.env" in script
+    assert "--module sandbox.host_operations -- serve dashboards" in script
     assert json.loads(kwargs["input"]) == {"operation": "dashboards", "payload": {"action": "status"}}
     assert kwargs["timeout"] == host_operations.OPERATION_TIMEOUT_SECONDS
 

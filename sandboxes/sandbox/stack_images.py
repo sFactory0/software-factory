@@ -10,7 +10,7 @@ from __future__ import annotations
 
 from dataclasses import dataclass
 
-_BACKEND_INPUTS = ("pyproject.toml", "readme.md", "sandboxes")
+_BACKEND_INPUTS = ("pyproject.toml", "requirements-host.lock", "readme.md", "sandboxes")
 
 
 @dataclass(frozen=True)
