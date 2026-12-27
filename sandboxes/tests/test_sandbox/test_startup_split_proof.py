@@ -138,6 +138,30 @@ PROVIDER_PLAN_END = (
     'print("✨ Pre-authenticated Antigravity providers in T3 Code")\n\' 2>/dev/null || true\n',
     'print("✨ Pre-authenticated Antigravity providers in T3 Code")\n\' 2>/dev/null || true\n    fi\n',
 )
+HOST_GIT_IDENTITY_EXPORT = (
+    r'''# Export host Git identity if passed
+if [ -n "${GIT_AUTHOR_NAME:-${DEFAULT_GIT_NAME:-}}" ]; then
+    GIT_AUTHOR_NAME="${GIT_AUTHOR_NAME:-$DEFAULT_GIT_NAME}"
+    export GIT_AUTHOR_NAME
+    export GIT_COMMITTER_NAME="${GIT_COMMITTER_NAME:-$GIT_AUTHOR_NAME}"
+    grep -qxF "export GIT_AUTHOR_NAME=\"$GIT_AUTHOR_NAME\"" ~/.bashrc 2>/dev/null || echo "export GIT_AUTHOR_NAME=\"$GIT_AUTHOR_NAME\"" >> ~/.bashrc
+    grep -qxF "export GIT_COMMITTER_NAME=\"$GIT_COMMITTER_NAME\"" ~/.bashrc 2>/dev/null || echo "export GIT_COMMITTER_NAME=\"$GIT_COMMITTER_NAME\"" >> ~/.bashrc
+    grep -qxF "GIT_AUTHOR_NAME=\"$GIT_AUTHOR_NAME\"" /etc/environment 2>/dev/null || echo "GIT_AUTHOR_NAME=\"$GIT_AUTHOR_NAME\"" >> /etc/environment
+    grep -qxF "GIT_COMMITTER_NAME=\"$GIT_COMMITTER_NAME\"" /etc/environment 2>/dev/null || echo "GIT_COMMITTER_NAME=\"$GIT_COMMITTER_NAME\"" >> /etc/environment
+fi
+if [ -n "${GIT_AUTHOR_EMAIL:-${DEFAULT_GIT_EMAIL:-}}" ]; then
+    GIT_AUTHOR_EMAIL="${GIT_AUTHOR_EMAIL:-$DEFAULT_GIT_EMAIL}"
+    export GIT_AUTHOR_EMAIL
+    export GIT_COMMITTER_EMAIL="${GIT_COMMITTER_EMAIL:-$GIT_AUTHOR_EMAIL}"
+    grep -qxF "export GIT_AUTHOR_EMAIL=\"$GIT_AUTHOR_EMAIL\"" ~/.bashrc 2>/dev/null || echo "export GIT_AUTHOR_EMAIL=\"$GIT_AUTHOR_EMAIL\"" >> ~/.bashrc
+    grep -qxF "export GIT_COMMITTER_EMAIL=\"$GIT_COMMITTER_EMAIL\"" ~/.bashrc 2>/dev/null || echo "export GIT_COMMITTER_EMAIL=\"$GIT_COMMITTER_EMAIL\"" >> ~/.bashrc
+    grep -qxF "GIT_AUTHOR_EMAIL=\"$GIT_AUTHOR_EMAIL\"" /etc/environment 2>/dev/null || echo "GIT_AUTHOR_EMAIL=\"$GIT_AUTHOR_EMAIL\"" >> /etc/environment
+    grep -qxF "GIT_COMMITTER_EMAIL=\"$GIT_COMMITTER_EMAIL\"" /etc/environment 2>/dev/null || echo "GIT_COMMITTER_EMAIL=\"$GIT_COMMITTER_EMAIL\"" >> /etc/environment
+fi
+''',
+    '# Host defaults live only in global Git config above; environment overrides would shadow repo-local identity.\n'
+    'unset GIT_AUTHOR_NAME GIT_AUTHOR_EMAIL GIT_COMMITTER_NAME GIT_COMMITTER_EMAIL 2>/dev/null || true\n',
+)
 POST_SPLIT_DELTAS = [
     # The Antigravity CLI pin moved to 1.5.29 after the split; the stage file reports the version.
     ('"version": "1.5.15",', '"version": "1.5.29",'),
@@ -227,6 +251,8 @@ fi
      '    # Prompts go into the agents\' instruction files and scripts onto PATH (ADR 0241); the repository\'s own AGENTS.md is untouched.\n'
      '    python3 "$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)/secrets_placement.py" 2>/dev/null || true\n'
      '    unset VAULT_ENV_BUNDLE_B64 2>/dev/null || true\n'),
+    # Issue #1037: host Git defaults stay in global config and are never exported or persisted.
+    HOST_GIT_IDENTITY_EXPORT,
 ]
 CURRENT = OLD
 for _before, _after in POST_SPLIT_DELTAS:

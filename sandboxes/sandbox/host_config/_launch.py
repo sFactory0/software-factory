@@ -36,9 +36,9 @@ def git_identity(fallback: Callable[[], dict[str, str]]) -> dict[str, str]:
     config = HostConfig()
     identity: dict[str, str] = {}
     if name := config.resolve("git_name"):
-        identity.update(GIT_AUTHOR_NAME=name, GIT_COMMITTER_NAME=name, DEFAULT_GIT_NAME=name)
+        identity["DEFAULT_GIT_NAME"] = name
     if email := config.resolve("git_email"):
-        identity.update(GIT_AUTHOR_EMAIL=email, GIT_COMMITTER_EMAIL=email, DEFAULT_GIT_EMAIL=email)
+        identity["DEFAULT_GIT_EMAIL"] = email
     return identity
 
 
