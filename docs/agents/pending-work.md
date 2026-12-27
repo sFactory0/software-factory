@@ -81,7 +81,7 @@ Each procedure has one owner; callers supply scope and authority rather than cop
 **Execution roles.**
 
 - The coordinator owns delegation, ADR numbering, independent review, sequential merges and final records.
-- Writing subagents receive only the preparation portion of `implement-work`: implement, check, commit, sync, push, and prepare/update the assigned PR. They never start nested subagents, merge, edit issues, or submit feedback.
+- Writing subagents receive only the preparation portion of `implement-work`: implement, check, commit, sync, push, and prepare/update the assigned PR. They never merge, edit issues, or submit feedback. Nested delegation is opt-in only when the brief explicitly authorizes it for a major task: max depth coordinator -> child -> grandchild; grandchildren never delegate, merge, edit issues, open PRs, or submit feedback, default to read-only research, review or tests, and write only in separate isolated worktrees that their first-level child integrates into its branch. Keep one PR owner per branch and at most 3 active grandchildren per parent; the parent verifies their results before using them.
 - The coordinator completes the review/merge portion of the same procedure.
 - Prepare independent changes in parallel; merge one at a time through the [merge gate](#merge-gate).
 - Submit `save-changes` feedback once after the run's final merge, including bounded repairs, not once per subagent or PR.
@@ -650,7 +650,7 @@ This session in chat is a stopgap until the Factory Dashboard can take approvals
 
 `complete-pending-work` and `complete-live-verification` apply this bug-filing gate instead of filing every bug they notice:
 
-- **Settled in-scope defect.** A settled, small defect within a selected item's scope is fixed in the current PR or the existing one bounded repair pass (`complete-pending-work` only); open no new issue for it. Repairs do not count toward `count` or authorize unrelated work.
+- **Settled in-scope defect.** A settled, small defect within a selected item's scope is fixed in the current PR or within the run's bounded repair budget (`complete-pending-work` only); open no new issue for it. The budget is the review cap of at most two consolidated repair and focused re-review rounds per PR in the same run; bug repairs use those rounds and never add extra ones. Repairs do not count toward `count` or authorize unrelated work.
 - **Evidenced, actionable defect outside repair scope.** Publish one ordinary individual bug issue through `create-issue`, or update the matching one, even if nothing merged. Include origin or task links, expected and observed behavior, reproduction steps or evidence, fix status (remaining repair scope or blocker, with the fix PR and merged SHA when one exists), and the label: `ready-for-agent`, or `blocked` with its cause when something external prevents progress. Never batch bugs into one issue like a Live Verification Issue.
 - **Observations.** Incidental, unconfirmed, not-reproduced, one-off flake or cleanup observations create no issue; record them on the origin issue or PR comment or in the run report.
 - **Live verification failures.** Keep one individual `ready-for-agent` bug issue per failed `complete-live-verification` check, or reuse the matching one, because the task records `Blocker: #<bug>`. A live bug includes the exact deployed SHA, component identity and pending retest. A deployment bug that was repaired and whose redeployment then passed needs no issue; the ledger and PR record it.
@@ -659,7 +659,7 @@ This session in chat is a stopgap until the Factory Dashboard can take approvals
 
 Per skill:
 
-- `complete-pending-work` covers defects found while classifying, implementing or testing. It fixes accepted in-scope defects in the current PR or its one bounded repair pass through `implement-work` and the [merge gate](#merge-gate), and leaves accepted unfixed bugs as ordinary open issues. A selected bug issue whose fix merged and only needs a live retest [moves](#moving-checks): the retest goes into the run's Live Verification Issue, unless a task already holds it, and the bug issue closes.
+- `complete-pending-work` covers defects found while classifying, implementing or testing. It fixes accepted in-scope defects in the current PR or within the run's bounded repair budget (at most two consolidated repair and focused re-review rounds per PR) through `implement-work` and the [merge gate](#merge-gate), and leaves accepted unfixed bugs as ordinary open issues. A selected bug issue whose fix merged and only needs a live retest [moves](#moving-checks): the retest goes into the run's Live Verification Issue, unless a task already holds it, and the bug issue closes.
 - `complete-live-verification` files its failed-check bug issues and any other accepted evidenced defect individually, and fixes only [deployment bugs](#approval-session-and-action-execution).
 
 ## Work claims
@@ -694,13 +694,16 @@ Claims let parallel runs in one sandbox take disjoint work ([ADR 0237](../adr/02
 - The coordinator performs that procedure's review and merge portion; writing subagents only prepare PRs.
 - The coordinator edits no code, branch or PR itself, so even a one-line review fix goes to a writing child's PREPARE.
 - Create Pending Work never merges.
+- Keep independent review required: one independent review round per PR (parallel slice reviewers count as one round), then at most two consolidated repair + focused re-review rounds per PR in the same Complete Pending Work or implementation run. Do not routinely defer work to another run.
+- Only blocking findings require repair or re-review: correctness, security or privacy, data loss, an accepted ADR or recorded operator decision, or a required check or evidence gate. Record non-blocking findings (wording, style, optional test coverage, incidental cleanup) on the PR or issue; they never block merge or trigger another round.
+- After the second repair/re-review round, remaining blocking findings leave the PR open as a rare exception with a concrete blocker; normal work finishes in the same run.
 
 **Merging:**
 
 - Merge one at a time, newest by `createdAt` first unless a [resolved conflict](#conflict-check) sets another order.
 - Follow [`save-changes`](https://github.com/YoungMahesh/software-factory/blob/main/.agents/skills/save-changes/SKILL.md) step 5, which runs `gh pr merge --merge` under the [merge lock](#work-claims).
 - Merge only once the coordinator has reviewed the actual diff against its agreed scope and ADRs, required checks pass, unresolved review findings are addressed, and no pending operator decision affects the change.
-- When `main` moved, a writing child repeats the sync-and-retry rule once as its PREPARE, outside the merge lock. The coordinator re-reviews that result before it retries the merge; it never syncs, resolves conflicts or commits the merge itself. Reassess affected evidence after changes.
+- When `main` moved, a writing child repeats the sync-and-retry rule once as its PREPARE, outside the merge lock. A clean sync does not restart full review; a conflicting resolution that changes code gets a focused delta review from the coordinator, not a new full review round. Final required verification on the new head is affected `pnpm check` per [ADR 0187](../adr/0187-developer-checks-and-prepared-test-run-builds.md); `pnpm check --all` only when the change is broad or uncertain, shared configuration changes, or the check runner changes, never after every repair or clean sync. Reuse passing verification for a docs/screenshot-only follow-up that invalidates no code and run the affected docs check when needed. The coordinator checks that result before retrying the merge; it never syncs, resolves conflicts or commits the merge itself.
 
 **Sync conflicts:**
 
@@ -710,7 +713,7 @@ Claims let parallel runs in one sandbox take disjoint work ([ADR 0237](../adr/02
 **When the gate fails or passes:**
 
 - Never ask the user once the merge gate passes.
-- Leave a PR open and report the gap when checks are failed/incomplete, an ADR or semantic conflict needs an operator answer, a review finding is unresolved, or an external blocker remains.
+- Leave a PR open and report the gap when checks are failed/incomplete, an ADR or semantic conflict needs an operator answer, a blocking review finding remains after the two repair/re-review rounds, or an external blocker remains.
 - Complete Pending Work and Complete Live Verification collect new questions per [pending decision issues](#pending-question-issues); Align Design resumes discussion without assuming publication authority.
 - A live check blocks the merge only as [Labels and live gates](#labels-and-live-gates) states.
 

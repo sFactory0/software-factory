@@ -17,7 +17,7 @@ The shared [pending-work contract](../../../docs/agents/pending-work.md) holds t
   - Run independent work in parallel.
   - Give writing subagents isolated worktrees.
   - Name ADRs and an exit criterion in every brief.
-  - Subagents start no nested subagents.
+  - Allow nested delegation only when the brief explicitly authorizes it for a major task, under `AGENTS.md`: depth is at most coordinator -> child -> grandchild, with one PR owner per branch and at most 3 active grandchildren per parent. Grandchildren never delegate, merge, edit issues, open PRs or submit feedback; they default to read-only research, review or tests, write only in separate isolated worktrees that their parent integrates, and the parent verifies their results.
 - Settle routine engineering choices yourself under [decision authority](../../../docs/agents/pending-work.md#decision-authority) and implement them in this run.
 - Never ask the operator a question, in chat or with the AskUserQuestion tool or any other question tool; record new operator decisions and actions, in step 7.
 
@@ -41,7 +41,7 @@ flowchart TD
     D -->|"Operator decision or blocker"| I["7. Update, record, report"]
     D --> F["4. Review and merge"]
     F --> G["5. Handle bugs"]
-    G -->|"Settled in-scope defect: one repair pass"| D
+    G -->|"Settled in-scope defect: within repair budget"| D
     G -->|"Out-of-scope bug issue or observation"| H
     H --> I
     E --> I
@@ -81,14 +81,16 @@ What the helper claims and why the selection is then fixed: [Selection](../../..
 ## 4. Review and merge
 
 1. Run `implement-work`'s **REVIEW/MERGE** portion as the coordinator: obtain independent review and merge through the shared [merge gate](../../../docs/agents/pending-work.md#merge-gate).
-2. [`save-changes`](../save-changes/SKILL.md) step 5 takes the [merge lock](../../../docs/agents/pending-work.md#work-claims) for each merge; do not wrap it in another lock.
-3. Defer feedback until the final merge of the invocation, including repairs, in step 7.
+2. Keep one independent review round per PR (parallel slice reviewers count as that one round), then allow at most two consolidated repair + focused re-review rounds per PR in this run. Only blocking findings require repair or re-review: issues affecting correctness, security or privacy, data loss, an accepted ADR or recorded operator decision, or a required check or evidence gate. Record non-blocking findings on the PR or issue; they never block merge or trigger another round. Do not routinely defer work to another run; after the second repair/re-review round, remaining blocking findings leave the PR open as a rare exception with a concrete blocker, while normal work finishes in the same run.
+3. When `main` moved, a clean sync does not restart full review; a conflicting resolution that changes code gets a focused delta review from the coordinator, not a new full review round. Run final required verification on each PR's final reviewed and synced head before merge as affected `pnpm check` per [ADR 0187](../../../docs/adr/0187-developer-checks-and-prepared-test-run-builds.md); run `--all` only for a broad or uncertain change, shared configuration changes, or check-runner changes. Do not run `--all` after every repair or clean sync.
+4. [`save-changes`](../save-changes/SKILL.md) step 5 takes the [merge lock](../../../docs/agents/pending-work.md#work-claims) for each merge; do not wrap it in another lock.
+5. Defer feedback until the final merge of the invocation, including repairs, in step 7.
 
 ## 5. Handle bugs
 
 Apply the shared [bug-filing gate](../../../docs/agents/pending-work.md#bugs-found-during-the-run) to defects found while classifying, implementing or testing:
 
-1. Fix settled, small defects within the selected item's scope in the current PR or the existing one bounded repair pass through `implement-work` in steps 3–4; open no new issue for them.
+1. Fix settled, small defects within the selected item's scope in the current PR or within the run's bounded repair budget through `implement-work` in steps 3–4; open no new issue for them. This uses the same at most two consolidated repair + focused re-review rounds per PR and adds no extra rounds.
 2. Publish accepted evidenced, actionable out-of-scope defects individually through [`create-issue`](../create-issue/SKILL.md), one ordinary bug issue per defect; never batch bugs or publish incidental observations, and record non-issue observations on the origin or in the report.
 
 ## 6. Move live checks

@@ -56,7 +56,7 @@ By caller:
 - **Complete Pending Work:**
   - Consume its fixed selection and classification.
   - Return new operator decisions for its decision-issue recording; never ask in chat or with a question tool.
-  - The caller retains `count`, selection, the one bounded repair pass, the Live Verification Issue, final issue maintenance, and publication of bugs and decisions.
+  - The caller retains `count`, selection, the bounded review/repair budget (at most two consolidated repair + focused re-review rounds per PR in this run), the Live Verification Issue, final issue maintenance, and publication of bugs and decisions.
   - It never deploys or verifies live.
   - Repairs and newly found work do not start another invocation or replenish a limit ([ADR 0237](../../../docs/adr/0237-pending-work-counts-bound-the-queue-and-labels-are-the-handoff.md), [ADR 0242](../../../docs/adr/0242-complete-live-verification-deploys-and-verifies.md)).
 - **Complete Live Verification:** only [deployment bug fixes](../../../docs/agents/pending-work.md#approval-session-and-action-execution) reach this procedure, within that run's attempt, deadline and request limits ([ADR 0233](../../../docs/adr/0233-core-factory-stack-acceptance-drives-redeployment-and-rollback.md), [ADR 0244](../../../docs/adr/0244-operator-actions-are-approved-once-and-blocked-means-nothing-can-start.md)).
@@ -75,13 +75,15 @@ The coordinator:
 
 Subagents inherit the caller's model unless an explicit task/run selection overrides it ([ADR 0155](../../../docs/adr/0155-the-orchestration-spec-declares-how-agents-and-subagents-work.md)).
 
-A writing subagent may read and execute **this PREPARE portion only** as its assigned procedure. It must not invoke the full skill, start subagents, merge, submit feedback, or edit issues. The coordinator completes REVIEW, MERGE and final feedback as the remainder of this same procedure; do not create a nested implementation run.
+A writing subagent may read and execute **this PREPARE portion only** as its assigned procedure. It must not invoke the full skill, merge, submit feedback, or edit issues. Nested delegation is opt-in only when its brief explicitly authorizes it for a major task, following [`AGENTS.md`](../../../AGENTS.md): max depth coordinator -> child -> grandchild; grandchildren never delegate, default to read-only research, review or tests, and write only in separate isolated worktrees that their first-level child integrates into its branch; keep one PR owner per branch and at most 3 active grandchildren per parent; the parent verifies their results before using them. The coordinator completes REVIEW, MERGE and final feedback as the remainder of this same procedure; do not create a nested implementation run.
 
 1. Inspect the assigned code, callers and evidence; implement only the settled scope.
    - Repair an existing PR on its branch and reuse it.
    - Preserve unrelated work and existing decision records.
    - Record routine choices and concise rationale/evidence.
-2. Run the applicable checks, including `pnpm check`, and fix failures caused by the change within scope.
+2. Run focused tests during implementation and repairs, and affected `pnpm check` on the PR's final reviewed and synced head, per [ADR 0187](../../../docs/adr/0187-developer-checks-and-prepared-test-run-builds.md); fix failures caused by the change within scope.
+   - Run `pnpm check --all` only when the change is broad or uncertain, shared configuration changes, or the check runner changes; do not run `--all` after every repair or clean sync.
+   - Reuse a passing verification result when a later follow-up changes only docs or screenshots and invalidates no code; run the affected docs check when a docs-only follow-up needs verification.
    - Report failed, skipped or unavailable evidence accurately.
    - Stop dependent work on an operator decision, external prerequisite, or exhausted limit; return the facts and recommendation without asking the operator. Independent safe slices may continue.
 3. Read and follow [save-changes](../save-changes/SKILL.md) steps 1–4 for commit, synchronization, verification and PR mechanics, and use [pr](../pr/SKILL.md) for evidence.
@@ -95,10 +97,12 @@ A writing subagent may read and execute **this PREPARE portion only** as its ass
 
 ## REVIEW — caller coordinator
 
-- Review each preparation against the actual diff, agreed scope, acceptance criteria, relevant ADRs and required evidence.
-- Use independent review subagents where repository instructions call for them; give them the diff and contract, and keep writing subagents free of nested delegation.
-- Resolve review findings within authorized scope and recheck affected changes.
-- Repair failing required checks, compatible sync conflicts and in-scope review findings through the same preparation procedure and existing limits.
+- Review each preparation against the actual diff, agreed scope, acceptance criteria, relevant ADRs and required evidence; the coordinator still owns the actual-diff review and merges.
+- Keep independent review required. Use one independent review round per PR (parallel slice reviewers count as that one round), then allow at most two consolidated repair + focused re-review rounds per PR in the same Complete Pending Work or implementation run. Do not routinely defer work to another run.
+- Only blocking findings require repair or re-review: issues affecting correctness, security or privacy, data loss, an accepted ADR or recorded operator decision, or a required check or evidence gate. Record non-blocking findings (wording, style, optional test coverage, incidental cleanup) on the PR or issue; they never block merge or trigger another round.
+- Use independent review subagents where repository instructions call for them; give them the diff and contract. Nested delegation follows the opt-in rule in [`AGENTS.md`](../../../AGENTS.md).
+- Repair failing required checks, compatible sync conflicts and in-scope blocking findings through the same preparation procedure and existing limits; recheck affected changes.
+- After the second repair/re-review round, remaining blocking findings leave the PR open as a rare exception with a concrete blocker; normal work finishes in the same run.
 - Do not replace the original PR to bypass review history.
 - Record a review verdict.
 - Operator decisions, incompatible ADR changes, unresolved checks, external blockers or exhausted limits keep the affected work open.
@@ -109,7 +113,8 @@ A writing subagent may read and execute **this PREPARE portion only** as its ass
 
 - Merge sequentially, newest PR `createdAt` first, through the shared [merge gate](../../../docs/agents/pending-work.md#merge-gate), following [`save-changes`](../save-changes/SKILL.md) step 5.
 - Required checks, review and ADR alignment must pass and no pending decision may affect the change.
-- When `main` moves, a writing child applies the gate's bounded sync-and-retry rule as its PREPARE; the coordinator re-reviews that result and only then merges.
+- Final required verification on each PR's final reviewed and synced head before merge is affected `pnpm check` per [ADR 0187](../../../docs/adr/0187-developer-checks-and-prepared-test-run-builds.md); run `--all` only when the change is broad or uncertain, shared configuration changes, or the check runner changes. Do not run `--all` after every repair or clean sync.
+- When `main` moves, a writing child applies the gate's bounded sync-and-retry rule as its PREPARE. A clean sync does not restart full review; a conflicting resolution that changes code gets a focused delta review from the coordinator, not a new full review round, and final required verification runs on the new head. The coordinator checks that result and only then merges.
 - Record head and merge SHAs.
 - Leave an unmergeable PR open with the concrete gap; do not ask for another approval after the authorized merge gate passes.
 - Merge is delivery evidence, not issue closure or a passed live check. Preserve every required live check: an explicitly pre-merge live check remains binding, while a post-merge live check leaves acceptance work open.
@@ -119,7 +124,7 @@ A writing subagent may read and execute **this PREPARE portion only** as its ass
 
 Feedback:
 
-- Keep findings with the caller's run, including any later bounded repair pass.
+- Keep findings with the caller's run, including bounded repairs within the same run.
 - Follow [`save-changes`](../save-changes/SKILL.md) step 6 **exactly once after that run's final confirmed merge, including repair merges**. Preparations and intermediate merges never submit feedback.
 - Submit no empty batch and do not blindly resend a possibly partial submission.
 - Complete Pending Work and Complete Live Verification publish bugs accepted by the shared [bug-filing gate](../../../docs/agents/pending-work.md#bugs-found-during-the-run) through the target repository path, so exclude those from Agent Feedback; retain the established path for other feedback.
