@@ -1,7 +1,7 @@
 """The Factory's stack images, declared once (ADR 0148 decision 1).
 
-The Official Release Channel, the GHCR resolver, the artifact planner, the publisher and the Factory Host cleanup read
-these tables instead of keeping copies. The module is stdlib-only: ``images.yml`` runs
+The Official Release Channel, the GHCR resolver, the artifact planner and the publisher read these tables instead of
+keeping copies. The module is stdlib-only: ``images.yml`` runs
 ``sandboxes/sandbox/deployments/_artifacts.py`` as a script before any install, and that script imports this module.
 Workflow YAML stays literal (ADR 0148 decision 2); ``tests/test_stack_image_workflows.py`` checks it against these tables.
 """

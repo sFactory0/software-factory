@@ -21,7 +21,7 @@ STAGING_BACKEND_UPSTREAM_VAR = "FACTORY_STAGING_BACKEND_UPSTREAM"
 
 
 def _configured(name: str, default: str, values: Mapping[str, str] | None) -> str:
-    """The process environment wins over the given values (a Bootstrap Configuration or a worker snapshot).
+    """The process environment wins over the given values (such as Bootstrap Configuration).
 
     A blank value counts as unset at each layer, so a blank environment variable defers to the values and a blank
     everywhere yields the default.

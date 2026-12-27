@@ -1,4 +1,4 @@
-"""Deployment configuration boundary: runtime Connections never enter new worker snapshots."""
+"""Deployment configuration boundary: runtime Connections never enter deployment values."""
 
 from collections.abc import Mapping
 

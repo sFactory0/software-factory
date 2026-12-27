@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import json
 import os
 from pathlib import Path
 import subprocess
@@ -252,6 +253,97 @@ def _fake_docker(tmp_path: Path, *, fail_on: str | None = None, images: str = ""
     return bin_dir
 
 
+def _stateful_fake_docker(
+    tmp_path: Path,
+    *,
+    containers: list[dict[str, str]] | None = None,
+    images: list[str] | None = None,
+    networks: list[str] | None = None,
+    fail_on: str | None = None,
+) -> tuple[Path, Path]:
+    state_path = tmp_path / "docker-state.json"
+    state = {
+        "containers": containers or [],
+        "images": images or [],
+        "networks": networks or [],
+    }
+    state_path.write_text(json.dumps(state), encoding="utf-8")
+    bin_dir = tmp_path / "stateful-bin"
+    bin_dir.mkdir()
+    docker = bin_dir / "docker"
+    script = """#!/usr/bin/env python3
+import json
+import sys
+
+STATE = __STATE__
+FAIL_ON = __FAIL_ON__
+args = sys.argv[1:]
+if FAIL_ON and FAIL_ON in " ".join(args):
+    print("docker failed: " + FAIL_ON, file=sys.stderr)
+    sys.exit(1)
+with open(STATE, encoding="utf-8") as handle:
+    state = json.load(handle)
+
+def save():
+    with open(STATE, "w", encoding="utf-8") as handle:
+        json.dump(state, handle)
+
+def fail(message):
+    print(message, file=sys.stderr)
+    sys.exit(1)
+
+if args[:2] == ["ps", "-aq"]:
+    if "label=com.docker.compose.project=deployment-backend" in args:
+        print("\\n".join(item["id"] for item in state["containers"]))
+    elif "name=^deployment-backend-" in args:
+        print("\\n".join(
+            item["id"] for item in state["containers"] if item["name"].startswith("deployment-backend-")
+        ))
+    else:
+        fail("unexpected ps filter: " + repr(args))
+elif args[:2] == ["image", "ls"]:
+    assert "--format" in args
+    print("\\n".join(state["images"]))
+elif args[:2] == ["network", "ls"]:
+    assert "--format" in args
+    print("\\n".join(state["networks"]))
+elif args[:1] == ["compose"]:
+    assert "down" in args and "--remove-orphans" in args and "--rmi" in args and "all" in args
+    state["containers"] = []
+    state["images"] = [
+        image for image in state["images"] if not image.startswith("software-factory-deployment-backend")
+    ]
+    state["networks"] = [name for name in state["networks"] if name != "deployment-backend-private"]
+    save()
+elif args[:1] == ["rm"] and "-f" in args:
+    for container_id in [arg for arg in args[1:] if arg != "-f"]:
+        if not any(item["id"] == container_id for item in state["containers"]):
+            fail("Error response from daemon: No such container: " + container_id)
+        state["containers"] = [item for item in state["containers"] if item["id"] != container_id]
+    save()
+elif args[:2] == ["image", "rm"] and "-f" in args:
+    image = args[-1]
+    if image not in state["images"]:
+        fail("Error response from daemon: No such image: " + image)
+    state["images"] = [item for item in state["images"] if item != image]
+    save()
+elif args[:2] == ["network", "rm"]:
+    name = args[-1]
+    if name not in state["networks"]:
+        fail("Error response from daemon: No such network: " + name)
+    state["networks"] = [item for item in state["networks"] if item != name]
+    save()
+else:
+    fail("unexpected docker args: " + repr(args))
+"""
+    docker.write_text(
+        script.replace("__STATE__", repr(str(state_path))).replace("__FAIL_ON__", repr(fail_on)),
+        encoding="utf-8",
+    )
+    docker.chmod(0o755)
+    return bin_dir, state_path
+
+
 def _run_shell(script: str, bin_dir: Path, *, input_text: str = "") -> subprocess.CompletedProcess:
     return subprocess.run(
         ["bash", "-c", script], input=input_text, capture_output=True, text=True, timeout=30, check=False,
@@ -304,6 +396,55 @@ def test_cleanup_script_removes_the_directory_once_and_is_idempotent(tmp_path, m
     assert "REMOVED_DIR=0" in second.stdout
     assert "REMOVED_CONTAINERS=0" in second.stdout
     assert "REMOVED_IMAGES=0" in second.stdout
+
+
+def test_cleanup_script_fails_closed_when_container_removal_fails(tmp_path, monkeypatch):
+    root = tmp_path / "deployment-backend"
+    root.mkdir()
+    monkeypatch.setattr(host_cleanup, "LEGACY_DEPLOYMENT_DIR", str(root))
+    bin_dir, _state_path = _stateful_fake_docker(
+        tmp_path,
+        containers=[{"id": "old-api", "name": "deployment-backend-api-1"}],
+        fail_on="rm -f",
+    )
+
+    result = _run_shell(host_cleanup._cleanup_script(), bin_dir)
+
+    assert result.returncode != 0
+    assert "deployment-backend containers remain" in result.stderr
+    assert "REMOVED_" not in result.stdout
+    assert root.exists()
+
+
+def test_cleanup_script_completes_after_compose_down_removes_the_old_stack(tmp_path, monkeypatch):
+    root = tmp_path / "deployment-backend"
+    root.mkdir()
+    (root / "compose.yml").write_text("services: {}\n", encoding="utf-8")
+    (root / ".env").write_text("COMPOSE_PROFILES=live\n", encoding="utf-8")
+    monkeypatch.setattr(host_cleanup, "LEGACY_DEPLOYMENT_DIR", str(root))
+    bin_dir, state_path = _stateful_fake_docker(
+        tmp_path,
+        containers=[
+            {"id": "old-api", "name": "deployment-backend-api-1"},
+            {"id": "old-worker", "name": "deployment-backend-worker-1"},
+        ],
+        images=[
+            "software-factory-deployment-backend-api:sha-old",
+            "software-factory-deployment-backend-worker:sha-old",
+            "postgres:16",
+        ],
+        networks=["deployment-backend-private", "dbhost-network"],
+    )
+
+    result = _run_shell(host_cleanup._cleanup_script(), bin_dir)
+
+    assert result.returncode == 0, result.stderr
+    assert not root.exists()
+    assert "REMOVED_CONTAINERS=1" in result.stdout
+    assert "REMOVED_IMAGES=1" in result.stdout
+    assert "REMOVED_DIR=1" in result.stdout
+    state = json.loads(state_path.read_text(encoding="utf-8"))
+    assert state == {"containers": [], "images": ["postgres:16"], "networks": ["dbhost-network"]}
 
 
 def test_cleanup_script_fails_closed_when_image_removal_fails(tmp_path, monkeypatch):
