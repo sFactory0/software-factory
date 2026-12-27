@@ -201,6 +201,19 @@ def test_no_profile_and_failing_environment_client_is_a_text_warning():
     ) in out.getvalue()
 
 
+def test_configured_profiles_that_all_fail_show_no_default_row():
+    failures = []
+    with patch("sandbox.profiles.load_profiles_config", return_value={"work": {"token_id": "ak-w"}}), \
+            patch("sandbox._profile_listing.load_profiles_config", return_value={"work": {"token_id": "ak-w"}}), \
+            patch("modal.Client.from_env", side_effect=RuntimeError("no Modal token")) as from_env:
+        rows = get_sandboxes(profile="all", lookup_failures=failures)
+
+    assert rows == []
+    assert all(failure["profile"] != "default" for failure in failures)
+    assert [failure["profile"] for failure in failures] == ["work"]
+    from_env.assert_not_called()
+
+
 def test_default_listing_queries_only_the_active_profile_and_names_the_others(monkeypatch):
     monkeypatch.delenv("MODAL_PROFILE", raising=False)
     running_alpha = _running_sandbox(

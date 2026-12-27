@@ -351,12 +351,10 @@ def capture_sandbox_snapshot(
     target_profile = profile
     discovered_profile: str | None = None
     if target_client is None and target_profile:
-        try:
-            from sandbox.profiles import get_client_for_profile
+        from sandbox.profiles import get_client_for_profile
 
-            target_client = get_client_for_profile(target_profile)
-        except Exception:
-            target_client = None
+        # A named profile is used only with its own credentials: an unknown or credential-less name raises here.
+        target_client = get_client_for_profile(target_profile)
     elif target_client is None:
         try:
             from sandbox.profiles import get_all_clients
@@ -374,8 +372,7 @@ def capture_sandbox_snapshot(
         except Exception:
             pass
     owner = discovered_profile  # the guard keys on this owner, not on the name kept below
-    # Keep a name only when that profile's own credentials served the capture. The environment client serves an
-    # unconfigured or credential-less name, whose label is for resolution only (ADR 0045 decision 3; ADR 0071).
+    # Keep a name only when that profile's own credentials served the capture (ADR 0045 decision 3; ADR 0071).
     from sandbox.profiles import has_own_client
 
     if target_profile and not has_own_client(target_profile):
