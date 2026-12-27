@@ -129,6 +129,46 @@ describe("per-list refresh", () => {
   });
 });
 
+describe("sandbox listing and the profile status", () => {
+  it("asks for the per-profile status only on the All Profiles listing", async () => {
+    const all = backend();
+    const allView = setup({ profile: "all" });
+    await allView.inventory.refresh("sandboxes");
+    allView.stop();
+    expect(all.calls.map((c) => c.url)).toEqual([
+      "/api/sandboxes?all_apps=true&profile=all&include_profile_status=true",
+    ]);
+
+    const named = backend();
+    const namedView = setup({ profile: "alpha" });
+    await namedView.inventory.refresh("sandboxes");
+    namedView.stop();
+    expect(named.calls.map((c) => c.url)).toEqual(["/api/sandboxes?all_apps=true&profile=alpha"]);
+  });
+
+  it.each([
+    ["the bare row list", [{ id: "sb-1" }]],
+    [
+      "the status object, with its rows",
+      { sandboxes: [{ id: "sb-1" }], profiles: [{ profile: "alpha", status: "error", error: "down", rows: 0 }] },
+    ],
+  ])("shows the rows of %s and keeps the statuses out of the list", async (_label, body) => {
+    backend((url) => (url.startsWith("/api/sandboxes?") ? Response.json(body) : undefined));
+    const { inventory, stop } = setup({ profile: "all" });
+    await inventory.refresh("sandboxes");
+    stop();
+    expect(inventory.snapshot().sandboxes).toEqual([{ id: "sb-1" }]);
+  });
+
+  it("keeps the list as it was when the status object carries no row list", async () => {
+    backend((url) => (url.startsWith("/api/sandboxes?") ? Response.json({ profiles: [] }) : undefined));
+    const { inventory, stop } = setup({ profile: "all", initial: { sandboxes: [{ id: "kept" } as never] } });
+    await inventory.refresh("sandboxes");
+    stop();
+    expect(inventory.snapshot().sandboxes).toEqual([{ id: "kept" }]);
+  });
+});
+
 describe("reload", () => {
   it("shows loading until the Builder route's four lists land", async () => {
     const sandboxes = deferred<Response>();
