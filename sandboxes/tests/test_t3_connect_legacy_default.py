@@ -9,9 +9,10 @@ import modal
 import pytest
 
 from sandbox.apps._store import FactoryStateStore
-from sandbox.profiles import clear_client_cache
+from sandbox.profiles import ProfileConfigError, clear_client_cache
 from sandbox.t3_connect import _state, request_link, status
 from sandbox.t3_connect._models import ConnectState, LinkRecord
+from sandbox.t3_connect._profiles import resolve_link_profile
 from sandbox.t3_connect._routes import create_router
 from sandbox.t3_connect._sandbox import SandboxAdapter
 from sandbox.t3_connect._worker import ConnectWorker
@@ -76,6 +77,29 @@ class ScriptedSandbox:
         proc.stdout.read.return_value = self.output
         proc.wait.return_value = 0
         return proc
+
+
+def test_resolve_link_profile_uses_first_configured_when_active_name_is_not_configured(
+    modal_env, monkeypatch,
+):
+    modal_env.config.write_text(
+        WORK_TOML + '[other]\ntoken_id = "ak-other"\ntoken_secret = "as-other"\n',
+        encoding="utf-8",
+    )
+    monkeypatch.setenv("MODAL_PROFILE", "ghost")
+
+    assert resolve_link_profile("default") == "work"
+
+
+def test_resolve_link_profile_falls_back_when_active_name_lookup_raises(modal_env, monkeypatch):
+    modal_env.config.write_text(WORK_TOML, encoding="utf-8")
+
+    def raise_config_error():
+        raise ProfileConfigError("active profile lookup failed")
+
+    monkeypatch.setattr("sandbox.t3_connect._profiles.get_active_profile_name", raise_config_error)
+
+    assert resolve_link_profile("default") == "work"
 
 
 def test_worker_migrates_a_legacy_linked_profile_and_keeps_the_link(tmp_path, modal_env):
