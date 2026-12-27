@@ -22,7 +22,12 @@ from sandbox.app_deploy._config import serialize_dotenv
 from sandbox.caddy_deploy import caddy_preflight
 from sandbox.caddy_wildcard import _write_remote_b64, resolve_apps_base_domain
 from sandbox.config import parse_env_file, resolve_factory_root
-from sandbox.deployments._ghcr import GhcrAuthorizationError, GhcrRegistryError, resolve_or_build_stack_images
+from sandbox.deployments._ghcr import (
+    GhcrAuthorizationError,
+    GhcrDispatchUnavailableError,
+    GhcrRegistryError,
+    resolve_or_build_stack_images,
+)
 from sandbox.deployments._workflow import WorkflowError, WorkflowTimeoutError
 from sandbox.factory_reservations._remote import run_reserved
 from sandbox.infra_deploy import (
@@ -119,9 +124,8 @@ def deploy_t3_host(
     public_url = f"https://{DEFAULT_T3_HOST_SUBDOMAIN}.{resolved_base}"
     config = replace(vps_config, remote_dir=DEFAULT_T3_HOST_REMOTE_DIR)
 
-    ok, msg = check_ssh_connection(config)
-    if not ok:
-        log(f"❌ SSH check failed: {msg}", err=True)
+    if not check_ssh_connection(config):
+        log(f"❌ SSH check failed for {config.user}@{config.host}:{config.port}.", err=True)
         return 1
     docker_ok, docker_msg = check_remote_docker(config)
     if not docker_ok:
@@ -243,8 +247,8 @@ def main(argv: list[str] | None = None) -> int:
             config=config,
         )
     except (
-        ValueError, FileNotFoundError, GhcrAuthorizationError, GhcrRegistryError,
-        WorkflowError, WorkflowTimeoutError,
+        ValueError, FileNotFoundError, GhcrAuthorizationError, GhcrDispatchUnavailableError,
+        GhcrRegistryError, WorkflowError, WorkflowTimeoutError,
     ) as exc:
         _emit(f"❌ {exc}", err=True)
         return 1

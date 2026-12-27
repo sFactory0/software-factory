@@ -48,6 +48,10 @@ class GhcrRegistryError(RuntimeError):
     """GHCR could not answer a pull-token or manifest request: another error status, a transport error, or no token."""
 
 
+class GhcrDispatchUnavailableError(RuntimeError):
+    """GHCR images are missing for a commit and GH_TOKEN is not set to dispatch the build workflow (issue #1014)."""
+
+
 def _refused_pull(repository: str, status_code: int, *, token_sent: bool) -> GhcrAuthorizationError:
     """Names the repository, status and rejected token (by variable, never by value) and the supported path."""
     rejected = (
@@ -233,8 +237,9 @@ def ensure_stack_images(
         if not missing:
             log(f"✓ Prebuilt GHCR images verified for {commit[:7]} ({stack}).")
             return images
+        # Pulls take GHCR_TOKEN, then GH_TOKEN (resolved above); the workflow dispatch takes GH_TOKEN alone.
         if not gh_token or not gh_token.strip():
-            raise RuntimeError(
+            raise GhcrDispatchUnavailableError(
                 f"GHCR image(s) missing for {commit[:7]} ({', '.join(missing)}), "
                 "and GH_TOKEN is not configured to dispatch GitHub Actions build."
             )
@@ -323,7 +328,7 @@ def ensure_factory_images(
             log(f"✓ Factory and environment images verified for {commit[:7]}.")
             return images
         if token is None:
-            raise RuntimeError(
+            raise GhcrDispatchUnavailableError(
                 f"Image(s) missing for {commit[:7]} ({', '.join(absent)}), "
                 "and GH_TOKEN is not configured to dispatch GitHub Actions build."
             )
@@ -397,6 +402,7 @@ def resolve_or_build_stack_images(
     """Resolves sha-<commit> GHCR image refs, building on demand or failing closed on dirty trees."""
     env_map = env or {}
     gh_token = (env_map.get("GH_TOKEN") or os.environ.get("GH_TOKEN") or "").strip()
+    ghcr_token = (env_map.get("GHCR_TOKEN") or os.environ.get("GHCR_TOKEN") or "").strip()
     if ensure_images_fn is not None:
         return ensure_images_fn(
             stack,
@@ -407,8 +413,12 @@ def resolve_or_build_stack_images(
         )
     if target_sha and len(target_sha.strip()) == 40:
         clean_sha = target_sha.strip()
-        if gh_token and "pytest" not in sys.modules:
-            return ensure_stack_images(stack, clean_sha, gh_token=gh_token, env=env_map, log=log)
+        # Either token makes the registry answer decide the images (fail closed, ADR 0218 amendment 2026-12-26);
+        # GHCR_TOKEN alone must not skip verification.
+        if (ghcr_token or gh_token) and "pytest" not in sys.modules:
+            return ensure_stack_images(
+                stack, clean_sha, gh_token=gh_token or None, ghcr_token=ghcr_token or None, env=env_map, log=log,
+            )
         return build_stack_images(stack, clean_sha, env=env_map)
 
     should_enforce = (
