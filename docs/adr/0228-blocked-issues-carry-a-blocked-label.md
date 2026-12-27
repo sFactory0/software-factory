@@ -56,7 +56,7 @@ The pending-work skills use GitHub issues as the durable queue. [`triage-labels.
 
 ## Amendment: startable work is not blocked (ADR 0244)
 
-[ADR 0244](0244-operator-actions-are-approved-once-and-blocked-means-nothing-can-start.md) amends decisions 1 and 2: an item is `blocked` only when no agent can start any part of it, and the cause labels sit beside either state label.
+[ADR 0244](0244-operator-actions-are-approved-once-and-blocked-means-nothing-can-start.md) amends decisions 1 and 2: an item is `blocked` only when no agent can start any part of it, and the cause labels `needs-decision` and `needs-operator` sit beside either state label.
 
 ## Amendment: cause-label names and waiting-on-issue (2026-12-27)
 

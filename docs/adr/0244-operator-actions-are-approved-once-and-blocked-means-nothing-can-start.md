@@ -9,9 +9,9 @@ Items piled up as `blocked` because one label covered every gate, so work an age
 ## Decision
 
 1. **`blocked` means no agent can start any part of the item.** An item with a startable part is `ready-for-agent`, and its gates stay recorded in the body. A linked PR and issue are blocked only when no agent can start any part of either. A live check that a PR needs before it is safe to merge still gates that merge.
-2. **Operator action** is a step that needs the operator's approval or own hands before agent work or acceptance can proceed. It is distinct from an operator decision, which chooses between outcomes. Items and checks waiting on one carry the cause label `needs-operator-action`, beside either state label, and record the action. `needs-operator-decision` likewise sits beside either state label. `waiting-on-issue` sits beside either state label when an open native blocker (`blocked_by` or `Blocked by: #<n>`) or remaining scope routed to an open origin issue gates any required part; the body names the blocking issue(s).
+2. **Operator action** is a step that needs the operator's approval or own hands before agent work or acceptance can proceed. It is distinct from an operator decision, which chooses between outcomes. Items and checks waiting on one carry the cause label `needs-operator`, beside either state label, and record the action. `needs-decision` likewise sits beside either state label.
 3. **The queue skills record, and never run, actions.** `create-pending-work` applies these rules and records each action. `complete-pending-work` moves every post-merge check, including blocked ones and ones that need an action, to the Live Verification Issue and closes the original once everything else is done; operations that change live state stay on ordinary items. It relabels the open items its merges directly unblock, and labels a handled item `blocked` when nothing is left that an agent can start.
-4. **`complete-live-verification` handles actions first.** It also claims the items labeled `needs-operator-action`, classifies every check and action, and asks every approval in one session at the start. It runs the approved actions, then deploys and verifies. It stays operator-invoked, takes no arguments and allows at most one coordinated rollout.
+4. **`complete-live-verification` handles actions first.** It also claims the items labeled `needs-operator`, classifies every check and action, and asks every approval in one session at the start. It runs the approved actions, then deploys and verifies. It stays operator-invoked, takes no arguments and allows at most one coordinated rollout.
 5. **The approval at the start of the run replaces confirmation at deletion time.** There is no second confirmation. This replaces the rule in ADR 0237's deploy-only amendment that destructive steps keep confirmation at deletion time, and the deletion-time confirmation recorded for the purge on [#788](https://github.com/sFactory0/software-factory/issues/788). Just before an irreversible action the run rechecks the target and preconditions read-only and skips the action on a mismatch.
 6. **Deployment bugs are fixed and redeployed in the run, and transient failures are resubmitted.** A defect that makes an approved deployment or its acceptance checklist fail is fixed through `implement-work` and redeployed within ADR 0233's attempt and time budgets, even when it produced no checklist result. Every other failed check still becomes a bug issue.
     - A deployment that failed for a transient cause may also be resubmitted unchanged, without new approval, within ADR 0233's attempt, deadline and request budgets. Never when the cause is unknown, a deployment is still running or its outcome is uncertain, or an operator action or credential is required; reservation, lock and checkpoint rules still apply. A direct invocation of the deployment skill is unchanged.
@@ -27,7 +27,7 @@ flowchart TD
     I[Work item] --> S{Can an agent start any part?}
     S -->|Yes| R[ready-for-agent]
     S -->|No| B[blocked]
-    R --> G[needs-operator-action when a step waits on the operator]
+    R --> G[needs-operator when a step waits on the operator]
     B --> G
     G --> V[Operator runs complete-live-verification]
     V --> Q[One approval session]
@@ -44,7 +44,7 @@ flowchart TD
 
 Recorded under [ADR 0236](0236-routine-engineering-decisions-belong-to-agents.md):
 
-- `walk --select needs-operator-action` claims every free match and refuses `--count`, like the Live Verification selection. It takes PRs before issues so a labeled linked issue is claimed in its PR's group.
+- `walk --select needs-operator` claims every free match and refuses `--count`, like the Live Verification selection. It takes PRs before issues so a labeled linked issue is claimed in its PR's group.
 - The action record names its status `Action state`, so it cannot be read as a decision block's `Status`. A declined or failed action stays `pending`, so its label stays and a later run asks again.
 - The invocation still authorizes the run's own rollout, as under ADR 0242; approvals cover recorded actions.
 - An action that depends on the rollout runs after it.

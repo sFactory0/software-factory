@@ -83,7 +83,7 @@ Only Complete Pending Work requests these. Use the marker and task records of [L
 
 - Derive labels from the body and [triage policy](../../../docs/agents/triage-labels.md).
 - Create with exactly one of `ready-for-agent` or `blocked`.
-- Choose the state and add `needs-operator-decision`, `needs-operator-action` or `waiting-on-issue` per [Labels](../../../docs/agents/pending-work.md#labels-and-live-gates), and `only-live-verification` only on a Live Verification Issue. Name any blocking issue(s) in the body.
+- Choose the state and apply applicable cause labels among `needs-operator-decision`, `needs-operator-action` and `waiting-on-issue` per [Labels](../../../docs/agents/pending-work.md#labels-and-live-gates), and `only-live-verification` only on a Live Verification Issue. Name any blocking issue(s) in the body.
 - Record each [operator action](../../../docs/agents/pending-work.md#operator-actions) in the body.
 - For each live check, record the check, environment/revision, expected result, clearing evidence, blocker and required action in the body.
 - Never infer completion from labels or a merge.

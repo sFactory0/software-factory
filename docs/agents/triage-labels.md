@@ -8,7 +8,7 @@ The issue and PR workflows use these canonical labels. This file maps those work
 | `ready-for-agent`         | `ready-for-agent`         | An agent can safely start at least one part of the item now: implement, repair, or verify it                                   |
 | `needs-operator-decision` | `needs-operator-decision` | An operator decision or missing answer is open                                                                                 |
 | `needs-operator-action`   | `needs-operator-action`   | A step waits for the operator's approval or the operator's own hands; the body records it                                      |
-| `waiting-on-issue`        | `waiting-on-issue`        | An open native blocker or remaining scope routed to an open origin issue gates a required part; the body names the blocking issue(s) |
+| `waiting-on-issue`        | `waiting-on-issue`        | An open native blocker or remaining scope routed to an open origin issue gates any required part; the body names the blocking issue(s) |
 
 Every open PR and issue carries exactly one of `blocked` or `ready-for-agent`, never both. Whoever opens one applies the label; an unlabeled item is new and awaits triage. An item with a part an agent can start is `ready-for-agent`, and what gates its other parts stays recorded in the body. `ready-for-agent` on a PR does not mean ready to merge; checks, review, and ADR alignment still gate the merge.
 
