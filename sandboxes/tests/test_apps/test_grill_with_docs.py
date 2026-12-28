@@ -20,6 +20,9 @@ from sandbox.apps._worktree_t3 import start_worktree_thread_for_repo
 from sandbox.core import LaunchResponse
 
 from .multi_app_sandbox import MultiAppFakeSandbox
+import pytest
+
+pytestmark = pytest.mark.slow_sandbox
 
 MENTION = "$grill-with-docs"
 

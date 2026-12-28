@@ -12,6 +12,8 @@ from sandbox.codex_login._flow import CodexFlow
 from sandbox.sign_ins import create_router
 from sandbox.sign_ins._flows import flow_for
 
+pytestmark = pytest.mark.slow_sandbox
+
 LOGIN = "/api/sign-in-accounts/sign-ins/{}/login"
 
 

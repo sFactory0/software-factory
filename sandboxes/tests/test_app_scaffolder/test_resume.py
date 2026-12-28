@@ -9,6 +9,8 @@ import pytest
 
 from sandbox.app_scaffolder import AppScaffoldRequest, ResumeError, resume_scaffold
 
+pytestmark = pytest.mark.slow_sandbox
+
 TEMPLATE = Path(__file__).resolve().parents[3] / "app-template"
 
 

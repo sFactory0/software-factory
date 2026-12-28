@@ -13,6 +13,8 @@ from sandbox.factory_reservations import (
     ReservationRefused,
 )
 
+pytestmark = pytest.mark.slow_sandbox
+
 HOUR = 3600
 
 

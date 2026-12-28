@@ -14,6 +14,8 @@ from sandbox.host_key import _store
 from sandbox.host_key._known_hosts import config_dir, fingerprint, known_hosts_path, merged_text
 from sandbox.infra_deploy import check_ssh_connection
 
+pytestmark = pytest.mark.slow_sandbox
+
 CONFIG = VpsSshConfig(host=HOST, key_path=__import__("pathlib").Path("/k"), port=2222)
 PINNED = known_hosts_line(HOST, "ssh-ed25519", 1, 2222) + "\n"
 REAL_OPEN_STORE = _store.open_store  # captured before conftest's autouse fixture replaces it

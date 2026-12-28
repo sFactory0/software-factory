@@ -14,6 +14,9 @@ from sandbox.caddy_deploy import setup_reverse_proxy
 from sandbox.caddy_wildcard import resolve_default_resource_plane_domain
 from sandbox.db_host import resolve_db_host_config
 from sandbox.infra_deploy import VpsSshConfig, deploy_resource_plane, execute_remote_deploy
+import pytest
+
+pytestmark = pytest.mark.slow_sandbox
 
 
 class TestResourcesDashboardUnification(unittest.TestCase):

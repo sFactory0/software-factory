@@ -1,6 +1,9 @@
 """Pin the transfer contract for moved values and the retired Model Fallback and Work on Issues Template (ADR 0239)."""
 
 from st_support import document
+import pytest
+
+pytestmark = pytest.mark.slow_sandbox
 
 ORCHESTRATION = "orchestration_spec"
 

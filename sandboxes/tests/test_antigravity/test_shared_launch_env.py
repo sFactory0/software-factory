@@ -6,6 +6,9 @@ from antigravity_support import REFRESH
 from sandbox._launcher_secrets import provider_env_from_leases, provider_launch_env
 from sandbox.sign_ins import ProviderLeases, acquire_for_launch
 from shared.antigravity_client import ANTIGRAVITY_CLIENT_ID, ANTIGRAVITY_CLIENT_SECRET
+import pytest
+
+pytestmark = pytest.mark.slow_sandbox
 
 OPENCODE_KEY = "sk-shared-launch-key-0001"
 WORK_KEY = "sk-shared-launch-key-0002"

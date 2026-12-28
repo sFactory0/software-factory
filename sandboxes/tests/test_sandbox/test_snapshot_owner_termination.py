@@ -19,6 +19,9 @@ from sandbox.launch_options import SandboxLaunchConfiguration
 from sandbox.profiles import PROFILE_CREDENTIAL_LESS, PROFILE_OK, PROFILE_UNKNOWN, ProfileStatus
 from sandbox.snapshots import SnapshotOwnerTerminationError, capture_sandbox_snapshot
 from sandbox.web import app
+import pytest
+
+pytestmark = pytest.mark.slow_sandbox
 
 
 def _launch_config() -> SandboxLaunchConfiguration:

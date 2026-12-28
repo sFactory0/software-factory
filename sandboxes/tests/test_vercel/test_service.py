@@ -13,6 +13,8 @@ from sandbox.vercel import VercelService, VercelStore, create_router
 from sandbox.vercel._device import CLI_CLIENT_ID, DISCOVERY_URL
 from sandbox.vercel._service import VercelError
 
+pytestmark = pytest.mark.slow_sandbox
+
 TEAM = {"id": "team_1", "slug": "acme", "name": "Acme"}
 
 

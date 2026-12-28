@@ -5,6 +5,9 @@ import sqlite3
 
 from quota_support import seed_card
 from sandbox.quotas import _leases, _runner
+import pytest
+
+pytestmark = pytest.mark.slow_sandbox
 
 
 def test_every_card_is_checked_in_refresher_order(store, signs, scripted):

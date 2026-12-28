@@ -5,6 +5,9 @@ import tempfile
 from unittest.mock import patch
 
 from scripts.push_repo_env import push_repo_env
+import pytest
+
+pytestmark = pytest.mark.slow_sandbox
 
 
 def run_push(text: str, destination: str = "default.env"):

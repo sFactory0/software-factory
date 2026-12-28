@@ -153,6 +153,48 @@ export const EXPLICIT_DEPENDENCIES = Object.freeze(
   ENVIRONMENT_IMAGE_TESTS.map((test) => Object.freeze({test, paths: ENVIRONMENT_IMAGE_PATHS})),
 );
 
+/** Environment image tests that were already on the slow section (ADR 0187 amendment 2026-12-19). The rest stay regular. */
+const ENVIRONMENT_IMAGE_SLOW = Object.freeze([
+  "sandboxes/tests/test_openshell/test_image.py",
+  "sandboxes/tests/test_sandbox/test_claude_runtime.py",
+  "sandboxes/tests/test_sandbox/test_cli_args.py",
+  "sandboxes/tests/test_sandbox/test_codex_runtime.py",
+  "sandboxes/tests/test_sandbox/test_sandbox_context.py",
+  "sandboxes/tests/test_sandbox/test_snapshot_tool_refresh.py",
+  "sandboxes/tests/test_sandbox/test_snapshots_startup.py",
+  "sandboxes/tests/test_sandbox/test_startup_readiness.py",
+  "sandboxes/tests/test_sandbox/test_t3_startup.py",
+  "sandboxes/tests/test_sandbox/test_t3_usage_layout.py",
+  "sandboxes/tests/test_sandbox/test_tooling_precedence.py",
+]);
+
+/**
+ * Guard tests that stay in the regular tier whatever they cost (ADR 0187 amendment 2026-12-28): the repository contract
+ * scans, the ADR and documentation contracts, the age passphrase encryption tests, the dev runner's Node tests (which
+ * cover `scripts:node-tests`), the source guard against writing staging credentials, the agreement and characterization
+ * tests of copies that must match (ADR 0148), and the environment image tests the regular tier ran before that amendment.
+ * The regular run and every on-demand section partition the suite, so a guard that gained a slow marker would leave the
+ * regular tier. The registry tests fail when a listed guard carries a marker.
+ */
+export const REGULAR_GUARDS = Object.freeze([
+  "sandboxes/tests/test_adr_contracts.py",
+  "sandboxes/tests/test_age_passphrase.py",
+  "sandboxes/tests/test_compose_files.py",
+  "sandboxes/tests/test_dev_runner.py",
+  "sandboxes/tests/test_dockerfile_dependencies.py",
+  "sandboxes/tests/test_documentation_contracts.py",
+  "sandboxes/tests/test_github_workflows.py",
+  "sandboxes/tests/test_host_config/test_hc_derived_copies.py",
+  "sandboxes/tests/test_pnpm_lockfiles.py",
+  "sandboxes/tests/test_provider_registry/test_registry_agreement.py",
+  "sandboxes/tests/test_resource_plane_agreement.py",
+  "sandboxes/tests/test_stack_image_characterization.py",
+  "sandboxes/tests/test_standards.py",
+  "sandboxes/tests/test_staging_credential_writers.py",
+  "sandboxes/tests/test_system_map.py",
+  ...ENVIRONMENT_IMAGE_TESTS.filter((test) => !ENVIRONMENT_IMAGE_SLOW.includes(test)),
+]);
+
 /** What a check needs before it can run. Each key is probed once per run by prerequisites.mjs. */
 export const PREREQUISITES = Object.freeze({
   node: "Node.js 20 or newer",
@@ -207,7 +249,12 @@ const appTemplatePaths = Object.freeze([
   "sandboxes/tests/test_app_scaffolder/",
 ]);
 
-/** Paths whose changes select the slow on-demand sandbox section (ADR 0187 amendment 2026-12-19). */
+/**
+ * Orientation metadata for the slow on-demand section (ADR 0187 amendments 2026-12-19 and 2026-12-28), printed by
+ * `pnpm check --list`. Selection does not read this list: the section's unit tests are chosen by the `slow_sandbox`
+ * marker, and a marked file runs when the reference graph reaches it from a changed file. The entries name production
+ * roots and the test directories that hold moved files; top-level moved files are named by their markers.
+ */
 const slowSandboxPaths = Object.freeze([
   "sandboxes/sandbox/_outcomes.py",
   "sandboxes/sandbox/agent_config/",
@@ -267,6 +314,40 @@ const slowSandboxPaths = Object.freeze([
   "sandboxes/tests/test_local_dev_login.py",
   "sandboxes/tests/test_settings_transfer/test_st_import.py",
   "sandboxes/tests/test_quotas/",
+  "sandboxes/tests/test_antigravity/",
+  "sandboxes/tests/test_app_scaffolder/",
+  "sandboxes/tests/test_apps/",
+  "sandboxes/tests/test_claude_login/",
+  "sandboxes/tests/test_codex_login/",
+  "sandboxes/tests/test_context7_login/",
+  "sandboxes/tests/test_device_signins/",
+  "sandboxes/tests/test_docker/",
+  "sandboxes/tests/test_environment_records/",
+  "sandboxes/tests/test_factory_records/",
+  "sandboxes/tests/test_github/",
+  "sandboxes/tests/test_host_api/",
+  "sandboxes/tests/test_host_config/",
+  "sandboxes/tests/test_host_key/",
+  "sandboxes/tests/test_host_service/",
+  "sandboxes/tests/test_issues/",
+  "sandboxes/tests/test_launch_options/",
+  "sandboxes/tests/test_modal_apps/",
+  "sandboxes/tests/test_modal_launches/",
+  "sandboxes/tests/test_opencode/",
+  "sandboxes/tests/test_openshell/",
+  "sandboxes/tests/test_provider_registry/",
+  "sandboxes/tests/test_provider_snapshots/",
+  "sandboxes/tests/test_push_repo_env/",
+  "sandboxes/tests/test_sandbox/",
+  "sandboxes/tests/test_secrets_store/",
+  "sandboxes/tests/test_settings_transfer/",
+  "sandboxes/tests/test_sign_in_consumers/",
+  "sandboxes/tests/test_sign_in_volumes/",
+  "sandboxes/tests/test_sign_ins/",
+  "sandboxes/tests/test_staging_env/",
+  "sandboxes/tests/test_trusted_devices/",
+  "sandboxes/tests/test_vercel/",
+  "sandboxes/tests/test_writing_model/",
 ]);
 
 /**
@@ -354,7 +435,7 @@ export function developerChecks(repoRoot) {
     section(
       "slow-sandbox",
       "slow_sandbox",
-      "Slow sandbox tests moved out of the regular tier: backup encryption, Drive backup, host, deployment and subprocess suites",
+      "Slow sandbox tests moved out of the regular tier by measured time (ADR 0187, 2026-12-28); the regular guards stay regular",
       ["python-venv"],
       slowSandboxPaths,
     ),

@@ -17,6 +17,8 @@ from scripts.migrate_agent_feedback_to_github import (
     migrate,
 )
 
+pytestmark = pytest.mark.slow_sandbox
+
 REPO = "factory-org/factory"
 REPORT_COLUMNS = (
     "CREATE TABLE agent_feedback_reports("

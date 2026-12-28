@@ -7,6 +7,8 @@ import pytest
 from sandbox.context7_login import _client
 from sandbox.host_config import HostConfig
 
+pytestmark = pytest.mark.slow_sandbox
+
 
 def test_start_registers_once_and_returns_only_the_public_code(service, fake):
     view = service.start()

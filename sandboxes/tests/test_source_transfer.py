@@ -10,6 +10,8 @@ import pytest
 from sandbox.infra_deploy import VpsSshConfig, sync_resource_plane_to_vps
 from sandbox.source_transfer import stream_source_archive
 
+pytestmark = pytest.mark.slow_sandbox
+
 
 @pytest.mark.parametrize("producer_fails", [False, True])
 def test_transfer_callers_check_both_processes_and_preserve_exclusions(

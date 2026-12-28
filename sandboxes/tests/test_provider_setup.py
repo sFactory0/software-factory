@@ -12,6 +12,8 @@ import pytest
 
 from shared.provider_setup import apply_plan
 
+pytestmark = pytest.mark.slow_sandbox
+
 
 def _plan(home: Path, **overrides):
     plan = {

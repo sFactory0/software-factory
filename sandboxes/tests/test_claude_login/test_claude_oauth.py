@@ -11,6 +11,8 @@ import pytest
 from claude_support import ACCESS, EMAIL, NOT_JSON, REFRESH
 from sandbox.claude_login import _oauth
 
+pytestmark = pytest.mark.slow_sandbox
+
 
 def test_pkce_url_and_code_parsing():
     url, verifier, state = _oauth.start_pkce()

@@ -3,6 +3,9 @@
 import json
 
 from sign_in_volumes_support import slot_files
+import pytest
+
+pytestmark = pytest.mark.slow_sandbox
 
 SECRET_MARKERS = ("synthetic-access", "synthetic-refresh", "synthetic-claude")
 

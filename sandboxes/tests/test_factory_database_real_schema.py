@@ -19,6 +19,9 @@ from sandbox.sandbox_credentials._store import SandboxCredentialStore
 from sandbox.sign_in_volumes import _schema as working_copy_schema
 from sandbox.sign_ins._service import SignIns
 from sandbox.vercel._store import VercelStore
+import pytest
+
+pytestmark = pytest.mark.slow_sandbox
 
 PLANTED = {
     "vercel_access": "PLANTED-VERCEL-ACCESS-0001",

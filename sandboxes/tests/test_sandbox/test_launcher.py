@@ -15,6 +15,9 @@ from sandbox.launcher import (
     launch_sandbox,
     resolve_host_software_factory_provenance,
 )
+import pytest
+
+pytestmark = pytest.mark.slow_sandbox
 
 
 class TestRunningSandbox(unittest.TestCase):

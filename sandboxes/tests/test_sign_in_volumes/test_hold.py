@@ -1,6 +1,9 @@
 """Uncertain outcomes hold: the Sign-in is unknown, the slot stays occupied, and nothing is written blind."""
 
 from sandbox.sign_in_volumes._modal import FINISHED, UNKNOWN
+import pytest
+
+pytestmark = pytest.mark.slow_sandbox
 
 
 def _bound_launch(h, launching, provider="codex", identity="a@example.test"):

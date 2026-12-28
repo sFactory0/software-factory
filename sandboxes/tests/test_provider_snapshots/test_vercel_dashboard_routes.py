@@ -7,6 +7,9 @@ from fastapi.testclient import TestClient
 
 from sandbox.vercel._routes import create_router
 from sandbox.vercel._service import VercelError
+import pytest
+
+pytestmark = pytest.mark.slow_sandbox
 
 COMMIT = "a" * 40
 

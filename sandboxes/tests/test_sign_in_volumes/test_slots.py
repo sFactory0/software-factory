@@ -6,6 +6,8 @@ import pytest
 
 from sandbox.sign_in_volumes import _schema
 
+pytestmark = pytest.mark.slow_sandbox
+
 
 def test_launches_take_slot_a_then_c(h, launching):
     h.sign_in("codex", "a@example.test")

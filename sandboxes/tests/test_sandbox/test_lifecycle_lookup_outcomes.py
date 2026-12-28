@@ -20,6 +20,8 @@ from sandbox.profiles import (
     get_profile_status,
 )
 
+pytestmark = pytest.mark.slow_sandbox
+
 ALPHA_BETA = """
 [alpha]
 token_id = "ak-alpha"

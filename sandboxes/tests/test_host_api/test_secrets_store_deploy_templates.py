@@ -11,6 +11,9 @@ import re
 import shlex
 
 from sandbox.host_api._caddy import render_host_api_route
+import pytest
+
+pytestmark = pytest.mark.slow_sandbox
 
 REPO_ROOT = Path(__file__).resolve().parents[3]
 DEPLOY_DIR = REPO_ROOT / "secrets-stack" / "store-api" / "deploy"

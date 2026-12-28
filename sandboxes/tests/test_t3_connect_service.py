@@ -3,6 +3,9 @@
 from sandbox.apps._store import FactoryStateStore
 from sandbox.t3_connect import begin_login, cancel_login, disconnect, request_cleanup, request_link, status
 from sandbox.t3_connect._worker import ConnectWorker
+import pytest
+
+pytestmark = pytest.mark.slow_sandbox
 
 
 def store(tmp_path):

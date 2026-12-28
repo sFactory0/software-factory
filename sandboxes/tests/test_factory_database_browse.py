@@ -22,6 +22,9 @@ from sandbox.factory_database import (
 from sandbox.factory_database import _browse
 from sandbox.factory_database._policy import MASK
 from sandbox.factory_db import FactoryDatabase
+import pytest
+
+pytestmark = pytest.mark.slow_sandbox
 
 SCHEMA = """
 CREATE TABLE IF NOT EXISTS sign_ins (

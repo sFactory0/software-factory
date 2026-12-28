@@ -22,6 +22,8 @@ from ._fake_host import (
     make_channel,
 )
 
+pytestmark = pytest.mark.slow_sandbox
+
 LAYOUT = HostServiceLayout()
 LIVE_DATA = LAYOUT.data_dir("live")
 DATA_SENTINEL = f"{LIVE_DATA}/factory.db"

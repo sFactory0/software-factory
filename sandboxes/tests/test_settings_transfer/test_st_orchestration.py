@@ -5,6 +5,8 @@ import pytest
 from sandbox.agent_config._core import load_default
 from sandbox.settings_transfer import InvalidFile
 
+pytestmark = pytest.mark.slow_sandbox
+
 ORCHESTRATION = "orchestration_spec"
 KIND = "software-factory-settings-export"
 

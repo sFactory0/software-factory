@@ -13,6 +13,8 @@ from sandbox.core import LaunchRequest, LaunchResponse
 from sandbox.docker import _api, _launch_store
 from sandbox.docker._errors import DockerError
 
+pytestmark = pytest.mark.slow_sandbox
+
 
 def _events(lines):
     return [json.loads(line[6:]) for line in lines if line.startswith("data: ")]

@@ -11,6 +11,9 @@ import yaml
 
 from system_map_validator import build_tree, check_system_map, find_entry, valid_model
 from system_map_validator.fixer import fix_amended_by, main
+import pytest
+
+pytestmark = pytest.mark.slow_sandbox
 
 ROOT = Path(__file__).resolve().parents[2]
 RUNTIMES = "system-map/runtimes.yaml"

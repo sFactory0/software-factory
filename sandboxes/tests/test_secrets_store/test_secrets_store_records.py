@@ -17,6 +17,8 @@ from sandbox.environment_records._record_routes import router
 from sandbox.secrets_store import _records
 from sandbox.secrets_store._client import SecretsStoreError
 
+pytestmark = pytest.mark.slow_sandbox
+
 REPO = "acme/app"
 
 

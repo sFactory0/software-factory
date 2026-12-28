@@ -11,6 +11,8 @@ import pytest
 from sandbox import dashboards_vercel_cli as cli
 from sandbox import host_operations
 
+pytestmark = pytest.mark.slow_sandbox
+
 COMMIT = "a" * 40
 
 

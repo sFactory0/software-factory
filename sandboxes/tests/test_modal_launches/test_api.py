@@ -14,6 +14,8 @@ from sandbox.apps._store import FactoryStateStore, set_default_store
 from sandbox.core import LaunchRequest, LaunchResponse
 from sandbox.modal_launches import _api, _store
 
+pytestmark = pytest.mark.slow_sandbox
+
 
 def _events(lines):
     return [json.loads(line[6:]) for line in lines if line.startswith("data: ")]

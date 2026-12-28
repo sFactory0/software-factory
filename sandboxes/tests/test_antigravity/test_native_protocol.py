@@ -10,6 +10,8 @@ from antigravity_support import ACCESS, NATIVE_REFRESH, REDIRECT, authorization_
 from sandbox.antigravity import _native
 from shared.antigravity_client import ANTIGRAVITY_CLIENT_ID, ANTIGRAVITY_CLIENT_SECRET
 
+pytestmark = pytest.mark.slow_sandbox
+
 
 def test_submitted_code_accepts_a_plain_code_or_the_matching_callback_url():
     authorization = authorization_url("expected-state")

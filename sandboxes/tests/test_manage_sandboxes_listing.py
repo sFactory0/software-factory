@@ -18,6 +18,8 @@ from sandbox.lifecycle import clear_sandbox_metadata_cache, get_sandboxes
 from sandbox.profiles import clear_client_cache
 from scripts.manage_sandboxes import main as manage_main
 
+pytestmark = pytest.mark.slow_sandbox
+
 PROFILES = {
     "alpha": {"token_id": "ak-alpha", "token_secret": "as-alpha"},
     "beta": {"token_id": "ak-beta", "token_secret": "as-beta"},

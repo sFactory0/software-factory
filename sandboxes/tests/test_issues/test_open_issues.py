@@ -7,6 +7,8 @@ import pytest
 from sandbox.issues._github import OPEN_ISSUE_PAGE_SIZE, GitHubFailure, IssueGitHub
 from sandbox.issues._models import OpenIssue, OpenIssuePage
 
+pytestmark = pytest.mark.slow_sandbox
+
 
 def _graphql(nodes, has_next=False, cursor="Y3Vyc29yOjU="):
     return {"data": {"repository": {"issues": {

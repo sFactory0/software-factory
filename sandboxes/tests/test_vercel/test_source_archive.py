@@ -20,6 +20,8 @@ from sandbox.vercel._errors import VercelError
 from sandbox.vercel._routes import create_router
 from sandbox.vercel._source_store import SourceArchiveStore, release_exporter
 
+pytestmark = pytest.mark.slow_sandbox
+
 COMMIT = "c" * 40
 OTHER = "d" * 40
 

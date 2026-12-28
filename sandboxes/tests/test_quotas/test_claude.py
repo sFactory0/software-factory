@@ -10,6 +10,8 @@ from quota_support import seed_card, synthetic_blobs
 from sandbox.quotas import _claude, _runner
 from sandbox.quotas._models import QuotaError, QuotaNumbers, Window
 
+pytestmark = pytest.mark.slow_sandbox
+
 
 def payload(five=20, weekly=40):
     return {"five_hour": {"utilization": five, "resets_at": "2026-11-30T01:02:03Z"},

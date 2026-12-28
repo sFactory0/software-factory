@@ -13,6 +13,8 @@ import pytest
 from sandbox.host_config import SandboxLimits, workstation_resources
 from sandbox.workstation import ELASTIC_BURST, Resources, WorkstationContext, detect
 
+pytestmark = pytest.mark.slow_sandbox
+
 
 def _modal(cpu: int = 6, memory_mib: int = 12288) -> WorkstationContext:
     return WorkstationContext(

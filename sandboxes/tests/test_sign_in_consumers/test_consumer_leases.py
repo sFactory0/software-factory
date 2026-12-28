@@ -7,6 +7,8 @@ import pytest
 from sandbox.sign_in_consumers import hold_all, live_leases, release_all, save_back, settle_removed
 from sandbox.sign_ins import Lease
 
+pytestmark = pytest.mark.slow_sandbox
+
 ROTATED = b'{"tokens":{"access_token":"rotated-access","refresh_token":"rotated-refresh"}}'
 SANDBOX = "sandbox-1"
 

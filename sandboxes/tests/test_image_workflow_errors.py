@@ -29,6 +29,8 @@ from sandbox.deployments._workflow import (
 )
 from sandbox.infra_deploy import VpsSshConfig
 
+pytestmark = pytest.mark.slow_sandbox
+
 ROOT = Path(__file__).resolve().parents[2]
 COMMIT = "a" * 40
 TOKEN = "ghp_workflow_secret"

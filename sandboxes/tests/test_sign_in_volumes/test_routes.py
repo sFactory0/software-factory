@@ -10,6 +10,8 @@ from sandbox.sign_in_volumes._transport import FactoryBackendTransport
 from sandbox.sign_in_volumes._modal import RUNNING
 from sign_in_volumes_support import slot_files
 
+pytestmark = pytest.mark.slow_sandbox
+
 SECRETS = ("synthetic-access", "synthetic-refresh")
 
 

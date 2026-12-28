@@ -11,6 +11,8 @@ from sandbox.apps import _sqlite
 from sandbox.factory_instance import require_data_dir, require_instance_identity, require_instance_role
 from sandbox.server import create_server_app
 
+pytestmark = pytest.mark.slow_sandbox
+
 PRODUCTION = {"FACTORY_INSTANCE_ROLE": "live", "FACTORY_DATA_DIR": "/opt/sandbox-dashboard/.data"}
 
 

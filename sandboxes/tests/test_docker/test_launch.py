@@ -19,6 +19,8 @@ from sandbox.github_app import GitHubAppError
 from sandbox.openshell._image import DEFAULT_LAYERS, published_repository, published_tag
 from sandbox.sign_ins import ProviderLeases
 
+pytestmark = pytest.mark.slow_sandbox
+
 DIGEST = "sha256:" + "a" * 64
 UID = "sbx-uid-1"
 HANDLE = f"sandboxes/{UID}"

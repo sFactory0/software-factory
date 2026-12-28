@@ -12,6 +12,8 @@ import pytest
 from sandbox.quotas import _antigravity, _codex
 from sandbox.quotas._models import QuotaError
 
+pytestmark = pytest.mark.slow_sandbox
+
 
 def test_native_rpc_initialization_and_limit_read(tmp_path):
     cli = tmp_path / "codex"

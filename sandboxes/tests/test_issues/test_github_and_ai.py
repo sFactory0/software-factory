@@ -7,6 +7,8 @@ import pytest
 
 from sandbox.issues._github import GitHubFailure, IssueGitHub
 
+pytestmark = pytest.mark.slow_sandbox
+
 
 def test_markdown_and_issue_form_templates_and_fallbacks():
     github = IssueGitHub("token")

@@ -14,6 +14,8 @@ from sandbox.host_config._pool_prefix import DEFAULT_PREFIXES
 from sandbox.host_config import HostConfig, Rejected
 from sandbox._launcher_secrets import build_sandbox_secrets
 
+pytestmark = pytest.mark.slow_sandbox
+
 
 def _pool_keys():
     return (

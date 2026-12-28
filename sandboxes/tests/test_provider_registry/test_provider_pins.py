@@ -10,6 +10,8 @@ from sandbox.quotas._models import ProfileResult
 from sandbox.quotas._policy import PingSettings
 from sandbox.sign_ins import SignIns
 
+pytestmark = pytest.mark.slow_sandbox
+
 
 def test_credential_files_for_exclusive_sign_ins_come_from_the_registry():
     assert {provider: set(sign_in_blob_names(provider)) for provider in ("codex", "claude")} == {

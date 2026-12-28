@@ -10,6 +10,8 @@ from sandbox.openshell import _cancel, _control, _launch_store
 from sandbox.sign_in_consumers import live_leases
 from sandbox.sign_ins import SignIns
 
+pytestmark = pytest.mark.slow_sandbox
+
 
 def _record(store, **fields):
     values = {"sandbox_name": "box-1", **fields}

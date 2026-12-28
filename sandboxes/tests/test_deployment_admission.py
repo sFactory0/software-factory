@@ -9,6 +9,8 @@ import pytest
 from sandbox.apps import FactoryStateStore
 from sandbox.deployments import _admission
 
+pytestmark = pytest.mark.slow_sandbox
+
 
 @pytest.fixture
 def tracked(tmp_path, monkeypatch):

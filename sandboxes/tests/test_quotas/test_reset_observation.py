@@ -10,6 +10,8 @@ from sandbox.apps._store import FactoryStateStore
 from sandbox.quotas import _runner, _state
 from sandbox.quotas._models import QuotaError, QuotaNumbers, Window
 
+pytestmark = pytest.mark.slow_sandbox
+
 NOW = datetime(2026, 11, 30, 1, 43, 58, tzinfo=timezone.utc)
 
 

@@ -11,6 +11,8 @@ from sandbox.host_config._registry import REGISTRY
 from sandbox.host_config._sandbox_resources import SandboxLimits, docker_cloud_limits
 from sandbox.launch_options import LaunchArgumentParser, add_launch_arguments
 
+pytestmark = pytest.mark.slow_sandbox
+
 
 # Docker Cloud's pairs as the compute sizes table lists them: the oracle is written out here, not read from the table.
 DOCKER_PAIRS = [("micro", 1, 2048), ("small", 2, 4096), ("medium", 4, 8192), ("large", 8, 16384), ("xl", 16, 32768)]

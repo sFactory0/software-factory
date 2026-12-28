@@ -15,6 +15,9 @@ from sandbox.env_store import (
     is_sops_supported_format,
 )
 from scripts.pull_repo_env import main as cli_main, pull_repo_env
+import pytest
+
+pytestmark = pytest.mark.slow_sandbox
 
 
 class TestPullRepoEnv(unittest.TestCase):

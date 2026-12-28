@@ -8,6 +8,8 @@ import pytest
 
 from sandbox.app_scaffolder import AppScaffoldRequest, scaffold_app
 
+pytestmark = pytest.mark.slow_sandbox
+
 ROOT = Path(__file__).resolve().parents[3]
 
 

@@ -4,6 +4,9 @@ from datetime import UTC, datetime, timedelta
 
 from sandbox.apps._store import FactoryStateStore
 from sandbox.openshell import _launch_store
+import pytest
+
+pytestmark = pytest.mark.slow_sandbox
 
 
 def _record(launch_id="launch-1", **fields):

@@ -17,6 +17,8 @@ from sandbox.host_cleanup import (
     cleanup_legacy_deployment_stack,
 )
 
+pytestmark = pytest.mark.slow_sandbox
+
 
 CONFIG = SimpleNamespace(host="factory-host.test", user="root", port=22, key_path="/key", remote_dir="/tmp")
 

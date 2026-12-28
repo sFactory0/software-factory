@@ -7,6 +7,8 @@ import pytest
 from antigravity_support import ACCESS, EMAIL, REFRESH, SUBJECT, credentials_file, stored_blobs
 from shared.antigravity_client import ANTIGRAVITY_CLIENT_SECRET
 
+pytestmark = pytest.mark.slow_sandbox
+
 
 def test_a_second_card_cannot_publish_a_google_account_the_first_card_holds(signs, ready_card):
     ready_card("First", identity=SUBJECT)

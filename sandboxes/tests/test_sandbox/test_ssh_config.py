@@ -10,6 +10,9 @@ from sandbox.cli import create_parser, validate_args
 from sandbox.core import LaunchResponse
 from sandbox.formatting import append_ssh_config, generate_ssh_config_snippet
 from sandbox.main import run_remote_launch, run_sandbox_launch
+import pytest
+
+pytestmark = pytest.mark.slow_sandbox
 
 
 class TestSSHConfigSnippet(unittest.TestCase):

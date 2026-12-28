@@ -5,6 +5,9 @@ from fastapi.testclient import TestClient
 
 from sandbox.apps._store import FactoryStateStore
 from sandbox.t3_connect._routes import create_router
+import pytest
+
+pytestmark = pytest.mark.slow_sandbox
 
 
 def test_routes_redact_secrets_and_reject_codex_bearer(tmp_path):

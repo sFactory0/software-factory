@@ -11,6 +11,8 @@ from sandbox.docs_deploy import execute_docs_publish
 from sandbox.release_channel import OfficialReleaseManifest, VerifiedRelease, release_markers
 from sandbox.release_channel._plan import release_image_vars
 
+pytestmark = pytest.mark.slow_sandbox
+
 COMMIT = "9" * 40
 
 

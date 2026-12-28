@@ -12,6 +12,8 @@ import pytest
 
 from sandbox.host_service._transport import HostServiceError, SshHost, _verification_script
 
+pytestmark = pytest.mark.slow_sandbox
+
 CONFIG = SimpleNamespace(host="factory.example.com", user="root", port=22, key_path="/tmp/key")
 
 

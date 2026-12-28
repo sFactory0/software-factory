@@ -18,6 +18,8 @@ from sandbox.app_scaffolder import (
     scaffold_app,
 )
 
+pytestmark = pytest.mark.slow_sandbox
+
 
 def _repo_root() -> Path:
     return Path(__file__).resolve().parents[3]

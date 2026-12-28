@@ -8,6 +8,8 @@ from sandbox.apps import FactoryStateStore
 from sandbox.device_signins import create_router
 from sandbox.t3_connect import _state as connect_state
 
+pytestmark = pytest.mark.slow_sandbox
+
 
 class Transport:
     def new_identity(self): return {"private": "PRIVATE"}

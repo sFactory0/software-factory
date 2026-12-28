@@ -2,6 +2,9 @@
 
 from sandbox.sign_in_volumes._layout import LAUNCH_GRACE_SECONDS
 from sandbox.sign_in_volumes._modal import ABSENT, FINISHED, RUNNING
+import pytest
+
+pytestmark = pytest.mark.slow_sandbox
 
 
 def test_an_unbound_copy_inside_the_grace_window_belongs_to_a_launch(h, launching):

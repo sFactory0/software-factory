@@ -9,6 +9,8 @@ from sandbox.core import LaunchResponse
 from sandbox.t3_connect import _state
 from sandbox.t3_connect._integration import auto_link_launch, cleanup_managed_sandbox
 
+pytestmark = pytest.mark.slow_sandbox
+
 
 @pytest.fixture
 def signed_in_store(tmp_path):

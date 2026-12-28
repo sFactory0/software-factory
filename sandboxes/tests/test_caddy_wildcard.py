@@ -29,6 +29,9 @@ from sandbox.caddy_wildcard import (
     validate_subdomain_label,
 )
 from sandbox.infra_deploy import VpsSshConfig
+import pytest
+
+pytestmark = pytest.mark.slow_sandbox
 
 
 def _handle_body(rendered: str, matcher: str) -> str:

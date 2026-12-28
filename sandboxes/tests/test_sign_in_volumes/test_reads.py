@@ -7,6 +7,9 @@ from fastapi.testclient import TestClient
 from sandbox.sign_in_volumes import _service, reconcile_on_read
 from sandbox.sign_in_volumes._modal import FINISHED
 from sandbox.sign_ins import create_router
+import pytest
+
+pytestmark = pytest.mark.slow_sandbox
 
 
 def _client(h, before_read):

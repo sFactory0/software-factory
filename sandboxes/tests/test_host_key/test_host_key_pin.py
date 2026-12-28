@@ -14,6 +14,8 @@ from sandbox.host_key import _pin_cli, _store
 from sandbox.host_key._known_hosts import fingerprint, known_hosts_path
 from sandbox.host_key._scan import ScanError, parse_scan, scan_host_keys
 
+pytestmark = pytest.mark.slow_sandbox
+
 CONFIG = SimpleNamespace(host=HOST, port=2222, user="root")
 ED, ECDSA, RSA = DEFAULT_KEYS
 

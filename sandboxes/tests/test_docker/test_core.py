@@ -6,6 +6,8 @@ import pytest
 
 from sandbox.core import LaunchRequest, validate_launch_request
 
+pytestmark = pytest.mark.slow_sandbox
+
 
 def _request(**kwargs) -> LaunchRequest:
     return LaunchRequest(name="box", backend="docker", **kwargs)

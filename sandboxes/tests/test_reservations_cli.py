@@ -7,6 +7,8 @@ import pytest
 from sandbox.factory_reservations import ReservationLedger
 from sandbox.factory_reservations._cli import main
 
+pytestmark = pytest.mark.slow_sandbox
+
 
 class Clock:
     def __init__(self, now: float = 2_000_000.0):

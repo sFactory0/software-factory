@@ -18,6 +18,8 @@ from sandbox.t3_connect._dispatch import BackendAdapter
 from sandbox.t3_connect._docker_sandbox import DockerSandboxAdapter
 from sandbox.t3_connect._sandbox import SandboxAccessError
 
+pytestmark = pytest.mark.slow_sandbox
+
 SANDBOX = "docker-abc123"
 RELAY_SECRET = "relay-challenge-secret"
 

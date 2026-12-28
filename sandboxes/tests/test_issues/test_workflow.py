@@ -10,6 +10,8 @@ from sandbox.issues._models import DraftConflict, DraftFields
 from sandbox.writing_model import WritingModelUnavailable
 from sandbox.web import app
 
+pytestmark = pytest.mark.slow_sandbox
+
 
 def test_authentication_and_cached_list(setup):
     _, _, github, _, client = setup

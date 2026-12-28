@@ -23,6 +23,8 @@ from sandbox.host_config import ModalProfiles
 from sandbox.host_config._errors import Conflict, UnknownLoginAttempt, UnknownProfile
 from sandbox.host_config._modal_login import ModalLogins, Token
 
+pytestmark = pytest.mark.slow_sandbox
+
 
 def wait_for(
     logins: ModalLogins, attempt_id: str, status: str, timeout: float = 2.0

@@ -12,6 +12,8 @@ from github_transport_support import (
 )
 from sandbox.github import GitHubClient, GitHubError, GitHubTransportError, next_link
 
+pytestmark = pytest.mark.slow_sandbox
+
 
 def test_requests_carry_the_shared_auth_version_and_encoding_headers():
     transport = ScriptedTransport(json_response({"ok": True}))

@@ -17,6 +17,8 @@ from sandbox.host_config._transfer import exportable_keys
 from sandbox.launcher import SandboxLauncher
 from sandbox.openshell._scripts import limit_flags
 
+pytestmark = pytest.mark.slow_sandbox
+
 
 def test_each_sandbox_type_starts_with_its_built_in_limits():
     assert sandbox_limits("modal-gvisor") == SandboxLimits(cpu=8, memory_mib=16384)

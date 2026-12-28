@@ -18,6 +18,8 @@ from sandbox.docs_deploy import (
     write_deploy_info_json,
 )
 
+pytestmark = pytest.mark.slow_sandbox
+
 COMMIT = "a" * 40
 
 

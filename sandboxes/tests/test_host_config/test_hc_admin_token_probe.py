@@ -13,6 +13,8 @@ import pytest
 from sandbox.db_host_client import ResourcePlaneAuthError
 from sandbox.host_config._admin_token_probe import PROBE_TOOL, probe_admin_token
 
+pytestmark = pytest.mark.slow_sandbox
+
 TOKEN = "tok-SENTINEL-probe-5e21c0de"
 DOMAIN = "plane.example.test"
 BASE_URL = f"https://{DOMAIN}"

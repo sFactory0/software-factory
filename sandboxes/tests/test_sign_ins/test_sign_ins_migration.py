@@ -14,6 +14,8 @@ from legacy_opencode_models import State as OpenCodeState
 from sandbox.sign_ins import NoSignInAvailable, SignIns
 from sandbox.sign_ins._schema import migrate_legacy
 
+pytestmark = pytest.mark.slow_sandbox
+
 
 def _rows(path, sql, args=()):
     with sqlite3.connect(path) as db:

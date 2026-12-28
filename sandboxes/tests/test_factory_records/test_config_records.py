@@ -13,6 +13,8 @@ from sandbox.factory_records import KNOWN_HOSTS_PATH, ConfigRecordStore
 from sandbox.environment_records._record_store import ProjectRecordStore
 from sandbox.web import app
 
+pytestmark = pytest.mark.slow_sandbox
+
 
 class FakeConfigRepository:
     """The old GitHub config repository as the one-time import reads it."""

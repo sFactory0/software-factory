@@ -14,6 +14,8 @@ from sandbox.sandbox_credentials import _routes as credential_routes
 from sandbox.sandbox_credentials._store import SandboxCredentialStore
 from sandbox.web import create_app
 
+pytestmark = pytest.mark.slow_sandbox
+
 PASSWORD = "correct-horse-battery"
 KEYS = (
     "factory_test_user_enabled", "factory_test_user_email", "factory_test_user_name", "factory_test_user_password",

@@ -11,6 +11,8 @@ from sandbox.trusted_devices import _routes, _service, _state
 
 from .conftest import FakeClient
 
+pytestmark = pytest.mark.slow_sandbox
+
 BASIC = ("operator", "fixture-password")
 
 

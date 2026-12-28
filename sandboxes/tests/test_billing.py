@@ -12,6 +12,8 @@ from sandbox import billing
 from sandbox.deployments._admission import is_read_only_http_request
 from sandbox.web import app
 
+pytestmark = pytest.mark.slow_sandbox
+
 
 class Clock(datetime):
     current = datetime(2026, 11, 30, 6, tzinfo=timezone.utc)

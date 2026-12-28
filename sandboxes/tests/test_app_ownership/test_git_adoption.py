@@ -9,6 +9,8 @@ import pytest
 from sandbox.app_deploy._deploy import sync_github_app_on_vps
 from sandbox.infra_deploy import VpsSshConfig
 
+pytestmark = pytest.mark.slow_sandbox
+
 
 @pytest.fixture
 def git_sync(tmp_path, monkeypatch):

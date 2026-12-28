@@ -13,6 +13,8 @@ from sandbox.claude_login import FLOW
 from sandbox.sign_ins import create_router
 from sandbox.sign_ins._flows import flow_for
 
+pytestmark = pytest.mark.slow_sandbox
+
 LOGIN = "/api/sign-in-accounts/sign-ins/{}/login"
 
 

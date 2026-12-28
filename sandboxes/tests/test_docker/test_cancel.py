@@ -9,6 +9,8 @@ import pytest
 from sandbox.apps._store import FactoryStateStore
 from sandbox.docker import _cancel, _control, _launch_store
 
+pytestmark = pytest.mark.slow_sandbox
+
 
 def _record(store, **fields):
     record = _launch_store.DockerLaunchRecord(launch_id="launch-1", **fields)

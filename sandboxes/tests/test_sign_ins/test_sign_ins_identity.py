@@ -11,6 +11,8 @@ import pytest
 from sandbox.sign_ins import LeaseLost
 from sign_in_support import SYNTHETIC_FILES
 
+pytestmark = pytest.mark.slow_sandbox
+
 EMAIL = "owner@example.test"
 
 

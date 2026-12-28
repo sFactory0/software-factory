@@ -21,6 +21,8 @@ from sandbox.vercel._source import (
     export_github_commit,
 )
 
+pytestmark = pytest.mark.slow_sandbox
+
 TOKEN = "vercel-secret-token"
 PROJECT = "prj-dashboard"
 

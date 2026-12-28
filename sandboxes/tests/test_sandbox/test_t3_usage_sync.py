@@ -11,6 +11,9 @@ from unittest.mock import patch
 import urllib.parse
 
 from shared.t3_usage_sync import ACK_FILE, T3UsageSync, main
+import pytest
+
+pytestmark = pytest.mark.slow_sandbox
 
 CACHE = "usage-scan-cache-v17.json"
 ENTRY = {"s": 1, "m": 1, "p": "claude", "r": [[1, 0, 0, 1, 0, 0, 1, 0, "d", 0.1, 0]], "t": [], "mr": 0, "o": 1,

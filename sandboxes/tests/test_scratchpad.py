@@ -23,6 +23,9 @@ from sandbox.scratchpad import (
     validate_note_filename,
 )
 from sandbox.web import app
+import pytest
+
+pytestmark = pytest.mark.slow_sandbox
 
 
 class TestScratchpadHelpers(unittest.TestCase):

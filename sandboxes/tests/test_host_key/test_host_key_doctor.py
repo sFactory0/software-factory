@@ -11,6 +11,8 @@ from sandbox import host_ssh
 from sandbox.credentials_map import credential_names
 from sandbox.host_key import PinStatus, _doctor, _store
 
+pytestmark = pytest.mark.slow_sandbox
+
 # Distinct, recognisable sentinels: if any piece of one reaches the output, a test fails.
 TOKEN = "tok-SENTINEL-9f3a7c1d"
 GH_TOKEN = "ghp_SENTINEL_4b8e2d6a"

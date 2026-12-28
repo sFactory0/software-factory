@@ -16,6 +16,9 @@ from sandbox.lifecycle import (
 )
 from sandbox.t3_pairing._service import merge_pairing_records
 from sandbox.web import app
+import pytest
+
+pytestmark = pytest.mark.slow_sandbox
 
 
 def _make_exec_proc(returncode: int = 0, stdout: str = "", stderr: str = "") -> MagicMock:

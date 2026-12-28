@@ -7,6 +7,9 @@ from datetime import UTC, datetime, timedelta
 from sandbox.apps._store import FactoryStateStore
 from sandbox.core import LaunchResponse
 from sandbox.modal_launches import _store
+import pytest
+
+pytestmark = pytest.mark.slow_sandbox
 
 
 def _record(launch_id: str = "launch-1", **fields):

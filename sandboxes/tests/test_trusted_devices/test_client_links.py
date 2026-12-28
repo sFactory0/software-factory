@@ -19,6 +19,8 @@ from sandbox.trusted_devices._models import DeviceRecord, DeviceState, TrustedDe
 from .conftest import FakeClient
 from .test_tailscale import direct_peer
 
+pytestmark = pytest.mark.slow_sandbox
+
 LINK_OUTPUT = f"{_client_links.LINK_BEGIN}\n" + json.dumps({
     "id": "link-1",
     "credential": "LINK-TOKEN-1234",

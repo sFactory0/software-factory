@@ -11,6 +11,8 @@ from sandbox._launcher_secrets import build_sandbox_secrets
 from sandbox.apps import LaunchCoordinator
 from sandbox.apps._store import set_default_store
 
+pytestmark = pytest.mark.slow_sandbox
+
 
 @pytest.fixture
 def host(config, modal_env, monkeypatch):

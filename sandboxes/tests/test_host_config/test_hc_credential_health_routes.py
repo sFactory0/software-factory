@@ -10,6 +10,8 @@ from sandbox.host_config._credential_health_routes import PROBE_TIMEOUT_SECONDS
 from sandbox.host_key import PinStatus
 from sandbox.web import create_app
 
+pytestmark = pytest.mark.slow_sandbox
+
 URL = "/api/host-config/credential-health"
 TOKEN = "tok-saved-admin-9b2f0c7e4d1a"
 DOMAIN = "plane.example.test"

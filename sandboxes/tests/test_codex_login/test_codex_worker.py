@@ -8,6 +8,8 @@ from codex_support import DEVICE_URL, USER_CODE, auth_file
 from sandbox.codex_login._rpc import LoginStopped
 from sandbox.codex_login._worker import _show_device, account_email, device_url_allowed, liveness, tokens_present
 
+pytestmark = pytest.mark.slow_sandbox
+
 
 @pytest.mark.parametrize("url, allowed", [
     ("https://auth.openai.com/codex/device", True),

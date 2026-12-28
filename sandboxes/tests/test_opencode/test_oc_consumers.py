@@ -10,6 +10,8 @@ from sandbox.opencode import SignInUnavailable, is_available, read_key, shared_k
 from sandbox.opencode._consumers import RUN_TTL_SECONDS
 from sandbox.sign_ins import ProviderLeases, SignIns
 
+pytestmark = pytest.mark.slow_sandbox
+
 
 class _Clock:
     """A controllable clock for the store's lease expiry."""

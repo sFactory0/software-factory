@@ -27,6 +27,8 @@ from sandbox.github_app._connection_store import GitHubConnectionStore
 from sandbox.github_app._store import GitHubLaunchStore, iso, utc_now
 from sandbox.host_config._errors import Rejected, Unavailable
 
+pytestmark = pytest.mark.slow_sandbox
+
 
 @pytest.fixture(scope="module")
 def private_key() -> str:

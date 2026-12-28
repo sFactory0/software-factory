@@ -10,6 +10,8 @@ from types import SimpleNamespace
 import pytest
 from pydantic import ValidationError
 
+pytestmark = pytest.mark.slow_sandbox
+
 REPO_ROOT = Path(__file__).resolve().parents[2]
 
 

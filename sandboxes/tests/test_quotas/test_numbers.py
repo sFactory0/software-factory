@@ -6,6 +6,8 @@ import pytest
 
 from sandbox.quotas import _antigravity, _codex, _models
 
+pytestmark = pytest.mark.slow_sandbox
+
 NOW = datetime(2026, 11, 27, 15, 0, tzinfo=timezone.utc)
 
 

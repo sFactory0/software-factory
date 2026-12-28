@@ -15,6 +15,8 @@ from sandbox._t3_snapshot import RESET_CONNECT_IDENTITY, snapshot_startup_args
 from sandbox.t3_connect._sandbox import SandboxAccessError, SandboxAdapter, _DESCRIBE, _MANAGE
 from shared.image import LEGACY_REMOTE_STARTUP_SCRIPT, REMOTE_STARTUP_SCRIPT
 
+pytestmark = pytest.mark.slow_sandbox
+
 
 def test_clone_resets_connect_credentials_but_preserves_provider_and_conversations(tmp_path):
     base = tmp_path / "t3"

@@ -4,6 +4,9 @@ import subprocess
 from pathlib import Path
 
 from sandbox.openshell import _scripts
+import pytest
+
+pytestmark = pytest.mark.slow_sandbox
 
 
 def _harness(tmp_path: Path, *, list_answers: list[str]) -> tuple[dict[str, str], Path]:

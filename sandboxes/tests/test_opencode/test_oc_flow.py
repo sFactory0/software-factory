@@ -13,6 +13,8 @@ from sandbox.opencode import (
 from sandbox.opencode._usage import USAGE_URL
 from sandbox.sign_ins._flows import flow_for
 
+pytestmark = pytest.mark.slow_sandbox
+
 
 def test_the_registry_reaches_this_flow_as_the_provider_login(signs):
     assert flow_for("opencode") is FLOW

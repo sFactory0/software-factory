@@ -30,6 +30,8 @@ from sandbox.github_app._connection_store import GitHubConnectionStore, now_utc
 from sandbox.github_app._store import GitHubLaunchStore
 from sandbox.host_config import HostConfig, _state
 
+pytestmark = pytest.mark.slow_sandbox
+
 DETAILS = {
     "app_slug": "sf-factory-app",
     "installation_account": "acme",

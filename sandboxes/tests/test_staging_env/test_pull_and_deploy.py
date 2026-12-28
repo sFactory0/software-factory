@@ -14,6 +14,8 @@ from scripts.pull_repo_env import pull_repo_env
 
 from .conftest import OWNER, REPO, SECRET, snapshot_tree
 
+pytestmark = pytest.mark.slow_sandbox
+
 STAGING = f"DATABASE_URL=postgresql://app:{SECRET}@db.example.test/my_app\n"
 
 

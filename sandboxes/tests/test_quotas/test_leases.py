@@ -15,6 +15,8 @@ from sandbox.quotas._antigravity import LeasedCredentials
 from sandbox.quotas._models import QuotaError, QuotaNumbers, Window
 from sandbox.sign_ins import Lease, NoSignInAvailable
 
+pytestmark = pytest.mark.slow_sandbox
+
 # Captured before the scripted fixture swaps the classes out, for the tests that run the real provider code.
 REAL_ANTIGRAVITY_PROFILE = _antigravity.AntigravityProfile
 REAL_CLAUDE_PROFILE = _claude.ClaudeQuotaProfile

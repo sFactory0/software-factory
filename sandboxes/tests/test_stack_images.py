@@ -7,6 +7,9 @@ import sys
 from pathlib import Path
 
 from sandbox import stack_images as table
+import pytest
+
+pytestmark = pytest.mark.slow_sandbox
 
 ROOT = Path(__file__).resolve().parents[2]
 ARTIFACT_SCRIPT = ROOT / "sandboxes" / "sandbox" / "deployments" / "_artifacts.py"

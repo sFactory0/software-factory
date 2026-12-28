@@ -12,6 +12,9 @@ from sandbox.provenance import (
     resolve_host_software_factory_provenance,
     resolve_launch_repository,
 )
+import pytest
+
+pytestmark = pytest.mark.slow_sandbox
 
 
 class TestHostGitIdentityResolution(unittest.TestCase):

@@ -27,6 +27,8 @@ from sandbox.host_api._routes import create_router
 from sandbox.environment_records import _record_routes
 from sandbox.web_app import dashboard_origins
 
+pytestmark = pytest.mark.slow_sandbox
+
 
 def test_host_api_origin_prefers_explicit_and_validates_default():
     assert resolve_host_api_origin(

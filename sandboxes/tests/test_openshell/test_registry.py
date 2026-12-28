@@ -5,6 +5,8 @@ import pytest
 
 from sandbox.openshell._registry import RegistryError, published_digest
 
+pytestmark = pytest.mark.slow_sandbox
+
 REPOSITORY = "docker.io/example-owner/software-factory-environment"
 PATH = "example-owner/software-factory-environment"
 TAG = "env-" + "a" * 64
