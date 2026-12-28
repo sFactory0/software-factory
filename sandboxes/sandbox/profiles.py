@@ -8,6 +8,7 @@ On a Factory Host or Local Factory the profiles are the Modal Profiles of the Ho
 
 from __future__ import annotations
 
+import hashlib
 import json
 import logging
 import os
@@ -23,6 +24,9 @@ logger = logging.getLogger(__name__)
 DEFAULT_CONFIG_PATH = Path.home() / ".modal.toml"
 
 _CLIENT_CACHE: dict[str | tuple[str, str], modal.Client] = {}
+# The digest of the token pair each named entry in _CLIENT_CACHE was built from, never the secret itself. Compared with
+# the pair the source holds now (see _cached_pair_is_current).
+_CLIENT_PAIR_DIGESTS: dict[str | tuple[str, str], str] = {}
 
 
 def get_config_path(override_path: Path | str | None = None) -> Path:
@@ -244,6 +248,25 @@ def get_available_profiles(config_path: Path | str | None = None) -> list[dict[s
     return result
 
 
+def _pair_digest(token_id: str, token_secret: str) -> str:
+    """SHA-256 of a token pair. A change to either half changes the digest; the secret itself is not kept."""
+    return hashlib.sha256(json.dumps([str(token_id), str(token_secret)]).encode("utf-8")).hexdigest()
+
+
+def _cached_pair_is_current(cache_key: str | tuple[str, str], name: str, config_path: Path | str | None) -> bool:
+    """Whether the source still holds the token pair that the named cache entry was built from.
+
+    The strict loader runs on every cached named call, so a removed profile, a rotated secret or a credential-less entry
+    is seen without an mtime check or a change hook. An unreadable or malformed source raises ProfileConfigError; it
+    never serves the cached client or the environment client.
+    """
+    creds = load_profiles_config(config_path, strict=True).get(name) or {}
+    token_id, token_secret = creds.get("token_id"), creds.get("token_secret")
+    if not (token_id and token_secret):
+        return False
+    return _CLIENT_PAIR_DIGESTS.get(cache_key) == _pair_digest(token_id, token_secret)
+
+
 def get_client_for_profile(
     profile_name: str | None = None,
     config_path: Path | str | None = None,
@@ -256,6 +279,9 @@ def get_client_for_profile(
     target, which keeps the environment client when it has no usable credentials (ADR 0045 amendment 2026-12-27).
     The label "default" with no configured profile is the same unnamed target: T3 Connect stores that label on such a
     host (ADR 0045 line 57, the default-profile label).
+
+    A cached named client is served only while the source still holds the token pair it was built from. A removed,
+    credential-less or rotated profile is dropped and rebuilt through the build path below (see _cached_pair_is_current).
     """
     from sandbox.host_config import on_factory_host
 
@@ -275,7 +301,12 @@ def get_client_for_profile(
         else:
             cache_key = (str(get_config_path(config_path)), target_profile)
     if use_cache and cache_key in _CLIENT_CACHE:
-        return _CLIENT_CACHE[cache_key]
+        if not target_profile or _cached_pair_is_current(cache_key, target_profile, config_path):
+            return _CLIENT_CACHE[cache_key]
+        # The source no longer holds the pair this client was built from: drop it and rebuild; a removed or
+        # credential-less named profile raises below.
+        _CLIENT_CACHE.pop(cache_key, None)
+        _CLIENT_PAIR_DIGESTS.pop(cache_key, None)
 
     profiles = load_profiles_config(config_path)
 
@@ -287,6 +318,7 @@ def get_client_for_profile(
             client = modal.Client.from_credentials(token_id, token_secret)
             if use_cache:
                 _CLIENT_CACHE[cache_key] = client
+                _CLIENT_PAIR_DIGESTS[cache_key] = _pair_digest(token_id, token_secret)
             return client
 
     if named is not None:
@@ -376,3 +408,4 @@ def has_own_client(profile_name: str) -> bool:
 def clear_client_cache() -> None:
     """Clears cached modal.Client instances."""
     _CLIENT_CACHE.clear()
+    _CLIENT_PAIR_DIGESTS.clear()

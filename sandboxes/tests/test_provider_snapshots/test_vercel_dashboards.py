@@ -7,8 +7,10 @@ import pytest
 from sandbox.provider_snapshots import ProviderSnapshotStore
 from sandbox.vercel._client import INSTANCE_ROLES, VercelApiError
 from sandbox.vercel._dashboards import DATASET, SCOPE, VercelDashboardsService, basic_auth
+from sandbox.vercel._errors import VercelPreCliError
 from sandbox.vercel._service import VercelError
 from sandbox.vercel._source import SourceDeployment
+from sandbox.vercel._source_store import SourceArchiveStore
 
 COMMIT = "a" * 40
 OTHER = "b" * 40
@@ -145,8 +147,12 @@ def test_deploy_uploads_the_pinned_commit_for_the_dashboard(tmp_path):
     assert harness.snapshots.read(DATASET, SCOPE)["payload"] == saved["data"]
 
 
-def test_a_source_upload_failure_records_an_uncertain_attempt_without_a_deployment(tmp_path):
-    failure = VercelError("The Vercel CLI could not deploy the dashboard.", status=502)
+def test_a_pre_cli_source_failure_records_a_failed_attempt_and_retries_without_recovery(tmp_path):
+    failure = VercelPreCliError(
+        f"No source archive for {COMMIT} was uploaded. Upload the pinned commit's archive to "
+        f"/api/vercel/source/{COMMIT}, then retry the release.",
+        status=409,
+    )
     harness = Harness(tmp_path, source_error=failure)
 
     with pytest.raises(VercelError) as error:
@@ -162,12 +168,57 @@ def test_a_source_upload_failure_records_an_uncertain_attempt_without_a_deployme
     assert data["target_kinds"] == ["dashboard"]
     attempt = data["submission_attempts"]["dashboard"]
     assert attempt["commit"] == COMMIT
-    assert attempt["state"] == "uncertain"
+    assert attempt["state"] == "failed"
     assert str(failure) in attempt["error"]
     status = harness.service.status()
     assert status["available"] is True
     assert status["error"] == str(failure)
     assert status["attempted_at"] is not None
+
+    harness.source.error = None
+    retried = harness.service.deploy(COMMIT)
+
+    assert harness.source.calls == [(COMMIT, PROJECT), (COMMIT, PROJECT)]
+    assert retried["data"]["submission_attempts"] == {}
+    assert retried["data"]["deployments"]["dashboard"]["id"] == "dpl-prj-dashboard"
+
+
+def test_a_missing_source_archive_records_a_failed_attempt_and_does_not_require_recovery(tmp_path, monkeypatch):
+    monkeypatch.setenv("VERCEL_CLI", "vercel")
+    repository = tmp_path / "checkout"
+    repository.mkdir()
+    snapshots = ProviderSnapshotStore(tmp_path / "factory.db")
+    api = FakeApi()
+    service = VercelDashboardsService(
+        snapshots,
+        lambda: {"team_id": None},
+        lambda: "token",
+        env={
+            "FACTORY_DASHBOARD_VERCEL_PROJECT_ID": PROJECT,
+            "APPS_BASE_DOMAIN": "apps.example.com",
+        },
+        api_factory=lambda token, *, team_id=None: api,
+        repository_root=repository,
+        sources=SourceArchiveStore(tmp_path / "staged"),
+        auth=None,
+    )
+
+    with pytest.raises(VercelError) as error:
+        service.deploy(COMMIT)
+
+    assert error.value.status == 409
+    assert "No source archive" in str(error.value)
+    attempt = service.status()["data"]["submission_attempts"]["dashboard"]
+    assert attempt["state"] == "failed"
+    assert "No source archive" in attempt["error"]
+
+    with pytest.raises(VercelError) as retry:
+        service.deploy(COMMIT)
+
+    assert retry.value.status == 409
+    assert "No source archive" in str(retry.value)
+    assert "explicit recovery" not in str(retry.value)
+    assert service.status()["data"]["submission_attempts"]["dashboard"]["state"] == "failed"
 
 
 def test_record_saves_the_matching_production_deployment_until_refresh(tmp_path):

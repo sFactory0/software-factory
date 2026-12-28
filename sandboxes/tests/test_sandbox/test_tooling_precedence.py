@@ -21,7 +21,13 @@ from shared.image import (
     _resolve_dir,
     _resolve_file,
 )
-from startup_support import inlined_startup
+from startup_support import (
+    assert_startup_isolated,
+    host_etc_state,
+    inlined_startup,
+    prepare_startup_fake_root,
+    render_startup,
+)
 
 pytestmark = pytest.mark.slow_sandbox
 
@@ -114,12 +120,12 @@ class TestToolingPrecedenceInStartupScript(unittest.TestCase):
         self.assertIn('TARGET_DIR/scripts', content)
 
     def test_precedence_execution_repo_scripts_override_staged_and_base(self):
+        host_before = host_etc_state()
         with tempfile.TemporaryDirectory() as td:
             tmp = Path(td)
-            fake_root = tmp / "root"
-            fake_root.mkdir()
-            fake_bin = tmp / "usr_local_bin"
-            fake_bin.mkdir()
+            fake = prepare_startup_fake_root(tmp)
+            fake_root = fake.root
+            fake_bin = fake.bin_dir
 
             # Staged dot directory with tool
             staged_scripts = fake_root / ".scripts"
@@ -140,7 +146,8 @@ class TestToolingPrecedenceInStartupScript(unittest.TestCase):
             (fake_bin / "ghls").write_text("#!/bin/sh\necho base-image\n")
             (fake_bin / "ghls").chmod(0o755)
 
-            run_script = f"""
+            run_script = render_startup(fake, startup_sh=self.startup_sh)
+            test_script = f"""
             export HOME="{fake_root}"
             export RESUME_SNAPSHOT="1"
             export ENABLE_CLOUDFLARE="0"
@@ -153,19 +160,17 @@ class TestToolingPrecedenceInStartupScript(unittest.TestCase):
             export ENABLE_REACT_NATIVE="0"
             export ENABLE_HERDR="0"
             export GH_REPO="sFactory0/software-factory"
-            sed -e 's|/root|{fake_root}|g' \
-                -e 's|/usr/local/bin|{fake_bin}|g' \
-                -e 's|/etc/software-factory-version.json|{tmp}/etc-software-factory-version.json|g' \
-                -e 's|/etc/environment|{tmp}/etc-environment|g' \
-                -e 's|/etc/timezone|{tmp}/etc-timezone|g' \
-                -e 's|/etc/localtime|{tmp}/etc-localtime|g' \
-                -e 's|/usr/sbin/sshd|true|g' \
-                -e 's|exec sleep infinity|exit 0|g' \
-                "{self.startup_sh}" > "{tmp}/run_startup.sh"
-            bash "{tmp}/run_startup.sh"
+            export PATH="{fake_bin}:$PATH"
+            bash "{run_script}"
             """
-            res = subprocess.run(["bash", "-c", run_script], capture_output=True, text=True)
+            res = subprocess.run(
+                ["bash", "-c", test_script],
+                capture_output=True,
+                text=True,
+                env={"PATH": os.environ["PATH"], "LANG": "C"},
+            )
             self.assertEqual(res.returncode, 0, f"startup.sh failed: {res.stderr}\nstdout: {res.stdout}")
+            assert_startup_isolated(fake, host_before, workspace=target_repo)
 
             # Verify /usr/local/bin/ghls points to target_repo/scripts/ghls
             ghls_bin = fake_bin / "ghls"
@@ -177,12 +182,12 @@ class TestToolingPrecedenceInStartupScript(unittest.TestCase):
             self.assertEqual(output, "repo-latest")
 
     def test_precedence_execution_staged_scripts_override_base_when_no_repo_scripts(self):
+        host_before = host_etc_state()
         with tempfile.TemporaryDirectory() as td:
             tmp = Path(td)
-            fake_root = tmp / "root"
-            fake_root.mkdir()
-            fake_bin = tmp / "usr_local_bin"
-            fake_bin.mkdir()
+            fake = prepare_startup_fake_root(tmp)
+            fake_root = fake.root
+            fake_bin = fake.bin_dir
 
             # Staged dot directory with tool
             staged_scripts = fake_root / ".scripts"
@@ -199,7 +204,8 @@ class TestToolingPrecedenceInStartupScript(unittest.TestCase):
             (fake_bin / "ghls").write_text("#!/bin/sh\necho base-image\n")
             (fake_bin / "ghls").chmod(0o755)
 
-            run_script = f"""
+            run_script = render_startup(fake, startup_sh=self.startup_sh)
+            test_script = f"""
             export HOME="{fake_root}"
             export RESUME_SNAPSHOT="1"
             export ENABLE_CLOUDFLARE="0"
@@ -212,19 +218,17 @@ class TestToolingPrecedenceInStartupScript(unittest.TestCase):
             export ENABLE_REACT_NATIVE="0"
             export ENABLE_HERDR="0"
             export GH_REPO="sFactory0/other-app"
-            sed -e 's|/root|{fake_root}|g' \
-                -e 's|/usr/local/bin|{fake_bin}|g' \
-                -e 's|/etc/software-factory-version.json|{tmp}/etc-software-factory-version.json|g' \
-                -e 's|/etc/environment|{tmp}/etc-environment|g' \
-                -e 's|/etc/timezone|{tmp}/etc-timezone|g' \
-                -e 's|/etc/localtime|{tmp}/etc-localtime|g' \
-                -e 's|/usr/sbin/sshd|true|g' \
-                -e 's|exec sleep infinity|exit 0|g' \
-                "{self.startup_sh}" > "{tmp}/run_startup.sh"
-            bash "{tmp}/run_startup.sh"
+            export PATH="{fake_bin}:$PATH"
+            bash "{run_script}"
             """
-            res = subprocess.run(["bash", "-c", run_script], capture_output=True, text=True)
+            res = subprocess.run(
+                ["bash", "-c", test_script],
+                capture_output=True,
+                text=True,
+                env={"PATH": os.environ["PATH"], "LANG": "C"},
+            )
             self.assertEqual(res.returncode, 0, f"startup.sh failed: {res.stderr}\nstdout: {res.stdout}")
+            assert_startup_isolated(fake, host_before, workspace=target_repo)
 
             # Verify /usr/local/bin/ghls points to staged_scripts/ghls
             ghls_bin = fake_bin / "ghls"
@@ -236,12 +240,12 @@ class TestToolingPrecedenceInStartupScript(unittest.TestCase):
             self.assertEqual(output, "staged-tool")
 
     def test_no_circular_symlinks_between_scripts_and_bin(self):
+        host_before = host_etc_state()
         with tempfile.TemporaryDirectory() as td:
             tmp = Path(td)
-            fake_root = tmp / "root"
-            fake_root.mkdir()
-            fake_bin = tmp / "usr_local_bin"
-            fake_bin.mkdir()
+            fake = prepare_startup_fake_root(tmp)
+            fake_root = fake.root
+            fake_bin = fake.bin_dir
 
             staged_scripts = fake_root / ".scripts"
             staged_scripts.mkdir()
@@ -255,7 +259,8 @@ class TestToolingPrecedenceInStartupScript(unittest.TestCase):
             target_repo.mkdir()
             (target_repo / ".git").mkdir()
 
-            run_script = f"""
+            run_script = render_startup(fake, startup_sh=self.startup_sh)
+            test_script = f"""
             export HOME="{fake_root}"
             export RESUME_SNAPSHOT="1"
             export ENABLE_CLOUDFLARE="0"
@@ -268,19 +273,17 @@ class TestToolingPrecedenceInStartupScript(unittest.TestCase):
             export ENABLE_REACT_NATIVE="0"
             export ENABLE_HERDR="0"
             export GH_REPO="sFactory0/test-app"
-            sed -e 's|/root|{fake_root}|g' \
-                -e 's|/usr/local/bin|{fake_bin}|g' \
-                -e 's|/etc/software-factory-version.json|{tmp}/etc-software-factory-version.json|g' \
-                -e 's|/etc/environment|{tmp}/etc-environment|g' \
-                -e 's|/etc/timezone|{tmp}/etc-timezone|g' \
-                -e 's|/etc/localtime|{tmp}/etc-localtime|g' \
-                -e 's|/usr/sbin/sshd|true|g' \
-                -e 's|exec sleep infinity|exit 0|g' \
-                "{self.startup_sh}" > "{tmp}/run_startup.sh"
-            bash "{tmp}/run_startup.sh"
+            export PATH="{fake_bin}:$PATH"
+            bash "{run_script}"
             """
-            res = subprocess.run(["bash", "-c", run_script], capture_output=True, text=True)
+            res = subprocess.run(
+                ["bash", "-c", test_script],
+                capture_output=True,
+                text=True,
+                env={"PATH": os.environ["PATH"], "LANG": "C"},
+            )
             self.assertEqual(res.returncode, 0, f"startup.sh failed: {res.stderr}\nstdout: {res.stdout}")
+            assert_startup_isolated(fake, host_before, workspace=target_repo)
 
             ghls_bin = fake_bin / "ghls"
             # Base binary remains regular file

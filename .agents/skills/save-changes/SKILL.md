@@ -80,10 +80,10 @@ flowchart TD
 
 4. **PR.**
    - Run this step only after a commit succeeded and the branch is ahead of `main`: a failed commit or identity stop pushes nothing.
-   - Push the branch and write the body with the `pr` skill.
-   - Run `gh pr create --base main --label ready-for-agent --body-file <path>` (`blocked` instead when an external prerequisite prevents progress).
+   - Push the branch, and write the body with the `pr` skill to a unique per-invocation scratch file created with `mktemp --suffix=.md` (for example `BODY_FILE=$(mktemp --suffix=.md)`), recording its path; never a fixed shared name such as `pr-body.md`. Shell variables do not persist across separate shell commands, so either write the file and run `gh` in one command or reuse the recorded unique path.
+   - Run `gh pr create --base main --label ready-for-agent --body-file <path>` using that unique file (`blocked` instead when an external prerequisite prevents progress).
    - Record the verdict in Evidence and Missing evidence.
-   - If an open PR already exists, update it; create no replacement.
+   - If an open PR already exists, update it with `gh pr edit <number> --body-file <path>` using that invocation's unique file; create no replacement.
 
 5. **Merge.** When step 3 passed and the required checks pass, merge under the merge lock, with the verified PR head as `<head-sha>`:
 

@@ -1,19 +1,24 @@
-"""Capture discovers the owning Modal Profile. The CLI refuses to terminate a sandbox the environment client cannot see.
+"""Capture discovers the owning Modal Profile. The CLI and HTTP routes refuse cross-profile termination.
 
-The refusal is opt-in (`refuse_owner_termination`, which only the CLI passes), so dashboard and Factory Host captures
-keep main's termination behaviour (ADR 0238).
+The CLI and the Dashboard/Factory Host routes (through `_outcomes.capture_snapshot`) pass
+`refuse_owner_termination=True`; direct callers keep the default termination behavior (ADR 0238, #941).
 """
 
+import base64
 import contextlib
 import io
+import os
 import unittest
 from unittest.mock import MagicMock, call, patch
+
+from fastapi.testclient import TestClient
 
 from sandbox import _outcomes
 from sandbox.cli import capture_snapshot as cli_capture_snapshot
 from sandbox.launch_options import SandboxLaunchConfiguration
 from sandbox.profiles import PROFILE_CREDENTIAL_LESS, PROFILE_OK, PROFILE_UNKNOWN, ProfileStatus
 from sandbox.snapshots import SnapshotOwnerTerminationError, capture_sandbox_snapshot
+from sandbox.web import app
 
 
 def _launch_config() -> SandboxLaunchConfiguration:
@@ -25,6 +30,8 @@ def _launch_config() -> SandboxLaunchConfiguration:
 
 def _sandbox(image_id: str) -> MagicMock:
     sandbox = MagicMock(name="sandbox")
+    sandbox.running = True
+    sandbox.terminate.side_effect = lambda: setattr(sandbox, "running", False)
     sandbox.exec.return_value.wait.return_value = 1
     sandbox.snapshot_filesystem.return_value.object_id = image_id
     return sandbox
@@ -43,7 +50,9 @@ def _visible_to(sandbox: MagicMock, clients: tuple):
 
 @patch("sandbox.snapshots.record_snapshot")
 class TestCaptureOwnerTermination(unittest.TestCase):
-    """Discovery names the owning profile. The CLI refuses termination unless the environment client sees the sandbox."""
+    """Discovery names the owning profile. The CLI and HTTP routes refuse termination unless the environment client
+    sees the sandbox.
+    """
 
     def setUp(self):
         # Discovery and the termination cleanup must never reach real profiles, registry or GitHub App state.
@@ -187,9 +196,9 @@ class TestCaptureOwnerTermination(unittest.TestCase):
         self.assertEqual(mock_record.call_args.kwargs["profile"], "main")
         sandbox.terminate.assert_called_once()
 
-    def test_default_path_terminates_through_the_owner_client_without_the_cli_guard(self, mock_record):
-        # Without the CLI flag, capture behaves as on origin/main for echo=False (dashboard and Factory Host): the guard
-        # is not evaluated, so no environment-client probe runs, and termination goes through the owner's client.
+    def test_direct_capture_terminates_through_the_owner_client_without_the_refusal_flag(self, mock_record):
+        # Without refuse_owner_termination (direct callers, not the CLI or HTTP routes), the guard is not evaluated,
+        # so no environment-client probe runs, and termination goes through the owner's client.
         owner, sandbox = MagicMock(name="owner-client"), _sandbox("im-default")
         clients = {"other": MagicMock(name="other-client"), "owner": owner}
 
@@ -253,6 +262,77 @@ class TestCaptureOwnerTermination(unittest.TestCase):
         self.assertEqual(result.profile, "work")
         self.assertEqual(mock_record.call_args.kwargs["profile"], "work")
 
+    def test_explicit_profile_capture_without_terminate_still_captures_through_that_profile(self, mock_record):
+        work = MagicMock(name="work-client")
+        sandbox = _sandbox("im-explicit-capture")
+
+        with patch("sandbox.profiles.get_client_for_profile", return_value=work):
+            result, _ = self._capture(
+                sandbox, (work,), {"work": work}, profile="work", refuse_owner_termination=True
+            )
+
+        self.assertEqual(result.image_id, "im-explicit-capture")
+        self.assertEqual(result.profile, "work")
+        self.assertEqual(mock_record.call_args.kwargs["profile"], "work")
+        sandbox.terminate.assert_not_called()
+        self.assertIn(call("sb-owned", client=work), self.from_id.call_args_list)
+        self.assertNotIn(call("sb-owned"), self.from_id.call_args_list)
+
+    def test_explicit_profile_terminate_of_another_profiles_sandbox_is_refused_before_any_write(self, mock_record):
+        owner, sandbox = MagicMock(name="owner-client"), _sandbox("im-explicit-never")
+        clients = {"other": MagicMock(name="other-client"), "owner": owner}
+
+        with patch("sandbox.profiles.get_client_for_profile", return_value=owner):
+            with self.assertRaises(SnapshotOwnerTerminationError) as refused:
+                self._capture(
+                    sandbox, (owner,), clients, profile="owner", terminate=True, refuse_owner_termination=True
+                )
+
+        message = str(refused.exception)
+        self.assertIn("owned by Modal profile 'owner'", message)
+        self.assertIn("Nothing was captured and nothing was terminated", message)
+        self.assertIn("reserved to the operator (ADR 0238)", message)
+        sandbox.exec.assert_not_called()
+        sandbox.snapshot_filesystem.assert_not_called()
+        sandbox.terminate.assert_not_called()
+        self.assertTrue(sandbox.running)
+        mock_record.assert_not_called()
+        self.cleanup_managed.assert_not_called()
+        self.revoke_access.assert_not_called()
+
+    def test_explicit_profile_terminate_stays_refused_when_the_status_read_fails(self, mock_record):
+        owner, sandbox = MagicMock(name="owner-client"), _sandbox("im-explicit-status-raises")
+        self.profile_status.side_effect = RuntimeError("configuration store unreadable")
+
+        with patch("sandbox.profiles.get_client_for_profile", return_value=owner):
+            with self.assertRaises(SnapshotOwnerTerminationError) as refused:
+                self._capture(
+                    sandbox, (owner,), {"owner": owner}, profile="owner", terminate=True,
+                    refuse_owner_termination=True,
+                )
+
+        self.assertIn("owned by Modal profile 'owner'", str(refused.exception))
+        sandbox.exec.assert_not_called()
+        sandbox.snapshot_filesystem.assert_not_called()
+        sandbox.terminate.assert_not_called()
+        self.assertTrue(sandbox.running)
+        mock_record.assert_not_called()
+        self.cleanup_managed.assert_not_called()
+
+    def test_explicit_profile_terminate_proceeds_when_environment_client_sees_the_sandbox(self, mock_record):
+        owner = MagicMock(name="active-profile-client")
+        sandbox = _sandbox("im-explicit-active")
+
+        with patch("sandbox.profiles.get_client_for_profile", return_value=owner):
+            result, _ = self._capture(
+                sandbox, (None, owner), {"main": owner}, profile="main", terminate=True,
+                refuse_owner_termination=True,
+            )
+
+        self.assertEqual(result.image_id, "im-explicit-active")
+        self.assertEqual(mock_record.call_args.kwargs["profile"], "main")
+        sandbox.terminate.assert_called_once()
+
     def test_a_configured_profile_named_default_keeps_its_name(self, mock_record):
         owner = MagicMock(name="default-profile-client")
         self.profile_status.side_effect = lambda name: ProfileStatus(PROFILE_OK, None)
@@ -308,3 +388,80 @@ class TestCaptureOwnerTermination(unittest.TestCase):
         sandbox.terminate.assert_not_called()
         mock_record.assert_not_called()
         self.cleanup_managed.assert_not_called()
+
+
+@patch("sandbox.snapshots.record_snapshot")
+class TestSnapshotRouteOwnerTermination(unittest.TestCase):
+    """Dashboard and Factory Host snapshot routes refuse another profile's termination before capture (HTTP 409)."""
+
+    def setUp(self):
+        self.env_patcher = patch.dict(
+            os.environ, {"WEB_UI_USERNAME": "testadmin", "WEB_UI_PASSWORD": "testpassword"}
+        )
+        self.env_patcher.start()
+        self.addCleanup(self.env_patcher.stop)
+        auth = base64.b64encode(b"testadmin:testpassword").decode("utf-8")
+        self.client = TestClient(app, headers={"Authorization": f"Basic {auth}"})
+        self.get_all_clients = self._start("sandbox.profiles.get_all_clients", return_value={})
+        self.profile_status = self._start("sandbox.profiles.get_profile_status", side_effect=self._status)
+        self.cleanup_managed = self._start("sandbox.t3_connect.cleanup_managed_sandbox")
+        self.revoke_access = self._start("sandbox.github_app._modal.revoke_modal_access")
+        self.from_id = self._start("modal.Sandbox.from_id")
+        self._start("sandbox.snapshots._require_sandbox_launch_config", return_value=_launch_config())
+
+    def _start(self, target: str, **kwargs):
+        patcher = patch(target, **kwargs)
+        self.addCleanup(patcher.stop)
+        return patcher.start()
+
+    def _status(self, name: str) -> ProfileStatus:
+        if name in self.get_all_clients.return_value and name != "default":
+            return ProfileStatus(PROFILE_OK, None)
+        return ProfileStatus(PROFILE_UNKNOWN, f"profile '{name}' is not configured")
+
+    def _arrange_owner_only(self, sandbox: MagicMock):
+        owner = MagicMock(name="owner-client")
+        self.get_all_clients.return_value = {"other": MagicMock(name="other-client"), "owner": owner}
+        self.from_id.reset_mock()
+        self.from_id.side_effect = _visible_to(sandbox, (owner,))
+        return owner
+
+    def _assert_refused_before_any_write(self, sandbox: MagicMock, response, mock_record):
+        self.assertEqual(response.status_code, 409)
+        detail = response.json()["detail"]
+        self.assertIn("owned by Modal profile 'owner'", detail)
+        self.assertIn("Nothing was captured and nothing was terminated", detail)
+        sandbox.exec.assert_not_called()
+        sandbox.snapshot_filesystem.assert_not_called()
+        sandbox.terminate.assert_not_called()
+        self.assertTrue(sandbox.running)
+        mock_record.assert_not_called()
+        self.cleanup_managed.assert_not_called()
+        self.revoke_access.assert_not_called()
+
+    def test_dashboard_snapshot_terminate_without_profile_is_refused_before_capture(self, mock_record):
+        sandbox = _sandbox("im-dashboard-omitted")
+        self._arrange_owner_only(sandbox)
+
+        response = self.client.post("/api/sandboxes/sb-owned/snapshot", json={"terminate": True})
+
+        self._assert_refused_before_any_write(sandbox, response, mock_record)
+
+    def test_dashboard_snapshot_terminate_with_explicit_profile_is_refused_before_capture(self, mock_record):
+        sandbox = _sandbox("im-dashboard-explicit")
+        owner = self._arrange_owner_only(sandbox)
+
+        with patch("sandbox.profiles.get_client_for_profile", return_value=owner):
+            response = self.client.post(
+                "/api/sandboxes/sb-owned/snapshot", json={"terminate": True, "profile": "owner"}
+            )
+
+        self._assert_refused_before_any_write(sandbox, response, mock_record)
+
+    def test_host_snapshot_terminate_is_refused_before_capture(self, mock_record):
+        sandbox = _sandbox("im-host")
+        self._arrange_owner_only(sandbox)
+
+        response = self.client.post("/snapshot", json={"sandbox_id": "sb-owned", "terminate": True})
+
+        self._assert_refused_before_any_write(sandbox, response, mock_record)
