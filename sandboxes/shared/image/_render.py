@@ -13,7 +13,6 @@ from collections.abc import Mapping, Sequence
 from shared.t3_patches import T3_PATCH_SCRIPT
 
 from ._manifest import (
-    CorepackStep,
     DownloadStep,
     InstallStep,
     NodeStep,
@@ -23,7 +22,6 @@ from ._manifest import (
     SkillsSpec,
     SymlinkStep,
     TemplateStep,
-    UvStep,
     UvToolStep,
 )
 
@@ -52,22 +50,14 @@ def render_step(step: InstallStep, context: Mapping[str, str | int]) -> tuple[st
             f"curl -fsSL https://deb.nodesource.com/setup_{_value(context, step.major)}.x | bash -",
             "apt-get install -y nodejs",
         )
-    if isinstance(step, CorepackStep):
-        return (
-            "corepack enable pnpm",
-            f"corepack prepare pnpm@{_value(context, step.pnpm)} --activate",
-        )
     if isinstance(step, DownloadStep):
         return _render_download(step, context)
     if isinstance(step, NpmGlobalStep):
         return (_render_npm_global(step, context),)
-    if isinstance(step, UvStep):
-        command = f"curl -fsSL https://astral.sh/uv/install.sh | env UV_INSTALL_DIR='{step.install_dir}' sh"
-        return (command,)
     if isinstance(step, UvToolStep):
         command = (
             f"uv tool install --no-cache --no-python-downloads "
-            f"--python {step.python} {step.name}=={_value(context, step.version)}"
+            f"--python {step.python} {step.wheel}"
         )
         return (command,)
     if isinstance(step, SymlinkStep):
@@ -99,7 +89,16 @@ def _render_download(
         )
     else:
         url = _substitute(step.url or "", context)
+    # Each check runs before the file is used; a mismatch fails the RUN, so no layer keeps the file.
     commands = [f"curl -fsSL {url} -o {step.destination}"]
+    if step.sha256:
+        commands.append(f"echo '{_value(context, step.sha256)}  {step.destination}' | sha256sum -c -")
+    elif step.sha512:
+        commands.append(f"echo '{_value(context, step.sha512)}  {step.destination}' | sha512sum -c -")
+    else:
+        commands.append(f"echo '{_value(context, step.sha1 or '')}  {step.destination}' | sha1sum -c -")
+    if step.size_bytes is not None:
+        commands.append(f'test "$(stat -c %s {step.destination})" -eq {step.size_bytes}')
     if step.chmod:
         commands.append(f"chmod +x {step.destination}")
     return tuple(commands)

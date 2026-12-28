@@ -34,7 +34,7 @@ policy:
     - archive.ubuntu.com
     - security.ubuntu.com
     - deb.nodesource.com
-    - astral.sh
+    - dl.google.com
     - opencode.ai
   forbidden_hosts:
     - gh-proxy.com
@@ -194,6 +194,132 @@ resources:
     used_by: [sandbox-image, openshell-image]
     notes: Large Google Storage download; usually fast.
 
+  - id: android-cmdline-tools
+    kind: archive
+    name: Android command-line tools 11076708 Linux
+    url: https://dl.google.com/android/repository/commandlinetools-linux-11076708_latest.zip
+    sha256: 2d2d50857e4eb553af5a6dc3ad507a17adf43d115264b1afc116f95c92e5e258
+    size_bytes: 153607504
+    used_by: [sandbox-image]
+    notes: Google's repository index (repository2-3.xml) lists this archive with SHA-1 d313adb7aedccf6cf0cfca51ec180f0059f5f8f8; the SHA-256 is of the verified download.
+
+  - id: android-platform-tools
+    kind: archive
+    name: Android platform-tools 37.0.4 Linux
+    url: https://dl.google.com/android/repository/platform-tools_r37.0.4-linux.zip
+    sha256: dc3b78d8707b2163a510bc6a4715315e7735df71282d5112544fceeb96ad9ec8
+    size_bytes: 9562182
+    used_by: [sandbox-image]
+    notes: Google's repository index (repository2-3.xml) lists this archive with SHA-1 ea47cb02c83c6194957d618fe62c3d68bccd7f38; the SHA-256 is of the verified download.
+
+  - id: uv-cli
+    kind: archive
+    name: uv 0.14.0 Linux x64
+    url: https://github.com/astral-sh/uv/releases/download/0.14.0/uv-x86_64-unknown-linux-gnu.tar.gz
+    sha256: 5ef099434875a9c9178db4c6d058b829f9b0619aaf9258ee38dec848acc216b9
+    size_bytes: 17300110
+    used_by: [sandbox-image]
+    notes: The release's .sha256 file publishes the same digest. The image installs uv from this tarball.
+
+  - id: cloudflared-cli
+    kind: archive
+    name: cloudflared 2026.12.2 Linux amd64
+    url: https://github.com/cloudflare/cloudflared/releases/download/2026.12.2/cloudflared-linux-amd64
+    sha256: 758796d8fdea3c095a6899865e50a7a80b99d12d63a6e0e881ac14dcb1da51c2
+    size_bytes: 40733367
+    used_by: [sandbox-image]
+    notes: GitHub's release asset digest, from https://api.github.com/repos/cloudflare/cloudflared/releases/latest.
+
+  - id: yq-cli
+    kind: archive
+    name: yq 4.54.3 Linux amd64
+    url: https://github.com/mikefarah/yq/releases/download/v4.54.3/yq_linux_amd64
+    sha256: 129534601871538efe0ba4c5e62a34fb1d5f469bcb975c4fddeb467d82974973
+    size_bytes: 15499424
+    used_by: [sandbox-image]
+    notes: The release's checksums file publishes the same SHA-256.
+
+  - id: ruff-wheel
+    kind: archive
+    name: ruff 0.17.6 manylinux x86_64 wheel
+    url: https://files.pythonhosted.org/packages/be/48/3df7d81249fd69ee6a49519b149fb5d11e13118fd7d0e8d65329a237087b/ruff-0.17.6-py3-none-manylinux_2_17_x86_64.manylinux2014_x86_64.whl
+    sha256: aa3b08254a732acba246891089a152c47c5733dc36b8ecb76ce8602f8326e5e4
+    size_bytes: 10645279
+    used_by: [sandbox-image]
+    notes: PyPI file digest from https://pypi.org/pypi/ruff/0.17.6/json. uv tool install installs it.
+
+  - id: modal-wheel
+    kind: archive
+    name: modal 1.7.1 wheel
+    url: https://files.pythonhosted.org/packages/5a/fe/bcc411ecde2ce9bc21e313a30fbc6961ae74e5b72f098c9df771997933a1/modal-1.7.1-py3-none-any.whl
+    sha256: 12e5827e87753722bae8bd8aa21f07ca1e39cadc07e06c37cf18baadf8ee2fc6
+    size_bytes: 1213221
+    used_by: [sandbox-image]
+    notes: PyPI file digest from https://pypi.org/pypi/modal/json (release 1.7.1). Its dependencies resolve from PyPI.
+
+  - id: pnpm-tarball
+    kind: archive
+    name: "pnpm 12.25.1 npm tarball"
+    url: https://registry.npmjs.org/pnpm/-/pnpm-12.25.1.tgz
+    sha512: a6c677d7034d3d79af136f33db33cd6d4133d73fa565a06bd64a8f096d2537dd87a08d68e18ff377771ff51c18e2ec31be03b44670eb19e241890eae3aed016a
+    size_bytes: 1268662
+    used_by: [sandbox-image]
+    notes: npm registry dist.integrity (https://registry.npmjs.org/pnpm/12.25.1). Installed globally in place of corepack.
+
+  - id: codex-tarball
+    kind: archive
+    name: "@openai/codex 0.171.0 npm tarball"
+    url: https://registry.npmjs.org/@openai/codex/-/codex-0.171.0.tgz
+    sha512: d48385ccbd9783cead2ddc3a903a371a829b91010d8108bb4c8eab944bcdd77d91ee7812c3b48d3884284dc9cacd2659f247fd37d1b29c2c1e4a86856ea93612
+    size_bytes: 4897
+    used_by: [sandbox-image, factory-backend]
+    notes: npm registry dist.integrity. The package is a wrapper; its platform binary comes from an optional dependency that npm resolves from the registry.
+
+  - id: claude-code-tarball
+    kind: archive
+    name: "@anthropic-ai/claude-code 2.1.332 npm tarball"
+    url: https://registry.npmjs.org/@anthropic-ai/claude-code/-/claude-code-2.1.332.tgz
+    sha512: b6f4a1e9b2ef11b77dec03c3df5027a233ab442dc099c463e51f2c17c408422b6edf1dae70e6f590a9939060f0e35923bdaf821897e992dfb0628ba4eb2bf9e9
+    size_bytes: 32525
+    used_by: [sandbox-image, factory-backend]
+    notes: npm registry dist.integrity. The package is a wrapper; its platform binary comes from an optional dependency that npm resolves from the registry.
+
+  - id: ngrok-tarball
+    kind: archive
+    name: "@expo/ngrok 4.1.3 npm tarball"
+    url: https://registry.npmjs.org/@expo/ngrok/-/ngrok-4.1.3.tgz
+    sha512: 004498691386206296c16994c90a145dc6ef6946639a979c0b96ee02b5f1628bbe4480fcd7717c4f46398d0d87518e3d999a587c98b2f68878552377ec682b5c
+    size_bytes: 8808
+    used_by: [sandbox-image]
+    notes: npm registry dist.integrity (ADR 0033 range 4.1.x).
+
+  - id: vercel-tarball
+    kind: archive
+    name: "vercel 69.1.0 npm tarball"
+    url: https://registry.npmjs.org/vercel/-/vercel-69.1.0.tgz
+    sha512: 8061d7bddf8735831613fc5051f16427b812fca02b099b3279ea17d3229cd0c0b25d3901590a33b2f68b85957217e788f716b82289e896a31e14f360fc4564b9
+    size_bytes: 311410
+    used_by: [factory-backend]
+    notes: npm registry dist.integrity. Installed by sandboxes/Dockerfile.
+
+  - id: android-platforms-34
+    kind: archive
+    name: Android platform android-34 revision 3
+    url: https://dl.google.com/android/repository/platform-34-ext7_r03.zip
+    sha256: 16fdb74c55e59ae3ef52def135aec713508467bd56d7dabcd8c9be31fa8b20f3
+    size_bytes: 63180081
+    used_by: [sandbox-image]
+    notes: Google's repository index (repository2-3.xml) publishes SHA-1 1f2e9478d6a7601425ceaa553311dc43191f103d with this size. The SHA-256 is of the same download.
+
+  - id: android-build-tools-34
+    kind: archive
+    name: Android build-tools 34.0.0 Linux
+    url: https://dl.google.com/android/repository/build-tools_r34-linux.zip
+    sha256: e858c4b60069d0431051b225d384413b1643e1289b00a4825aed347f25bd510f
+    size_bytes: 61224257
+    used_by: [sandbox-image]
+    notes: Google's repository index publishes SHA-1 d6d58e0c6925a9e4d9a541e84cd1f405c2f9d2a9 with this size. The SHA-256 is of the same download.
+
   - id: base-ubuntu
     kind: image
     name: Ubuntu 24.04 base
@@ -233,10 +359,10 @@ registries:
     used_by: [sandbox-image, factory-stacks]
   - id: npm
     host: registry.npmjs.org
-    used_by: [dashboard, sandbox-tools]
+    used_by: [dashboard, sandbox-tools, sandbox-image, factory-backend]
   - id: pypi
     host: pypi.org
-    used_by: [sandbox-tools]
+    used_by: [sandbox-tools, sandbox-image]
   - id: ubuntu
     host: archive.ubuntu.com
     used_by: [sandbox-image, openshell-image]
@@ -249,8 +375,8 @@ registries:
   - id: google-storage
     host: storage.googleapis.com
     used_by: [sandbox-image, openshell-image]
-  - id: astral
-    host: astral.sh
+  - id: google-android
+    host: dl.google.com
     used_by: [sandbox-image]
   # No image downloads from this host any more. Runtime calls use it: the quota ping and key checks run in the
   # Factory Backend (sandboxes/sandbox/quotas/_opencode.py:18, sandboxes/sandbox/opencode/_usage.py:10), and sandboxes

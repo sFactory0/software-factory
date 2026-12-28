@@ -10,6 +10,7 @@ import pytest
 from sandbox.downloads import (
     AUTH,
     BROKEN,
+    OK,
     DEFAULT_MANIFEST,
     DownloadManifestError,
     Manifest,
@@ -136,6 +137,41 @@ def test_an_archive_probe_reports_ok_slow_broken_and_auth():
         assert check(manifest, ids=[resource.id], client=client, thresholds=limits)[0].status == BROKEN
     with _client(lambda request: httpx.Response(401)) as client:
         assert check(manifest, ids=[resource.id], client=client, thresholds=limits)[0].status == AUTH
+
+
+def test_an_archive_probe_asks_for_identity_encoding_so_the_size_is_the_file_size():
+    resource = _archive_resource()
+    manifest = _manifest_with(resource)
+    limits = Thresholds(timeout_seconds=1, sample_seconds=1, sample_bytes=1024, min_bytes_per_second=1)
+    sent = []
+
+    def handler(request):
+        sent.append(request.headers)
+        return httpx.Response(
+            206,
+            stream=httpx.ByteStream(b"x" * 1024),
+            headers={"content-range": "bytes 0-1023/1024", "content-length": "1024"},
+        )
+
+    with _client(handler) as client:
+        assert check(manifest, ids=[resource.id], client=client, thresholds=limits)[0].status == OK
+    assert sent[0]["accept-encoding"] == "identity"
+    assert sent[0]["range"] == "bytes=0-1023"
+
+
+def test_an_archive_probe_flags_a_content_range_total_that_is_not_the_recorded_size():
+    resource = _archive_resource()
+    manifest = _manifest_with(resource)
+    limits = Thresholds(timeout_seconds=1, sample_seconds=1, sample_bytes=1024, min_bytes_per_second=1)
+
+    def handler(request):
+        # A gzip-encoded representation reports its encoded length in Content-Range; size_bytes is the file's own.
+        return httpx.Response(206, stream=httpx.ByteStream(b"x" * 1024), headers={"content-range": "bytes 0-1023/999"})
+
+    with _client(handler) as client:
+        result = check(manifest, ids=[resource.id], client=client, thresholds=limits)[0]
+    assert result.status == BROKEN
+    assert "size is 999 bytes" in result.detail
 
 
 def test_an_image_probe_uses_docker_manifest_inspect():
