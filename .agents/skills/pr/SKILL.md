@@ -9,6 +9,8 @@ metadata:
     url: "https://github.com/humanlayer/skills/blob/main/plugins/show-me/skills/show-me/SKILL.md"
 ---
 
+Write the body to a unique per-invocation scratch file created with `mktemp --suffix=.md` (for example `BODY_FILE=$(mktemp --suffix=.md)`), recording its path; never a fixed shared name such as `pr-body.md`. Use that invocation's unique file for both creating and updating the PR. Shell variables do not persist across separate shell commands, so write the file and submit it in one command or reuse the recorded path.
+
 Use this template for writing the PR body:
 
 ```markdown
