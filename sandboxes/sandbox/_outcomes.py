@@ -88,8 +88,10 @@ def capture_snapshot(
     """Captures a filesystem snapshot of a running sandbox and records it.
 
     Without a `profile`, capture discovers the Modal Profile that owns the
-    sandbox. Raises HTTPException with status 409 when the sandbox lacks a complete
-    launch configuration, or 500 for any other capture failure.
+    sandbox. Both HTTP routes refuse `terminate` for a sandbox owned by another
+    profile before capture. Raises HTTPException with status 409 when the sandbox
+    lacks a complete launch configuration or termination is refused, or 500 for
+    any other capture failure.
     """
     try:
         result = snapshots.capture_sandbox_snapshot(
@@ -100,6 +102,7 @@ def capture_snapshot(
             profile=profile,
             timeout=timeout,
             echo=False,
+            refuse_owner_termination=True,
         )
         return result.to_response()
     except ValueError as exc:
