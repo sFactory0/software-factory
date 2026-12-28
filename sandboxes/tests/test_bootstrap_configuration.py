@@ -4,6 +4,9 @@ import json
 
 from sandbox.bootstrap_config import DEPLOYMENT_KEYS, deployment_values
 from sandbox.config import collect_control_plane_secrets_dict, resolve_factory_endpoint
+import pytest
+
+pytestmark = pytest.mark.slow_sandbox
 
 
 def test_collection_and_host_snapshot_never_carry_runtime_credentials(tmp_path, monkeypatch):
