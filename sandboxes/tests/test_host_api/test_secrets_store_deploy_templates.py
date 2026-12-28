@@ -55,11 +55,41 @@ def _runbook_install_step() -> str:
     return text[start : text.index("2. **Create the Vercel project**", start)]
 
 
+def _runbook_flags_step() -> str:
+    text = RUNBOOK.read_text(encoding="utf-8")
+    start = text.index("6. **Set the Factory Backend's flags**")
+    return text[start : text.index("7. **Verify**", start)]
+
+
+def _runbook_retire_step() -> str:
+    text = RUNBOOK.read_text(encoding="utf-8")
+    start = text.index("8. **Retire the migrated rows**")
+    return text[start : text.index("9. **Remove the retired keys**", start)]
+
+
 def _environment_row() -> str:
     lines = ENVIRONMENT_REFERENCE.read_text(encoding="utf-8").splitlines()
     rows = [line for line in lines if line.startswith("| `SECRETS_STORE_UPSTREAM` |")]
     assert len(rows) == 1, "docs/reference/environment.md must document SECRETS_STORE_UPSTREAM in one row"
     return rows[0]
+
+
+def _assert_internal_404_precedes_proxy(text: str, proxy_marker: str) -> None:
+    matcher = re.search(
+        r"@(?P<name>[A-Za-z0-9_]+)\s*\{\s*"
+        r"(?:host\s+\S+\s+)?"
+        r"path\s+(?P<paths>[^\n}]+)\s*"
+        r"\}\s*"
+        r"handle\s+@(?P=name)\s*\{\s*respond\s+\"Not Found\"\s+404\s*\}",
+        text,
+        flags=re.MULTILINE,
+    )
+    assert matcher, "the route must return 404 for the Secrets Store internal paths at the edge"
+    assert tuple(matcher.group("paths").split()) == (
+        "/secrets-api/internal",
+        "/secrets-api/internal/*",
+    )
+    assert text.index(matcher.group(0)) < text.index(proxy_marker)
 
 
 def test_the_unit_binds_the_bridge_address_and_port_never_loopback_or_all_interfaces() -> None:
@@ -92,11 +122,35 @@ def test_the_route_generator_emits_the_upstream_and_prefix_strip_the_caddy_templ
     assert f"reverse_proxy {_caddy_upstream()}" in rendered
 
 
+def test_the_static_template_and_generated_route_both_refuse_internal_paths_before_proxying() -> None:
+    template = (DEPLOY_DIR / "caddy-secrets-api.caddy").read_text(encoding="utf-8")
+    rendered = render_host_api_route(ORIGIN, secrets_store_upstream=_caddy_upstream())
+
+    _assert_internal_404_precedes_proxy(template, "handle_path /secrets-api/*")
+    _assert_internal_404_precedes_proxy(rendered, "handle @factory_host_api_secrets {")
+
+
 def test_the_runbook_installs_the_venv_and_checks_health_on_the_bind_address() -> None:
     step = _runbook_install_step()
 
     assert "/opt/secrets-stack/venv" in step
     assert f"http://{UPSTREAM}/health" in step
+
+
+def test_the_runbook_sets_the_backend_store_url_to_the_bridge_address() -> None:
+    step = _runbook_flags_step()
+
+    assert f"`http://{UPSTREAM}`" in step
+    assert "http://127.0.0.1:8790" not in RUNBOOK.read_text(encoding="utf-8")
+
+
+def test_the_runbook_retire_step_allows_agent_sessions_one_repository_at_a_time() -> None:
+    step = _runbook_retire_step()
+
+    assert "one repository per call" in step
+    assert "Agent Sessions may call it" in step
+    assert "sandbox credentials are refused" in step
+    assert "operator-only" not in step and "operator only" not in step.lower()
 
 
 def test_the_environment_reference_documents_the_upstream_the_templates_use() -> None:

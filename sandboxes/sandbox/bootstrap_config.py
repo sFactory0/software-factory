@@ -35,6 +35,9 @@ DEPLOYMENT_KEYS = frozenset({
     "FACTORY_HOST_SERVICE_BIND_ADDRESS",
     "FACTORY_HOST_SERVICE_LIVE_PORT",
     "FACTORY_HOST_SERVICE_STAGING_PORT",
+    "SECRETS_STORE_ENABLED",
+    "SECRETS_STORE_URL",
+    "SECRETS_STORE_TOKEN",
 }) | frozenset(host_ssh.DEPLOYMENT_NAMES)
 
 def deployment_values(values: Mapping[str, str]) -> dict[str, str]:

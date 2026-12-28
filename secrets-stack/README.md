@@ -61,9 +61,9 @@ The cutover moves repository secrets from the repository environment record stor
 
    Read the output. It names files, never values. Fix any file it cannot open before going further.
 5. **Run the migration** without `--dry-run`. It is idempotent, so a rerun is safe. A conflict stops the run and names the file.
-6. **Set the Factory Backend's flags**: `SECRETS_STORE_URL` (`http://127.0.0.1:8790`), `SECRETS_STORE_TOKEN` (the Store's token), and `SECRETS_STORE_ENABLED=1`. Restart the Factory Backend. From here on `/api/project-records` env paths are served by the Secrets Store.
+6. **Set the Factory Backend's flags**: `SECRETS_STORE_URL` (`http://172.24.0.1:8790`), `SECRETS_STORE_TOKEN` (the Store's token), and `SECRETS_STORE_ENABLED=1`. Restart the Factory Backend. From here on `/api/project-records` env paths are served by the Secrets Store.
 7. **Verify** with a launch of a test sandbox for a migrated repository: its env files, prompts and scripts should arrive. Verify a push from the sandbox, then a staging write, and read the repository environment record names from the Secrets Dashboard.
-8. **Retire the migrated rows** with the operator-only route `POST /api/project-records/retire-env` (operator login). It deletes the repository environment record store's `env/` rows only when the Store holds every one.
+8. **Retire the migrated rows** one repository per call with `POST /api/project-records/retire-env` and its repository selector (`{"repository": "<name>"}`, the directory under `env/`). Agent Sessions may call it after cutover step 2 (the test-sandbox verification) passes, while sandbox credentials are refused (403). It deletes the repository environment record store's `env/` rows for that repository only when the Store holds every one.
 9. **Remove the retired keys** `age_private_key` and `staging_age_private_key` from Host Configuration in Factory Settings. They are unused once the flag is set. Removing them from the typed registry is a follow-up change.
 
 Rollback before step 8 is to unset `SECRETS_STORE_ENABLED`; the repository environment record store rows are still there. After step 8 the Secrets Store is the only copy, so back it up before retiring the rows.

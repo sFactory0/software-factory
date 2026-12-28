@@ -93,7 +93,7 @@ flowchart TD
 
 1. [Close or rewrite](../../../docs/agents/pending-work.md#running-live-verification) each claimed item, then apply [Labels](../../../docs/agents/pending-work.md#labels-and-live-gates): `needs-operator-action` comes off when no action is pending, and `waiting-on-issue` comes off when no dependency or routed-scope gate remains.
 2. After the run's final repair merge, follow [`save-changes`](../save-changes/SKILL.md) step 6 once.
-3. Release every claim this run made: `python3 sandboxes/scripts/pending_work_claims release-own --repo <owner/name> --issues <n,...> --prs <n,...>`, passing each claimed item and its `linked_issues` from the walk output.
+3. Release every claim this run made: `python3 sandboxes/scripts/pending_work_claims release-own --repo <owner/name> --issues <n,...> --prs <n,...>`, passing each claimed item's number under `--issues` or `--prs` by its `kind`, plus its `linked_issues` under `--issues` and its `linked_prs` under `--prs` from the walk output.
 
 **Report:**
 
