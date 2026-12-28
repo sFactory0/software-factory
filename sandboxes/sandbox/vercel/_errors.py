@@ -10,3 +10,7 @@ class VercelError(RuntimeError):
         super().__init__(message)
         self.status = status
         self.code = code
+
+
+class VercelPreCliError(VercelError):
+    """A release failed before the Vercel CLI was contacted, so no deployment can exist."""
