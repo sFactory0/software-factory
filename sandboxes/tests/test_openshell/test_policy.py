@@ -31,6 +31,14 @@ def test_policy_allows_codex_claude_and_antigravity_oauth_hosts():
         assert host in hosts
 
 
+def test_policy_allows_the_official_node_distribution_without_nodesource():
+    policy = yaml.safe_load(policy_text())
+    endpoints = policy["network_policies"]["package_registries"]["endpoints"]
+    hosts = {endpoint["host"] for endpoint in endpoints}
+    assert "nodejs.org" in hosts
+    assert "deb.nodesource.com" not in hosts
+
+
 def test_policy_allows_the_real_provider_executables():
     binaries = {entry["path"] for entry in _model_group()["binaries"]}
     for path in (

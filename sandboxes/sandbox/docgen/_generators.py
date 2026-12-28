@@ -43,7 +43,7 @@ def render_image_tools() -> str:
 
     versions = manifest.versions
     rows = (
-        ("Node.js", str(versions.node_major), "NodeSource"),
+        ("Node.js", versions.node_version, "Node.js release"),
         ("pnpm", versions.pnpm, "npm tarball"),
         ("ruff", versions.ruff, "uv tool"),
         ("uv", versions.uv_version, "GitHub release"),
@@ -56,6 +56,9 @@ def render_image_tools() -> str:
         ("Claude Code", versions.claude_code_version, "npm"),
         ("OpenCode", versions.opencode_version, "npm"),
         ("Antigravity", versions.antigravity_version, "Google release"),
+        ("Google Chrome", versions.chrome_version, "xfce layer (.deb)"),
+        ("Android CMake", versions.android_cmake_version, "react_native layer"),
+        ("Android NDK", versions.android_ndk_version, "react_native layer"),
     )
     lines = ["| Tool | Version | Provided by |", "| :--- | :--- | :--- |"]
     lines += [f"| {name} | `{version}` | {source} |" for name, version, source in rows]

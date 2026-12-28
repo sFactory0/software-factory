@@ -25,6 +25,9 @@ class StrictModel(BaseModel):
 
 class Versions(StrictModel):
     node_major: int
+    node_version: str
+    node_sha256: str
+    node_size_bytes: int
     pnpm: str
     ruff: str
     sops: str
@@ -55,6 +58,12 @@ class Versions(StrictModel):
     android_platform_tools_sha1: str
     android_platforms_34_sha1: str
     android_build_tools_34_sha1: str
+    android_cmake_version: str
+    android_cmake_sha1: str
+    android_ndk_version: str
+    android_ndk_sha1: str
+    chrome_version: str
+    chrome_sha256: str
     pnpm_sha512: str
     modal_wheel_sha256: str
     ngrok_version: str
@@ -63,6 +72,14 @@ class Versions(StrictModel):
     claude_code_sha512: str
     vercel_version: str
     vercel_sha512: str
+
+    @model_validator(mode="after")
+    def node_major_matches_version(self):
+        if not self.node_version.startswith(f"{self.node_major}."):
+            raise ValueError(
+                f"node_version {self.node_version!r} does not match node_major {self.node_major}"
+            )
+        return self
 
 
 class ImageSpec(StrictModel):
@@ -81,6 +98,10 @@ class TemplateStep(StrictModel):
 
 
 class NodeStep(StrictModel):
+    """The official Node.js linux-x64 release named by the `versions` entries `node_version`, `node_sha256`
+    and `node_size_bytes`, verified before it is extracted into `/usr` so `/usr/bin/node` and the npm
+    prefix `/usr` match the OpenShell policy."""
+
     kind: Literal["node"]
     major: str
 

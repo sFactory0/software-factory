@@ -13,6 +13,10 @@ version: 1
 
 versions:
   node_major: 24
+  # Official Node.js Linux x64 release; SHA-256 from the release's SHASUMS256.txt and size from its Content-Length (ADR 0039).
+  node_version: "24.24.0"
+  node_sha256: "dde10a3a9dc4b3a942ecd0aef322dd9ed3ad869eebe7988cfba8101efd6ea937"
+  node_size_bytes: 58536341
   pnpm: "12.25.1"
   ruff: "0.17.6"
   sops: "v3.13.3"
@@ -42,12 +46,20 @@ versions:
   uv_sha256: "5ef099434875a9c9178db4c6d058b829f9b0619aaf9258ee38dec848acc216b9"  # the release's `.sha256` file
   ruff_wheel_sha256: "aa3b08254a732acba246891089a152c47c5733dc36b8ecb76ce8602f8326e5e4"  # PyPI file digest
   # Google's repository index (repository2-3.xml) publishes these SHA-1 values with the archive sizes, which the
-  # download steps check too (ADR 0039). platform-tools, platforms;android-34 and build-tools;34.0.0 are direct zips for that reason.
+  # download steps check too (ADR 0039). platform-tools, platforms;android-34, build-tools;34.0.0, cmake;3.22.1
+  # and ndk;26.1.10909125 are direct zips for that reason.
   android_cmdline_tools_sha1: "d313adb7aedccf6cf0cfca51ec180f0059f5f8f8"
   android_platform_tools_version: "37.0.4"
   android_platform_tools_sha1: "ea47cb02c83c6194957d618fe62c3d68bccd7f38"
   android_platforms_34_sha1: "1f2e9478d6a7601425ceaa553311dc43191f103d"  # platforms;android-34 revision 3
   android_build_tools_34_sha1: "d6d58e0c6925a9e4d9a541e84cd1f405c2f9d2a9"  # build-tools;34.0.0
+  android_cmake_version: "3.22.1"
+  android_cmake_sha1: "fd0a48b4a758310df8c7aa51f59840ed48fe7ed8"
+  android_ndk_version: "26.1.10909125"
+  android_ndk_sha1: "fdf33d9f6c1b3f16e5459d53a82c7d2201edbcc4"
+  # Google Chrome stable .deb from Google's signed apt repository Packages index (ADR 0070, ADR 0039).
+  chrome_version: "159.0.8154.112-1"
+  chrome_sha256: "41145cd1d7b45a1e6138cb5dd57af3ceadd500693c011638c9befc8be8cede84"
   pnpm_sha512: "a6c677d7034d3d79af136f33db33cd6d4133d73fa565a06bd64a8f096d2537dd87a08d68e18ff377771ff51c18e2ec31be03b44670eb19e241890eae3aed016a"  # npm registry integrity
   modal_wheel_sha256: "12e5827e87753722bae8bd8aa21f07ca1e39cadc07e06c37cf18baadf8ee2fc6"  # PyPI file digest
   ngrok_version: "4.1.3"  # the 4.1.x range ADR 0033 specifies
@@ -444,11 +456,39 @@ layers:
         command: mv /opt/android-sdk/build-tools/android-14 /opt/android-sdk/build-tools/34.0.0
       - kind: run
         command: rm -f /tmp/build-tools-34.zip
-      # cmake and the NDK stay on sdkmanager. A direct unpack is not listed by sdkmanager (no valid package.xml),
-      # and sdkmanager, not the factory, checks their Google SHA-1 here.
-      - kind: run
+      # CMake and the NDK are factory-verified direct downloads from Google's repository index (ADR 0039).
+      # Google's archives carry no package.xml, so each install writes schema-valid LocalPackage metadata beside
+      # the archive's source.properties; sdkmanager lists them and AGP recognizes them without sdkmanager downloads.
+      - kind: template
+        command: mkdir -p /opt/android-sdk/cmake/{{ android_cmake_version }}
+      - kind: download
+        url: "{{ android_cmake_url }}"
+        destination: /tmp/cmake.zip
+        sha1: android_cmake_sha1
+        size_bytes: 22308647
+      - kind: template
+        command: unzip -q /tmp/cmake.zip -d /opt/android-sdk/cmake/{{ android_cmake_version }}
+      - kind: template
         command: >-
-          /opt/android-sdk/cmdline-tools/latest/bin/sdkmanager 'cmake;3.22.1' 'ndk;26.1.10909125'
+          printf '%s\n' '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>' '<ns2:repository xmlns:ns2="http://schemas.android.com/repository/android/common/02" xmlns:ns5="http://schemas.android.com/repository/android/generic/02"><localPackage path="cmake;{{ android_cmake_version }}" obsolete="false"><type-details xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xsi:type="ns5:genericDetailsType"/><revision><major>3</major><minor>22</minor><micro>1</micro></revision><display-name>CMake {{ android_cmake_version }}</display-name></localPackage></ns2:repository>' > /opt/android-sdk/cmake/{{ android_cmake_version }}/package.xml
+      - kind: run
+        command: rm -f /tmp/cmake.zip
+      - kind: template
+        command: mkdir -p /opt/android-sdk/ndk
+      - kind: download
+        url: "{{ android_ndk_url }}"
+        destination: /tmp/ndk.zip
+        sha1: android_ndk_sha1
+        size_bytes: 669320864
+      - kind: run
+        command: unzip -q /tmp/ndk.zip -d /opt/android-sdk/ndk
+      - kind: template
+        command: mv /opt/android-sdk/ndk/android-ndk-r26b /opt/android-sdk/ndk/{{ android_ndk_version }}
+      - kind: template
+        command: >-
+          printf '%s\n' '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>' '<ns2:repository xmlns:ns2="http://schemas.android.com/repository/android/common/02" xmlns:ns5="http://schemas.android.com/repository/android/generic/02"><localPackage path="ndk;{{ android_ndk_version }}" obsolete="false"><type-details xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xsi:type="ns5:genericDetailsType"/><revision><major>26</major><minor>1</minor><micro>10909125</micro></revision><display-name>NDK (Side by side) {{ android_ndk_version }}</display-name></localPackage></ns2:repository>' > /opt/android-sdk/ndk/{{ android_ndk_version }}/package.xml
+      - kind: run
+        command: rm -f /tmp/ndk.zip
       - kind: run
         command: mkdir -p /root/.gradle /run/user/0
     path_prefixes:
@@ -579,9 +619,12 @@ layers:
       - xdotool
       - scrot
     install:
-      - kind: run
-        command: >-
-          wget -q -O /tmp/chrome.deb https://dl.google.com/linux/direct/google-chrome-stable_current_amd64.deb
+      # Google Chrome stable .deb pinned from Google's signed apt repository Packages index, verified before install.
+      - kind: download
+        url: "{{ chrome_url }}"
+        destination: /tmp/chrome.deb
+        sha256: chrome_sha256
+        size_bytes: 151773312
       - kind: run
         command: apt-get install -y /tmp/chrome.deb && rm -f /tmp/chrome.deb
       - kind: run

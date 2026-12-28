@@ -8,6 +8,8 @@ command text is pinned by recording the calls it makes.
 
 import hashlib
 import importlib
+import re
+import xml.etree.ElementTree as ET
 from unittest.mock import patch
 
 from shared.image._dockerfile import dockerfile
@@ -19,8 +21,11 @@ ANTIGRAVITY_DIR = (
 
 # The base image's install commands, in order, as the Dockerfile renders them.
 GOLDEN_BASE_RUN_COMMANDS = [
-    "curl -fsSL https://deb.nodesource.com/setup_24.x | bash -",
-    "apt-get install -y nodejs",
+    "curl -fsSL https://nodejs.org/dist/v24.24.0/node-v24.24.0-linux-x64.tar.gz -o /tmp/node.tar.gz",
+    "echo 'dde10a3a9dc4b3a942ecd0aef322dd9ed3ad869eebe7988cfba8101efd6ea937  /tmp/node.tar.gz' | sha256sum -c -",
+    'test "$(stat -c %s /tmp/node.tar.gz)" -eq 58536341',
+    "tar -xzf /tmp/node.tar.gz -C /usr --strip-components=1 --no-same-owner --exclude='*/CHANGELOG.md' --exclude='*/LICENSE' --exclude='*/README.md'",
+    "rm -f /tmp/node.tar.gz",
     "curl -fsSL https://registry.npmjs.org/pnpm/-/pnpm-12.25.1.tgz -o /tmp/pnpm.tgz",
     "echo 'a6c677d7034d3d79af136f33db33cd6d4133d73fa565a06bd64a8f096d2537dd87a08d68e18ff377771ff51c18e2ec31be03b44670eb19e241890eae3aed016a  /tmp/pnpm.tgz' | sha512sum -c -",
     "npm install -g /tmp/pnpm.tgz",
@@ -98,7 +103,21 @@ GOLDEN_OPTIONAL_RUN_COMMANDS = {
         "unzip -q /tmp/build-tools-34.zip -d /opt/android-sdk/build-tools",
         "mv /opt/android-sdk/build-tools/android-14 /opt/android-sdk/build-tools/34.0.0",
         "rm -f /tmp/build-tools-34.zip",
-        "/opt/android-sdk/cmdline-tools/latest/bin/sdkmanager 'cmake;3.22.1' 'ndk;26.1.10909125'",
+        "mkdir -p /opt/android-sdk/cmake/3.22.1",
+        "curl -fsSL https://dl.google.com/android/repository/cmake-3.22.1-linux.zip -o /tmp/cmake.zip",
+        "echo 'fd0a48b4a758310df8c7aa51f59840ed48fe7ed8  /tmp/cmake.zip' | sha1sum -c -",
+        'test "$(stat -c %s /tmp/cmake.zip)" -eq 22308647',
+        "unzip -q /tmp/cmake.zip -d /opt/android-sdk/cmake/3.22.1",
+        "printf '%s\\n' '<?xml version=\"1.0\" encoding=\"UTF-8\" standalone=\"yes\"?>' '<ns2:repository xmlns:ns2=\"http://schemas.android.com/repository/android/common/02\" xmlns:ns5=\"http://schemas.android.com/repository/android/generic/02\"><localPackage path=\"cmake;3.22.1\" obsolete=\"false\"><type-details xmlns:xsi=\"http://www.w3.org/2001/XMLSchema-instance\" xsi:type=\"ns5:genericDetailsType\"/><revision><major>3</major><minor>22</minor><micro>1</micro></revision><display-name>CMake 3.22.1</display-name></localPackage></ns2:repository>' > /opt/android-sdk/cmake/3.22.1/package.xml",
+        "rm -f /tmp/cmake.zip",
+        "mkdir -p /opt/android-sdk/ndk",
+        "curl -fsSL https://dl.google.com/android/repository/android-ndk-r26b-linux.zip -o /tmp/ndk.zip",
+        "echo 'fdf33d9f6c1b3f16e5459d53a82c7d2201edbcc4  /tmp/ndk.zip' | sha1sum -c -",
+        'test "$(stat -c %s /tmp/ndk.zip)" -eq 669320864',
+        "unzip -q /tmp/ndk.zip -d /opt/android-sdk/ndk",
+        "mv /opt/android-sdk/ndk/android-ndk-r26b /opt/android-sdk/ndk/26.1.10909125",
+        "printf '%s\\n' '<?xml version=\"1.0\" encoding=\"UTF-8\" standalone=\"yes\"?>' '<ns2:repository xmlns:ns2=\"http://schemas.android.com/repository/android/common/02\" xmlns:ns5=\"http://schemas.android.com/repository/android/generic/02\"><localPackage path=\"ndk;26.1.10909125\" obsolete=\"false\"><type-details xmlns:xsi=\"http://www.w3.org/2001/XMLSchema-instance\" xsi:type=\"ns5:genericDetailsType\"/><revision><major>26</major><minor>1</minor><micro>10909125</micro></revision><display-name>NDK (Side by side) 26.1.10909125</display-name></localPackage></ns2:repository>' > /opt/android-sdk/ndk/26.1.10909125/package.xml",
+        "rm -f /tmp/ndk.zip",
         "mkdir -p /root/.gradle /run/user/0",
     ],
     "modal_tooling": [
@@ -110,7 +129,9 @@ GOLDEN_OPTIONAL_RUN_COMMANDS = {
         "mkdir -p /root/.modal",
     ],
     "xfce": [
-        "wget -q -O /tmp/chrome.deb https://dl.google.com/linux/direct/google-chrome-stable_current_amd64.deb",
+        "curl -fsSL https://dl.google.com/linux/chrome/deb/pool/main/g/google-chrome-stable/google-chrome-stable_159.0.8154.112-1_amd64.deb -o /tmp/chrome.deb",
+        "echo '41145cd1d7b45a1e6138cb5dd57af3ceadd500693c011638c9befc8be8cede84  /tmp/chrome.deb' | sha256sum -c -",
+        'test "$(stat -c %s /tmp/chrome.deb)" -eq 151773312',
         "apt-get install -y /tmp/chrome.deb && rm -f /tmp/chrome.deb",
         "sed -i 's/CLEANUP => 1/CLEANUP => 0/' /usr/share/perl5/TigerVNC/Wrapper.pm 2>/dev/null || true",
         "sed -i 's|\"$HERE/chrome\"|\"$HERE/chrome\" --no-sandbox --disable-dev-shm-usage|' /opt/google/chrome/google-chrome 2>/dev/null || true",
@@ -208,3 +229,27 @@ class TestModalOptionalLayersAreUnchanged:
             _feature_run_commands(xfce=True),
             ["/opt/t3/t3 browser setup", *GOLDEN_OPTIONAL_RUN_COMMANDS["xfce"]],
         )
+
+
+def test_android_cmake_and_ndk_write_valid_sdk_package_metadata():
+    commands = _feature_run_commands(react_native=True)
+    xml_commands = [command for command in commands if command.endswith("/package.xml")]
+    assert len(xml_commands) == 2
+    packages = {}
+    for command in xml_commands:
+        match = re.search(r"'(<ns2:repository .*?</ns2:repository>)'", command)
+        assert match is not None
+        root = ET.fromstring(match.group(1))
+        local = next(element for element in root if element.tag.endswith("localPackage"))
+        packages[local.attrib["path"]] = local
+    for path, major, minor, micro in (
+        ("cmake;3.22.1", "3", "22", "1"),
+        ("ndk;26.1.10909125", "26", "1", "10909125"),
+    ):
+        local = packages[path]
+        assert local.attrib["obsolete"] == "false"
+        revision = next(element for element in local if element.tag.endswith("revision"))
+        assert [revision.findtext(tag) for tag in ("major", "minor", "micro")] == [major, minor, micro]
+        display = next(element for element in local if element.tag.endswith("display-name"))
+        assert display.text and path.split(";", 1)[1] in display.text
+    assert not any("sdkmanager '" in command for command in commands)
