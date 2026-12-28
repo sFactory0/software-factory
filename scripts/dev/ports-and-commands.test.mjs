@@ -33,6 +33,7 @@ test("the backend is local, loopback-bound, and keeps its state in the data dire
   const env = backendEnv({ env: { PATH: "/usr/bin", KEEP: "1" }, repoRoot: "/repo", dataDir: "/data", port: 8123, login, home: "/home/ada" });
   assert.equal(env.FACTORY_BACKEND_LOCAL, "1");
   assert.equal(env.FACTORY_LOCAL_FACTORY, "1");
+  assert.equal(env.FACTORY_INSTANCE_ROLE, "live");
   assert.equal(env.FACTORY_BACKEND_HOST, "127.0.0.1");
   assert.equal(env.FACTORY_BACKEND_PORT, "8123");
   assert.equal(env.FACTORY_STATE_DB_PATH, "/data/factory.db");
@@ -61,8 +62,17 @@ test("the dashboard points at the local backend and shares the login", () => {
   assert.equal(env.SANDBOX_CONTROL_PLANE_URL, `http://${HOST}:8123`);
   assert.equal(env.WEB_UI_PASSWORD, login.password);
   assert.equal(env.PORT, "3123");
+  assert.equal(env.FACTORY_INSTANCE_ROLE, "live");
   const cmd = dashboardCommand({ repoRoot: "/repo", port: 3123 });
   assert.deepEqual(cmd.args.slice(-4), ["--hostname", "127.0.0.1", "--port", "3123"]);
+});
+
+test("an ambient instance role cannot diverge the Local Factory backend and dashboard", () => {
+  const shared = { FACTORY_INSTANCE_ROLE: "staging" };
+  const backend = backendEnv({ env: shared, repoRoot: "/repo", dataDir: "/data", port: 8123, login, home: "/home/ada" });
+  const dashboard = dashboardEnv({ env: shared, backendPort: 8123, port: 3123, dataDir: "/data", login });
+  assert.equal(backend.FACTORY_INSTANCE_ROLE, "live");
+  assert.equal(dashboard.FACTORY_INSTANCE_ROLE, "live");
 });
 
 test("parseArgs understands the flags and rejects unknown ones", () => {

@@ -61,6 +61,8 @@ export function dashboardEnv({ env, backendPort, port, dataDir, login }) {
     ...env,
     PORT: String(port),
     SANDBOX_CONTROL_PLANE_URL: `http://${HOST}:${backendPort}`,
+    // A Local Factory is its own live factory; the dashboard fails closed without an explicit role (issue #772, ADR 0184).
+    FACTORY_INSTANCE_ROLE: "live",
     FACTORY_DATA_DIR: dataDir,
     WEB_UI_USERNAME: login.username,
     WEB_UI_PASSWORD: login.password,
