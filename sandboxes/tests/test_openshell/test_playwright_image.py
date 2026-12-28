@@ -28,7 +28,9 @@ def test_the_companion_image_is_a_standalone_playwright_base_with_its_pinned_run
     text = playwright_dockerfile()
     assert text.splitlines()[2] == "FROM ubuntu:24.04"
     assert "ENV PLAYWRIGHT_BROWSERS_PATH=/opt/ms-playwright" in text
-    assert "setup_24.x" in text  # the Node major from the manifest
+    assert "https://nodejs.org/dist/v24.24.0/node-v24.24.0-linux-x64.tar.gz" in text
+    assert "dde10a3a9dc4b3a942ecd0aef322dd9ed3ad869eebe7988cfba8101efd6ea937" in text
+    assert "deb.nodesource.com" not in text
     assert "npm install -g playwright@1.66.1" in text
     assert "playwright install --with-deps chromium" in text
     assert "chmod -R a+rX /opt/ms-playwright" in text

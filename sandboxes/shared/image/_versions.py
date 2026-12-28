@@ -11,6 +11,12 @@ _VERSIONS = manifest.versions
 
 RUFF_VERSION = _VERSIONS.ruff
 NODE_MAJOR = _VERSIONS.node_major
+NODE_VERSION = _VERSIONS.node_version
+NODE_SHA256 = _VERSIONS.node_sha256
+NODE_SIZE_BYTES = _VERSIONS.node_size_bytes
+NODE_TAR_URL = (
+    f"https://nodejs.org/dist/v{NODE_VERSION}/node-v{NODE_VERSION}-linux-x64.tar.gz"
+)
 PNPM_VERSION = _VERSIONS.pnpm
 PYTHON_VERSION = manifest.base.image.python
 SOPS_VERSION = _VERSIONS.sops
@@ -42,6 +48,25 @@ CLAUDE_CODE_TARBALL_URL = _npm_tarball_url("@anthropic-ai/claude-code", _VERSION
 NGROK_TARBALL_URL = _npm_tarball_url("@expo/ngrok", _VERSIONS.ngrok_version)
 VERCEL_TARBALL_URL = _npm_tarball_url("vercel", _VERSIONS.vercel_version)
 PNPM_TARBALL_URL = _npm_tarball_url("pnpm", _VERSIONS.pnpm)
+
+# Google Chrome stable .deb pinned from Google's signed apt repository Packages index (ADR 0070).
+CHROME_VERSION = _VERSIONS.chrome_version
+CHROME_SHA256 = _VERSIONS.chrome_sha256
+CHROME_DEB_URL = (
+    "https://dl.google.com/linux/chrome/deb/pool/main/g/google-chrome-stable/"
+    f"google-chrome-stable_{CHROME_VERSION}_amd64.deb"
+)
+
+# Android SDK packages whose archives Google's repository index publishes with SHA-1 digests (ADR 0039).
+ANDROID_CMAKE_VERSION = _VERSIONS.android_cmake_version
+ANDROID_CMAKE_SHA1 = _VERSIONS.android_cmake_sha1
+ANDROID_CMAKE_URL = (
+    "https://dl.google.com/android/repository/"
+    f"cmake-{ANDROID_CMAKE_VERSION}-linux.zip"
+)
+ANDROID_NDK_VERSION = _VERSIONS.android_ndk_version
+ANDROID_NDK_SHA1 = _VERSIONS.android_ndk_sha1
+ANDROID_NDK_URL = "https://dl.google.com/android/repository/android-ndk-r26b-linux.zip"
 
 # T3 Code release and the Codex and Claude Code CLIs it drives
 T3_VERSION = _VERSIONS.t3_version
@@ -78,9 +103,13 @@ T3_INSTALL_COMPLETE_JSON = (
 )
 T3_ACTIVE_JSON = f'{{"releaseId":"{T3_ANTIGRAVITY_RELEASE_ID}"}}'
 
-# The values a manifest `template` step may reference with `{{ name }}`.
+# The values a manifest step may reference with `{{ name }}` or that `NodeStep` renders.
 VERSION_CONTEXT: dict[str, str | int] = {
     "node_major": NODE_MAJOR,
+    "node_version": NODE_VERSION,
+    "node_sha256": NODE_SHA256,
+    "node_size_bytes": NODE_SIZE_BYTES,
+    "node_tar_url": NODE_TAR_URL,
     "pnpm": PNPM_VERSION,
     "ruff": RUFF_VERSION,
     "sops": SOPS_VERSION,
@@ -100,6 +129,15 @@ VERSION_CONTEXT: dict[str, str | int] = {
     "android_platform_tools_sha1": _VERSIONS.android_platform_tools_sha1,
     "android_platforms_34_sha1": _VERSIONS.android_platforms_34_sha1,
     "android_build_tools_34_sha1": _VERSIONS.android_build_tools_34_sha1,
+    "android_cmake_version": ANDROID_CMAKE_VERSION,
+    "android_cmake_sha1": ANDROID_CMAKE_SHA1,
+    "android_cmake_url": ANDROID_CMAKE_URL,
+    "android_ndk_version": ANDROID_NDK_VERSION,
+    "android_ndk_sha1": ANDROID_NDK_SHA1,
+    "android_ndk_url": ANDROID_NDK_URL,
+    "chrome_version": CHROME_VERSION,
+    "chrome_sha256": CHROME_SHA256,
+    "chrome_url": CHROME_DEB_URL,
     "pnpm_tarball_url": PNPM_TARBALL_URL,
     "pnpm_sha512": _VERSIONS.pnpm_sha512,
     "modal_wheel_sha256": _VERSIONS.modal_wheel_sha256,

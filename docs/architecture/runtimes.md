@@ -36,7 +36,7 @@ The Shared Base Image and its optional layers are declared in [`sandboxes/shared
 <!-- generated:image-tools - edit the registry, then run python -m sandbox.docgen -->
 | Tool | Version | Provided by |
 | :--- | :--- | :--- |
-| Node.js | `24` | NodeSource |
+| Node.js | `24.24.0` | Node.js release |
 | pnpm | `12.25.1` | npm tarball |
 | ruff | `0.17.6` | uv tool |
 | uv | `0.14.0` | GitHub release |
@@ -49,6 +49,9 @@ The Shared Base Image and its optional layers are declared in [`sandboxes/shared
 | Claude Code | `2.1.332` | npm |
 | OpenCode | `2.6.7` | npm |
 | Antigravity | `1.5.29` | Google release |
+| Google Chrome | `159.0.8154.112-1` | xfce layer (.deb) |
+| Android CMake | `3.22.1` | react_native layer |
+| Android NDK | `26.1.10909125` | react_native layer |
 
 The base image also installs these apt packages: `curl`, `git`, `htop`, `jq`, `openssh-server`, `wget`, `docker.io`, `docker-buildx`, `docker-compose-v2`, `unzip`, `ripgrep`, `age`, `tree`, `lsof`, `psmisc`, `fd-find`, `python3`, `python3-pip`, `python3-venv`, `python-is-python3`, `file`, `bsdextrautils`, `bc`, `gettext-base`, `xxd`, `dos2unix`, `zip`, `zstd`, `dnsutils`, `iputils-ping`, `rsync`, `socat`, `strace`, `postgresql-client`, `sqlite3`, `shfmt`, `shellcheck`, `tmux`, `nano`, `libnss3`, `libatk1.0-0t64`, `libatk-bridge2.0-0t64`, `libatspi2.0-0t64`, `libdbus-1-3`, `libx11-6`, `libxcb1`, `libxcomposite1`, `libxdamage1`, `libxext6`, `libxfixes3`, `libxrandr2`, `libxkbcommon0`, `libgbm1`, `libatomic1`, `libasound2t64`, `libexpat1`, `fontconfig`, `fonts-liberation`.
 
@@ -120,7 +123,7 @@ graph TD
 - **XFCE 4 Desktop**: Complete lightweight desktop suite including `xfwm4` window manager, `xfce4-panel`, desktop application launcher, and `xfce4-terminal`.
 - **TigerVNC (`Xvnc`)**: Headless X11 display server listening locally on RFB port `5901` (`Display :1`). Patched Perl wrapper prevents cleanup race conditions when backgrounded.
 - **noVNC + websockify**: Serves the browser-based VNC client and bridges WebSocket traffic directly to TigerVNC on port `3000`. Features auto-connection and remote viewport resizing.
-- **Google Chrome**: Pre-installed `google-chrome-stable` patched with root container compatibility flags (`--no-sandbox --disable-dev-shm-usage`) for instant launch via CLI or the desktop menu (`Applications -> Internet -> Google Chrome`).
+- **Google Chrome**: Pre-installed pinned `google-chrome-stable` (`159.0.8154.112-1`, verified against Google's package SHA-256 and size) patched with root container compatibility flags (`--no-sandbox --disable-dev-shm-usage`) for instant launch via CLI or the desktop menu (`Applications -> Internet -> Google Chrome`).
 - **Desktop Service Daemon**: Managed via `/usr/local/bin/desktop-service`, providing clean `start`, `stop`, `restart`, and `status` lifecycle control.
 
 ```bash

@@ -24,9 +24,17 @@ RUN apt-get update && apt-get install -y --no-install-recommends \
     openssh-client \
     git \
     gnupg \
-    && curl -fsSL https://deb.nodesource.com/setup_24.x | bash - \
-    && apt-get install -y --no-install-recommends nodejs \
     && rm -rf /var/lib/apt/lists/*
+
+# Pinned official Node.js release matching the sandbox image, verified by SHA-256 and size before extracting into /usr
+ARG NODE_VERSION=24.24.0
+ARG NODE_SHA256=dde10a3a9dc4b3a942ecd0aef322dd9ed3ad869eebe7988cfba8101efd6ea937
+ARG NODE_SIZE_BYTES=58536341
+RUN curl -fsSL "https://nodejs.org/dist/v${NODE_VERSION}/node-v${NODE_VERSION}-linux-x64.tar.gz" -o /tmp/node.tar.gz \
+    && echo "${NODE_SHA256}  /tmp/node.tar.gz" | sha256sum -c - \
+    && test "$(stat -c %s /tmp/node.tar.gz)" -eq "${NODE_SIZE_BYTES}" \
+    && tar -xzf /tmp/node.tar.gz -C /usr --strip-components=1 --no-same-owner --exclude='*/CHANGELOG.md' --exclude='*/LICENSE' --exclude='*/README.md' \
+    && rm -f /tmp/node.tar.gz
 
 # Pinned SOPS binary matching sandbox containers, verified against its SHA-256 before it is installed (ADR 0131 decision 4)
 ARG SOPS_SHA256=e5bec3346a873ae91d871550f3e698c1aad962aff462a080e40f25fde17fef6b

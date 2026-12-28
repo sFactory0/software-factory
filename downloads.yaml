@@ -33,7 +33,7 @@ policy:
     - cdn.playwright.dev
     - archive.ubuntu.com
     - security.ubuntu.com
-    - deb.nodesource.com
+    - nodejs.org
     - dl.google.com
     - opencode.ai
   forbidden_hosts:
@@ -67,6 +67,20 @@ resources:
       Trusted Device no longer downloads or pre-stages this archive. When a
       local build is needed and this official URL is slow, use parallel range
       requests against it and verify the checksum; never a mirror.
+
+  - id: nodejs-runtime
+    kind: archive
+    name: Node.js 24.24.0 Linux x64
+    url: https://nodejs.org/dist/v24.24.0/node-v24.24.0-linux-x64.tar.gz
+    sha256: dde10a3a9dc4b3a942ecd0aef322dd9ed3ad869eebe7988cfba8101efd6ea937
+    size_bytes: 58536341
+    used_by: [sandbox-image, openshell-image, playwright-image, factory-backend]
+    notes: >-
+      Official Node.js 24 LTS Linux x64 release; SHA-256 from
+      https://nodejs.org/dist/v24.24.0/SHASUMS256.txt and size from the release
+      file's Content-Length. The shared environment image, the Playwright
+      companion image and the Factory Backend verify it before extracting it
+      into /usr, preserving /usr/bin/node and the npm prefix /usr/lib/node_modules.
 
   - id: gh-cli
     kind: archive
@@ -211,6 +225,47 @@ resources:
     size_bytes: 9562182
     used_by: [sandbox-image]
     notes: Google's repository index (repository2-3.xml) lists this archive with SHA-1 ea47cb02c83c6194957d618fe62c3d68bccd7f38; the SHA-256 is of the verified download.
+
+  - id: chrome-deb
+    kind: archive
+    name: Google Chrome 159.0.8154.112-1 Linux amd64 .deb
+    url: https://dl.google.com/linux/chrome/deb/pool/main/g/google-chrome-stable/google-chrome-stable_159.0.8154.112-1_amd64.deb
+    sha256: 41145cd1d7b45a1e6138cb5dd57af3ceadd500693c011638c9befc8be8cede84
+    size_bytes: 151773312
+    used_by: [sandbox-image]
+    notes: >-
+      Google Chrome stable .deb pinned from Google's signed apt repository
+      Packages index (dists/stable/main/binary-amd64/Packages), which publishes
+      the version, size and SHA-256. The xfce layer verifies the SHA-256 and
+      size before apt-get installs it.
+
+  - id: android-cmake
+    kind: archive
+    name: Android SDK CMake 3.22.1 Linux
+    url: https://dl.google.com/android/repository/cmake-3.22.1-linux.zip
+    sha256: 9196644852a978012caf7a4067ba1898debf6cc204c3341562771e31080d6869
+    size_bytes: 22308647
+    used_by: [sandbox-image]
+    notes: >-
+      Google's repository index (repository2-3.xml) publishes SHA-1
+      fd0a48b4a758310df8c7aa51f59840ed48fe7ed8 with this size. The SHA-256 is
+      of the same verified official download; the image verifies the index
+      SHA-1 and size before unpacking into /opt/android-sdk/cmake/3.22.1 and
+      writing sdkmanager LocalPackage metadata.
+
+  - id: android-ndk
+    kind: archive
+    name: Android NDK 26.1.10909125 Linux
+    url: https://dl.google.com/android/repository/android-ndk-r26b-linux.zip
+    sha256: ad73c0370f0b0a87d1671ed2fd5a9ac9acfd1eb5c43a7fbfbd330f85d19dd632
+    size_bytes: 669320864
+    used_by: [sandbox-image]
+    notes: >-
+      Google's repository index (repository2-3.xml) publishes SHA-1
+      fdf33d9f6c1b3f16e5459d53a82c7d2201edbcc4 with this size. The SHA-256 is
+      of the same verified official download; the image verifies the index
+      SHA-1 and size before unpacking into /opt/android-sdk/ndk/26.1.10909125
+      and writing sdkmanager LocalPackage metadata.
 
   - id: uv-cli
     kind: archive
@@ -366,9 +421,9 @@ registries:
   - id: ubuntu
     host: archive.ubuntu.com
     used_by: [sandbox-image, openshell-image]
-  - id: nodesource
-    host: deb.nodesource.com
-    used_by: [sandbox-image, openshell-image]
+  - id: nodejs
+    host: nodejs.org
+    used_by: [sandbox-image, openshell-image, playwright-image, factory-backend]
   - id: playwright
     host: cdn.playwright.dev
     used_by: [openshell-image]
