@@ -19,6 +19,8 @@ The snapshot module records metadata in the named Modal Dict `sandbox-snapshots`
 
 New captures require a complete recorded [Sandbox Launch Configuration](../reference/glossary.md) on the source sandbox (validated before touching Modal), copy it into the snapshot metadata, and record the Source Sandbox's instance name separately from the editable snapshot label when the name can be resolved. Sandboxes whose launch configuration was not recorded cannot be snapshotted (HTTP `409` / CLI error).
 
+Capture uses the Modal Profile whose own credentials serve it: profile discovery when none is supplied, or the explicit Dashboard `profile`. When `terminate` is requested and the environment client cannot see the sandbox, the CLI and both HTTP snapshot routes (`POST /api/sandboxes/{sandbox_id}/snapshot` and `POST /snapshot`) refuse before any capture or termination and name the serving profile (CLI error / HTTP `409`). Capture without `terminate` still runs through that profile. This is the profile-scope refusal in [ADR 0238](../adr/0238-agents-never-terminate-sandboxes-they-did-not-create.md); [ADR 0118](../adr/0118-translate-launch-and-snapshot-failures-in-one-module.md) translates it to `409` at the shared HTTP seam.
+
 ## Resume
 
 ```bash

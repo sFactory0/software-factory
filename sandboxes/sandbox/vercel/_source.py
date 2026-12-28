@@ -24,6 +24,7 @@ from pathlib import Path
 
 import httpx
 
+from sandbox.vercel._errors import VercelPreCliError
 from sandbox.vercel._service import VercelError
 
 _COMMIT = re.compile(r"^[0-9a-f]{40}$")
@@ -167,24 +168,27 @@ class VercelCliSource:
     ) -> SourceDeployment:
         if deployment_environment not in _ENVIRONMENT_FLAGS:
             raise ValueError(f"Unknown Vercel deployment environment '{deployment_environment}'.")
-        command = [
-            *cli_command(),
-            "deploy",
-            *_ENVIRONMENT_FLAGS[deployment_environment],
-            "--yes",
-            "--no-wait",
-            "--json",
-            "--project",
-            project_id,
-            "--build-env",
-            f"NEXT_PUBLIC_DASHBOARD_COMMIT={commit}",
-            "--build-env",
-            f"FACTORY_RELEASE_COMMIT={commit}",
-            "--meta",
-            f"factoryCommit={commit}",
-        ]
-        if self.scope:
-            command += ["--scope", self.scope]
+        try:
+            command = [
+                *cli_command(),
+                "deploy",
+                *_ENVIRONMENT_FLAGS[deployment_environment],
+                "--yes",
+                "--no-wait",
+                "--json",
+                "--project",
+                project_id,
+                "--build-env",
+                f"NEXT_PUBLIC_DASHBOARD_COMMIT={commit}",
+                "--build-env",
+                f"FACTORY_RELEASE_COMMIT={commit}",
+                "--meta",
+                f"factoryCommit={commit}",
+            ]
+            if self.scope:
+                command += ["--scope", self.scope]
+        except Exception as exc:  # noqa: BLE001 - the CLI never started, so no deployment can exist
+            raise _pre_cli_error(exc) from None
         # The CLI reads VERCEL_TOKEN from the environment, so the secret never enters argv.
         env = {
             **dict(self.environment if self.environment is not None else os.environ),
@@ -194,10 +198,13 @@ class VercelCliSource:
         }
         with tempfile.TemporaryDirectory(prefix="factory-vercel-source-") as temporary:
             tree = Path(temporary)
-            if self.exporter is not None:
-                self.exporter(commit, tree)
-            else:
-                export_commit(self.repository_root, commit, tree)
+            try:
+                if self.exporter is not None:
+                    self.exporter(commit, tree)
+                else:
+                    export_commit(self.repository_root, commit, tree)
+            except Exception as exc:  # noqa: BLE001 - the CLI never started, so no deployment can exist
+                raise _pre_cli_error(exc) from None
             try:
                 result = self.runner(
                     command,
@@ -213,7 +220,20 @@ class VercelCliSource:
                     f"The Vercel CLI timed out after {_TIMEOUT_SECONDS}s; the deployment outcome is uncertain.",
                     status=504,
                 ) from None
+            except OSError as exc:
+                raise VercelPreCliError(
+                    f"The Vercel CLI could not start. {str(exc).strip() or type(exc).__name__}",
+                    status=503,
+                ) from None
         return _deployment(result, self.token)
+
+
+def _pre_cli_error(exc: Exception) -> VercelPreCliError:
+    if isinstance(exc, VercelPreCliError):
+        return exc
+    if isinstance(exc, VercelError):
+        return VercelPreCliError(str(exc), status=exc.status, code=exc.code)
+    return VercelPreCliError(str(exc).strip() or type(exc).__name__, status=502)
 
 
 def _deployment(
