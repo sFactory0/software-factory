@@ -4,6 +4,9 @@ import json
 
 from sandbox.sign_in_volumes._modal import FINISHED, RUNNING
 from sign_in_volumes_support import synthetic_files
+import pytest
+
+pytestmark = pytest.mark.slow_sandbox
 
 
 def test_bind_records_the_sandbox_on_the_copy_and_the_lease(h, launching):

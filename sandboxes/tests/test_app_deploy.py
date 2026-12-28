@@ -23,6 +23,9 @@ from sandbox.app_deploy._cli import main as deploy_app_main
 from sandbox.app_deploy._image_cleanup import cleanup_hosted_images, image_cleanup_script
 from sandbox.infra_deploy import VpsSshConfig
 from sandbox.main import main as sandbox_main
+import pytest
+
+pytestmark = pytest.mark.slow_sandbox
 
 
 class TestAppDeployConfigAndCaddy(unittest.TestCase):

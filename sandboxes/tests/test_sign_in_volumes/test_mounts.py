@@ -1,6 +1,9 @@
 """What a sandbox sees: the slot name, the provider home, the mount subpath and the liveness tag, for each provider."""
 
 from sandbox.sign_in_volumes._layout import sandbox_tag
+import pytest
+
+pytestmark = pytest.mark.slow_sandbox
 
 
 def test_codex_is_mounted_at_its_home_from_slot_a(h, launching):

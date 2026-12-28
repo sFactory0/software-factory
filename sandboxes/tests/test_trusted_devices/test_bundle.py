@@ -9,6 +9,8 @@ from sandbox.trusted_devices import _bundle
 from sandbox.trusted_devices._bundle import BundleError, encrypt, public_origin
 from sandbox.trusted_devices._models import DeviceRecord
 
+pytestmark = pytest.mark.slow_sandbox
+
 
 def _certificate(tmp_path: Path) -> tuple[str, Path]:
     key = tmp_path / "key.pem"

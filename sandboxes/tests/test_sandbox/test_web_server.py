@@ -29,6 +29,9 @@ from sandbox.config import collect_control_plane_secrets_dict, resolve_web_ui_cr
 from sandbox.provenance import resolve_host_software_factory_provenance
 from sandbox.server import configure_host_backend, create_server_app, seed_modal_environment_from_tokens
 from sandbox.web import app as web_app
+import pytest
+
+pytestmark = pytest.mark.slow_sandbox
 
 AUTH_ENV = {
     "WEB_UI_USERNAME": "admin",

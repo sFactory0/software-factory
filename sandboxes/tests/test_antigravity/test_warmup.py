@@ -10,6 +10,8 @@ from shared import antigravity_warmup as warmup
 from sandbox.agent_config._core import normalize_legacy_writing_model
 from sandbox.antigravity._warmup import warm_up_on_launch
 
+pytestmark = pytest.mark.slow_sandbox
+
 HYDROGEN = "gemini-4-hydrogen"
 HELIUM = "gemini-helium"
 

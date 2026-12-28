@@ -15,6 +15,8 @@ import pytest
 
 from shared.yaml_loader import load_yaml_file
 
+pytestmark = pytest.mark.slow_sandbox
+
 SHARED = Path(__file__).resolve().parents[1] / "shared"
 TOKEN_URL = "https://factory.example.com/api/device-access/github-token"
 LAUNCH_ENV = ("GH_TOKEN", "GITHUB_TOKEN", "FACTORY_GITHUB_TOKEN_URL", "FACTORY_GITHUB_CAPABILITY")

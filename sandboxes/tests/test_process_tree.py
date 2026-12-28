@@ -9,6 +9,9 @@ import time
 
 from scripts import t3_usage_harness
 from scripts.process_tree import is_process_alive, stop_process_tree
+import pytest
+
+pytestmark = pytest.mark.slow_sandbox
 
 _TREE = """
 import os

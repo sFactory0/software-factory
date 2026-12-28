@@ -7,6 +7,9 @@ from sandbox.apps import FactoryStateStore
 from sandbox.device_signins import _service, _store
 from sandbox.device_signins._models import DeviceRecord
 from sandbox.device_signins._worker import DeviceWorker, start_worker
+import pytest
+
+pytestmark = pytest.mark.slow_sandbox
 
 
 def test_worker_observes_only_enrolled_live_records_and_never_starts_or_revives_removed(tmp_path, monkeypatch):

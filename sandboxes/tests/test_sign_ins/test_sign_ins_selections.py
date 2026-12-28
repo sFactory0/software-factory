@@ -4,6 +4,8 @@ import pytest
 
 from sandbox.sign_ins import DEFAULT_INSTANCE_ID, account_home, instance_ids, slug, validate_selections
 
+pytestmark = pytest.mark.slow_sandbox
+
 
 def test_automatic_and_an_absent_value_are_the_same_selection_for_every_provider():
     raw = {"codex": "automatic", "claude": None, "antigravity": "automatic", "opencode": None}

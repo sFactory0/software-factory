@@ -11,6 +11,8 @@ from sandbox.docker import _auth
 from sandbox.docker._errors import DockerAuthError
 from sandbox.host_config import HostConfig
 
+pytestmark = pytest.mark.slow_sandbox
+
 DEVICE_CODE = "device-secret"
 ACCESS = "docker-access-secret"
 REFRESH = "docker-refresh-secret"

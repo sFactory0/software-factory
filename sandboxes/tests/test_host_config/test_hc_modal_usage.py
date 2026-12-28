@@ -10,6 +10,8 @@ from modal_profile_support import ID, OTHER_ID, OTHER_SECRET, SECRET, Rejected, 
 from sandbox.host_config import ModalProfiles, _modal_usage, _modal_verify
 from sandbox.host_config._errors import Conflict
 
+pytestmark = pytest.mark.slow_sandbox
+
 
 @pytest.fixture
 def two(profiles):

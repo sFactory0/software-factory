@@ -12,6 +12,9 @@ from sandbox.core import LaunchResponse
 from sandbox.host_api._grants import direct_route_allowed
 from sandbox.modal_launches import _store
 from sandbox.web import app
+import pytest
+
+pytestmark = pytest.mark.slow_sandbox
 
 
 def _events(text: str):

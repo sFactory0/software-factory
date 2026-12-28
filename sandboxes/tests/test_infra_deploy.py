@@ -25,6 +25,8 @@ from sandbox.infra_deploy import (
 
 from sandbox.main import main as sandbox_main
 
+pytestmark = pytest.mark.slow_sandbox
+
 
 @pytest.fixture(autouse=True)
 def no_legacy_deployment_cleanup(monkeypatch):

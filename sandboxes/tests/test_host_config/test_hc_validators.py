@@ -6,6 +6,8 @@ from host_config_support import ED25519
 from sandbox.host_config import Rejected, mask_hint
 from sandbox.host_config import _validators as validators
 
+pytestmark = pytest.mark.slow_sandbox
+
 
 @pytest.mark.parametrize("value", ["Europe/Berlin", "Asia/Kolkata", "UTC", "America/Argentina/Buenos_Aires", " Asia/Tokyo "])
 def test_timezone_accepts_iana_names(value):

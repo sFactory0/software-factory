@@ -14,6 +14,8 @@ from sandbox.host_service import HostServiceLayout, installed_module_command, re
 from sandbox.host_service import _runtime
 from sandbox.host_service._env import build_host_service_env, render_env_text
 
+pytestmark = pytest.mark.slow_sandbox
+
 COMMIT = "a" * 40
 ENV_VARS = (
     addresses.HOST_SERVICE_BIND_ADDRESS_VAR,

@@ -14,6 +14,8 @@ from sandbox.sandbox_credentials import _routes as credential_routes
 from sandbox.sandbox_credentials._store import SandboxCredentialStore
 from sandbox.web import create_app
 
+pytestmark = pytest.mark.slow_sandbox
+
 
 @pytest.fixture
 def harness(monkeypatch, tmp_path):

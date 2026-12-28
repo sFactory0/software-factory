@@ -14,6 +14,8 @@ from sandbox.docker._client import DockerExecResult
 from sandbox.docker._errors import DockerNotFound
 from sandbox.t3_pairing import _docker, _service
 
+pytestmark = pytest.mark.slow_sandbox
+
 SANDBOX = "docker-abc123"
 T3_URL = "https://t3-abc.sandbox.docker.test"
 LAUNCH_URL = f"{T3_URL}/pair#token=launch-secret"

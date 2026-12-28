@@ -3,6 +3,9 @@
 from __future__ import annotations
 
 from sandbox.provider_snapshots import ProviderSnapshotStore
+import pytest
+
+pytestmark = pytest.mark.slow_sandbox
 
 
 def test_update_payload_replaces_payload_and_preserves_timestamps_and_absent_row_creates_nothing(tmp_path):

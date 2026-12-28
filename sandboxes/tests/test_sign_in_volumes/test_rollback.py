@@ -4,6 +4,8 @@ import pytest
 
 from sandbox.sign_in_volumes._modal import FINISHED, RUNNING
 
+pytestmark = pytest.mark.slow_sandbox
+
 
 def test_a_failure_before_bind_gives_the_copy_back(h, launching):
     h.sign_in("codex", "a@example.test")

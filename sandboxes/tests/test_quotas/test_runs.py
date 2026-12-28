@@ -12,6 +12,8 @@ from sandbox.quotas import _runner, _routes, _state
 from sandbox.quotas._models import QuotaError
 from sandbox.web import create_app
 
+pytestmark = pytest.mark.slow_sandbox
+
 CARD = "card-codex"  # A stand-in Provider Account id: reservations are keyed by the card, whatever its id.
 
 

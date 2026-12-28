@@ -4,6 +4,8 @@ import pytest
 
 from sandbox.sign_ins import NoSignInAvailable
 
+pytestmark = pytest.mark.slow_sandbox
+
 
 def _lease(signs, provider="antigravity", label="run", selection=None, ttl=600):
     return signs.lease(provider, consumer_kind="automation_run", consumer_label=label,

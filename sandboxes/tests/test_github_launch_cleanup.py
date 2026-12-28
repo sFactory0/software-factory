@@ -18,6 +18,8 @@ from sandbox.github_app._client import GitHubAppError
 from sandbox.github_app._store import GitHubLaunchStore, iso, utc_now
 from sandbox.server import configure_host_backend
 
+pytestmark = pytest.mark.slow_sandbox
+
 NOW = datetime(2026, 12, 23, 12, 0, tzinfo=UTC)
 
 

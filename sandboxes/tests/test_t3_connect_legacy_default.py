@@ -17,6 +17,8 @@ from sandbox.t3_connect._routes import create_router
 from sandbox.t3_connect._sandbox import SandboxAdapter
 from sandbox.t3_connect._worker import ConnectWorker
 
+pytestmark = pytest.mark.slow_sandbox
+
 WORK_TOML = '[work]\ntoken_id = "ak-work"\ntoken_secret = "as-work"\n'
 
 

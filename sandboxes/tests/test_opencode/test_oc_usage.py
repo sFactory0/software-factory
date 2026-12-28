@@ -8,6 +8,8 @@ from sandbox.opencode import _usage
 
 from opencode_support import KEY
 
+pytestmark = pytest.mark.slow_sandbox
+
 
 def transport(handler):
     return httpx.MockTransport(handler)

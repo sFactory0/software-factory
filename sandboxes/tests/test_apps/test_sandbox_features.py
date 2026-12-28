@@ -8,6 +8,9 @@ import unittest
 
 from sandbox.apps import CreateAppPayload, FactoryAppRecord, FactoryStateStore, LaunchCoordinator
 from sandbox.apps._features import FeatureRequirements, SandboxFeatures, unmet
+import pytest
+
+pytestmark = pytest.mark.slow_sandbox
 
 
 def _features(sandbox_id: str = "sb-1", **overrides) -> SandboxFeatures:

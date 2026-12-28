@@ -11,6 +11,9 @@ from sandbox.t3_connect import begin_login, cancel_login, status
 from sandbox.t3_connect import _state
 from sandbox.t3_connect._protocol import ErrorCategory, ProtocolError, T3ConnectProtocol
 from sandbox.t3_connect._worker import ConnectWorker
+import pytest
+
+pytestmark = pytest.mark.slow_sandbox
 
 
 def token_body(subject="user-1", email="operator@example.test"):

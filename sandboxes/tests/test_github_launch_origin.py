@@ -14,6 +14,8 @@ from sandbox.github_app._client import GitHubAppError, RUNTIME_PERMISSIONS
 from sandbox.github_app._connection_store import GitHubConnectionStore
 from sandbox.github_app._store import GitHubLaunchStore
 
+pytestmark = pytest.mark.slow_sandbox
+
 TOKEN_PATH = "/api/device-access/github-token"
 
 

@@ -8,6 +8,9 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "test_host_config")
 
 from connection_support import ADMIN_TOKEN, AGE_KEY, EVERY_SECRET, OTHER_ADMIN_TOKEN, OTHER_AGE_KEY, TUNNEL_TOKEN  # noqa: E402
 from sandbox.host_config import HostConfig, _state  # noqa: E402
+import pytest
+
+pytestmark = pytest.mark.slow_sandbox
 
 SECRET_KEYS = ("tunnel_token", "age_private_key", "staging_age_private_key", "resource_plane_admin_token")
 

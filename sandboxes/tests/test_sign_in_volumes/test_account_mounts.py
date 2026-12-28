@@ -5,6 +5,9 @@ import modal
 
 from sandbox.sign_in_volumes._layout import sandbox_tag
 from sign_in_volumes_support import synthetic_files
+import pytest
+
+pytestmark = pytest.mark.slow_sandbox
 
 
 def _account(h, provider: str, name: str, identity: str) -> tuple[str, str]:

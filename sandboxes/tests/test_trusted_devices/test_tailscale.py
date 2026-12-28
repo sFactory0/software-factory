@@ -22,6 +22,8 @@ from sandbox.trusted_devices._tailscale_models import TailscaleHost, TailscalePe
 
 from .conftest import FakeClient, FakeConnection
 
+pytestmark = pytest.mark.slow_sandbox
+
 DEVICE_ID = "n123"
 TAILNET_IP = "100.64.0.9"
 PAIRING = f"http://{TAILNET_IP}:3773/pair#token=once"

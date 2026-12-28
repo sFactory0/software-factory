@@ -13,6 +13,8 @@ from sandbox.apps import FactoryAppRecord, FactoryStateStore
 from sandbox.apps._retire import settle_builder_workspaces
 from sandbox.state_cli import main
 
+pytestmark = pytest.mark.slow_sandbox
+
 MUTATING = ("pause", "settle", "sweep")
 ALLOWED = ("status", "inspect", *MUTATING)
 

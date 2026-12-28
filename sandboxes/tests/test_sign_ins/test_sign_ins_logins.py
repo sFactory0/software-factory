@@ -7,6 +7,8 @@ import pytest
 
 from sign_in_support import SYNTHETIC_FILES
 
+pytestmark = pytest.mark.slow_sandbox
+
 OLD_CODEX = SYNTHETIC_FILES["codex"]["auth.json"]
 
 

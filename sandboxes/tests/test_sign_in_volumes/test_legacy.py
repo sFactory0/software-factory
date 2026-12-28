@@ -3,6 +3,9 @@
 import json
 
 from sandbox.sign_in_volumes._modal import FINISHED, RUNNING, UNKNOWN
+import pytest
+
+pytestmark = pytest.mark.slow_sandbox
 
 
 def _claim(name: str) -> bytes:

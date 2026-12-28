@@ -6,6 +6,8 @@ import pytest
 
 from sandbox.sign_ins import NoSignInAvailable, SelectedAccountUnavailable, acquire_for_launch
 
+pytestmark = pytest.mark.slow_sandbox
+
 
 def _launch(signs, providers, selections):
     return acquire_for_launch(providers, consumer_kind="modal_sandbox", consumer_label="sandbox-x",

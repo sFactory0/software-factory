@@ -11,6 +11,8 @@ from sandbox.sign_in_volumes import _claim
 from sandbox.sign_ins import SelectedAccountUnavailable
 from sign_in_volumes_support import synthetic_files
 
+pytestmark = pytest.mark.slow_sandbox
+
 
 def _codex(h, name: str, identity: str) -> str:
     """A Codex account with one ready Sign-in. Returns the account id a launch selects."""

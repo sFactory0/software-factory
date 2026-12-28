@@ -10,6 +10,8 @@ from sandbox.provider_snapshots import ProviderSnapshotStore, SnapshotService
 from sandbox.vercel._billing import BillingError, parse_jsonl, summarize
 from sandbox.vercel._usage import VercelUsageService
 
+pytestmark = pytest.mark.slow_sandbox
+
 
 def _store(tmp_path):
     return ProviderSnapshotStore(tmp_path / "factory.db")

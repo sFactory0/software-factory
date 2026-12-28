@@ -20,6 +20,9 @@ from sandbox._infra_helpers import VpsSshConfig
 from sandbox._remote_token import (
     EMPTY, FOUND, NO_FILE, NO_LINE, REMOTE_ERROR, UNREACHABLE, extract_token, read_remote_admin_token,
 )
+import pytest
+
+pytestmark = pytest.mark.slow_sandbox
 
 SECRET = "tok-abc123=def/ghi+jkl"
 

@@ -19,6 +19,9 @@ from sandbox.apps import (
 from sandbox.apps._features import SandboxFeatures
 from sandbox.terminations import get_termination
 from sandbox.web import app
+import pytest
+
+pytestmark = pytest.mark.slow_sandbox
 
 
 def _auth() -> dict[str, str]:

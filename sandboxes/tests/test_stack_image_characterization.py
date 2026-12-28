@@ -7,7 +7,7 @@ from types import SimpleNamespace
 
 import pytest
 
-from sandbox.deployments._artifacts import COMPONENTS, artifact_plan, core_factory_plan
+from sandbox.deployments._artifacts import COMPONENTS, artifact_plan, core_factory_plan, image_fingerprint
 from sandbox.deployments._ghcr import build_stack_images
 from sandbox.release_channel import (
     CORE_FACTORY_IMAGES,
@@ -83,6 +83,46 @@ def test_artifact_plan_has_no_deployment_stack_groups_or_markers():
     scoped = core_factory_plan(plan)
     assert set(scoped["components"]) == {"factory-backend", "environment-default", "environment-modal"}
     assert set(scoped["groups"]) == {"factory-backend", "vercel-dashboard"}
+
+
+def test_resource_plane_fingerprint_and_plan_ignore_gitignored_data_trees(tmp_path, monkeypatch):
+    resource_plane = tmp_path / "resource-plane"
+    web = resource_plane / "apps" / "web"
+    web.mkdir(parents=True)
+    package = web / "package.json"
+    package.write_text('{"name": "web"}\n', encoding="utf-8")
+    baseline = image_fingerprint(tmp_path, "resources-web")
+    baseline_component = artifact_plan(tmp_path)["components"]["resources-web"]
+
+    for tree in (resource_plane / ".data", web / ".data"):
+        run = tree / "test-runs" / "rp-test-0001"
+        run.mkdir(parents=True)
+        (run / "server.csr").write_text("temporary certificate\n", encoding="utf-8")
+        (tree / "postgres" / "base").mkdir(parents=True)
+        (tree / "postgres" / "base" / "data.bin").write_bytes(b"database pages")
+
+    assert image_fingerprint(tmp_path, "resources-web") == baseline
+    assert artifact_plan(tmp_path)["components"]["resources-web"] == baseline_component
+
+    original_stat = Path.stat
+    data_stats = 0
+
+    def disappearing_data_stat(path, *args, **kwargs):
+        nonlocal data_stats
+        if ".data" in path.parts and path.suffix == ".csr":
+            data_stats += 1
+            if data_stats == 2:
+                path.unlink()
+        return original_stat(path, *args, **kwargs)
+
+    monkeypatch.setattr(Path, "stat", disappearing_data_stat)
+    assert image_fingerprint(tmp_path, "resources-web") == baseline
+    assert artifact_plan(tmp_path)["components"]["resources-web"] == baseline_component
+    assert data_stats == 0
+
+    package.write_text('{"name": "web", "changed": true}\n', encoding="utf-8")
+    assert image_fingerprint(tmp_path, "resources-web") != baseline
+
 
 @pytest.mark.parametrize("stack, expected", [
     ("dashboard", {

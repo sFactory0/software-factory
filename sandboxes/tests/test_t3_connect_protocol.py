@@ -12,6 +12,8 @@ from sandbox.t3_connect._protocol import (
     OAuthToken,
 )
 
+pytestmark = pytest.mark.slow_sandbox
+
 
 def client(handler, sleeps=None):
     return T3ConnectProtocol(

@@ -21,6 +21,9 @@ from sandbox.profiles import (
     parse_modal_tokens_data,
     parse_modal_tokens_env,
 )
+import pytest
+
+pytestmark = pytest.mark.slow_sandbox
 
 SENTINEL = "as-sentinel-7f3c9e"
 

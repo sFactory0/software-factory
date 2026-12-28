@@ -11,6 +11,8 @@ from sandbox.quotas import _opencode
 from sandbox.quotas._leases import ReadBack
 from sandbox.quotas._models import QuotaError
 
+pytestmark = pytest.mark.slow_sandbox
+
 
 def test_ping_posts_one_non_streaming_completion_to_a_paid_go_model():
     seen = []

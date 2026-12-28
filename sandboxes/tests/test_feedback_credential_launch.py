@@ -20,6 +20,8 @@ from sandbox.core import LaunchRequest
 from sandbox.launcher import SandboxLauncher
 from sandbox.sandbox_credentials import _launch as credential_launch
 
+pytestmark = pytest.mark.slow_sandbox
+
 ENDPOINT = "https://api.factory.test"
 REPOSITORY = "example-org/my-app"
 OPERATOR_AUTH = "Basic " + base64.b64encode(b"operator:private-password").decode("ascii")

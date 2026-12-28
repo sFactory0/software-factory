@@ -12,6 +12,8 @@ from sandbox.antigravity._models import Credentials, blob_of, credentials_of
 from sandbox.providers import sign_in_blob_names
 from shared.antigravity_client import ANTIGRAVITY_CLIENT_ID, ANTIGRAVITY_CLIENT_SECRET
 
+pytestmark = pytest.mark.slow_sandbox
+
 
 def lease_labels(signs, sign_in_id: str) -> list[str]:
     [sign_in] = [s for card in signs.accounts("antigravity") for s in card["sign_ins"] if s["id"] == sign_in_id]

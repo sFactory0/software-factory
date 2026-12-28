@@ -16,6 +16,9 @@ from sandbox.costs import (
 )
 from sandbox.lifecycle import clear_sandbox_metadata_cache
 from sandbox.profiles import clear_client_cache
+import pytest
+
+pytestmark = pytest.mark.slow_sandbox
 
 
 def _stats():

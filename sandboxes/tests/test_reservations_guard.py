@@ -13,6 +13,8 @@ from sandbox.factory_reservations import (
 )
 from sandbox.factory_reservations._guard import OWNER_ENV, RESERVATION_ID_ENV, RESERVATION_TOKEN_ENV
 
+pytestmark = pytest.mark.slow_sandbox
+
 
 class CountingLedger(ReservationLedger):
     """Real ledger behaviour; counts heartbeats so the test can see the guard renewing while work runs."""

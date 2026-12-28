@@ -16,6 +16,8 @@ import pytest
 
 from sandbox.apps._workspace import configure_nextjs_dev_port, ensure_blank_git_workspace
 
+pytestmark = pytest.mark.slow_sandbox
+
 IDENTITY_NAME = "Sandbox Tester"
 IDENTITY_EMAIL = "tester@example.test"
 FORBIDDEN_TOKENS = ("Factory Operator", "operator@", "GIT_AUTHOR_", "GIT_COMMITTER_")

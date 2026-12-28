@@ -20,6 +20,9 @@ from sandbox.apps import (
     set_launch_dispatcher,
 )
 from sandbox.web import app as web_app
+import pytest
+
+pytestmark = pytest.mark.slow_sandbox
 
 
 class TestAppRoutes(unittest.TestCase):

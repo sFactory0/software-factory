@@ -15,6 +15,8 @@ from sandbox.openshell._launch_request import sign_in_selections
 from sandbox.core import LaunchRequest
 from sandbox.trusted_devices._models import DeviceRecord
 
+pytestmark = pytest.mark.slow_sandbox
+
 
 def _device() -> DeviceRecord:
     return DeviceRecord(

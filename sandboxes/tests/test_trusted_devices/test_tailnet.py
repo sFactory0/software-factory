@@ -11,6 +11,8 @@ from sandbox.trusted_devices._models import TrustedDeviceError
 
 from .conftest import FakeClient, FakeConnection
 
+pytestmark = pytest.mark.slow_sandbox
+
 TAILNET = "http://100.100.100.100:3773"
 PAIRING = f"{TAILNET}/pair#token=once"
 

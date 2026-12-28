@@ -12,6 +12,8 @@ from sandbox.vercel._service import VercelError
 from sandbox.vercel._source import SourceDeployment
 from sandbox.vercel._source_store import SourceArchiveStore
 
+pytestmark = pytest.mark.slow_sandbox
+
 COMMIT = "a" * 40
 OTHER = "b" * 40
 PROJECT = "prj-dashboard"

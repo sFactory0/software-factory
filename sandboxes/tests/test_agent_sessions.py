@@ -21,6 +21,8 @@ from sandbox.agent_sessions._store import (
 from sandbox.factory_db import FactoryDatabase
 from sandbox.web import create_app
 
+pytestmark = pytest.mark.slow_sandbox
+
 
 class Clock:
     def __init__(self, now: float = 1_000.0):

@@ -9,6 +9,9 @@ from fastapi.testclient import TestClient
 
 from sandbox.core import LaunchRequest, LaunchResponse
 from sandbox.web import FreshSandboxLaunchPayload, SnapshotLaunchPayload, app
+import pytest
+
+pytestmark = pytest.mark.slow_sandbox
 
 
 class TestWebAPI(unittest.TestCase):

@@ -5,6 +5,8 @@ import pytest
 from host_config_support import reopen, ED25519, OTHER_ED25519, SECRET
 from sandbox.host_config import Rejected
 
+pytestmark = pytest.mark.slow_sandbox
+
 
 def test_the_first_read_imports_a_non_empty_environment_value_without_any_network_call(config, monkeypatch):
     monkeypatch.setenv("DEFAULT_GIT_NAME", "  Ada Lovelace\n")

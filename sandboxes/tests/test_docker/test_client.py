@@ -9,6 +9,8 @@ import pytest
 from sandbox.docker._client import CLOUD_BASE_URL, DockerClient, Response
 from sandbox.docker._errors import DockerAuthError, DockerNotFound, DockerUnavailable
 
+pytestmark = pytest.mark.slow_sandbox
+
 TOKEN = "management-secret"
 ENDPOINT_URI = "https://abc.sandbox.docker.com/"
 

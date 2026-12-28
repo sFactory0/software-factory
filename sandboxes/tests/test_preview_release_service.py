@@ -24,6 +24,8 @@ from sandbox.vercel._preview_release import PROJECT_KEY, PreviewReleaseService
 from sandbox.vercel._routes import create_router
 from sandbox.vercel._service import VercelError
 
+pytestmark = pytest.mark.slow_sandbox
+
 COMMIT = "e" * 40
 PROJECT = "prj_factory_dashboard"
 

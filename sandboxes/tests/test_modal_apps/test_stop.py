@@ -20,6 +20,8 @@ from sandbox.modal_apps import (
 
 from .support import FakeClient, PROFILES, app_row, save_snapshot, store
 
+pytestmark = pytest.mark.slow_sandbox
+
 
 def service_with(snapshots, **kwargs):
     defaults = {

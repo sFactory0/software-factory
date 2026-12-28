@@ -8,6 +8,9 @@ from unittest.mock import patch
 from fastapi.testclient import TestClient
 
 from sandbox.web import app
+import pytest
+
+pytestmark = pytest.mark.slow_sandbox
 
 
 class TestWebAuth(unittest.TestCase):

@@ -10,6 +10,8 @@ import pytest
 from sandbox.commit_status import CommitStatusNotConfigured, CommitStatusService
 from sandbox.provider_snapshots import ProviderSnapshotStore
 
+pytestmark = pytest.mark.slow_sandbox
+
 MAIN_SHA = "1" * 40
 OLD_SHA = "2" * 40
 NEW_SHA = "3" * 40

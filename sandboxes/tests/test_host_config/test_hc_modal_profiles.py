@@ -8,6 +8,8 @@ from modal_profile_support import EVERY_SECRET, ID, OTHER_ID, OTHER_SECRET, SECR
 from sandbox.host_config import ModalProfiles
 from sandbox.host_config._errors import Conflict, UnknownProfile
 
+pytestmark = pytest.mark.slow_sandbox
+
 
 def names(profiles):
     return [item["name"] for item in profiles.overview()["profiles"]]

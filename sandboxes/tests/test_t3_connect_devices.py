@@ -7,6 +7,8 @@ from sandbox.t3_connect._devices import DeviceAccessError, list_devices, remove_
 from sandbox.t3_connect._models import ConnectState, LinkRecord
 from sandbox.t3_connect._protocol import ErrorCategory, ProtocolError
 
+pytestmark = pytest.mark.slow_sandbox
+
 
 class Protocol:
     def __init__(self, rows=None, capacity=None):

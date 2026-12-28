@@ -10,6 +10,8 @@ from sandbox.sign_ins import LeaseLost
 
 from sign_in_support import SYNTHETIC_FILES
 
+pytestmark = pytest.mark.slow_sandbox
+
 
 def _version_and_saved(signs, lease):
     with sqlite3.connect(signs.database.path) as db:

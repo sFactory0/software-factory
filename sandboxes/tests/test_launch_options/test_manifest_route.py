@@ -10,6 +10,8 @@ from sandbox.deployments import _admission
 from sandbox.launch_options import LAUNCH_OPTIONS
 from sandbox.web import create_app
 
+pytestmark = pytest.mark.slow_sandbox
+
 URL = "/api/launch-options"
 FIXTURE = (
     Path(__file__).resolve().parents[3]

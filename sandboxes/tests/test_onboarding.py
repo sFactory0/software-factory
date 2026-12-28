@@ -22,6 +22,8 @@ from sandbox.onboarding import (
 )
 from sandbox.release_channel._models import OfficialReleaseManifest, VerifiedRelease
 
+pytestmark = pytest.mark.slow_sandbox
+
 COMMIT = "c" * 40
 
 

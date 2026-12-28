@@ -10,6 +10,8 @@ from sandbox.environment_records._record_store import ProjectRecordStore
 from sandbox.factory_db import FactoryDatabase
 from sandbox.factory_records._store import RECORD_TABLE
 
+pytestmark = pytest.mark.slow_sandbox
+
 
 def store(tmp_path) -> ProjectRecordStore:
     return ProjectRecordStore(FactoryDatabase(tmp_path / "factory.db"))

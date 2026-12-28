@@ -16,6 +16,9 @@ from scripts.push_repo_env import (
     push_repo_git_identity,
     update_env_map_content,
 )
+import pytest
+
+pytestmark = pytest.mark.slow_sandbox
 
 
 class TestPushRepoEnvSingleFile(unittest.TestCase):

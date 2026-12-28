@@ -6,6 +6,9 @@ import stat
 import subprocess
 import tempfile
 import unittest
+import pytest
+
+pytestmark = pytest.mark.slow_sandbox
 
 
 class TestGhClone(unittest.TestCase):

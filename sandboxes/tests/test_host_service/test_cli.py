@@ -12,6 +12,8 @@ from sandbox import main as sandbox_main
 from sandbox.host_service import _cli as host_service_cli
 from sandbox.host_service._transport import HostServiceError
 
+pytestmark = pytest.mark.slow_sandbox
+
 
 class FakeManager:
     def __init__(self):

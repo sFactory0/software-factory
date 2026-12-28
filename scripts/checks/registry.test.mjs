@@ -6,7 +6,7 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import {fileURLToPath} from "node:url";
-import {DECLARED_READS, EXPLICIT_DEPENDENCIES, developerChecks, expandPattern, FROZEN_TESTS, ONDEMAND_MARKERS, PREREQUISITES, SHARED_ROOT_DOCS, SUBSYSTEM_ROOTS, SUBSYSTEMS} from "./registry.mjs";
+import {DECLARED_READS, EXPLICIT_DEPENDENCIES, developerChecks, expandPattern, FROZEN_TESTS, ONDEMAND_MARKERS, PREREQUISITES, REGULAR_GUARDS, SHARED_ROOT_DOCS, SUBSYSTEM_ROOTS, SUBSYSTEMS} from "./registry.mjs";
 import {readMatcher} from "./graph.mjs";
 import {DEFAULT_STEP_TIMEOUT_MS} from "./runner.mjs";
 import {buildTestSuites, narrowCheck} from "./suites.mjs";
@@ -357,6 +357,31 @@ test("moved slow test files are on-demand only while age_passphrase tests stay r
   const ageFile = "sandboxes/tests/test_age_passphrase.py";
   assert.ok(regular.has(ageFile), `${ageFile} must stay in the regular suite`);
   assert.equal(slow.has(ageFile), false, `${ageFile} must not be marked slow_sandbox`);
+});
+
+test("every regular guard exists and runs only in the regular suite, never in an on-demand section", () => {
+  const listed = spawnSync("git", ["ls-files"], {cwd: repoRoot, encoding: "utf8"});
+  const files = listed.stdout.split("\n").filter(Boolean);
+  const suites = buildTestSuites({repoRoot, files, checks});
+  assert.ok(REGULAR_GUARDS.length >= 9, "the regular guard list names the contract, encryption, dev runner and image guards");
+  for (const file of REGULAR_GUARDS) {
+    assert.ok(fs.existsSync(path.join(repoRoot, file)), `${file} is a regular guard but does not exist`);
+    assert.deepEqual(suites.checksByTest.get(file), ["sandboxes:pytest"], `${file} is a regular guard and must run only in the regular suite`);
+  }
+});
+
+test("a file with a module-level slow marker runs only in the slow section and never also runs a native or Docker test", () => {
+  const listed = spawnSync("git", ["ls-files"], {cwd: repoRoot, encoding: "utf8"});
+  const files = listed.stdout.split("\n").filter(Boolean);
+  const suites = buildTestSuites({repoRoot, files, checks});
+  const moduleMarked = files.filter((file) => /^sandboxes\/tests\/.*\.py$/.test(file)
+    && /^pytestmark\s*=.*pytest\.mark\.slow_sandbox/m.test(fs.readFileSync(path.join(repoRoot, file), "utf8")));
+  assert.ok(moduleMarked.length > 0, "the moved test files carry a module-level slow_sandbox marker");
+  for (const file of moduleMarked) {
+    const text = fs.readFileSync(path.join(repoRoot, file), "utf8");
+    assert.deepEqual(suites.checksByTest.get(file), ["sandboxes:slow-sandbox"], `${file} is marked slow_sandbox and must run only in the slow section`);
+    assert.doesNotMatch(text, /pytest\.mark\.native_t3/, `${file} would run a native test in two sections`);
+  }
 });
 
 test("each Next.js typecheck clears its generated route types and regenerates them with next typegen before tsc, from the app's own directory", () => {

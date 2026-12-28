@@ -21,6 +21,8 @@ from sandbox.factory_reservations import _remote
 from sandbox.factory_reservations._operator import main as operator_main
 from sandbox.host_key import HostKeyError
 
+pytestmark = pytest.mark.slow_sandbox
+
 # Captured before the autouse fixture swaps in a local ledger, so these tests exercise the real resolver.
 ORIGINAL_RESOLVE_TRANSPORT = _remote.resolve_transport
 CONFIG = VpsSshConfig(host="factory-host.test", key_path=Path("/nonexistent/key"))

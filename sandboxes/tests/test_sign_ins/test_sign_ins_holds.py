@@ -6,6 +6,8 @@ from sandbox.sign_ins import NoSignInAvailable
 
 from sign_in_support import SYNTHETIC_FILES
 
+pytestmark = pytest.mark.slow_sandbox
+
 
 def _codex(signs, label="sandbox-1", selection=None, ttl=600):
     return signs.lease("codex", consumer_kind="modal_sandbox", consumer_label=label,

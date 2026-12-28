@@ -34,6 +34,8 @@ from scripts.pending_work_claims import (
     walk,
 )
 
+pytestmark = pytest.mark.slow_sandbox
+
 BASE = datetime(2026, 12, 25, 9, 0, tzinfo=timezone.utc)
 CLAIMED_AT = datetime(2026, 12, 25, 10, 0, tzinfo=timezone.utc)
 

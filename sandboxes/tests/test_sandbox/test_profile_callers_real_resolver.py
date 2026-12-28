@@ -21,6 +21,8 @@ from sandbox.lifecycle import get_sandboxes
 from sandbox.profiles import ProfileConfigError, get_client_for_profile
 from sandbox.t3_connect._sandbox import SandboxAdapter
 
+pytestmark = pytest.mark.slow_sandbox
+
 ENVIRONMENT_CLIENT = object()
 WORK_TOKENS = '[{"name": "work", "token_id": "ak-work", "token_secret": "as-work"}]'
 

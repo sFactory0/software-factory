@@ -8,6 +8,8 @@ from sandbox.vercel._service import VercelError
 
 from .test_vercel_dashboards import COMMIT, PROJECT, READY, Harness
 
+pytestmark = pytest.mark.slow_sandbox
+
 
 def test_a_failure_after_upload_keeps_the_attempt_and_requires_recovery(tmp_path):
     failure = VercelError("The Vercel CLI timed out after 900s; the deployment outcome is uncertain.", status=504)

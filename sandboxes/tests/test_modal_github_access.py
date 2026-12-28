@@ -10,6 +10,8 @@ from sandbox.github_app._store import GitHubLaunchStore
 from sandbox.apps._store import FactoryStateStore, set_default_store
 from sandbox._launcher_secrets import build_sandbox_secrets
 
+pytestmark = pytest.mark.slow_sandbox
+
 
 def test_modal_access_issues_a_capability_and_binds_the_modal_object_id(tmp_path, monkeypatch):
     store = FactoryStateStore(tmp_path)

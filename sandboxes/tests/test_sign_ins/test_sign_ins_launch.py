@@ -7,6 +7,8 @@ import pytest
 
 from sandbox.sign_ins import LeaseLost, acquire_for_launch
 
+pytestmark = pytest.mark.slow_sandbox
+
 
 def _launch(signs, providers, selections=None):
     return acquire_for_launch(providers, consumer_kind="modal_sandbox", consumer_label="sandbox-x",

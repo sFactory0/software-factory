@@ -14,6 +14,8 @@ from sandbox.staging_env import StagingEnvError, read_env_file_text, read_stagin
 
 from .conftest import OWNER, REPO
 
+pytestmark = pytest.mark.slow_sandbox
+
 
 def identity():
     return Identity.generate()

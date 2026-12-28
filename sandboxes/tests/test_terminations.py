@@ -24,6 +24,9 @@ from sandbox.terminations import (
     record_observed_termination,
     record_termination,
 )
+import pytest
+
+pytestmark = pytest.mark.slow_sandbox
 
 
 def _iso(dt: datetime) -> str:

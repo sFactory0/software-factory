@@ -4,6 +4,8 @@ import pytest
 
 from scripts import test_live_sandbox as live
 
+pytestmark = pytest.mark.slow_sandbox
+
 
 def parsed(*args: str):
     return live.select_stages(live.create_parser().parse_args(args))

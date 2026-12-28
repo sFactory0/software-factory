@@ -9,6 +9,8 @@ import pytest
 
 from shared import secrets_placement as placement
 
+pytestmark = pytest.mark.slow_sandbox
+
 
 def _run(bundle: dict, home: Path, reserved: set[str] | None = None) -> placement.Placement:
     return placement.place(bundle, home, reserved or set())

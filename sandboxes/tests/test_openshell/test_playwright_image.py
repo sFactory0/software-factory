@@ -21,6 +21,8 @@ from shared.image._playwright import (
 )
 from sandbox.openshell._cli import main
 
+pytestmark = pytest.mark.slow_sandbox
+
 
 def test_the_companion_image_is_a_standalone_playwright_base_with_its_pinned_runner():
     text = playwright_dockerfile()

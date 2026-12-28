@@ -9,6 +9,9 @@ from sandbox.core import LaunchRequest
 from sandbox.docker._launch import launch
 
 from .test_launch import RecordingRecorder, _request, _wire
+import pytest
+
+pytestmark = pytest.mark.slow_sandbox
 
 
 def test_a_factory_repository_launch_delivers_the_factory_host_connection(monkeypatch):

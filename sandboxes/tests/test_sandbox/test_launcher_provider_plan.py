@@ -9,6 +9,9 @@ from unittest.mock import MagicMock, patch
 
 from sandbox.core import LaunchRequest
 from sandbox.launcher import SandboxLauncher
+import pytest
+
+pytestmark = pytest.mark.slow_sandbox
 
 
 def _claims(instance_plan=None, report=None):

@@ -14,6 +14,8 @@ from sandbox.config import parse_env_file
 from sandbox.secrets_store import _bundle, _envtext
 from sandbox.secrets_store._client import SecretsStoreClient, SecretsStoreError, StoreSettings, enabled, settings_from_env
 
+pytestmark = pytest.mark.slow_sandbox
+
 
 def _client(handler) -> SecretsStoreClient:
     settings = StoreSettings(url="http://store.test", token="bundle-token")

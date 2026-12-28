@@ -11,6 +11,8 @@ from sandbox import profiles as profile_config
 from sandbox.apps._store import FactoryStateStore, set_default_store
 from sandbox.host_config import ModalProfiles
 
+pytestmark = pytest.mark.slow_sandbox
+
 
 def tokens(*items):
     return json.dumps([

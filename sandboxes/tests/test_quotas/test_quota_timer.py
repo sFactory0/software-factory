@@ -14,6 +14,8 @@ from sandbox.quotas._models import QuotaState
 from sandbox.quotas._policy import NoPingPeriod, PingSettings, QuotaPolicy
 from sandbox.quotas._scheduler import run_scheduled_tick, seconds_until_next_tick, start_quota_scheduler
 
+pytestmark = pytest.mark.slow_sandbox
+
 
 def seed_last_scheduled(store, minutes_ago):
     """Pretend the last claimed Scheduled Refresher Run happened `minutes_ago` minutes before NOW."""

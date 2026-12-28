@@ -10,6 +10,8 @@ from sandbox.config import default_org
 from sandbox.host_config import _github
 from sandbox.scratchpad import resolve_github_context
 
+pytestmark = pytest.mark.slow_sandbox
+
 TOKEN = "ghs_runtime_installation_token"
 OTHER = "ghp_operator_environment_pat"
 

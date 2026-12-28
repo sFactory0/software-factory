@@ -4,6 +4,8 @@ import pytest
 
 from sandbox.sign_ins import NoSignInAvailable
 
+pytestmark = pytest.mark.slow_sandbox
+
 
 def _codex(signs, label="sandbox-1", selection=None):
     return signs.lease("codex", consumer_kind="modal_sandbox", consumer_label=label,

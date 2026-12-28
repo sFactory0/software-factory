@@ -11,6 +11,8 @@ from host_config_support import reopen
 from sandbox.host_config import REGISTRY, Rejected
 from sandbox.host_config import _connection_validators as shape
 
+pytestmark = pytest.mark.slow_sandbox
+
 SECRET_KEYS = ("tunnel_token", "age_private_key", "staging_age_private_key", "resource_plane_admin_token")
 
 

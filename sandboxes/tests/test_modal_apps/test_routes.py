@@ -18,6 +18,8 @@ from sandbox.web_app import create_app
 
 from .support import PROFILES, FakeClient, store
 
+pytestmark = pytest.mark.slow_sandbox
+
 
 def client_for(service) -> TestClient:
     app = FastAPI()

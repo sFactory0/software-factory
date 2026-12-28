@@ -7,6 +7,8 @@ import pytest
 
 from host_config_support import reopen, OTHER_SECRET, SECRET, Rejected, Unavailable
 
+pytestmark = pytest.mark.slow_sandbox
+
 
 def test_a_saved_credential_is_viewed_as_a_hint_and_never_as_a_value(config):
     saved = config.save("test_token", f"  {SECRET}\n")

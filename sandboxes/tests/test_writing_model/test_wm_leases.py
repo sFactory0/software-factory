@@ -12,6 +12,8 @@ from sandbox.sign_ins import SignIns
 from sandbox.writing_model import _leases
 from sandbox.writing_model._catalog import writing_model_options
 
+pytestmark = pytest.mark.slow_sandbox
+
 CODEX_FILES = {"auth.json": b'{"tokens":{"access_token":"synthetic-codex"}}'}
 ROTATED = b'{"tokens":{"access_token":"rotated-codex"}}'
 

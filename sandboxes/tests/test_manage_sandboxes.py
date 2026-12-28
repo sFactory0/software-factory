@@ -20,6 +20,9 @@ from scripts.manage_sandboxes import (
     terminate_sandboxes,
 )
 from scripts.manage_sandboxes import main as manage_main
+import pytest
+
+pytestmark = pytest.mark.slow_sandbox
 
 
 class TestManageSandboxes(TestCase):

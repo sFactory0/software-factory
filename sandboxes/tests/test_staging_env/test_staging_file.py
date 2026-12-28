@@ -17,6 +17,8 @@ from sandbox.staging_env import (
 
 from .conftest import OWNER, REPO, SECRET, fake_decrypt
 
+pytestmark = pytest.mark.slow_sandbox
+
 
 @pytest.fixture
 def store(github):

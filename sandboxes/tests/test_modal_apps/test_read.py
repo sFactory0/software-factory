@@ -11,6 +11,8 @@ from sandbox.modal_apps._service import environment_of
 
 from .support import PROFILES, app_row, save_snapshot, store
 
+pytestmark = pytest.mark.slow_sandbox
+
 
 def configure_calls():
     calls: dict[str, list] = {"client": [], "list": [], "stop": []}

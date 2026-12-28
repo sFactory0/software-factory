@@ -6,6 +6,8 @@ import pytest
 
 from sandbox.host_config import REGISTRY, Key, Rejected, HostConfig, _state
 
+pytestmark = pytest.mark.slow_sandbox
+
 
 def test_legacy_runtime_token_and_org_keys_are_retired(config):
     assert "gh_token" not in {key.name for key in REGISTRY.keys}

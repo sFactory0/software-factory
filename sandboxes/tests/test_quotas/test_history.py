@@ -10,6 +10,8 @@ from sandbox.apps._store import FactoryStateStore, set_default_store
 from sandbox.quotas import _state
 from sandbox.web import create_app
 
+pytestmark = pytest.mark.slow_sandbox
+
 NOW = datetime(2026, 11, 30, 7, tzinfo=timezone.utc)
 
 

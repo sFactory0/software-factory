@@ -14,6 +14,8 @@ from sandbox.factory_db import FactoryDatabase
 from sandbox.environment_records._record_store import ProjectRecordStore
 from sandbox.secrets_store._records import RecordError
 
+pytestmark = pytest.mark.slow_sandbox
+
 
 _RECIPIENT = str(x25519.Identity.generate().to_public())
 

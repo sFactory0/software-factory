@@ -10,6 +10,8 @@ from sandbox.modal_apps import CONFIG_ERROR, DATASET, FETCH_ERROR, ModalAppsErro
 
 from .support import FakeApp, FakeClient, PROFILES, save_snapshot, store, utc
 
+pytestmark = pytest.mark.slow_sandbox
+
 
 def test_refresh_lists_each_profile_once_with_environment_from_name_and_cached_info(tmp_path):
     created = utc(1)

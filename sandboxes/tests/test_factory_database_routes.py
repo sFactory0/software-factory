@@ -13,6 +13,9 @@ from fastapi.testclient import TestClient
 from sandbox.apps._store import get_default_store
 from sandbox.sandbox_credentials._store import default_sandbox_credential_store
 from sandbox.web import app
+import pytest
+
+pytestmark = pytest.mark.slow_sandbox
 
 BASE = "/api/factory-database"
 

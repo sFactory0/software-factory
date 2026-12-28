@@ -10,6 +10,7 @@ from __future__ import annotations
 import argparse
 import hashlib
 import json
+import os
 from pathlib import Path
 import subprocess
 import sys
@@ -32,6 +33,9 @@ _SKIP_PARTS = frozenset({
     ".next", ".expo", ".venv", "venv", "coverage", ".coverage",
 })
 _SKIP_SUFFIXES = (".pyc", ".pyo")
+# Gitignored Resource Plane runtime data (local databases, certificates and test runs) is not an image input. Its tests
+# remove temporary files under these trees while another check can fingerprint the checkout.
+_IGNORED_RUNTIME_DIRS = ("resource-plane/.data", "resource-plane/apps/web/.data")
 
 
 MARKERS = {
@@ -76,19 +80,31 @@ def _skip(relative: Path) -> bool:
     return relative.suffix in _SKIP_SUFFIXES
 
 
+def _ignored_runtime(root: Path, path: Path) -> bool:
+    relative = path.relative_to(root).as_posix()
+    return any(relative == tree or relative.startswith(f"{tree}/") for tree in _IGNORED_RUNTIME_DIRS)
+
+
 def _context_files(root: Path, directory: str) -> list[tuple[str, Path]]:
     base = root / directory
     if not base.is_dir():
         return []
     files: list[tuple[str, Path]] = []
-    for path in sorted(base.rglob("*")):
-        relative = path.relative_to(base)
-        if not path.is_file() or _skip(relative):
-            continue
-        if path.name == ".env" or path.name.startswith(".env.") and path.name != ".env.example":
-            continue
-        files.append((path.relative_to(root).as_posix(), path))
-    return files
+    for current, dirnames, filenames in os.walk(base):
+        current_path = Path(current)
+        dirnames[:] = sorted(
+            name for name in dirnames
+            if not _skip((current_path / name).relative_to(base))
+            and not _ignored_runtime(root, current_path / name)
+        )
+        for name in sorted(filenames):
+            path = current_path / name
+            if _ignored_runtime(root, path) or _skip(path.relative_to(base)) or not path.is_file():
+                continue
+            if path.name == ".env" or path.name.startswith(".env.") and path.name != ".env.example":
+                continue
+            files.append((path.relative_to(root).as_posix(), path))
+    return sorted(files)
 
 
 def _input_files(root: Path, spec: ComponentSpec) -> list[tuple[str, Path]]:

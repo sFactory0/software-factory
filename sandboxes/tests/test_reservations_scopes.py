@@ -5,6 +5,8 @@ import pytest
 from sandbox.factory_reservations import SCOPES, covers, scope_for_factory_db
 from sandbox.factory_reservations._scopes import checked_scope
 
+pytestmark = pytest.mark.slow_sandbox
+
 
 def test_live_and_staging_reservations_coexist_but_host_conflicts_with_both():
     assert "staging" not in SCOPES["live"].conflicts

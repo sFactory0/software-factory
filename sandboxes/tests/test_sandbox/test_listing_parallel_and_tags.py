@@ -9,6 +9,9 @@ from unittest.mock import MagicMock, patch
 from sandbox._profile_listing import _inspect_sandbox, _query_profile_sandboxes
 from sandbox._sandbox_listing import list_raw_sandboxes
 from sandbox._sandbox_metadata import resolve_app_name, resolve_instance_name
+import pytest
+
+pytestmark = pytest.mark.slow_sandbox
 
 
 class FakeEnvironment:

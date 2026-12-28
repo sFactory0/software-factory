@@ -7,6 +7,9 @@ import unittest
 from unittest.mock import MagicMock, patch
 
 from scripts.push_repo_env import PushFileOutcome, PushResult, main, push_repo_env
+import pytest
+
+pytestmark = pytest.mark.slow_sandbox
 
 
 class TestPushRepoEnvManifestSync(unittest.TestCase):

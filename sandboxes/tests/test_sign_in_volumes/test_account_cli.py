@@ -13,6 +13,8 @@ from sandbox.sign_in_volumes._modal import RUNNING
 from sandbox.sign_in_volumes._transport import FactoryBackendTransport
 from sandbox.sign_ins import SelectedAccountUnavailable
 
+pytestmark = pytest.mark.slow_sandbox
+
 CONFIG = {"MODAL_SANDBOX_ENDPOINT_URL": "https://factory.example.test", "WEB_UI_USERNAME": "u", "WEB_UI_PASSWORD": "p"}
 SECRETS = ("synthetic-access", "synthetic-refresh")
 ENTRY_KEYS = {"provider", "sign_in_id", "name", "reason", "lease_token", "slot", "volume", "volume_id", "environment",
