@@ -300,7 +300,7 @@ The API retains its existing `/api/apps` routes and `app_id` fields for Factory 
 | `GET` | `/api/modal-launches/{launch_id}` | Basic | Read a tracked Modal launch record, its redacted transcript and its result or error |
 | `GET` | `/api/modal-launches/{launch_id}/stream` | Basic | Replay a tracked Modal launch transcript and follow it to its terminal state |
 | `POST` | `/api/sandboxes/{sandbox_id}/terminate` | Basic | Terminate an instance and record its confirmed operator termination evidence |
-| `POST` | `/api/sandboxes/{sandbox_id}/snapshot` | Basic | Capture snapshot when source sandbox has a recorded launch configuration (409 otherwise), with name, TTL, timeout, and optional termination |
+| `POST` | `/api/sandboxes/{sandbox_id}/snapshot` | Basic | Capture snapshot when source sandbox has a recorded launch configuration (409 otherwise), with name, TTL, timeout, optional profile, and termination; refuses termination of another profile's sandbox before capture (409) |
 | `GET` | `/api/sandboxes/{sandbox_id}/t3-links` | Basic | List recorded T3 Code Server **Pairing URLs** and active/used/expired statuses |
 | `GET` | `/api/sandboxes/{sandbox_id}/context` | Basic | Read the Workstation Context a running Modal sandbox holds: the stored context files, each managed agent instruction copy compared with them, and the `check-sf --context --json` report. Read-only; `available: false` for a stopped sandbox |
 | `POST` | `/api/sandboxes/{sandbox_id}/t3-links` | Basic | Generate and persist a new 24h one-time T3 Code Server **Pairing URL** |
@@ -317,7 +317,7 @@ The API retains its existing `/api/apps` routes and `app_id` fields for Factory 
 | `DELETE` | `/api/snapshots/{image_id}` | Basic | Delete registry record; leaves the underlying image intact |
 | `POST` | `/api/snapshots/{image_id}/launch` | Basic | Start a new sandbox from a restorable Filesystem Snapshot using its retained launch configuration (409 if frozen, 400 on conflicting overrides) |
 | `POST` | `/launch` | Basic | Launch a sandbox from `core.LaunchRequest` configuration |
-| `POST` | `/snapshot` | Basic | Headless snapshot capture |
+| `POST` | `/snapshot` | Basic | Headless snapshot capture; refuses termination of another profile's sandbox before capture (409) |
 | `GET` | `/api/quotas` | Basic | Cached numeric provider quotas, the Quota Refresher `policy`, last and next scheduled run times, active run and history |
 | `POST` | `/api/quotas/refresh` | Basic | Dispatch a cron, manual or check-only quota run; a cron tick before the Ping Interval has elapsed returns `skipped: not_due` and creates no run |
 | `PUT` | `/api/quotas/policy` | Basic | Replace the Quota Refresher settings (Ping Settings, Ping Interval, No-ping Period) and log the change |
@@ -393,7 +393,7 @@ The API retains its existing `/api/apps` routes and `app_id` fields for Factory 
 | `POST` | `/api/t3-usage/compact` | Basic | Merge `cache/deltas/*.json` into the base scan cache in `t3-usage/` and remove compacted deltas. |
 | `POST` | `/api/t3-usage/prune` | Basic | Remove expired `conversations/`, `opencode/`, and `cache/deltas/` artifacts older than `days` (default 92) while preserving the base scan cache. |
 
-For headless calls, `/launch` accepts `repo` or standalone `name`, plus the launch fields defined in `sandboxes/sandbox/core.py`. That module's `LaunchRequest` is sandbox launch configuration; the tracked provisioning attempt is represented by `LaunchRequestRecord`. The dashboard `/api/sandboxes` payload adds a `mode` (`repo` or `standalone`) and supports its own subset of launch fields. `/snapshot` takes `sandbox_id`, optional `ttl_days` (30), `timeout` (180 seconds), and `terminate` (false).
+For headless calls, `/launch` accepts `repo` or standalone `name`, plus the launch fields defined in `sandboxes/sandbox/core.py`. That module's `LaunchRequest` is sandbox launch configuration; the tracked provisioning attempt is represented by `LaunchRequestRecord`. The dashboard `/api/sandboxes` payload adds a `mode` (`repo` or `standalone`) and supports its own subset of launch fields. `/snapshot` takes `sandbox_id`, optional `ttl_days` (30), `timeout` (180 seconds), and `terminate` (false); a termination request for a sandbox owned by another profile is refused before capture (`409`).
 
 The source request models and FastAPI `/openapi.json` schema provide field-level details. The Resources API uses its own Admin Token, separate from sandbox dashboard Basic credentials and the scoped Codex/Claude status credentials.
 

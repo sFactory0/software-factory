@@ -12,7 +12,8 @@ from pathlib import Path
 import httpx
 import pytest
 
-from sandbox.vercel._service import VercelError
+from sandbox.vercel import _source as source_module
+from sandbox.vercel._errors import VercelError, VercelPreCliError
 from sandbox.vercel._source import (
     SourceDeployment,
     VercelCliSource,
@@ -261,6 +262,71 @@ def test_cli_source_upload_parses_a_flat_deployment_object(repository, monkeypat
     assert deployed == SourceDeployment(id="dpl_2", url="https://dpl-2.vercel.app", state="QUEUED")
 
 
+def test_cli_source_upload_marks_a_missing_cli_as_pre_cli(repository, monkeypatch):
+    _, commit = repository
+    runner = FakeRunner(payload={"id": "dpl_1"})
+    monkeypatch.delenv("VERCEL_CLI", raising=False)
+    monkeypatch.setattr(source_module.shutil, "which", lambda name: None)
+    source = VercelCliSource(
+        repository[0], TOKEN, runner=runner, environment={"HOME": str(repository[0].parent)},
+    )
+
+    with pytest.raises(VercelPreCliError) as error:
+        source.deploy(commit, PROJECT)
+
+    assert error.value.status == 503
+    assert "Vercel CLI is not installed" in str(error.value)
+    assert runner.calls == []
+
+
+def test_cli_source_upload_marks_a_cli_launch_failure_as_pre_cli(repository, monkeypatch):
+    _, commit = repository
+    monkeypatch.setenv("VERCEL_CLI", "vercel")
+
+    def missing_runner(command, **options):
+        raise FileNotFoundError("No such file or directory: 'vercel'")
+
+    source = VercelCliSource(
+        repository[0], TOKEN, runner=missing_runner,
+        environment={"HOME": str(repository[0].parent)},
+    )
+
+    with pytest.raises(VercelPreCliError) as error:
+        source.deploy(commit, PROJECT)
+
+    assert error.value.status == 503
+    assert "could not start" in str(error.value)
+    assert TOKEN not in str(error.value)
+
+
+@pytest.mark.parametrize(
+    ("failure", "status"),
+    [
+        (VercelError("No source archive for the commit was uploaded.", status=409), 409),
+        (RuntimeError("source export failed"), 502),
+    ],
+)
+def test_cli_source_upload_marks_an_exporter_failure_as_pre_cli(repository, monkeypatch, failure, status):
+    _, commit = repository
+    runner = FakeRunner(payload={"id": "dpl_1"})
+    monkeypatch.setenv("VERCEL_CLI", "vercel")
+
+    def failing_exporter(source_commit, destination):
+        raise failure
+
+    source = VercelCliSource(
+        repository[0], TOKEN, runner=runner, environment={"HOME": str(repository[0].parent)},
+        exporter=failing_exporter,
+    )
+
+    with pytest.raises(VercelPreCliError) as error:
+        source.deploy(commit, PROJECT)
+
+    assert error.value.status == status
+    assert str(failure) in str(error.value)
+    assert runner.calls == []
+
+
 def test_cli_source_upload_redacts_the_token_from_a_failed_command(repository, monkeypatch):
     _, commit = repository
     runner = FakeRunner(returncode=1, stderr=f"Error: invalid token {TOKEN}\n")
@@ -273,6 +339,7 @@ def test_cli_source_upload_redacts_the_token_from_a_failed_command(repository, m
     assert "The Vercel CLI could not deploy the dashboard." in message
     assert "<redacted>" in message
     assert TOKEN not in message
+    assert not isinstance(error.value, VercelPreCliError)
 
 
 def test_cli_source_upload_reports_a_timeout_as_an_uncertain_outcome(repository, monkeypatch):
@@ -293,6 +360,7 @@ def test_cli_source_upload_reports_a_timeout_as_an_uncertain_outcome(repository,
     assert error.value.status == 504
     assert "uncertain" in str(error.value)
     assert TOKEN not in str(error.value)
+    assert not isinstance(error.value, VercelPreCliError)
 
 
 def test_cli_source_upload_redacts_the_token_from_a_json_error(repository, monkeypatch):
