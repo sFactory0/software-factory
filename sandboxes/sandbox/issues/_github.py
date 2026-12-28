@@ -9,6 +9,8 @@ from ._models import IssueDraft, OpenIssue, OpenIssuePage, publication_body
 from ._templates import FALLBACKS, render_template
 
 OPEN_ISSUE_PAGE_SIZE = 5
+# The GitHub Issue type each draft kind carries; a repository without issue types gets an untyped issue.
+ISSUE_TYPES = {"bug": "Bug", "feature": "Feature"}
 # GraphQL lists issues without pull requests and pages by cursor, so every page is a full five.
 _OPEN_ISSUES_QUERY = """query($owner: String!, $name: String!, $first: Int!, $after: String) {
   repository(owner: $owner, name: $name) {
@@ -114,28 +116,24 @@ class IssueGitHub:
             result[kind] = found or ("Generic " + kind + " template", FALLBACKS[kind])
         return result
 
-    def labels(self, repo, kind):
-        wanted = {"bug" if kind == "bug" else "enhancement"}
-        available = set()
-        for page in range(1, 51):
-            rows = self.request(
-                "GET", f"/repos/{repo}/labels", params={"per_page": 100, "page": page}
-            )
-            available.update(row["name"] for row in rows)
-            if len(rows) < 100:
-                break
-        return sorted(wanted & available)
+    @staticmethod
+    def issue_type(kind):
+        return ISSUE_TYPES[kind]
 
-    def create_issue(self, repo, title, body, labels):
-        result = self.request(
-            "POST",
-            f"/repos/{repo}/issues",
-            json={"title": title, "body": body, "labels": labels},
-        )
+    def create_issue(self, repo, title, body, issue_type):
+        """Create one issue with its Issue type. GitHub rejects a type the repository cannot carry with HTTP 422
+        and creates nothing, so the same request goes once more without the type."""
+        payload = {"title": title, "body": body}
+        try:
+            result = self.request("POST", f"/repos/{repo}/issues", json={**payload, "type": issue_type})
+        except GitHubFailure as failure:
+            if failure.status != 422:
+                raise
+            result = self.request("POST", f"/repos/{repo}/issues", json=payload)
         return self.validate_receipt(repo, result)
 
-    def create(self, draft: IssueDraft, labels):
-        return self.create_issue(draft.repo, draft.title, publication_body(draft), labels)
+    def create(self, draft: IssueDraft, issue_type):
+        return self.create_issue(draft.repo, draft.title, publication_body(draft), issue_type)
 
     @staticmethod
     def validate_receipt(repo, issue):

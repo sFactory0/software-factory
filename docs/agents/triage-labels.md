@@ -2,21 +2,29 @@
 
 The issue and PR workflows use these canonical labels. This file maps those workflow roles to the actual label strings used in this repo's issue tracker.
 
-| Role                      | Label in our tracker      | Meaning                                                                                                                        |
-| ------------------------- | ------------------------- | ------------------------------------------------------------------------------------------------------------------------------ |
-| `blocked`                 | `blocked`                 | No agent can start any part of the item; the body records what gates it                                                        |
-| `ready-for-agent`         | `ready-for-agent`         | An agent can safely start at least one part of the item now: implement, repair, or verify it                                   |
-| `needs-operator-decision` | `needs-operator-decision` | An operator decision or missing answer is open                                                                                 |
-| `needs-operator-action`   | `needs-operator-action`   | A step waits for the operator's approval or the operator's own hands; the body records it                                      |
-| `waiting-on-issue`        | `waiting-on-issue`        | An open native blocker or remaining scope routed to an open origin issue gates any required part; the body names the blocking issue(s) |
+Every workflow label belongs to one category, and its GitHub description starts with the category name.
+
+| Category | Role                      | Label in our tracker                        | Meaning                                                                                                                                       |
+| -------- | ------------------------- | ------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------- |
+| Status   | `ready-for-agent`         | `ready-for-agent`                           | An agent can start at least one part of the item now: implement, repair, verify or merge it                                                  |
+| Status   | `blocked`                 | `blocked`                                   | No agent can start any part of the item; a cause label and the body record what gates it                                                     |
+| Cause    | `needs-operator-decision` | `needs-operator-decision`                   | An operator decision or missing answer is open                                                                                                |
+| Cause    | `needs-operator-action`   | `needs-operator-action`                     | A step waits for the operator's approval or the operator's own hands; the body records it                                                   |
+| Cause    | `waiting-on-issue`        | `waiting-on-issue`                          | An open native blocker or remaining scope routed to an open origin issue gates a required part; the body names the blocking issue(s)       |
+| Cause    | `waiting-for-deployment`  | `waiting-for-deployment`                    | A required part of an issue waits for a deployment that only `complete-live-verification` performs; that run clears the label               |
+| Process  | `claimed`                 | `claimed`                                   | A pending-work run holds this item; its claim comment names the thread                                                                        |
+| Kind     | GitHub issue type         | `Bug`, `Feature`, `Task` (types, not labels) | What the item is; optional, because a repository without issue types creates untyped issues                                                 |
+| Kind     | Legacy kind label         | `only-live-verification`                    | A Live Verification Issue created before ADR 0249; no new ones are created, and the label is deleted when the last one closes                 |
 
 Every open PR and issue carries exactly one of `blocked` or `ready-for-agent`, never both. Whoever opens one applies the label; an unlabeled item is new and awaits triage. An item with a part an agent can start is `ready-for-agent`, and what gates its other parts stays recorded in the body. `ready-for-agent` on a PR does not mean ready to merge; checks, review, and ADR alignment still gate the merge.
 
-`claimed` is a process marker, not a role in the table above. A run that selects an item claims it, and removes the claim when it releases it. It sits beside `blocked` or `ready-for-agent` and never changes them. Only the thread that made a claim, or an explicit operator request, removes it.
+Cause labels may sit beside either state label. Add each cause label whenever its gate holds, on a blocked or a ready item; a blocked item carries at least one. `needs-operator-decision` means an operator decision, a choice between outcomes, is open; the item links to the issue holding the question. `needs-operator-action` means a step, not a choice, waits for the operator's approval or own hands; the body records the exact action. `waiting-on-issue` means an open native blocker (`blocked_by` or `Blocked by: #<n>`) or remaining scope routed to an open origin issue gates any required part of the item; the body names the blocking issue(s), and the label clears when no dependency or routed-scope gate remains. `waiting-for-deployment` applies to issues only. Add it when a part needs a deployment that only `complete-live-verification` performs; that run clears it after its rollout, or after a failed rollout whose blocker it records.
 
-`needs-operator-decision`, `needs-operator-action` and `waiting-on-issue` are cause labels and may sit beside either state label. `needs-operator-decision` means an operator decision, a choice between outcomes, is open; the item links to the issue holding the question. `needs-operator-action` means a step, not a choice, waits for the operator's approval or own hands; the body records the exact action. `waiting-on-issue` means an open native blocker (`blocked_by` or `Blocked by: #<n>`) or remaining scope routed to an open origin issue gates any required part of the item; the body names the blocking issue(s), and the label clears when no dependency or routed-scope gate remains. A live check has no label; it is a record in the body.
+`claimed` is a process marker, not a status or a cause. A run that selects an item claims it, and removes the claim when it releases it. It sits beside `blocked` or `ready-for-agent` and never changes them. Only the thread that made a claim, or an explicit operator request, removes it.
 
-`only-live-verification` marks an issue that holds only pending post-merge live checks of merged code. It sits beside `blocked` or `ready-for-agent` and any cause label. Ordinary implementation work skips these issues; only a live verification run that the operator starts handles them.
+Kind is the GitHub issue type: bug reports use `Bug`, feature requests use `Feature`, and ordinary work uses `Task`. `only-live-verification` is the one legacy kind label, and it marks only the Live Verification Issues created before ADR 0249.
+
+Labels outside this table, such as `documentation`, `accessibility` and GitHub's defaults, are topic labels. The workflows never read them.
 
 The body of the issue or PR is the source of truth: pending questions, the live check record, blocker links, and the checklist explain a label. Record each label change in a comment with its evidence. Where the repository keeps a shared work contract for these labels, that contract owns the rules for applying and clearing them.
 

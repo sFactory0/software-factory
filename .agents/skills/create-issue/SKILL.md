@@ -43,7 +43,7 @@ Publish caller-supplied work or decision content under [skill handoffs](../../..
    - For batched decisions, deduplicate each question block: return existing canonical references, and publish only the remaining new blocks within the caller's original batch limit.
    - If every block already exists, return **reused** without publication. One matching question never suppresses other new questions.
    - Preserve existing bodies, markers, author text and history; the caller performs any separately authorized update under its maintenance rules.
-   - Do not open another issue merely because a fix merged, a question was answered, or the caller changed skills; a Live Verification Issue is the one record a merge calls for.
+   - Do not open another issue merely because a fix merged, a question was answered, or the caller changed skills; a post-merge check stays on its origin issue's `## Live checks` section, and no Live Verification Issue is created.
 
 ## Prepare the record
 
@@ -58,9 +58,9 @@ Publish caller-supplied work or decision content under [skill handoffs](../../..
 - A live finding retains its exact observed deployed revision/component identity and explicit pending retest, including environment, steps, expected result and required revision/component. A merged fix does not satisfy that retest.
 - For Complete Pending Work and Complete Live Verification findings, follow [Bugs found during the run](../../../docs/agents/pending-work.md#bugs-found-during-the-run) for whether to publish; publish one ordinary individual bug issue per accepted defect, never batch bugs into one issue, and do not also submit it through Agent Feedback.
 
-### Live Verification Issues
+### Live checks
 
-Only Complete Pending Work requests these. Use the marker and task records of [Live Verification Issues](../../../docs/agents/pending-work.md#live-verification-issues).
+No Live Verification Issue is created ([ADR 0249](../../../docs/adr/0249-post-merge-checks-stay-on-their-issues-and-labels-have-categories.md)). A post-merge check stays in its origin issue's `## Live checks` section, written with the task records of [post-merge checks](../../../docs/agents/pending-work.md#post-merge-checks).
 
 ### Decision issues
 
@@ -83,7 +83,7 @@ Only Complete Pending Work requests these. Use the marker and task records of [L
 
 - Derive labels from the body and [triage policy](../../../docs/agents/triage-labels.md).
 - Create with exactly one of `ready-for-agent` or `blocked`.
-- Choose the state and apply applicable cause labels among `needs-operator-decision`, `needs-operator-action` and `waiting-on-issue` per [Labels](../../../docs/agents/pending-work.md#labels-and-live-gates), and `only-live-verification` only on a Live Verification Issue. Name any blocking issue(s) in the body.
+- Choose the state and apply applicable cause labels among `needs-operator-decision`, `needs-operator-action`, `waiting-on-issue` and `waiting-for-deployment` per [Labels](../../../docs/agents/pending-work.md#labels-and-live-gates), and never `only-live-verification`, which marks only legacy issues. Name any blocking issue(s) in the body.
 - Record each [operator action](../../../docs/agents/pending-work.md#operator-actions) in the body.
 - For each live check, record the check, environment/revision, expected result, clearing evidence, blocker and required action in the body.
 - Never infer completion from labels or a merge.
@@ -95,8 +95,8 @@ Only Complete Pending Work requests these. Use the marker and task records of [L
 
 **Publish:**
 
-- Create the issue with one REST request via `gh api --method POST repos/<owner>/<repo>/issues --input -`, using a JSON payload with `title`, the exact multiline body file content, explicit `labels`, and the mapped `type` per [`issue-tracker.md`](../../../docs/agents/issue-tracker.md#conventions). Do not pre-query repository Issue types and do not use `gh issue create --type`, which sets the type after creation.
-- If GitHub rejects creation, for example because the mapped type is missing or disabled or another validation fails, no issue was created; return **blocked** with GitHub's error.
+- Create the issue with a REST request via `gh api --method POST repos/<owner>/<repo>/issues --input -`, using a JSON payload with `title`, the exact multiline body file content, explicit `labels`, and the mapped `type` per [`issue-tracker.md`](../../../docs/agents/issue-tracker.md#conventions). Do not pre-query repository Issue types and do not use `gh issue create --type`, which sets the type after creation.
+- If GitHub returns HTTP 422, it created no issue; retry the same request once without `type`. If that untyped retry fails, or GitHub returns any other error (not 422), make no further attempt and return **blocked** with GitHub's error.
 - Inspect the created issue's returned `type`. If it is absent or differs from the requested type, keep and report that existing issue and the type gap; never retry creation or create a duplicate.
 - Add supplied parent/dependency relations after creation using native GitHub relationships or the documented `Part of` / `Blocked by:` fallback. Do not invent dependencies. When an open dependency gates a required part, apply `waiting-on-issue` beside the state label and name the blocking issue(s) in the body.
 - For a pending decision, the caller reconciles the open origins and paired PR/issue labels under its authorized scope; creation alone does not finish that maintenance.

@@ -32,7 +32,11 @@ def test_end_to_end_review_questions_publication_and_durable_receipt(setup):
     assert raw.status_code == 201
     draft = raw.json()
     path = base + "/" + draft["id"]
-    assert client.post(path + "/publish", json={"version": draft["version"]}).status_code == 400
+    response = client.post(path + "/publish", json={"version": draft["version"]})
+    assert response.status_code == 400
+    assert "Improve and review" in response.json()["detail"]
+    github.issue_type.assert_not_called()
+    github.create.assert_not_called()
     draft = client.post(path + "/improve", json={"version": draft["version"]}).json()
     assert draft["kind"] == "bug"
     assert draft["questions"] == ["What error appears?"]
@@ -44,6 +48,7 @@ def test_end_to_end_review_questions_publication_and_durable_receipt(setup):
     result = client.post(path + "/publish", json={"version": draft["version"]}).json()
     assert result["status"] == "published"
     assert result["issue_url"].endswith("/42")
+    github.issue_type.assert_called_once_with("bug")
     assert github.create.call_args.args[0].title == "My reviewed title"
     assert client.get(base).json() == []
     assert client.post(path + "/publish", json={"version": 1}).json()["issue_number"] == 42

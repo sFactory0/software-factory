@@ -31,18 +31,37 @@ def test_markdown_and_issue_form_templates_and_fallbacks():
     assert "Reproduction Steps" in github.templates("owner/app")["bug"][1]
 
 
-def test_only_existing_approved_labels_and_actual_reviewed_payload(improved):
+def test_creation_sets_the_kind_as_the_issue_type_and_sends_the_reviewed_payload(improved):
     github = IssueGitHub("token")
-    github.request = MagicMock(return_value=[{"name": "bug"}, {"name": "ready-for-agent"}])
-    assert github.labels("owner/app", "bug") == ["bug"]
-    github.request.return_value = {"number": 9, "html_url": "https://github.com/owner/app/issues/9"}
-    assert github.create(improved, ["bug"])["number"] == 9
+    assert github.issue_type("bug") == "Bug"
+    assert github.issue_type("feature") == "Feature"
+    github.request = MagicMock(return_value={"number": 9, "html_url": "https://github.com/owner/app/issues/9"})
+    assert github.create(improved, "Bug")["number"] == 9
     payload = github.request.call_args.kwargs["json"]
     assert payload["title"] == improved.title
     assert payload["body"].startswith(improved.body)
     assert "Unknown / not confirmed" in payload["body"]
-    assert payload["labels"] == ["bug"]
+    assert payload["type"] == "Bug"
+    assert "labels" not in payload
     assert f"software-factory-issue-draft:{improved.id}" in payload["body"]
+
+
+def test_creation_retries_once_without_a_type_when_github_rejects_it(improved):
+    github = IssueGitHub("token")
+    receipt = {"number": 10, "html_url": "https://github.com/owner/app/issues/10"}
+    github.request = MagicMock(side_effect=[GitHubFailure(422, "Validation Failed"), receipt])
+    assert github.create(improved, "Bug")["number"] == 10
+    first, second = github.request.call_args_list
+    assert first.kwargs["json"]["type"] == "Bug"
+    assert "type" not in second.kwargs["json"]
+
+
+def test_creation_does_not_retry_other_rejections(improved):
+    github = IssueGitHub("token")
+    github.request = MagicMock(side_effect=GitHubFailure(403, "Forbidden"))
+    with pytest.raises(GitHubFailure):
+        github.create(improved, "Bug")
+    assert github.request.call_count == 1
 
 
 def test_reconcile_reads_paginated_bodies_without_search_index(improved):

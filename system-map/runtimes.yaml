@@ -67,7 +67,7 @@ entries:
     summary: "Role-scoped systemd service on the Factory Host from a verified Official Release archive and committed Python lock; live binds 172.24.0.1:8780 and staging 172.24.0.1:8781 with one uvicorn worker, no Docker socket and an explicit 0600 EnvironmentFile, retaining previous release/rollback until operator cutover."
     code: ["sandboxes/sandbox/host_service/", "requirements-host.lock"]
     docs: ["docs/guides/deployment-backend.md", "docs/guides/cli.md"]
-    adrs: ["0111", "0112", "0215", "0218", "0247", "0248", "0131", "0156", "0169", "0200", "0185", "0221", "0225", "0199", "0203", "0241", "0211", "0220", "0226", "0233", "0242", "0244", "0246"]
+    adrs: ["0111", "0112", "0215", "0218", "0247", "0248", "0131", "0156", "0169", "0200", "0185", "0221", "0225", "0199", "0203", "0241", "0211", "0220", "0226", "0233", "0242", "0244", "0246", "0249"]
     terms: ["Factory Backend Host Service", "Factory Backend", "Production Factory", "Preview Factory"]
     related: ["run-factory-backend", "run-live-factory", "run-staging-factory", "run-installed-local-factory"]
 
@@ -77,7 +77,7 @@ entries:
     summary: "The apex Factory Dashboard as a Vercel project that is not connected to GitHub and is released through the Vercel CLI at a pinned commit."
     code: ["dashboard/apps/web/vercel.json", "sandboxes/sandbox/dashboards_vercel_cli.py"]
     docs: ["docs/guides/vercel-dashboards.md", "dashboard/README.md"]
-    adrs: ["0111", "0112", "0131", "0156", "0169", "0185", "0196", "0199", "0200", "0203", "0211", "0215", "0218", "0220", "0221", "0225", "0226", "0233", "0241", "0242", "0244", "0246", "0247", "0248"]
+    adrs: ["0111", "0112", "0131", "0156", "0169", "0185", "0196", "0199", "0200", "0203", "0211", "0215", "0218", "0220", "0221", "0225", "0226", "0233", "0241", "0242", "0244", "0246", "0247", "0248", "0249"]
     terms: ["Factory Dashboard"]
     related: ["run-factory-backend"]
 
@@ -187,7 +187,7 @@ entries:
     summary: "The Factory Backend and host-wide background work on the Factory Host that serve the host API/CLI routes and the Vercel-hosted Factory Dashboard; no Factory Dashboard web fallback runs on the host. The container stack remains the default until the live host-service cutover is authorized (ADR 0248)."
     code: ["dashboard/docker-compose.stack.yml", "sandboxes/sandbox/host_service/", "sandboxes/sandbox/server.py"]
     docs: ["docs/guides/cli.md"]
-    adrs: ["0111", "0112", "0131", "0156", "0169", "0184", "0185", "0188", "0199", "0200", "0203", "0211", "0212", "0215", "0218", "0220", "0221", "0225", "0226", "0233", "0241", "0242", "0244", "0246", "0247", "0248"]
+    adrs: ["0111", "0112", "0131", "0156", "0169", "0184", "0185", "0188", "0199", "0200", "0203", "0211", "0212", "0215", "0218", "0220", "0221", "0225", "0226", "0233", "0241", "0242", "0244", "0246", "0247", "0248", "0249"]
     terms: ["Production Factory"]
     related: ["run-factory-backend", "run-factory-dashboard-vercel", "run-staging-factory"]
   - id: run-staging-factory

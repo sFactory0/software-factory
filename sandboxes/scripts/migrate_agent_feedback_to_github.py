@@ -139,9 +139,8 @@ def triage_comment(report: SourceReport) -> str:
     return "\n".join(lines)
 
 
-def labels_for(report: SourceReport, available: set[str]) -> list[str]:
-    base = "bug" if report.payload.get("type") == "problem_report" else "enhancement"
-    return [base] if base in available else []
+def issue_type_for(report: SourceReport) -> str:
+    return "Bug" if report.payload.get("type") == "problem_report" else "Feature"
 
 
 def _table_names(connection: sqlite3.Connection) -> set[str]:
@@ -278,17 +277,6 @@ class GitHubClient:
             "state_reason": issue.get("state_reason"),
         }
 
-    def available_labels(self) -> set[str]:
-        labels: set[str] = set()
-        for page in range(1, 21):
-            rows = self.request("GET", "/labels", params={"per_page": 100, "page": page})
-            if not isinstance(rows, list):
-                raise MigrationError("GitHub labels response was not a list.")
-            labels.update(str(row.get("name")) for row in rows if isinstance(row, dict) and row.get("name"))
-            if len(rows) < 100:
-                break
-        return labels
-
     def find_issues(self, report_ids: set[str]) -> dict[str, dict[str, Any]]:
         missing = set(report_ids)
         found: dict[str, dict[str, Any]] = {}
@@ -313,8 +301,13 @@ class GitHubClient:
                 break
         return found
 
-    def create_issue(self, title: str, body: str, labels: list[str]) -> dict[str, Any]:
-        result = self.request("POST", "/issues", payload={"title": title, "body": body, "labels": labels})
+    def create_issue(self, title: str, body: str, issue_type: str) -> dict[str, Any]:
+        try:
+            result = self.request("POST", "/issues", payload={"title": title, "body": body, "type": issue_type})
+        except MigrationError as error:
+            if "HTTP 422" not in str(error):  # GitHub creates nothing for a rejected type; retry untyped
+                raise
+            result = self.request("POST", "/issues", payload={"title": title, "body": body})
         return self.validate_receipt(result)
 
     def issue_comments(self, number: int) -> list[str]:
@@ -366,15 +359,12 @@ def migrate(db_path: Path | str, repository: str, github: GitHubClient | None, *
     if reports:
         if github is None:
             raise MigrationError("A GitHub client is required to apply the migration.")
-        available = github.available_labels()
         existing = github.find_issues({report.id for report in reports})
         for report in reports:
             issue = existing.get(report.id)
             if issue is None:
                 title = _unknown(report.payload.get("title"))
-                issue = github.create_issue(
-                    title, issue_body_with_marker(report), labels_for(report, available)
-                )
+                issue = github.create_issue(title, issue_body_with_marker(report), issue_type_for(report))
                 existing[report.id] = issue
             _reconcile_issue(report, issue, github)
             issue_urls[report.id] = str(issue["html_url"])

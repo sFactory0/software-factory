@@ -6,7 +6,7 @@ disable-model-invocation: true
 
 # Create Pending Work
 
-Triage the newest `count` work items (PRs and issues), whether `blocked`, unlabeled or `ready-for-agent`, in one repository and unblock them so [`complete-pending-work`](../complete-pending-work/SKILL.md) can implement every part an agent can start. [Live Verification Issues](../../../docs/agents/pending-work.md#live-verification-issues) are not work items; the claim helper skips them.
+Triage the newest `count` work items (PRs and issues), whether `blocked`, unlabeled or `ready-for-agent`, in one repository and unblock them so [`complete-pending-work`](../complete-pending-work/SKILL.md) can implement every part an agent can start. Legacy [Live Verification Issues](../../../docs/agents/pending-work.md#live-verification-issues) are not work items; the claim helper skips them.
 
 The shared [pending-work contract](../../../docs/agents/pending-work.md) holds the rules; this file holds the invocation, the steps and this skill's own limits.
 
@@ -77,7 +77,7 @@ What the helper claims and why the selection is then fixed: [Selection](../../..
 ## 5. Label
 
 1. Record each exact [operator action](../../../docs/agents/pending-work.md#operator-actions) in the body of its selected item, updating a matching record instead of adding another.
-2. Relabel each selected work item, the issue or PR it is paired with, and the direct origin of each decision answered or resolved in this run even if older than the selection, per [Labels](../../../docs/agents/pending-work.md#labels-and-live-gates): exactly one of `blocked` or `ready-for-agent`, plus its cause labels (`needs-operator-decision`, `needs-operator-action`, `waiting-on-issue`). Apply `waiting-on-issue` when an open native blocker or remaining scope routed to an open origin issue gates any required part, naming the blocking issue(s) in the body, and clear it when no dependency or routed-scope gate remains.
+2. Relabel each selected work item, the issue or PR it is paired with, and the direct origin of each decision answered or resolved in this run even if older than the selection, per [Labels](../../../docs/agents/pending-work.md#labels-and-live-gates): exactly one of `blocked` or `ready-for-agent`, plus its cause labels (`needs-operator-decision`, `needs-operator-action`, `waiting-on-issue`, `waiting-for-deployment`). Apply `waiting-on-issue` when an open native blocker or remaining scope routed to an open origin issue gates any required part, naming the blocking issue(s) in the body, and clear it when no dependency or routed-scope gate remains.
 3. Comment each change with its evidence.
 
 ## 6. Release claims

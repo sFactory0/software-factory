@@ -138,12 +138,12 @@ class IssueService:
             raise DraftConflict("Draft changed. Reload and review before creating the issue.")
         self.normalize(draft.model_dump(include=set(DraftFields.model_fields)))
         self.github.validate(draft.repo)
-        labels = self.github.labels(draft.repo, draft.kind)
         reserved, claimed = self.store.claim_issue_publication(draft_id, version)
         if not claimed:
             return reserved
+        issue_type = self.github.issue_type(reserved.kind)
         try:
-            issue = self.github.create(reserved, labels)
+            issue = self.github.create(reserved, issue_type)
         except GitHubFailure as exc:
             outcome = "draft" if exc.definitive else "unknown"
             return self.store.finish_issue_publication(draft_id, reserved.attempt_id, outcome, error=str(exc))

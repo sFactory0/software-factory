@@ -1,4 +1,4 @@
-"""Agent Feedback submissions: authentication, batch issue creation, labels, body fields and partial failures."""
+"""Agent Feedback submissions: authentication, batch issue creation, issue types, body fields and partial failures."""
 
 from __future__ import annotations
 
@@ -73,29 +73,14 @@ def test_created_issues_are_returned_in_request_order(clients, feedback_token, f
     ]
 
 
-def test_a_problem_report_uses_bug_label_and_an_improvement_uses_enhancement(clients, feedback_token, feedback_github):
+def test_a_problem_report_is_a_bug_and_an_improvement_is_a_feature(clients, feedback_token, feedback_github):
     _, sandbox = clients
     improvement = report_body(2, type="improvement_proposal")
 
     response = submit(sandbox, report_body(1), improvement, token=feedback_token)
 
     assert response.status_code == 200, response.text
-    assert feedback_github.issues[0]["labels"] == ["bug"]
-    assert feedback_github.issues[1]["labels"] == ["enhancement"]
-    assert feedback_github.label_calls == [
-        ("factory-org/factory", "bug"),
-        ("factory-org/factory", "feature"),
-    ]
-
-
-def test_only_labels_present_on_the_repository_are_sent(clients, feedback_token, feedback_github):
-    _, sandbox = clients
-    feedback_github.available = {"bug"}
-
-    response = submit(sandbox, report_body(1), token=feedback_token)
-
-    assert response.status_code == 200, response.text
-    assert feedback_github.issues[0]["labels"] == ["bug"]
+    assert [issue["type"] for issue in feedback_github.issues] == ["Bug", "Feature"]
 
 
 def test_the_issue_body_carries_the_report_fields_and_provenance(clients, feedback_token, feedback_github):

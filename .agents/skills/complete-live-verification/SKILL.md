@@ -1,12 +1,12 @@
 ---
 name: complete-live-verification
-description: Ask for every pending operator action approval at once, run the approved actions, then deploy pinned main and run the pending live checks, filing a bug for each failed check.
+description: Run this for work that needs a deployment or your approval. Ask for every pending operator action approval at once, run the approved actions, then deploy pinned main when a check needs it, run the checks that need it, and file a bug for each failed check.
 disable-model-invocation: true
 ---
 
 # Complete Live Verification
 
-Handle the steps that wait on the operator, then deploy and verify the merged work that [`complete-pending-work`](../complete-pending-work/SKILL.md) recorded in Live Verification Issues.
+Handle the steps that wait on the operator, then deploy and verify the merged work that [`complete-pending-work`](../complete-pending-work/SKILL.md) recorded on its issues: legacy Live Verification Issues, and issues labeled `waiting-for-deployment`.
 
 - Only the operator invokes this skill.
 - It writes and merges code only for [deployment bug fixes](../../../docs/agents/pending-work.md#approval-session-and-action-execution); it implements no other work.
@@ -24,7 +24,7 @@ Handle the steps that wait on the operator, then deploy and verify the merged wo
 ```mermaid
 flowchart TD
     A{"Any argument?"} -->|Yes| U["Print usage, change nothing"]
-    A -->|No| B["1. Claim verification issues and needs-operator-action items"]
+    A -->|No| B["1. Claim legacy verification issues, waiting-for-deployment issues and needs-operator-action items"]
     B -->|"No check and no action"| Z["Release claims, report held and failed, stop"]
     B --> C["2. Classify every check and action, deduplicate, order"]
     C --> P["3. Pin main, one approval session"]
@@ -46,9 +46,10 @@ flowchart TD
 ## 1. Claim
 
 1. Resolve the repository with `gh repo view --json nameWithOwner --jq .nameWithOwner`.
-2. Claim with the helper, both selections ([work claims](../../../docs/agents/pending-work.md#work-claims)):
-   - `python3 sandboxes/scripts/pending_work_claims walk --repo <owner/name> --select only-live-verification` claims every free open Live Verification Issue.
+2. Claim with the helper, all three selections ([work claims](../../../docs/agents/pending-work.md#work-claims)):
+   - `python3 sandboxes/scripts/pending_work_claims walk --repo <owner/name> --select only-live-verification` claims every free open legacy Live Verification Issue.
    - `python3 sandboxes/scripts/pending_work_claims walk --repo <owner/name> --select needs-operator-action` claims every other free open PR and issue labeled `needs-operator-action`.
+   - `python3 sandboxes/scripts/pending_work_claims walk --repo <owner/name> --select waiting-for-deployment` claims every free open issue labeled `waiting-for-deployment`, ready or blocked.
 3. If the claimed items hold neither a check nor an action, release any claims, report the held and failed ones and stop without deploying.
 
 ## 2. Classify
@@ -91,7 +92,7 @@ flowchart TD
 
 ## 8. Update, release, report
 
-1. [Close or rewrite](../../../docs/agents/pending-work.md#running-live-verification) each claimed item, then apply [Labels](../../../docs/agents/pending-work.md#labels-and-live-gates): `needs-operator-action` comes off when no action is pending, and `waiting-on-issue` comes off when no dependency or routed-scope gate remains.
+1. [Close or rewrite](../../../docs/agents/pending-work.md#running-live-verification) each claimed item, then apply [Labels](../../../docs/agents/pending-work.md#labels-and-live-gates): `needs-operator-action` comes off when no action is pending, `waiting-on-issue` comes off when no dependency or routed-scope gate remains, and `waiting-for-deployment` comes off once its rollout has run or failed with a recorded blocker.
 2. After the run's final repair merge, follow [`save-changes`](../save-changes/SKILL.md) step 6 once.
 3. Release every claim this run made: `python3 sandboxes/scripts/pending_work_claims release-own --repo <owner/name> --issues <n,...> --prs <n,...>`, passing each claimed item's number under `--issues` or `--prs` by its `kind`, plus its `linked_issues` under `--issues` and its `linked_prs` under `--prs` from the walk output.
 

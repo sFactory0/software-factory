@@ -28,7 +28,7 @@ entries:
     summary: "Next.js 16 and React 19 browser interface with a same-origin proxy, hosted on Vercel at the App Base Domain."
     code: ["dashboard"]
     docs: ["dashboard/README.md", "docs/architecture/overview.md"]
-    adrs: ["0096", "0111", "0112", "0131", "0156", "0169", "0185", "0199", "0200", "0203", "0211", "0213", "0215", "0218", "0220", "0221", "0225", "0226", "0233", "0241", "0242", "0244", "0246", "0247", "0248"]
+    adrs: ["0096", "0111", "0112", "0131", "0156", "0169", "0185", "0199", "0200", "0203", "0211", "0213", "0215", "0218", "0220", "0221", "0225", "0226", "0233", "0241", "0242", "0244", "0246", "0247", "0248", "0249"]
     terms: ["Factory Dashboard", "Core Factory Stack", "GitHub Organization Connection", "Official Release Channel"]
     related: ["factory-dashboard-web", "factory-dashboard-bff", "factory-backend-api", "host-api-origin", "live-factory-stack"]
 
@@ -202,7 +202,7 @@ entries:
     summary: "The status-only credential health panel: each credential name as set, unset, pinned or unpinned, with its origin, read from the saved Host Configuration and the process environment without contacting a provider; an explicit Refresh makes one read-only Resource Plane list_projects call that classifies the admin token as accepted, rejected or unreachable. Responses carry no value, masked hint, .env line or exception text."
     code: ["sandboxes/sandbox/host_config/_credential_health_routes.py", "sandboxes/sandbox/host_config/_admin_token_probe.py", "sandboxes/sandbox/host_key/_doctor.py"]
     docs: ["docs/reference/credentials.md", "docs/guides/control-plane.md"]
-    adrs: ["0111", "0112", "0130", "0131", "0145", "0156", "0169", "0172", "0173", "0185", "0199", "0200", "0203", "0211", "0215", "0218", "0219", "0220", "0221", "0225", "0226", "0227", "0233", "0241", "0242", "0244", "0246", "0247", "0248"]
+    adrs: ["0111", "0112", "0130", "0131", "0145", "0156", "0169", "0172", "0173", "0185", "0199", "0200", "0203", "0211", "0215", "0218", "0219", "0220", "0221", "0225", "0226", "0227", "0233", "0241", "0242", "0244", "0246", "0247", "0248", "0249"]
     terms: ["Connection"]
     related: ["github-organization-connection"]
 
@@ -212,7 +212,7 @@ entries:
     summary: "FastAPI application served by one uvicorn worker on the Factory Host and in a Local Factory, backing the Factory Dashboard and the CLI; part of the Core Factory Stack. The container stack remains the default until the opt-in Factory Backend Host Service path cutover (ADR 0248)."
     code: ["sandboxes/sandbox/web.py", "sandboxes/sandbox/server.py", "sandboxes/sandbox/web_routers.py", "sandboxes/sandbox/web_app.py", "sandboxes/sandbox/host_service/"]
     docs: ["docs/guides/control-plane.md", "docs/architecture/overview.md", "docs/guides/deployment-backend.md"]
-    adrs: ["0111", "0112", "0131", "0156", "0169", "0185", "0199", "0200", "0203", "0211", "0215", "0217", "0218", "0220", "0221", "0225", "0226", "0233", "0241", "0242", "0244", "0246", "0247", "0248"]
+    adrs: ["0111", "0112", "0131", "0156", "0169", "0185", "0199", "0200", "0203", "0211", "0215", "0217", "0218", "0220", "0221", "0225", "0226", "0233", "0241", "0242", "0244", "0246", "0247", "0248", "0249"]
     terms: ["Factory Backend", "Core Factory Stack", "Factory Backend Host Service"]
     related: ["factory-dashboard-bff", "host-api-origin", "live-factory-stack", "docker-login-routes", "docker-launch-routes", "docker-usage-routes", "modal-launch-routes", "factory-backend-host-service"]
 
@@ -222,7 +222,7 @@ entries:
     summary: "Role-scoped systemd packaging and Official Release installer/updater/rollback for the Factory Backend on the Factory Host: live and staging units bind the dbhost-network bridge (172.24.0.1:8780/8781), a committed hash-verified requirements-host.lock pins dependencies, and release state keeps only active/previous pointers without touching data directories."
     code: ["sandboxes/sandbox/host_service/", "sandboxes/sandbox/backend_addresses.py", "requirements-host.lock"]
     docs: ["docs/guides/deployment-backend.md", "docs/guides/cli.md", "docs/adr/0248-factory-backend-host-service.md"]
-    adrs: ["0111", "0112", "0209", "0215", "0218", "0233", "0247", "0248", "0131", "0156", "0169", "0200", "0185", "0221", "0225", "0242", "0244", "0199", "0203", "0241", "0211", "0220", "0226", "0246"]
+    adrs: ["0111", "0112", "0209", "0215", "0218", "0233", "0247", "0248", "0131", "0156", "0169", "0200", "0185", "0221", "0225", "0242", "0244", "0199", "0203", "0241", "0211", "0220", "0226", "0246", "0249"]
     terms: ["Factory Backend Host Service", "Factory Backend", "Official Release Channel"]
     related: ["modal-sandbox-cli", "factory-backend-api", "official-release-channel"]
 
@@ -232,7 +232,7 @@ entries:
     summary: "The Factory Backend route `POST /api/agent-feedback/submissions`: a Development Sandbox or operator submits validated reports, and the API creates one GitHub issue per report on the factory repository resolved from the GitHub organization through the Factory GitHub connection. It keeps no report store or Inbox."
     code: ["sandboxes/sandbox/agent_feedback/", "sandboxes/sandbox/_auth.py"]
     docs: ["docs/guides/control-plane.md", "docs/adr/0222-agent-feedback-api-files-github-issues.md"]
-    adrs: ["0175", "0194", "0208", "0216", "0219", "0220", "0222", "0226", "0241", "0242", "0244", "0246", "0247", "0248"]
+    adrs: ["0175", "0194", "0208", "0216", "0219", "0220", "0222", "0226", "0241", "0242", "0244", "0246", "0247", "0248", "0249"]
     terms: ["Agent Feedback API"]
     related: ["factory-backend-api", "auth-sandbox-agent-feedback-credential"]
 
@@ -302,7 +302,7 @@ entries:
     summary: "Authenticated origin at the api subdomain of the App Base Domain on the Factory Host, which Vercel-hosted dashboards call for bounded host requests and direct bulk transfers."
     code: ["sandboxes/sandbox/host_api"]
     docs: ["docs/guides/vercel-dashboards.md", "docs/architecture/overview.md"]
-    adrs: ["0111", "0112", "0131", "0156", "0169", "0185", "0199", "0200", "0203", "0211", "0215", "0218", "0220", "0221", "0225", "0226", "0233", "0241", "0242", "0244", "0246", "0247", "0248"]
+    adrs: ["0111", "0112", "0131", "0156", "0169", "0185", "0199", "0200", "0203", "0211", "0215", "0218", "0220", "0221", "0225", "0226", "0233", "0241", "0242", "0244", "0246", "0247", "0248", "0249"]
     terms: ["Host API origin", "Direct-transfer grant"]
 
   - id: resources-api
@@ -311,7 +311,7 @@ entries:
     summary: "HTTP route handlers of the Resources Dashboard for health, the root CA certificate and the ingress summary, next to its MCP transport."
     code: ["resource-plane/apps/web/app/api"]
     docs: ["docs/architecture/resource-plane.md", "resource-plane/README.md"]
-    adrs: ["0103", "0107", "0111", "0112", "0131", "0156", "0169", "0185", "0199", "0200", "0203", "0211", "0215", "0218", "0220", "0221", "0225", "0226", "0233", "0241", "0242", "0244", "0246", "0247", "0248"]
+    adrs: ["0103", "0107", "0111", "0112", "0131", "0156", "0169", "0185", "0199", "0200", "0203", "0211", "0215", "0218", "0220", "0221", "0225", "0226", "0233", "0241", "0242", "0244", "0246", "0247", "0248", "0249"]
     terms: ["Resources API"]
     related: ["resources-api-mcp", "resources-dashboard-web"]
 
@@ -331,7 +331,7 @@ entries:
     summary: "MCP server exposing the Resources API tools, served by the Resources Dashboard at `/api/mcp` and `/mcp` and run over stdio with `pnpm mcp` in `resource-plane`."
     code: ["resource-plane/apps/web/mcp/server.ts", "resource-plane/apps/web/mcp/stdio.ts", "resource-plane/apps/web/routes/mcp.ts", "resource-plane/apps/web/app/api/mcp/route.ts", "resource-plane/apps/web/app/mcp/route.ts"]
     docs: ["resource-plane/README.md", "docs/architecture/resource-plane.md", "docs/guides/resource-plane-deployment.md", "resource-plane/docs/adr/0007-dual-mcp-transport.md", "resource-plane/docs/adr/0008-global-admin-token-for-mcp.md"]
-    adrs: ["0103", "0107", "0111", "0112", "0131", "0156", "0169", "0185", "0199", "0200", "0203", "0211", "0215", "0218", "0220", "0221", "0225", "0226", "0233", "0241", "0242", "0244", "0246", "0247", "0248"]
+    adrs: ["0103", "0107", "0111", "0112", "0131", "0156", "0169", "0185", "0199", "0200", "0203", "0211", "0215", "0218", "0220", "0221", "0225", "0226", "0233", "0241", "0242", "0244", "0246", "0247", "0248", "0249"]
     terms: ["Admin Token", "Resources API"]
     related: ["resources-api", "resource-plane"]
 
@@ -462,7 +462,7 @@ entries:
     summary: "Strict Zensical build published as a Vercel prebuilt static site by `modal-sandbox infra docs` for one pinned commit through the shared host-side Vercel connection, which verifies deploy-info.json; `deploy-docs.sh` remains a temporary Cloudflare Pages rollback path."
     code: ["sandboxes/sandbox/docs_deploy.py", "sandboxes/sandbox/vercel/_docs.py", "sandboxes/sandbox/vercel/_static.py", "sandboxes/sandbox/vercel/_credentials.py", "sandboxes/scripts/deploy-docs.sh"]
     docs: ["docs/guides/deploying-documentation.md", "docs/guides/deployment-backend.md"]
-    adrs: ["0068", "0100", "0111", "0112", "0131", "0156", "0169", "0185", "0199", "0200", "0203", "0211", "0215", "0218", "0220", "0221", "0225", "0226", "0233", "0241", "0242", "0244", "0246", "0247", "0248"]
+    adrs: ["0068", "0100", "0111", "0112", "0131", "0156", "0169", "0185", "0199", "0200", "0203", "0211", "0215", "0218", "0220", "0221", "0225", "0226", "0233", "0241", "0242", "0244", "0246", "0247", "0248", "0249"]
     terms: ["Factory Docs", "Live Docs Commit"]
     related: ["docs-workflow", "factory-backend-api"]
 
@@ -561,7 +561,7 @@ entries:
     summary: "Compose project for the Production Factory: the Factory Backend only. The Factory Dashboard is hosted on Vercel, and no host web fallback containers run."
     code: ["dashboard/docker-compose.stack.yml", "dashboard/docker-compose.build.yml"]
     docs: ["dashboard/README.md", "docs/guides/control-plane.md"]
-    adrs: ["0105", "0111", "0112", "0131", "0156", "0169", "0184", "0185", "0199", "0200", "0203", "0211", "0212", "0215", "0218", "0220", "0221", "0225", "0226", "0233", "0241", "0242", "0244", "0246", "0247", "0248"]
+    adrs: ["0105", "0111", "0112", "0131", "0156", "0169", "0184", "0185", "0199", "0200", "0203", "0211", "0212", "0215", "0218", "0220", "0221", "0225", "0226", "0233", "0241", "0242", "0244", "0246", "0247", "0248", "0249"]
     terms: ["Production Factory"]
     related: ["factory-backend-api", "factory-dashboard"]
 
@@ -618,7 +618,7 @@ entries:
     summary: "Next.js 16 and React 19 app hosted on Vercel at the App Base Domain as part of the Core Factory Stack; the dashboard-web image remains for the Installed Local Factory only."
     code: ["dashboard/apps/web"]
     docs: ["dashboard/README.md"]
-    adrs: ["0096", "0111", "0112", "0131", "0156", "0169", "0185", "0199", "0200", "0203", "0211", "0213", "0215", "0218", "0220", "0221", "0225", "0226", "0233", "0241", "0242", "0244", "0246", "0247", "0248"]
+    adrs: ["0096", "0111", "0112", "0131", "0156", "0169", "0185", "0199", "0200", "0203", "0211", "0213", "0215", "0218", "0220", "0221", "0225", "0226", "0233", "0241", "0242", "0244", "0246", "0247", "0248", "0249"]
     terms: ["Factory Dashboard", "Core Factory Stack"]
     related: ["factory-dashboard", "factory-dashboard-bff"]
 
@@ -628,7 +628,7 @@ entries:
     summary: "Next.js 16 and React 19 console for Resource Plane Projects, databases, buckets and Host Ingress Proxy management, served from the Factory Host at the resources subdomain."
     code: ["resource-plane/apps/web"]
     docs: ["resource-plane/README.md", "docs/guides/resource-plane-deployment.md"]
-    adrs: ["0103", "0107", "0109", "0111", "0112", "0131", "0156", "0169", "0185", "0199", "0200", "0203", "0211", "0215", "0218", "0220", "0221", "0225", "0226", "0233", "0241", "0242", "0244", "0246", "0247", "0248"]
+    adrs: ["0103", "0107", "0109", "0111", "0112", "0131", "0156", "0169", "0185", "0199", "0200", "0203", "0211", "0215", "0218", "0220", "0221", "0225", "0226", "0233", "0241", "0242", "0244", "0246", "0247", "0248", "0249"]
     terms: ["Resources Dashboard"]
     related: ["resource-plane", "resources-api"]
 

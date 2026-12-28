@@ -53,14 +53,14 @@ Before the first attempt, record these in the run ledger:
 2. The attempt limit: one initial forward rollout plus at most four repair redeployments or transient retries, five forward attempts in total.
 3. The elapsed-time deadline: eight hours from the declaration, or a shorter caller deadline.
 4. The provider-request budget: 300 calls to GitHub, Vercel, Modal, and Factory Host endpoints, or a smaller caller budget. Count every call, including reads.
-5. The target repository, the Factory Host, and, when a caller supplies one, its Pending Work Verification Batch (the Live Verification Issues and tasks).
+5. The target repository, the Factory Host, and, when a caller supplies one, its Pending Work Verification Batch (legacy Live Verification Issues, `waiting-for-deployment` issues and their tasks).
 
 Never extend the deadline or budget within a run. When either is exhausted, record the incomplete outcome in the ledger and stop. There is no stored accepted-deployment record and no automatic Core Deployment Stack rollback.
 
 ## Run ledger and resumption
 
 - The ledger is one machine-readable comment per run on the tracking issue the caller names:
-  - for Complete Live Verification, the oldest claimed Live Verification Issue with a runnable task, or else the oldest claimed item with one;
+  - for Complete Live Verification, the oldest claimed item with a runnable task (legacy Live Verification Issues and waiting-for-deployment issues included), or else the oldest claimed item with one;
   - for a direct run, the issue the operator names.
 - If no issue is named, the ledger is the run report, and the report says so.
 - Each attempt row records its number, requested commit, command exit status, each checklist result with evidence, any known-good redeploy command, the budget used, and the time.
