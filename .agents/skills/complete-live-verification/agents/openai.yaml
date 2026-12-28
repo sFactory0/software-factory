@@ -1,5 +1,5 @@
 interface:
   display_name: "Complete Live Verification"
-  short_description: "Deploy main and run pending live checks"
+  short_description: "Approve actions, deploy and run live checks"
 policy:
   allow_implicit_invocation: false

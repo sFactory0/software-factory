@@ -408,25 +408,8 @@ if [ -f /root/.git-hooks/post-checkout ]; then
 fi
 git config --global core.hooksPath /root/.git-hooks 2>/dev/null || true
 
-# Export host Git identity if passed
-if [ -n "${GIT_AUTHOR_NAME:-${DEFAULT_GIT_NAME:-}}" ]; then
-    GIT_AUTHOR_NAME="${GIT_AUTHOR_NAME:-$DEFAULT_GIT_NAME}"
-    export GIT_AUTHOR_NAME
-    export GIT_COMMITTER_NAME="${GIT_COMMITTER_NAME:-$GIT_AUTHOR_NAME}"
-    grep -qxF "export GIT_AUTHOR_NAME=\"$GIT_AUTHOR_NAME\"" ~/.bashrc 2>/dev/null || echo "export GIT_AUTHOR_NAME=\"$GIT_AUTHOR_NAME\"" >> ~/.bashrc
-    grep -qxF "export GIT_COMMITTER_NAME=\"$GIT_COMMITTER_NAME\"" ~/.bashrc 2>/dev/null || echo "export GIT_COMMITTER_NAME=\"$GIT_COMMITTER_NAME\"" >> ~/.bashrc
-    grep -qxF "GIT_AUTHOR_NAME=\"$GIT_AUTHOR_NAME\"" /etc/environment 2>/dev/null || echo "GIT_AUTHOR_NAME=\"$GIT_AUTHOR_NAME\"" >> /etc/environment
-    grep -qxF "GIT_COMMITTER_NAME=\"$GIT_COMMITTER_NAME\"" /etc/environment 2>/dev/null || echo "GIT_COMMITTER_NAME=\"$GIT_COMMITTER_NAME\"" >> /etc/environment
-fi
-if [ -n "${GIT_AUTHOR_EMAIL:-${DEFAULT_GIT_EMAIL:-}}" ]; then
-    GIT_AUTHOR_EMAIL="${GIT_AUTHOR_EMAIL:-$DEFAULT_GIT_EMAIL}"
-    export GIT_AUTHOR_EMAIL
-    export GIT_COMMITTER_EMAIL="${GIT_COMMITTER_EMAIL:-$GIT_AUTHOR_EMAIL}"
-    grep -qxF "export GIT_AUTHOR_EMAIL=\"$GIT_AUTHOR_EMAIL\"" ~/.bashrc 2>/dev/null || echo "export GIT_AUTHOR_EMAIL=\"$GIT_AUTHOR_EMAIL\"" >> ~/.bashrc
-    grep -qxF "export GIT_COMMITTER_EMAIL=\"$GIT_COMMITTER_EMAIL\"" ~/.bashrc 2>/dev/null || echo "export GIT_COMMITTER_EMAIL=\"$GIT_COMMITTER_EMAIL\"" >> ~/.bashrc
-    grep -qxF "GIT_AUTHOR_EMAIL=\"$GIT_AUTHOR_EMAIL\"" /etc/environment 2>/dev/null || echo "GIT_AUTHOR_EMAIL=\"$GIT_AUTHOR_EMAIL\"" >> /etc/environment
-    grep -qxF "GIT_COMMITTER_EMAIL=\"$GIT_COMMITTER_EMAIL\"" /etc/environment 2>/dev/null || echo "GIT_COMMITTER_EMAIL=\"$GIT_COMMITTER_EMAIL\"" >> /etc/environment
-fi
+# Host defaults live only in global Git config above; environment overrides would shadow repo-local identity.
+unset GIT_AUTHOR_NAME GIT_AUTHOR_EMAIL GIT_COMMITTER_NAME GIT_COMMITTER_EMAIL 2>/dev/null || true
 grep -qxF "unset GH_REPO" ~/.bashrc 2>/dev/null || echo "unset GH_REPO" >> ~/.bashrc
 unset GH_REPO 2>/dev/null || true
 

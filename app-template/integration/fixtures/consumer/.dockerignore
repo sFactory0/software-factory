@@ -1,6 +1,0 @@
-node_modules
-.next
-.git
-# A lockfile written by a host install of the tarballs records them as registry
-# packages; the image resolves them from vendor/ itself.
-pnpm-lock.yaml

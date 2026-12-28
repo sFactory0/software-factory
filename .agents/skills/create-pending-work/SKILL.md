@@ -1,23 +1,23 @@
 ---
 name: create-pending-work
-description: Triage the newest work items, resolve conflicts among them, record operator decisions, and mark each unblocked item ready-for-agent.
+description: Triage the newest work items, resolve conflicts among them, record operator decisions and actions, and mark each item an agent can start ready-for-agent.
 disable-model-invocation: true
 ---
 
 # Create Pending Work
 
-Triage the newest `count` work items (PRs and issues), whether `blocked`, unlabeled or `ready-for-agent`, in one repository and unblock them so [`complete-pending-work`](../complete-pending-work/SKILL.md) can implement them. [Live Verification Issues](../../../docs/agents/pending-work.md#live-verification-issues) are not work items; the claim helper skips them.
+Triage the newest `count` work items (PRs and issues), whether `blocked`, unlabeled or `ready-for-agent`, in one repository and unblock them so [`complete-pending-work`](../complete-pending-work/SKILL.md) can implement every part an agent can start. [Live Verification Issues](../../../docs/agents/pending-work.md#live-verification-issues) are not work items; the claim helper skips them.
 
 The shared [pending-work contract](../../../docs/agents/pending-work.md) holds the rules; this file holds the invocation, the steps and this skill's own limits.
 
 ## Limits
 
-- This skill records decisions and labels (triage); it never implements code, changes repository files or branches, or merges.
-- Writes: issue bodies, comments, labels, closes and new decision issues; on PRs only labels and one evidence comment per change.
+- This skill records decisions, operator actions and labels (triage); it never implements code, changes repository files or branches, merges, asks for approval, or runs an [operator action](../../../docs/agents/pending-work.md#operator-actions).
+- Writes: issue bodies, comments, labels, closes and new decision issues; on PRs only labels, one evidence comment per change, and operator action records in the body.
 - Follow the delegation rules in [`AGENTS.md`](../../../AGENTS.md):
   - Classify with read-only subagents.
   - Name ADRs and an exit criterion in every brief.
-  - Start no nested subagents.
+  - Allow nested delegation only when a brief explicitly authorizes it for a major task, under `AGENTS.md`.
   - Keep coordinator context to metadata, triage reports, questions and answers.
 - Settle routine engineering choices yourself under [decision authority](../../../docs/agents/pending-work.md#decision-authority) and record rationale in the issue.
 - Never ask the operator a routine question; only operator decisions become questions.
@@ -54,11 +54,11 @@ What the helper claims and why the selection is then fixed: [Selection](../../..
 
 ## 2. Classify
 
-1. For each selected work item, a read-only subagent applies the shared [classification brief](../../../docs/agents/pending-work.md#classification-brief). It returns a triage report: pending blocks, routine choices, operator decisions, external blockers, live checks, and whether it is already fixed or outdated.
+1. For each selected work item, a read-only subagent applies the shared [classification brief](../../../docs/agents/pending-work.md#classification-brief). It returns a triage report: the parts an agent can start, pending blocks, routine choices, operator decisions and actions, external blockers, live checks, and whether it is already fixed or outdated.
 2. Reconcile existing pending blocks first; settle routine ones in place as `Status: resolved-by-agent` with rationale and evidence.
 3. Close a selected issue verified fully fixed or outdated per [issue maintenance](../../../docs/agents/pending-work.md#issue-maintenance).
 4. Persist new routine choices under [decision reconciliation](../../../docs/agents/pending-work.md#recorded-answers-pending-questions-and-routing). For PR-origin choices, reuse a linked normal issue, or use [`create-issue`](../create-issue/SKILL.md) for the ordinary work record when none exists. This records agent rationale and remaining outcomes, not an operator answer or decision issue; update existing records yourself.
-5. Run the [conflict check](../../../docs/agents/pending-work.md#conflict-check) across the selected items. Settle routine conflicts; add each one that needs the operator to the question round.
+5. Run the [conflict check](../../../docs/agents/pending-work.md#conflict-check) across the selected items. Settle routine conflicts; a routine conflict that adds a native blocker or `Blocked by:` line also applies the `waiting-on-issue` cause label. Add each conflict that needs the operator to the question round.
 
 ## 3. Ask
 
@@ -76,8 +76,9 @@ What the helper claims and why the selection is then fixed: [Selection](../../..
 
 ## 5. Label
 
-1. Relabel each selected work item, the issue or PR it is paired with, and the direct origin of each decision answered or resolved in this run even if older than the selection, per [Labels](../../../docs/agents/pending-work.md#labels-and-live-gates): exactly one of `blocked` or `ready-for-agent`.
-2. Comment each change with its evidence.
+1. Record each exact [operator action](../../../docs/agents/pending-work.md#operator-actions) in the body of its selected item, updating a matching record instead of adding another.
+2. Relabel each selected work item, the issue or PR it is paired with, and the direct origin of each decision answered or resolved in this run even if older than the selection, per [Labels](../../../docs/agents/pending-work.md#labels-and-live-gates): exactly one of `blocked` or `ready-for-agent`, plus its cause labels (`needs-operator-decision`, `needs-operator-action`, `waiting-on-issue`). Apply `waiting-on-issue` when an open native blocker or remaining scope routed to an open origin issue gates any required part, naming the blocking issue(s) in the body, and clear it when no dependency or routed-scope gate remains.
+3. Comment each change with its evidence.
 
 ## 6. Release claims
 
@@ -90,6 +91,7 @@ After the label changes, release every claim this run made:
 
 - claimed work items and held items;
 - label changes and agent resolutions;
+- recorded operator actions;
 - questions asked or left open;
 - issues updated or closed;
 - decision issue URL or none;

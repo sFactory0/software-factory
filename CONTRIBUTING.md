@@ -43,7 +43,7 @@ modal-sandbox --help
 
 For a Local Factory, run `pnpm run dev` and configure Connections and Provider Sign-ins in the browser; no `.env` is needed. For a Factory Host deployment, copy `.env.example` to `.env` and fill only the Bootstrap Configuration. Its SSH and deployment credentials stay outside the browser. Runtime settings are authoritative in `factory.db` once imported or saved.
 
-Direct `modal-sandbox` launches are contributor-only and keep their environment configuration; see [local development variables](https://github.com/YoungMahesh/software-factory/blob/main/docs/reference/environment.md#local-development-and-migration-seeds). Never commit `.env`, state databases, private keys or Credentials Transfer files.
+Direct `modal-sandbox` launches are contributor-only and keep their environment configuration; see [local development variables](https://github.com/YoungMahesh/software-factory/blob/main/docs/reference/environment.md#local-development-and-migration-seeds). Never commit `.env`, state databases, private keys or backup files.
 
 ---
 

@@ -1,4 +1,4 @@
-"""CLI entrypoints for deploying the Live Factory, Staging Factory, and Deployment Dashboard."""
+"""CLI entrypoints for deploying the Live and Preview Factory stacks to the Factory Host."""
 
 from __future__ import annotations
 
@@ -15,6 +15,7 @@ from sandbox._dashboard_env import (
     build_factory_backend_remote_env,
     build_staging_remote_env,
 )
+from sandbox.backend_addresses import factory_backend_upstream
 from sandbox.caddy_deploy import setup_reverse_proxy
 from sandbox.host_api import render_host_api_route, resolve_host_api_origin
 from sandbox.config import parse_env_file, resolve_factory_root
@@ -34,13 +35,11 @@ __all__ = [
     "STAGING_TARGET",
     "build_dashboard_deploy_parser",
     "build_dashboard_remote_env",
-    "build_deployer_deploy_parser",
     "build_factory_backend_remote_env",
     "build_staging_remote_env",
     "cleanup_legacy_staging_dashboard",
     "deploy_dashboard",
     "deploy_staging",
-    "deployer_main",
     "execute_remote_dashboard_deploy",
     "find_dashboard_source_dir",
     "main",
@@ -93,7 +92,9 @@ def deploy_dashboard(
             dashboard_upstream=upstream,
             host_api_route=render_host_api_route(
                 host_api_origin,
+                factory_upstream=factory_backend_upstream(env_map),
                 secrets_store_upstream=_secrets_store_upstream(env_map),
+                base_domain=resolved_base,
             ),
             dotenv=env_map,
             env_file_path=root / ".env",
@@ -154,19 +155,6 @@ def build_dashboard_deploy_parser() -> argparse.ArgumentParser:
     return parser
 
 
-def build_deployer_deploy_parser() -> argparse.ArgumentParser:
-    """Builds the help parser for the retired modal-sandbox infra deployer command."""
-    return argparse.ArgumentParser(
-        prog="modal-sandbox infra deployer",
-        description=(
-            "Retired: the Deployment Dashboard is hosted on Vercel at deploy.<APPS_BASE_DOMAIN>. "
-            "Use Factory Settings → Deployment → Deploy Core Deployment Stack, "
-            "`modal-sandbox infra deployment-backend upgrade --commit <sha>`, or "
-            "`modal-sandbox infra dashboards --deploy --commit <sha>` / `--refresh`."
-        ),
-    )
-
-
 def main(argv: list[str] | None = None) -> int:
     """CLI entrypoint for deploying the Factory Dashboard or the Staging Factory to the VPS."""
     parser = build_dashboard_deploy_parser()
@@ -205,21 +193,6 @@ def main(argv: list[str] | None = None) -> int:
         kwargs["dashboard_commit"] = args.commit
     return run_reserved("live", "Live Factory deploy", lambda: deploy_dashboard(vps_cfg, **kwargs), config=vps_cfg)
 
-
-def deployer_main(argv: list[str] | None = None) -> int:
-    """Refuses the retired Host Deployment Dashboard deploy command with the Vercel guidance."""
-    if any(arg in ("-h", "--help") for arg in (argv or ())):
-        build_deployer_deploy_parser().print_help()
-        return 0
-    print(
-        "❌ `modal-sandbox infra deployer` is retired: the Deployment Dashboard is hosted on Vercel at "
-        "https://deploy.<APPS_BASE_DOMAIN> and the Factory Host web fallback is no longer deployed.\n"
-        "Use Factory Settings → Deployment → Deploy Core Deployment Stack in the Factory Dashboard, "
-        "`modal-sandbox infra deployment-backend upgrade --commit <sha>`, or "
-        "`modal-sandbox infra dashboards --deploy --commit <sha>` / `--refresh`.",
-        file=sys.stderr,
-    )
-    return 1
 
 
 if __name__ == "__main__":

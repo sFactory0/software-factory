@@ -58,6 +58,19 @@ def test_the_gh_cli_resource_agrees_with_the_image_manifest_pin():
     assert set(resource.used_by) == {"sandbox-image", "openshell-image"}
 
 
+def test_the_sops_and_opencode_resources_agree_with_the_image_manifest_pins():
+    from shared.image._versions import OPENCODE_SHA512, OPENCODE_TARBALL_URL, SOPS_SHA256, SOPS_URL
+
+    manifest = load(DEFAULT_MANIFEST)
+    sops = manifest.resource("sops-cli")
+    assert (sops.kind, sops.url, sops.sha256) == ("archive", SOPS_URL, SOPS_SHA256)
+    assert sops.size_bytes == 52_121_762
+    opencode = manifest.resource("opencode-cli")
+    assert (opencode.kind, opencode.url, opencode.sha512) == ("archive", OPENCODE_TARBALL_URL, OPENCODE_SHA512)
+    assert opencode.size_bytes == 129_175_655
+    assert {"sandbox-image", "factory-backend"} <= set(opencode.used_by)
+
+
 def test_a_forbidden_mirror_is_rejected(tmp_path):
     path = tmp_path / "downloads.yaml"
     path.write_text(

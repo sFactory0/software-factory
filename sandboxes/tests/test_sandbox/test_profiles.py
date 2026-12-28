@@ -11,6 +11,7 @@ from unittest.mock import MagicMock, patch
 from sandbox.profiles import (
     _CLIENT_CACHE,
     _CLIENT_PAIR_DIGESTS,
+    ProfileConfigError,
     clear_client_cache,
     get_active_profile_name,
     get_all_clients,
@@ -20,6 +21,8 @@ from sandbox.profiles import (
     parse_modal_tokens_data,
     parse_modal_tokens_env,
 )
+
+SENTINEL = "as-sentinel-7f3c9e"
 
 
 class TestProfiles(unittest.TestCase):
@@ -210,6 +213,101 @@ token_secret = "as-2"
             self.assertTrue(dev_prof["active"])
             self.assertNotIn("token_id", dev_prof)
 
+    def test_malformed_modal_config_raises_sanitized_error_and_does_not_use_environment_client(self):
+        with tempfile.TemporaryDirectory() as td:
+            toml_path = Path(td) / ".modal.toml"
+            toml_path.write_text(
+                f'[alpha]\ntoken_id = "ak-alpha"\ntoken_secret = "{SENTINEL}"\nnot a valid line\n', encoding="utf-8"
+            )
+            with patch.dict(os.environ, {"MODAL_CONFIG_PATH": str(toml_path), "FACTORY_BACKEND_LOCAL": "0"}), \
+                    patch("modal.Client.from_env") as from_env, \
+                    self.assertLogs("sandbox.profiles", level="WARNING") as logs, \
+                    self.assertRaises(ProfileConfigError) as raised:
+                get_client_for_profile()
+
+            error, logged = str(raised.exception), "\n".join(logs.output)
+            self.assertIn(f"modal config {toml_path.resolve()} could not be read or parsed (TOMLDecodeError at line 4", error)
+            self.assertIn(error, logged)
+            for text in (error, logged):
+                self.assertNotIn(SENTINEL, text)
+                self.assertNotIn("not a valid line", text)
+                self.assertNotIn("Expected '='", text)
+                self.assertNotIn("(at line", text)
+            from_env.assert_not_called()
+
+    def test_malformed_modal_tokens_raises_sanitized_error_and_does_not_use_environment_client(self):
+        raw = f'[{{"name": "alpha", "token_id": "ak-alpha", "token_secret": "{SENTINEL}"'
+        with tempfile.TemporaryDirectory() as td:
+            missing = Path(td) / "absent.toml"
+            env = {"MODAL_TOKENS": raw, "MODAL_CONFIG_PATH": str(missing), "FACTORY_BACKEND_LOCAL": "0"}
+            with patch.dict(os.environ, env), \
+                    patch("modal.Client.from_env") as from_env, \
+                    self.assertLogs("sandbox.profiles", level="WARNING") as logs, \
+                    self.assertRaises(ProfileConfigError) as raised:
+                get_all_clients()
+
+            error, logged = str(raised.exception), "\n".join(logs.output)
+            self.assertIn("MODAL_TOKENS could not be parsed as JSON (JSONDecodeError at line 1, column ", error)
+            self.assertIn(error, logged)
+            for text in (error, logged):
+                self.assertNotIn(SENTINEL, text)
+                self.assertNotIn("Expecting", text)
+                self.assertNotIn("(at line", text)
+            from_env.assert_not_called()
+
+    def test_malformed_modal_tokens_falls_through_to_a_valid_modal_config(self):
+        raw = f'[{{"name": "alpha", "token_secret": "{SENTINEL}"'
+        with tempfile.TemporaryDirectory() as td:
+            toml_path = Path(td) / ".modal.toml"
+            toml_path.write_text('[beta]\ntoken_id = "ak-beta"\ntoken_secret = "as-beta"\n', encoding="utf-8")
+            env = {"MODAL_TOKENS": raw, "MODAL_CONFIG_PATH": str(toml_path), "FACTORY_BACKEND_LOCAL": "0"}
+            with patch.dict(os.environ, env), self.assertLogs("sandbox.profiles", level="WARNING") as logs:
+                profiles = load_profiles_config()
+
+            self.assertEqual(set(profiles), {"beta"})
+            logged = "\n".join(logs.output)
+            self.assertIn("MODAL_TOKENS could not be parsed as JSON (JSONDecodeError at line 1, column ", logged)
+            self.assertNotIn(SENTINEL, logged + repr(profiles))
+            self.assertNotIn("Expecting", logged)
+
+    def test_unreadable_modal_config_raises_sanitized_error_without_environment_client(self):
+        with tempfile.TemporaryDirectory() as td:
+            toml_path = Path(td) / ".modal.toml"
+            toml_path.write_text('[alpha]\ntoken_id = "ak-alpha"\ntoken_secret = "as-alpha"\n', encoding="utf-8")
+            with patch.object(Path, "read_text", side_effect=PermissionError(13, "Permission denied")), \
+                    patch("modal.Client.from_env") as from_env, \
+                    self.assertLogs("sandbox.profiles", level="WARNING") as logs, \
+                    self.assertRaises(ProfileConfigError) as raised:
+                get_client_for_profile(config_path=toml_path)
+
+            error = str(raised.exception)
+            self.assertIn(
+                f"modal config {toml_path.resolve()} could not be read or parsed (PermissionError: Permission denied)",
+                error,
+            )
+            self.assertIn(error, "\n".join(logs.output))
+            from_env.assert_not_called()
+
+    def test_explicitly_configured_unreadable_modal_config_is_reported_not_absent(self):
+        with tempfile.TemporaryDirectory() as td:
+            toml_path = Path(td) / ".modal.toml"
+            toml_path.write_text('[alpha]\ntoken_id = "ak-alpha"\n', encoding="utf-8")
+            with patch.object(Path, "stat", side_effect=PermissionError(13, "Permission denied")), \
+                    self.assertLogs("sandbox.profiles", level="WARNING") as logs, \
+                    self.assertRaises(ProfileConfigError) as raised:
+                load_profiles_config(toml_path)
+
+            error = str(raised.exception)
+            self.assertIn(
+                f"modal config {toml_path.resolve()} could not be read or parsed (PermissionError: Permission denied)",
+                error,
+            )
+            self.assertIn(error, "\n".join(logs.output))
+
+    def test_absent_configuration_still_returns_no_profiles(self):
+        with tempfile.TemporaryDirectory() as td:
+            self.assertEqual(load_profiles_config(Path(td) / "absent.toml"), {})
+
     @staticmethod
     def _write_team_file(path, token):
         path.write_text(f'[team]\ntoken_id = "ak-{token}"\ntoken_secret = "as-{token}"\n', encoding="utf-8")
@@ -217,14 +315,13 @@ token_secret = "as-2"
     @patch("modal.Client.from_credentials")
     @patch("modal.Client.from_env")
     def test_a_name_that_later_gains_credentials_gets_its_client(self, mock_from_env, mock_from_credentials):
-        environment_client = MagicMock(name="environment")
         credentialed_client = MagicMock(name="credentialed")
-        mock_from_env.return_value = environment_client
         mock_from_credentials.return_value = credentialed_client
         with tempfile.TemporaryDirectory() as td:
             toml_path = Path(td) / ".modal.toml"
             toml_path.write_text('[other]\ntoken_id = "ak-other"\ntoken_secret = "as-other"\n', encoding="utf-8")
-            self.assertIs(get_client_for_profile("late", toml_path), environment_client)
+            with self.assertRaisesRegex(ProfileConfigError, "profile 'late' is not configured"):
+                get_client_for_profile("late", toml_path)
 
             toml_path.write_text(
                 '[other]\ntoken_id = "ak-other"\ntoken_secret = "as-other"\n\n'
@@ -233,22 +330,38 @@ token_secret = "as-2"
             )
             self.assertIs(get_client_for_profile("late", toml_path), credentialed_client)
         mock_from_credentials.assert_called_once_with("ak-late", "as-late")
+        mock_from_env.assert_not_called()
 
     @patch("modal.Client.from_env")
-    def test_a_name_without_credentials_falls_back_uncached_on_every_call(self, mock_from_env):
+    def test_a_name_without_credentials_or_config_raises_on_every_call_and_never_uses_the_environment(
+        self, mock_from_env
+    ):
         with tempfile.TemporaryDirectory() as td:
             toml_path = Path(td) / ".modal.toml"
             toml_path.write_text(
                 '[team]\ntoken_id = "ak-team"\ntoken_secret = "as-team"\n\n[legacy]\ntoken_id = "ak-legacy"\n',
                 encoding="utf-8",
             )
-            for name in ("legacy", "ghost"):
+            for name, reason in (("legacy", "has no token credentials"), ("ghost", "is not configured")):
                 with self.subTest(name=name):
-                    first, second = MagicMock(name="first"), MagicMock(name="second")
-                    mock_from_env.side_effect = [first, second]
-                    self.assertIs(get_client_for_profile(name, toml_path), first)
-                    self.assertIs(get_client_for_profile(name, toml_path), second)
+                    for _ in range(2):
+                        with self.assertRaisesRegex(ProfileConfigError, f"profile '{name}' {reason}"):
+                            get_client_for_profile(name, toml_path)
                     self.assertEqual(_CLIENT_CACHE, {})
+        mock_from_env.assert_not_called()
+
+    @patch("modal.Client.from_env")
+    def test_get_all_clients_lists_the_environment_only_when_no_profile_is_configured(self, mock_from_env):
+        environment_client = MagicMock(name="environment")
+        mock_from_env.return_value = environment_client
+        with tempfile.TemporaryDirectory() as td:
+            toml_path = Path(td) / ".modal.toml"
+            toml_path.write_text('[legacy]\ntoken_id = "ak-legacy"\n', encoding="utf-8")
+            # No profile configured: the environment client is the one target, listed as "default" (ADR 0045).
+            self.assertEqual(get_all_clients(Path(td) / "absent.toml"), {"default": environment_client})
+            # A configured profile that cannot be used: no environment row stands in for it (#827 Q3).
+            self.assertEqual(get_all_clients(toml_path), {})
+        mock_from_env.assert_called_once()
 
     @patch("modal.Client.from_credentials")
     def test_one_profile_name_in_two_config_files_yields_each_files_client(self, mock_from_credentials):
@@ -263,16 +376,18 @@ token_secret = "as-2"
 
     @patch("modal.Client.from_env")
     @patch("modal.Client.from_credentials")
-    def test_a_name_absent_from_a_config_file_gets_the_environment_client(self, mock_from_credentials, mock_from_env):
-        environment_client = MagicMock(name="environment")
-        mock_from_env.return_value = environment_client
+    def test_a_name_absent_from_a_config_file_raises_and_never_uses_the_environment(
+        self, mock_from_credentials, mock_from_env
+    ):
         mock_from_credentials.return_value = MagicMock(name="first-file")
         with tempfile.TemporaryDirectory() as td:
             first, other = Path(td) / "first.toml", Path(td) / "other.toml"
             self._write_team_file(first, "first")
             other.write_text('[other]\ntoken_id = "ak-other"\ntoken_secret = "as-other"\n', encoding="utf-8")
             get_client_for_profile("team", first)
-            self.assertIs(get_client_for_profile("team", other), environment_client)
+            with self.assertRaisesRegex(ProfileConfigError, "profile 'team' is not configured"):
+                get_client_for_profile("team", other)
+        mock_from_env.assert_not_called()
 
     @patch("modal.Client.from_credentials")
     def test_the_default_config_file_is_keyed_by_its_path(self, mock_from_credentials):
@@ -299,9 +414,9 @@ token_secret = "as-2"
 
     @patch("modal.Client.from_env")
     @patch("modal.Client.from_credentials")
-    def test_a_profile_removed_from_its_source_falls_back_uncached(self, mock_from_credentials, mock_from_env):
-        environment_client = MagicMock(name="environment")
-        mock_from_env.return_value = environment_client
+    def test_a_profile_removed_from_its_source_raises_and_drops_the_cached_client(
+        self, mock_from_credentials, mock_from_env
+    ):
         mock_from_credentials.return_value = MagicMock(name="credentialed")
         removals = {
             "entry removed": lambda path: path.write_text(
@@ -315,11 +430,12 @@ token_secret = "as-2"
                 self._write_team_file(toml_path, "first")
                 get_client_for_profile("team", toml_path)
                 remove(toml_path)
-                mock_from_env.reset_mock()
-                self.assertIs(get_client_for_profile("team", toml_path), environment_client)
-                self.assertIs(get_client_for_profile("team", toml_path), environment_client)
-                self.assertEqual(mock_from_env.call_count, 2)  # uncached: the environment client is built on each call
+                for _ in range(2):
+                    with self.assertRaisesRegex(ProfileConfigError, "profile 'team' is not configured"):
+                        get_client_for_profile("team", toml_path)
                 self.assertEqual(_CLIENT_CACHE, {})
+                self.assertEqual(_CLIENT_PAIR_DIGESTS, {})
+        mock_from_env.assert_not_called()
 
     @patch("modal.Client.from_credentials")
     def test_a_rotated_secret_builds_a_new_client_even_when_size_and_mtime_are_unchanged(self, mock_from_credentials):
@@ -342,15 +458,13 @@ token_secret = "as-2"
 
     @patch("modal.Client.from_env")
     @patch("modal.Client.from_credentials")
-    def test_a_source_that_becomes_malformed_or_unreadable_keeps_serving_the_cached_client(
+    def test_a_source_that_becomes_malformed_or_unreadable_raises_instead_of_serving_the_cached_client(
         self, mock_from_credentials, mock_from_env
     ):
         cached = MagicMock(name="credentialed")
         mock_from_credentials.return_value = cached
-        mock_from_env.return_value = MagicMock(name="environment")
 
         def turn_into_directory(path):
-            # Reading a directory fails, and the lenient loader would read that failure as "no profiles".
             path.unlink()
             path.mkdir()
 
@@ -364,5 +478,9 @@ token_secret = "as-2"
                 self._write_team_file(toml_path, "first")
                 self.assertIs(get_client_for_profile("team", toml_path), cached)
                 damage(toml_path)
-                self.assertIs(get_client_for_profile("team", toml_path), cached)
+                # MODAL_PROFILE reaches the cached named validation instead of raising in get_active_profile_name.
+                with patch.dict(os.environ, {"MODAL_PROFILE": "team"}):
+                    for _ in range(2):
+                        with self.assertRaises(ProfileConfigError):
+                            get_client_for_profile("team", toml_path)
         mock_from_env.assert_not_called()

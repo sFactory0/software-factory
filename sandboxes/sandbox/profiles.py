@@ -40,8 +40,9 @@ def get_config_path(override_path: Path | str | None = None) -> Path:
 
 
 class ProfileConfigError(Exception):
-    """A configured profile source cannot be read or parsed. The message names the source and the error's type and
-    position; it never carries file contents, token values or key material."""
+    """A profile cannot be used: a configured source cannot be read or parsed, or a named profile is unknown or has no
+    token credentials. The message names the source or profile and its error's type and position; it never carries
+    file contents, token values or key material."""
 
 
 def _failure_text(exc: Exception) -> str:
@@ -143,9 +144,13 @@ def _read_toml_profiles(path: Path) -> dict[str, dict[str, Any]]:
     return {key: dict(val) for key, val in data.items() if isinstance(val, dict) and "token_id" in val}
 
 
-def _load_profiles_strictly(config_path: Path | str | None) -> dict[str, dict[str, Any]]:
+def _load_profiles_strictly(
+    config_path: Path | str | None, *, log_problems: bool = False
+) -> dict[str, dict[str, Any]]:
     """The sources and order of load_profiles_config, with its failures kept. A configured source that cannot be read or
-    parsed is reported only when no source supplies a profile. An absent source supplies none and is not an error."""
+    parsed is reported only when no source supplies a profile. An absent source supplies none and is not an error.
+
+    With ``log_problems`` a sanitized warning names each broken source; the parser's own message is never logged."""
     problems: list[str] = []
     if config_path is None:
         stored = _stored_profiles()
@@ -160,49 +165,48 @@ def _load_profiles_strictly(config_path: Path | str | None) -> dict[str, dict[st
                 return env_profiles
 
     path = get_config_path(config_path)
+    explicit = config_path is not None or bool(os.environ.get("MODAL_CONFIG_PATH"))
     try:
-        profiles = _read_toml_profiles(path)
+        path.stat()
     except FileNotFoundError:
-        profiles = {}
-    except (OSError, ValueError) as exc:
-        problems.append(f"modal config {path} could not be read or parsed ({_failure_text(exc)})")
+        present = False
+    except OSError as exc:
+        present = False
+        if explicit:
+            problems.append(f"modal config {path} could not be read or parsed ({_failure_text(exc)})")
+        # An unreadable default probe path (such as /root on a non-root sandbox) counts as absent (#674).
+    else:
+        present = path.is_file() or path.is_dir()
+    if present:
+        try:
+            profiles = _read_toml_profiles(path)
+        except FileNotFoundError:
+            profiles = {}
+        except (OSError, ValueError) as exc:
+            problems.append(f"modal config {path} could not be read or parsed ({_failure_text(exc)})")
+            profiles = {}
+    else:
         profiles = {}
     if profiles:
+        if log_problems:
+            for problem in problems:
+                logger.warning("%s", problem)
         return profiles
     if problems:
-        raise ProfileConfigError("; ".join(problems))
+        message = "; ".join(problems)
+        if log_problems:
+            logger.warning("%s", message)
+        raise ProfileConfigError(message)
     return {}
 
 
 def load_profiles_config(config_path: Path | str | None = None, *, strict: bool = False) -> dict[str, dict[str, Any]]:
     """Loads profiles from the host store, else from MODAL_TOKENS env or the modal configuration file.
 
-    A configuration that cannot be read or parsed yields {} with a logged warning. ``strict=True`` is the per-ID probe's
-    path: it raises ProfileConfigError instead when no source supplies a profile. An absent configuration is {} in both.
-    """
-    if strict:
-        return _load_profiles_strictly(config_path)
-    if config_path is None:
-        stored = _stored_profiles()
-        if stored is not None:
-            # The store is authoritative on a host: a stale environment never adds or overrides a profile.
-            return stored
-        env_profiles = parse_modal_tokens_env()
-        if env_profiles:
-            return env_profiles
-
-    path = get_config_path(config_path)
-    try:
-        present = path.is_file()
-    except OSError:
-        present = False
-    if not present:
-        return {}
-    try:
-        return _read_toml_profiles(path)
-    except Exception as exc:
-        logger.warning("Failed to load modal config from %s: %s", path, exc)
-        return {}
+    A configured source that cannot be read or parsed raises ProfileConfigError when no source supplies a profile. The
+    message and any warning name the source, error type and position, never parser text or token values. An absent
+    configuration is {}. ``strict`` is accepted for existing callers; both paths report a broken configuration."""
+    return _load_profiles_strictly(config_path, log_problems=not strict)
 
 
 def get_active_profile_name(config_path: Path | str | None = None) -> str | None:
@@ -253,13 +257,10 @@ def _cached_pair_is_current(cache_key: str | tuple[str, str], name: str, config_
     """Whether the source still holds the token pair that the named cache entry was built from.
 
     The strict loader runs on every cached named call, so a removed profile, a rotated secret or a credential-less entry
-    is seen without an mtime check or a change hook. An unreadable or malformed source is not "no profiles": it keeps
-    serving the cached client, and the environment client is not used.
+    is seen without an mtime check or a change hook. An unreadable or malformed source raises ProfileConfigError; it
+    never serves the cached client or the environment client.
     """
-    try:
-        creds = load_profiles_config(config_path, strict=True).get(name) or {}
-    except ProfileConfigError:
-        return True
+    creds = load_profiles_config(config_path, strict=True).get(name) or {}
     token_id, token_secret = creds.get("token_id"), creds.get("token_secret")
     if not (token_id and token_secret):
         return False
@@ -273,13 +274,22 @@ def get_client_for_profile(
 ) -> modal.Client:
     """Builds or retrieves a cached modal.Client for the given profile name.
 
-    A cached named client is served only while the source still holds the token pair it was built from. A removed or
-    rotated profile is built again, or falls back uncached as an absent name does (see _cached_pair_is_current).
+    A named profile is used only with its own credentials: an unknown or credential-less name raises
+    ProfileConfigError and never falls back to the environment client. With no name, the active profile is the default
+    target, which keeps the environment client when it has no usable credentials (ADR 0045 amendment 2026-12-27).
+    The label "default" with no configured profile is the same unnamed target: T3 Connect stores that label on such a
+    host (ADR 0045 line 57, the default-profile label).
+
+    A cached named client is served only while the source still holds the token pair it was built from. A removed,
+    credential-less or rotated profile is dropped and rebuilt through the build path below (see _cached_pair_is_current).
     """
     from sandbox.host_config import on_factory_host
 
+    named = profile_name if profile_name and profile_name != "all" else None
+    if named == "default" and not load_profiles_config(config_path):
+        named = None
     active_profile = get_active_profile_name(config_path)
-    target_profile = profile_name if profile_name and profile_name != "all" else active_profile
+    target_profile = named or active_profile
 
     # The key covers the config source and the profile name. The Factory Host store keeps the bare name, since every
     # change to it clears this cache (_modal_profiles); any other source is keyed by its resolved config file path, so
@@ -293,7 +303,8 @@ def get_client_for_profile(
     if use_cache and cache_key in _CLIENT_CACHE:
         if not target_profile or _cached_pair_is_current(cache_key, target_profile, config_path):
             return _CLIENT_CACHE[cache_key]
-        # The source no longer holds the pair this client was built from: drop it and build as on a miss.
+        # The source no longer holds the pair this client was built from: drop it and rebuild; a removed or
+        # credential-less named profile raises below.
         _CLIENT_CACHE.pop(cache_key, None)
         _CLIENT_PAIR_DIGESTS.pop(cache_key, None)
 
@@ -310,8 +321,12 @@ def get_client_for_profile(
                 _CLIENT_PAIR_DIGESTS[cache_key] = _pair_digest(token_id, token_secret)
             return client
 
-    # Fallback to default client from environment. A named target stays uncached, so a name that gains credentials
-    # later gets them; only the default target keeps its environment client cached.
+    if named is not None:
+        reason = "has no token credentials" if named in profiles else "is not configured"
+        raise ProfileConfigError(f"profile '{named}' {reason}")
+
+    # The default target's environment client. A named target never reaches this point, so only the default target
+    # keeps its environment client cached.
     client = modal.Client.from_env()
     if use_cache and not target_profile:
         _CLIENT_CACHE[cache_key] = client
@@ -322,7 +337,11 @@ def get_all_clients(
     config_path: Path | str | None = None,
     use_cache: bool = True,
 ) -> dict[str, modal.Client]:
-    """Returns authenticated modal.Client instances for all configured profiles."""
+    """Returns authenticated modal.Client instances for the configured profiles whose clients can be built.
+
+    With no configured profile, the environment client is the one target and is returned as "default" (ADR 0045,
+    Ambient Cloud Fallback). With configured profiles, a profile whose client cannot be built is logged and omitted,
+    and the environment client is never returned: each failed profile is named by get_profile_status."""
     profiles = load_profiles_config(config_path)
     clients: dict[str, modal.Client] = {}
 
@@ -332,7 +351,7 @@ def get_all_clients(
         except Exception as exc:
             logger.warning("Could not initialize client for profile %s: %s", name, exc)
 
-    if not clients:
+    if not profiles:
         try:
             clients["default"] = modal.Client.from_env()
         except Exception as exc:
@@ -359,10 +378,9 @@ def get_profile_status(
     config_path: Path | str | None = None,
     use_cache: bool = True,
 ) -> ProfileStatus:
-    """Reports whether a named profile can be used with its own credentials, never falling back to the environment.
+    """Reports whether a named profile can be used with its own credentials, and why when it cannot.
 
-    get_client_for_profile keeps its environment fallback for launch and billing callers. Callers that must not
-    act through the environment client read this status instead of silently receiving it.
+    get_client_for_profile raises for the same cases, so every outcome other than ok carries the error text.
     """
     creds = load_profiles_config(config_path).get(profile_name)
     if creds is None:
@@ -374,6 +392,17 @@ def get_profile_status(
     except Exception as exc:
         return ProfileStatus(PROFILE_ERROR, str(exc))
     return ProfileStatus(PROFILE_OK, None)
+
+
+def has_own_client(profile_name: str) -> bool:
+    """Whether the named profile's own credentials build its client, never the environment client's fallback.
+
+    An unreadable configuration counts as no: the caller then records no profile rather than one it cannot verify.
+    """
+    try:
+        return get_profile_status(profile_name).outcome == PROFILE_OK
+    except Exception:
+        return False
 
 
 def clear_client_cache() -> None:

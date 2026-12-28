@@ -1,4 +1,4 @@
-"""Validation and persistence helpers for saved Vercel dashboard input markers."""
+"""Validation and persistence helpers for saved Vercel Factory Dashboard input markers."""
 
 from __future__ import annotations
 
@@ -8,7 +8,7 @@ from typing import Any
 
 from sandbox.vercel._service import VercelError
 
-ALL_DASHBOARD_KINDS = ("dashboard", "deployer")
+ALL_DASHBOARD_KINDS = ("dashboard",)
 INPUT_FINGERPRINTS_KEY = "input_fingerprints"
 _FINGERPRINT = re.compile(r"^[0-9a-f]{64}$")
 

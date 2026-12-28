@@ -11,6 +11,7 @@ import json
 from contextlib import redirect_stderr, redirect_stdout
 from unittest.mock import MagicMock, patch
 
+import modal
 import pytest
 
 from sandbox.lifecycle import clear_sandbox_metadata_cache, get_sandboxes
@@ -94,11 +95,12 @@ def _environment(*app_ids, error=None):
 
 
 def _run_cli_across_profiles(
-    argv, list_fails_for=None, client_fails_for=None, apps=("ap-1",), alpha_sandboxes_by_app=None
+    argv, list_fails_for=None, client_fails_for=None, apps=("ap-1",), alpha_sandboxes_by_app=None, app_lookup=None
 ):
     """Runs the real CLI listing over two profiles; the alpha profile holds one running sandbox.
 
     `alpha_sandboxes_by_app` maps each App id to the rows alpha lists under it, replacing that one sandbox.
+    `app_lookup` stands in for modal.App.lookup, which a listing scoped to one App (no --all-apps) calls.
     Returns (stdout, stderr).
     """
     running = _running_sandbox(
@@ -130,6 +132,7 @@ def _run_cli_across_profiles(
             patch("modal.Client.from_env", return_value=FakeClient("env")), \
             patch("modal.Environment.from_context", return_value=_environment(*apps)), \
             patch("modal.Sandbox.list", side_effect=sandbox_list), \
+            patch("modal.App.lookup", side_effect=app_lookup), \
             redirect_stdout(out), redirect_stderr(err):
         manage_main()
     return out.getvalue(), err.getvalue()
@@ -198,6 +201,19 @@ def test_no_profile_and_failing_environment_client_is_a_text_warning():
     ) in out.getvalue()
 
 
+def test_configured_profiles_that_all_fail_show_no_default_row():
+    failures = []
+    with patch("sandbox.profiles.load_profiles_config", return_value={"work": {"token_id": "ak-w"}}), \
+            patch("sandbox._profile_listing.load_profiles_config", return_value={"work": {"token_id": "ak-w"}}), \
+            patch("modal.Client.from_env", side_effect=RuntimeError("no Modal token")) as from_env:
+        rows = get_sandboxes(profile="all", lookup_failures=failures)
+
+    assert rows == []
+    assert all(failure["profile"] != "default" for failure in failures)
+    assert [failure["profile"] for failure in failures] == ["work"]
+    from_env.assert_not_called()
+
+
 def test_default_listing_queries_only_the_active_profile_and_names_the_others(monkeypatch):
     monkeypatch.delenv("MODAL_PROFILE", raising=False)
     running_alpha = _running_sandbox(
@@ -262,6 +278,20 @@ def test_failed_app_enumeration_is_recorded_as_a_sandbox_listing_failure(monkeyp
 
     assert rows == []
     assert failures == [{"profile": "alpha", "step": "sandbox listing", "error": "apps unavailable"}]
+
+
+def test_profile_without_the_app_is_an_empty_profile_and_prints_no_warning():
+    """A NotFound App lookup is an empty profile, as in cost lookups: no warning is printed for beta."""
+    def app_lookup(name, client=None):
+        if client.token_id == "ak-beta":
+            raise modal.exception.NotFoundError("App 'software-factory' not found")
+        return MagicMock(app_id="ap-1")
+
+    out, err = _run_cli_across_profiles(["--profile", "all", "--list"], app_lookup=app_lookup)
+
+    assert "  sb-alpha [software-factory-alpha] (alpha): RUNNING" in out
+    assert "Warning:" not in out
+    assert err == ""
 
 
 @pytest.fixture

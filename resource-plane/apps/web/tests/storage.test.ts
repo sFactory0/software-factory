@@ -9,6 +9,7 @@ import {
   validateBucketName,
   getAdminS3Client,
 } from '../services/storage'
+import { resolveDefaultS3Endpoint } from '../lib/runtime-constants'
 import { createProject } from '../services/projects'
 import { listBucketObjects } from '../services/browser'
 import { resolveStorageCredentials } from '../mcp/server'
@@ -55,7 +56,7 @@ test('Storage Provisioning Service Seam', async (t) => {
     assert.strictEqual(storage.bucketName, bucketName)
     assert.ok(storage.accessKeyId, 'AccessKeyId must be generated')
     assert.ok(storage.secretAccessKey, 'SecretAccessKey must be generated')
-    assert.strictEqual(storage.endpoint, 'http://localhost:8333')
+    assert.strictEqual(storage.endpoint, resolveDefaultS3Endpoint(process.env))
     assert.strictEqual(storage.region, 'us-east-1')
 
     // Cleanup
@@ -147,7 +148,7 @@ test('Storage Provisioning Service Seam', async (t) => {
     assert.strictEqual(creds.bucketName, bkt)
     assert.strictEqual(creds.accessKeyId, created.accessKeyId)
     assert.strictEqual(creds.secretAccessKey, created.secretAccessKey)
-    assert.strictEqual(creds.endpoint, 'http://localhost:8333')
+    assert.strictEqual(creds.endpoint, resolveDefaultS3Endpoint(process.env))
     assert.strictEqual(creds.region, 'us-east-1')
 
     // Cleanup

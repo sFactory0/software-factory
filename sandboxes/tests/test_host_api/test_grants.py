@@ -24,7 +24,7 @@ from sandbox.host_api import _grants
 from sandbox.host_api._grants import direct_route_allowed
 from sandbox.host_api._origin import host_api_domain, validate_host_api_origin
 from sandbox.host_api._routes import create_router
-from sandbox.projects import _record_routes
+from sandbox.environment_records import _record_routes
 from sandbox.web_app import dashboard_origins
 
 
@@ -48,13 +48,13 @@ def test_host_api_origin_refuses_unsafe_values(raw):
         validate_host_api_origin(raw)
 
 
-def test_caddy_route_serves_both_backends_from_one_origin():
+def test_caddy_route_serves_the_factory_backend_from_one_origin(monkeypatch):
+    # Ambient operator settings must not change the default upstreams under test (issue #880, S1).
+    monkeypatch.delenv("SANDBOX_DASHBOARD_UPSTREAM", raising=False)
     content = render_host_api_route("https://api.apps.example.com")
     assert HOST_API_APP_SLUG == "factory-host-api"
     assert "@factory_host_api host api.apps.example.com" in content
-    assert "path /deployment-api/*" in content
-    assert "uri strip_prefix /deployment-api" in content
-    assert "reverse_proxy deployment-backend-api:8000" in content
+    assert "/deployment-api" not in content
     assert "reverse_proxy factory-backend:8000" in content
     assert "flush_interval -1" in content
 
@@ -81,7 +81,7 @@ def test_only_bulk_and_stream_routes_are_grantable():
     assert direct_route_allowed("GET", "/api/modal-launches/abc/stream")
     assert direct_route_allowed("POST", "/api/sandboxes/stream")
     assert not direct_route_allowed("GET", "/api/settings")
-    assert not direct_route_allowed("POST", "/api/projects")
+    assert not direct_route_allowed("POST", "/api/project-records/import")
     assert not direct_route_allowed("GET", "/api/drive-backup/archives/a/download/extra")
 
 
@@ -187,7 +187,6 @@ def test_dashboard_origins_are_exact_and_never_wildcarded(monkeypatch):
         "https://preview-1.vercel.app",
         "http://localhost:3000",
         "https://apps.example.com",
-        "https://deploy.apps.example.com",
         "https://staging.apps.example.com",
     ]
     monkeypatch.delenv("FACTORY_DASHBOARD_ORIGINS")

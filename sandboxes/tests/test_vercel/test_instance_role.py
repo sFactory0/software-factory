@@ -17,7 +17,6 @@ from sandbox.vercel._source import SourceDeployment
 COMMIT = "c" * 40
 ENV = {
     "FACTORY_DASHBOARD_VERCEL_PROJECT_ID": "prj-dashboard",
-    "FACTORY_DEPLOYER_VERCEL_PROJECT_ID": "prj-deployer",
     "APPS_BASE_DOMAIN": "apps.example.test",
 }
 
@@ -105,7 +104,7 @@ def test_a_preview_scope_declares_staging_and_only_the_preview_target():
     }]
 
 
-@pytest.mark.parametrize("refused", ["prj-dashboard", "prj-deployer"])
+@pytest.mark.parametrize("refused", ["prj-dashboard"])
 def test_a_refused_role_write_stops_the_release_before_any_deployment(tmp_path, refused):
     events: list = []
     service, _transport, source = make_service(tmp_path, events, refuse_project=refused)

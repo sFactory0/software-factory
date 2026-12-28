@@ -5,13 +5,14 @@ from __future__ import annotations
 import json
 import re
 import secrets
+import shutil
 from pathlib import Path
 
 from sandbox.app_scaffolder._workspace import copy_tree
 
 _THEME_BLOCK = re.compile(r"@theme\s*\{[^}]*\}\s*")
 STYLING_IMPORT = '@import "@repo/styling/theme.css";\n'
-# The Local Environment database of the `database` feature's docker-compose.db.yml and package default.
+# The Local Environment database of `docker-compose.db.yml` and the database package default.
 LOCAL_DATABASE_URL = "postgres://postgres:postgres@localhost:5432/app"
 # The same database as a container of docker-compose.yml reaches it when both compose files run as one project.
 DOCKER_DATABASE_URL = "postgres://postgres:postgres@database:5432/app"
@@ -45,40 +46,41 @@ def apply_root_package_tokens(project_dir: Path, project_name: str, mobile_app: 
     root_pkg_path.write_text(raw.replace("{{EXTRA_ROOT_SCRIPTS}}", extra_scripts), encoding="utf-8")
 
 
+def write_payload_files(template_dir: Path, project_dir: Path, *, db: bool) -> None:
+    """Copy the starter's project-owned Dockerfile, compose and workspace files to the project root."""
+    copy_tree(template_dir / "packages" / "web" / "payload", project_dir)
+    if db:
+        copy_tree(template_dir / "packages" / "db" / "payload", project_dir)
+
+
 def apply_web_app(
     template_dir: Path,
     project_dir: Path,
     *,
     app_name: str,
-    packages: dict[str, str],
     db: bool,
     auth: bool,
 ) -> None:
-    """Writes the web app's dependency lines, the database and auth glue files, and the environment files.
-
-    `app_name` is the project's slug. `packages` maps each adopted `@repo/*` alias to its release tarball URL. The glue files are the project's
-    from here on (ADR 0137, decision 4): the scaffolder writes them once and never again.
-    """
+    """Writes the web app's dependency lines, the database and auth glue files, and the environment files."""
     web_dir = project_dir / "apps" / "web"
     web_pkg_path = web_dir / "package.json"
     web_pkg = json.loads(web_pkg_path.read_text(encoding="utf-8"))
-    # The factory's `@repo/web` is a dependency alias, so the app itself cannot share that name.
     web_pkg["name"] = f"{app_name}-web"
-    web_pkg["dependencies"].update({alias: url for alias, url in packages.items()})
+    web_pkg["dependencies"].update({"@repo/styling": "workspace:*", "@repo/web": "workspace:*"})
 
     env_example_path = project_dir / ".env.example"
     env_example = env_example_path.read_text(encoding="utf-8")
     env_runtime = env_example
 
-    if "@repo/styling" in packages:
-        css_path = web_dir / "app" / "globals.css"
-        css = css_path.read_text(encoding="utf-8")
-        if not _THEME_BLOCK.search(css):
-            raise ValueError(f"{css_path} has no @theme block to replace with the styling import.")
-        css_path.write_text(_THEME_BLOCK.sub(STYLING_IMPORT, css, count=1), encoding="utf-8")
+    css_path = web_dir / "app" / "globals.css"
+    css = css_path.read_text(encoding="utf-8")
+    if not _THEME_BLOCK.search(css):
+        raise ValueError(f"{css_path} has no @theme block to replace with the styling import.")
+    css_path.write_text(_THEME_BLOCK.sub(STYLING_IMPORT, css, count=1), encoding="utf-8")
 
     if db:
         copy_tree(template_dir / "apps" / "web" / "glue-db", web_dir)
+        web_pkg["dependencies"]["@repo/db"] = "workspace:*"
         web_pkg["dependencies"]["drizzle-orm"] = "1.0.0-rc.4"
         web_pkg["devDependencies"]["drizzle-kit"] = "1.0.0-rc.4"
         web_pkg["scripts"]["db:generate"] = "drizzle-kit generate"
@@ -86,7 +88,7 @@ def apply_web_app(
 
         local_db_line = (
             "\n# Database Connection (local: docker compose -f docker-compose.db.yml up -d --wait)\n"
-            "# To run the app itself in Docker with that database (docker-compose.yml, Portable Core), use the service name\n"
+            "# To run the app itself in Docker with that database (docker-compose.yml), use the service name\n"
             f"# `database` as the host, because `localhost` inside a container is the container: {DOCKER_DATABASE_URL}\n"
             "#   docker compose -f docker-compose.yml -f docker-compose.db.yml up -d --build --wait\n"
             "# It publishes the app on http://127.0.0.1:3000 only (WEB_PORT=<port> in this file changes the host port).\n"
@@ -97,6 +99,7 @@ def apply_web_app(
 
     if auth:
         copy_tree(template_dir / "apps" / "web" / "glue-auth", web_dir)
+        web_pkg["dependencies"]["@repo/auth"] = "workspace:*"
         web_pkg["dependencies"]["better-auth"] = "^1.7.3"
         auth_secret = secrets.token_urlsafe(32)
         allowlist = (
@@ -120,12 +123,11 @@ def apply_web_app(
         pass
 
 
-def apply_mobile_packages(project_dir: Path, packages: dict[str, str], *, auth: bool) -> None:
-    """Points the mobile client at the factory's packages and adds auth storage in the same write."""
+def apply_mobile_packages(project_dir: Path, *, auth: bool) -> None:
+    """Points the mobile client at the local workspace packages and adds auth storage in the same write."""
     mobile_pkg_path = project_dir / "apps" / "mobile" / "package.json"
     mobile_pkg = json.loads(mobile_pkg_path.read_text(encoding="utf-8"))
-    for alias in ("@repo/styling", "@repo/web"):
-        mobile_pkg["dependencies"][alias] = packages[alias]
+    mobile_pkg["dependencies"].update({"@repo/styling": "workspace:*", "@repo/web": "workspace:*"})
     if auth:
         mobile_pkg["dependencies"]["expo-secure-store"] = "~58.0.2"
     mobile_pkg["dependencies"] = _sorted(mobile_pkg["dependencies"])

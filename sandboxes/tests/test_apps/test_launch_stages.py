@@ -65,7 +65,9 @@ class TestLaunchStageSequence(unittest.TestCase):
             recorded = _RecordedStages(store)
             coord = _coordinator(store, _FakeSandbox("sb-order"))
 
-            _, req = coord.create_and_dispatch(CreateAppPayload(prompt="Stage order"))
+            _, req = coord.create_and_dispatch(CreateAppPayload(
+                prompt="Stage order", provider="antigravity", model="gemini-helium",
+            ))
             res = coord.execute_launch_request(req.request_id)
 
             self.assertEqual(res.request.status, "ready")
@@ -92,7 +94,9 @@ class TestLaunchStageSequence(unittest.TestCase):
                 ),
             )
 
-            _, req = coord.create_and_dispatch(CreateAppPayload(repo="acme-api"))
+            _, req = coord.create_and_dispatch(CreateAppPayload(
+                repo="acme-api", provider="antigravity", model="gemini-helium",
+            ))
             res = coord.execute_launch_request(req.request_id)
 
             self.assertEqual(res.request.status, "ready")
@@ -115,7 +119,9 @@ class TestLaunchStageSequence(unittest.TestCase):
                 sandbox_from_id_fn=MagicMock(return_value=fake_sb),
             )
 
-            app, req = coord.create_and_dispatch(CreateAppPayload(prompt="Resume stages"))
+            app, req = coord.create_and_dispatch(CreateAppPayload(
+                prompt="Resume stages", provider="antigravity", model="gemini-helium",
+            ))
             failed = coord.execute_launch_request(req.request_id)
             self.assertEqual(failed.request.status, "failed")
             self.assertEqual(

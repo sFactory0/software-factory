@@ -1,9 +1,7 @@
-"""Resume a create-app run that stopped after scaffolding: push and register without regenerating files.
+"""Resume a create-app run that stopped after scaffolding: push without regenerating files.
 
-The first run materializes the App Template, installs its packages, commits the result, then creates and pushes the
-GitHub repository. When GitHub creation or the push fails, no files need to change: `create-app --resume` verifies
-the existing committed checkout, derives the adopted Factory Features from what is installed and present, and runs
-the same GitHub and Project Store steps again. It never rewrites or commits project files.
+`create-app --resume --github` verifies the existing committed checkout and runs the GitHub push
+(and optional deploy) again. It never rewrites or commits project files.
 """
 
 from __future__ import annotations
@@ -12,13 +10,7 @@ import subprocess
 from pathlib import Path
 
 from sandbox.app_scaffolder._contracts import AppScaffoldRequest, AppScaffoldResult
-from sandbox.app_scaffolder._features import AdoptedFeature
-from sandbox.app_scaffolder._release import inspect_template_release
-from sandbox.app_scaffolder._template import DEFAULT_SANDBOX_TEMPLATE_DIR, resolve_app_template_dir
-from sandbox.app_scaffolder._verification import AppTemplateVerification, verify_app_template_project
-from sandbox.projects._registry import FeatureRegistry, load_registry
-from sandbox.projects._sync import SyncError, installed_packages
-from sandbox.projects._verify_features import present_features
+from sandbox.app_scaffolder._template import resolve_app_template_dir
 
 
 class ResumeError(ValueError):
@@ -48,29 +40,9 @@ def _committed_head(project_dir: Path) -> tuple[str, str]:
     return head.stdout.strip(), branch.stdout.strip() if branch.returncode == 0 else ""
 
 
-def adopted_features(project_dir: Path, registry: FeatureRegistry) -> list[AdoptedFeature]:
-    """The features the existing checkout proves it adopted, in registry order, at their installed versions."""
-    try:
-        packages, _ = installed_packages(project_dir, registry)
-    except SyncError as exc:
-        raise ResumeError(str(exc)) from None
-    versions = {package.feature_id: package.version for package in packages}
-    versions.update(present_features(registry, project_dir))
-    if "web" not in versions:
-        raise ResumeError(
-            "No installed @repo/web package was found. Resume expects a scaffold created by create-app; "
-            "run it again without --resume to create one."
-        )
-    return [
-        AdoptedFeature(feature_id, versions[feature_id])
-        for feature_id in registry.features
-        if feature_id in versions
-    ]
-
-
 def resume_scaffold(
     req: AppScaffoldRequest, *, repo_root: Path | None = None
-) -> tuple[AppScaffoldResult, AppTemplateVerification | None]:
+) -> AppScaffoldResult:
     """Verify an existing committed scaffold and describe it as if `scaffold_app` had just returned it."""
     del repo_root  # kept for callers that pass it to other scaffolder seams
     project_dir = req.project_dir.resolve()
@@ -81,42 +53,22 @@ def resume_scaffold(
         )
     commit, branch = _committed_head(project_dir)
     template_dir = resolve_app_template_dir(req.template_dir)
-    staged = template_dir.resolve() == DEFAULT_SANDBOX_TEMPLATE_DIR.resolve()
-    release, release_error = inspect_template_release(template_dir, allow_staged_attestation=staged)
-    registry = load_registry(template_dir)
-    features = adopted_features(project_dir, registry)
-
-    verification = None
-    if release is not None:
-        verification = verify_app_template_project(
-            project_dir,
-            dependencies_installed=(project_dir / "node_modules").is_dir(),
-            committed=True,
-            expected_commit=commit,
-            registry=registry,
-            require_registry_versions=False,
-        )
-
-    adopted = {feature.feature_id for feature in features}
-    result = AppScaffoldResult(
+    web = project_dir / "apps" / "web"
+    return AppScaffoldResult(
         project_name=project_dir.name,
         project_dir=project_dir,
-        mobile_app="mobile" in adopted,
-        db="database" in adopted,
-        auth="auth" in adopted,
-        skills="agent-skills" in adopted,
+        mobile_app=(project_dir / "apps" / "mobile").is_dir(),
+        db=(web / "db").is_dir() and (web / "scripts" / "migrate.mjs").is_file(),
+        auth=(web / "lib" / "auth.ts").is_file(),
+        skills=(project_dir / ".agents" / "skills").is_dir(),
         installed_deps=(project_dir / "node_modules").is_dir(),
         git_initialized=True,
         git_committed=True,
         reused_existing_git=True,
         template_dir=template_dir,
-        template_release=release,
-        template_release_error=release_error,
         git_commit=commit,
         git_branch=branch or None,
-        features=tuple(features),
     )
-    return result, verification
 
 
-__all__ = ["ResumeError", "adopted_features", "resume_scaffold"]
+__all__ = ["ResumeError", "resume_scaffold"]

@@ -70,3 +70,39 @@ Finally, developers often work across multiple Modal accounts and workspace prof
 ## Amendment (2026-12-24): static index path does not exist
 
 `sandbox/static/index.html` (cited under Considered Options and in Architecture & Components) is not in the tree: `sandboxes/sandbox/static/` does not exist. `GET /` in `sandboxes/sandbox/web.py` serves a minimal status page, not a static file. [ADR 0096](0096-nextjs-sandbox-dashboard-and-bff.md) retired the legacy page, and the historical-path note in the [ADR index](index.md) applies to the citation. Those citations are kept as historical text. The decision text is unchanged.
+
+## Amendment (2026-12-26): client cache key
+
+Line 55 describes the client cache as keyed by profile name. That was the key before PR #956 (`5fa338f8`) added the config source to it. PR #956 made this change without amending this record, so this section records it. The decision text is unchanged.
+
+The cache is `_CLIENT_CACHE`, typed `dict[str | tuple[str, str], modal.Client]` (`sandboxes/sandbox/profiles.py:25`). `get_client_for_profile` chooses the key (`profiles.py:254-262`):
+
+- `__default__` when there is no target Modal Profile, that is, no name is requested and no active one is found.
+- The bare Modal Profile name, only when `config_path is None` and the Host Configuration store is in use (`on_factory_host()`, i.e. `FACTORY_BACKEND_LOCAL=1`).
+- Otherwise, `(resolved config file path, Modal Profile name)`, where the path is `get_config_path(config_path)`.
+
+With the default `use_cache=True`:
+
+- A target Modal Profile with token credentials is cached under its key (`profiles.py:274-275`).
+- A target Modal Profile without credentials, or an unknown name, gets an uncached `modal.Client.from_env()` client (`:278-280`).
+- Only the environment client for the `__default__` target is cached (`:281-282`).
+
+## Amendment (2026-12-27): named profiles use their own credentials; configured profiles do not degrade to the environment
+
+This amendment supersedes, in part, two accepted statements:
+
+- Line 57 (Ambient Cloud Fallback), for two cases only: a named profile request, and a list of configured profiles in which every profile fails. Neither degrades to the ambient client any more. Line 57 still applies when no profile is configured.
+- The 2026-12-26 amendment's bullets at lines 86-88 of this record, which describe an uncached environment client for a named target without credentials or with an unknown name.
+
+Line 67 is unchanged.
+
+**Named profiles (ADR 0236 decision 2).** The operator answered #827 question 2 with answer A, recorded in [issue #810](https://github.com/sFactory0/software-factory/issues/810): a named unknown or credential-less profile raises an explicit error instead of falling back to the environment client. The precondition, that no launch or billing path relies on environment-only credentials, was confirmed on 2026-12-25. Applying a recorded answer needs no new approval.
+
+**Configured profiles that all fail (#827 question 3).** Wrong data must not be shown: when profiles are configured and none can be built, no environment `default` row appears in profile listings, cost statuses or lookups. Each failed profile is named by its own error.
+
+**Unchanged.** An unnamed default target keeps its environment client, cached under `__default__`. With no configured profile, the environment client is the one target and is still listed as `default` by the listing, cost, lookup and snapshot-discovery paths. The label `default` requested with no configured profile resolves to that same environment client, as the default-profile label of line 57 does; T3 Connect stores that label on such a host. Line 57 and line 67 keep their text for that case.
+
+- `get_client_for_profile` with a profile name other than `all` raises `ProfileConfigError` (`profile '<name>' is not configured` or `has no token credentials`) when the name is unknown or has no credentials. The one exception is the label `default` while no profile is configured, which resolves to the environment client, as the unchanged paragraph above states. Otherwise it never calls `modal.Client.from_env()` and caches nothing. Both launch routes reach this error: the `profile=` route answers 400 from `_resolve_client`, and the CLI route answers 500 from the launcher.
+- Snapshot capture and billing for a named profile raise or report the same error. Neither captures or reads through the environment client.
+- Consequence of the `default` label, not migrated here: a T3 Connect link stored as `default` while no profile existed (`t3_connect/_integration.py`, where the link profile is the given profile, else the active one, else `default`) becomes unreachable once a profile is configured. `SandboxAdapter._lookup` (`t3_connect/_sandbox.py`, around lines 104-106) then raises `SandboxAccessError` for every operation on that link. The worker's poll (`t3_connect/_worker.py`, around lines 182-184) skips the link silently on every pass. Its cleanup (around lines 231-237) records a failure and retries; it does not clear the link. Migrating stored `default` links is out of scope for this change and is a follow-up.
+- `get_all_clients` lists `default` only when no profile is configured. Its environment client is then the one target, as before.

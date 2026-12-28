@@ -1,11 +1,11 @@
-"""Explicit Vercel submissions for the two Factory dashboards.
+"""Explicit Vercel submissions for the Factory Dashboard.
 
 Pages and bounded API handlers move to Vercel, while the stateful Factory Backend
 stays on the host. Submission and readiness are separate: a deploy call creates the
-two pinned deployments and returns; only an operator Refresh checks the provider and
-the live production domains. No push, timer, or page read creates a deployment.
+pinned deployment and returns; only an operator Refresh checks the provider and
+the live production domain. No push, timer, or page read creates a deployment.
 
-The dashboards are not connected to GitHub (ADR 0203). A release exports the pinned
+The dashboard is not connected to GitHub (ADR 0203). A release exports the pinned
 commit from the source archive its caller uploaded (issue #782), or from a local checkout,
 and hands that clean tree to the Vercel CLI, so no credential or working-tree file is
 uploaded and no Git link is required.
@@ -25,7 +25,8 @@ from sandbox.provider_snapshots import ProviderSnapshotStore
 from sandbox.vercel._client import VercelApi, VercelApiError
 from sandbox.vercel._service import VercelError
 from sandbox.vercel._markers import (
-    ALL_DASHBOARD_KINDS, INPUT_FINGERPRINTS_KEY, saved_input_fingerprints, validated_input_fingerprints,
+    ALL_DASHBOARD_KINDS, INPUT_FINGERPRINTS_KEY, saved_input_fingerprints,
+    validated_input_fingerprints,
 )
 from sandbox.vercel._source import VercelCliSource
 from sandbox.vercel._source_store import SourceArchiveStore, release_exporter
@@ -35,17 +36,9 @@ DATASET = "vercel-dashboards"
 SCOPE = "live"
 _FAILED_STATES = frozenset({"ERROR", "CANCELED", "CANCELLED"})
 
-_PROJECT_ENV = {
-    "dashboard": "FACTORY_DASHBOARD_VERCEL_PROJECT_ID",
-    "deployer": "FACTORY_DEPLOYER_VERCEL_PROJECT_ID",
-}
-# The Deployment Dashboard's input marker, written to its production scope and reported by its /api/health (ADR 0215).
-DEPLOYER_MARKER_ENV = "FACTORY_DEPLOYER_VERCEL_FINGERPRINT"
+_PROJECT_ENV = {"dashboard": "FACTORY_DASHBOARD_VERCEL_PROJECT_ID"}
 # The live production origin, the health path, and the JSON field naming the built commit.
-_PRODUCTION = {
-    "dashboard": ("", "/api/health", "dashboard_commit"),
-    "deployer": ("deploy.", "/api/status", "deployer_commit"),
-}
+_PRODUCTION = {"dashboard": ("", "/api/health", "dashboard_commit")}
 
 
 def project_ids(env: dict[str, str] | None = None) -> dict[str, str]:
@@ -71,7 +64,7 @@ def production_endpoints(env: Mapping[str, str]) -> dict[str, tuple[str, str, st
     base = str(env.get("APPS_BASE_DOMAIN") or "").strip().strip(".")
     if not base:
         raise VercelError(
-            "Set APPS_BASE_DOMAIN so a refresh can verify the live dashboard domains.",
+            "Set APPS_BASE_DOMAIN so a refresh can verify the live dashboard domain.",
             status=503,
         )
     return {
@@ -81,7 +74,7 @@ def production_endpoints(env: Mapping[str, str]) -> dict[str, tuple[str, str, st
 
 
 class VercelDashboardsService:
-    """One saved release record for both dashboards; reads never call Vercel."""
+    """One saved release record for the Factory Dashboard; reads never call Vercel."""
 
     def __init__(
         self,
@@ -124,10 +117,7 @@ class VercelDashboardsService:
         }
 
     def deploy(self, commit: str, kinds: Iterable[str] | None = None, *,
-               recover: bool = False, input_fingerprints: Mapping[str, str] | None = None,
-               clear_absent: bool = False) -> dict[str, Any]:
-        # clear_absent is the Core Factory Stack's own recovery (no operator recover flag): an uncertain attempt is
-        # cleared only when Vercel's deployment list shows no deployment at that attempt's commit.
+               recover: bool = False, input_fingerprints: Mapping[str, str] | None = None) -> dict[str, Any]:
         clean = _valid_commit(commit)
         selected = _selected_kinds(kinds)
         provided_markers = validated_input_fingerprints(input_fingerprints)
@@ -176,18 +166,18 @@ class VercelDashboardsService:
             if isinstance(attempt, dict):
                 attempt_commit = str(attempt.get("commit") or clean)
                 found = None
-                if attempt_commit == clean or clear_absent:
+                if attempt_commit == clean:
                     try:
                         found = _matching_deployment(api.deployments(ids[kind]), attempt_commit)
                     except VercelApiError as exc:
                         raise VercelError(str(exc), status=exc.status or 502) from None
-                if found is not None and attempt_commit == clean:
+                if found is not None:
                     deployments[kind] = _deployment_from_row(found)
                     deployment_commits[kind] = clean
                     attempts.pop(kind, None)
                     resolved = True
                     continue
-                if not (recover or (clear_absent and found is None)):
+                if not recover:
                     raise VercelError(
                         f"The Vercel dashboard submission for {kind} at "
                         f"{attempt_commit[:7] or 'an earlier commit'} has an uncertain outcome. "
@@ -215,7 +205,7 @@ class VercelDashboardsService:
             self.snapshots.save_success(DATASET, SCOPE, payload, _now())
             return self.status()
         # A release (`vercel deploy --prod`) targets production only. Every role is declared before the first
-        # deployment, so a refused write for one project leaves no dashboard deployment behind (issue #765).
+        # deployment, so a refused write for a project leaves no dashboard deployment behind (issue #765).
         for kind in to_upload:
             try:
                 api.set_instance_role(ids[kind], "production")
@@ -228,10 +218,6 @@ class VercelDashboardsService:
             for kind in to_upload:
                 # The project keeps the marker, so a later build without --build-env still names its commit.
                 api.set_project_env(ids[kind], "NEXT_PUBLIC_DASHBOARD_COMMIT", clean)
-                if kind == "deployer":
-                    # Written before the attempt is recorded, so a refused write leaves no submission. An unmarked
-                    # release writes an empty value, so a previous release's marker never reports.
-                    api.set_project_env(ids[kind], DEPLOYER_MARKER_ENV, provided_markers.get(kind, ""))
                 attempts[kind] = {
                     "commit": clean, "project_id": ids[kind], "state": "submitting", "started_at": _now(),
                 }
@@ -277,6 +263,7 @@ class VercelDashboardsService:
             raise VercelError("Vercel is not connected. Sign in under Settings → Connections first.", status=401)
         ids = _configured_projects(self.env)
         api = self.api_factory(self.token(), team_id=connection.get("team_id"))
+        previous = self.status().get("data")
         deployments: dict[str, Any] = {}
         try:
             for kind, project_id in ids.items():
@@ -290,7 +277,6 @@ class VercelDashboardsService:
                 deployments[kind] = _deployment_from_row(found)
         except VercelApiError as exc:
             raise VercelError(str(exc), status=exc.status or 502) from None
-        previous = self.status().get("data")
         attempts = _attempts(previous if isinstance(previous, dict) else {})
         for kind in deployments:
             attempt = attempts.get(kind)
@@ -325,7 +311,7 @@ class VercelDashboardsService:
                        if isinstance(value, dict)}
         targets = [kind for kind in deployments if selected is None or kind in selected]
         if any(not ids.get(kind) for kind in targets):
-            raise VercelError("Dashboard Vercel project IDs are not configured.", status=503)
+            raise VercelError("The Factory Dashboard Vercel project ID is not configured.", status=503)
         endpoints = production_endpoints(self.env)
         api = self.api_factory(self.token(), team_id=connection.get("team_id"))
         expected_commits = payload.get("deployment_commits") if isinstance(payload.get("deployment_commits"), dict) else {}
@@ -421,10 +407,7 @@ def _configured_projects(env: Mapping[str, str]) -> dict[str, str]:
     ids = project_ids(dict(env))
     missing = [name for name, value in ids.items() if not value]
     if missing:
-        raise VercelError(
-            "Set FACTORY_DASHBOARD_VERCEL_PROJECT_ID and FACTORY_DEPLOYER_VERCEL_PROJECT_ID first.",
-            status=503,
-        )
+        raise VercelError("Set FACTORY_DASHBOARD_VERCEL_PROJECT_ID first.", status=503)
     return ids
 
 

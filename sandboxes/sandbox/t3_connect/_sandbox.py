@@ -9,6 +9,8 @@ import modal
 
 from sandbox.profiles import get_active_profile_name, get_client_for_profile, load_profiles_config
 
+from ._profiles import resolve_link_profile
+
 
 class SandboxAccessError(RuntimeError):
     """A sanitized sandbox error that never includes issued credentials."""
@@ -101,6 +103,7 @@ class SandboxAdapter:
         if profile == "all":
             raise SandboxAccessError("Choose the sandbox's owning Modal Profile.")
         profiles = load_profiles_config()
+        profile = resolve_link_profile(profile, configured=profiles)
         if profile and profile not in profiles and not (profile == "default" and not profiles):
             raise SandboxAccessError("Unknown Modal Profile for this sandbox.")
         target = profile or get_active_profile_name()

@@ -1,8 +1,9 @@
-"""Staging Credentials file (``staging.env``) in a repository's Project Store folder.
+"""Staging Credentials file (``staging.env``) in a repository's environment records folder.
 
-ADR 0136 and ADR 0182: a Factory Project's Resource Plane credentials live in ``env/<repo>/staging.env`` in the Project Store, encrypted with SOPS.
-Only ``deploy-app`` and an explicit operator pull read it. Sandbox bundles, environment-map delivery and clone
-helpers never do (``sandbox.env_store`` refuses the name), and only ``projects provision`` writes it.
+ADR 0136 and ADR 0182: a repository's Resource Plane credentials live in ``env/<repo>/staging.env`` among the
+repository environment records, encrypted with SOPS. Only ``deploy-app`` and an explicit operator pull read it.
+Sandbox bundles, environment-map delivery and clone helpers never do (``sandbox.env_store`` refuses the name),
+and only an explicit operator write or the host staging-key migration writes it.
 
 Nothing here puts a value into an exception message or a log line.
 """
@@ -118,7 +119,7 @@ def staging_env_path(repo: str) -> str:
 
 
 def _checked_repo(repo: str) -> str:
-    from sandbox.projects._manifest import validate_repo_name
+    from sandbox.environment_records._validation import validate_repo_name
 
     return validate_repo_name(repo)
 
@@ -263,8 +264,8 @@ def write_staging_env(
 
 
 def _open_env_store() -> Any:
-    """The Project Store that now holds ``env/<repo>/`` (ADR 0182)."""
-    from sandbox.projects._remote_store import open_project_record_store
+    """The repository environment record store holding ``env/<repo>/`` (ADR 0182)."""
+    from sandbox.environment_records._remote_store import open_project_record_store
 
     return open_project_record_store()
 

@@ -102,8 +102,8 @@ def test_launcher_defaults_read_the_store_on_the_host_and_the_environment_off_it
     host.save("ssh_public_key", OTHER_ED25519)
     assert launcher.load_pubkey_fn() == OTHER_ED25519
     assert launcher.resolve_git_identity_fn() == {
-        "GIT_AUTHOR_NAME": "Ada", "GIT_COMMITTER_NAME": "Ada", "DEFAULT_GIT_NAME": "Ada",
-        "GIT_AUTHOR_EMAIL": "ada@example.com", "GIT_COMMITTER_EMAIL": "ada@example.com", "DEFAULT_GIT_EMAIL": "ada@example.com",
+        "DEFAULT_GIT_NAME": "Ada",
+        "DEFAULT_GIT_EMAIL": "ada@example.com",
     }
     assert host_config.timezone(fallback_env) == "Europe/Berlin"
     assert host_config.tunnel_domain(fallback_env) == "store.example.com"

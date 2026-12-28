@@ -54,6 +54,7 @@ def render_image_tools() -> str:
         ("T3 Code", versions.t3_version, "GitHub release"),
         ("Codex CLI", versions.codex_version, "npm"),
         ("Claude Code", versions.claude_code_version, "npm"),
+        ("OpenCode", versions.opencode_version, "npm"),
         ("Antigravity", versions.antigravity_version, "Google release"),
     )
     lines = ["| Tool | Version | Provided by |", "| :--- | :--- | :--- |"]

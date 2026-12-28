@@ -13,6 +13,8 @@ import {
 	SEAWEEDFS_CONTAINER_PORT_KEY,
 	SEAWEEDFS_S3_PORT,
 	SYSTEM_DATABASE_NAME,
+	parsePortOverride,
+	resolveSeaweedFSPort as resolveSeaweedFSPortFromEnv,
 } from "../lib/runtime-constants";
 import {
 	type CreateContainerOptions,
@@ -82,9 +84,27 @@ export function isPortAvailable(port: number): Promise<boolean> {
 	});
 }
 
+export function findFreeLoopbackPort(): Promise<number> {
+	return new Promise((resolve, reject) => {
+		const server = net.createServer();
+		server.once("error", reject);
+		server.once("listening", () => {
+			const address = server.address();
+			const port = typeof address === "object" && address ? address.port : 0;
+			server.close((err) => {
+				if (err) reject(err);
+				else if (!port) reject(new Error("Could not allocate a free loopback port"));
+				else resolve(port);
+			});
+		});
+		server.listen(0, "127.0.0.1");
+	});
+}
+
 export async function resolvePostgresPort(): Promise<number> {
-	if (process.env.POSTGRES_PORT) {
-		return Number.parseInt(process.env.POSTGRES_PORT, 10);
+	const configuredPort = parsePortOverride(process.env.POSTGRES_PORT);
+	if (configuredPort) {
+		return configuredPort;
 	}
 	const inspect = await inspectContainer(POSTGRES_CONTAINER_NAME);
 	if (inspect) {
@@ -96,11 +116,64 @@ export async function resolvePostgresPort(): Promise<number> {
 		}
 	}
 
-	const free5432 = await isPortAvailable(DEFAULT_POSTGRES_PORT);
-	if (free5432) {
+	if (await isPortAvailable(DEFAULT_POSTGRES_PORT)) {
 		return DEFAULT_POSTGRES_PORT;
 	}
-	return FALLBACK_POSTGRES_PORT;
+	if (await isPortAvailable(FALLBACK_POSTGRES_PORT)) {
+		return FALLBACK_POSTGRES_PORT;
+	}
+	return findFreeLoopbackPort();
+}
+
+export async function resolveSeaweedFSPort(): Promise<number> {
+	const configuredPort = parsePortOverride(process.env.SEAWEEDFS_S3_PORT);
+	if (configuredPort) {
+		return configuredPort;
+	}
+	const inspect = await inspectContainer(SEAWEEDFS_CONTAINER_NAME);
+	if (inspect) {
+		const portBinding =
+			inspect.HostConfig?.PortBindings?.[SEAWEEDFS_CONTAINER_PORT_KEY]?.[0]?.HostPort ||
+			inspect.NetworkSettings?.Ports?.[SEAWEEDFS_CONTAINER_PORT_KEY]?.[0]?.HostPort;
+		if (portBinding) {
+			return Number.parseInt(portBinding, 10);
+		}
+	}
+	return SEAWEEDFS_S3_PORT;
+}
+
+function isPortConflictError(error: unknown): boolean {
+	const message = error instanceof Error ? error.message : String(error);
+	return /port is already allocated|address already in use|failed to bind host port/i.test(message);
+}
+
+async function createAndStartContainerWithPortRetry(options: {
+	name: string;
+	imageRepo: string;
+	imageTag: string;
+	initialPort: number;
+	explicitPort: boolean;
+	createOptions: (hostPort: number) => CreateContainerOptions;
+}): Promise<number> {
+	let hostPort = options.initialPort;
+	for (let attempt = 0; ; attempt += 1) {
+		const containerOptions = options.createOptions(hostPort);
+		await createContainerWithPullRetry(
+			containerOptions,
+			options.imageRepo,
+			options.imageTag,
+		);
+		try {
+			await startContainer(options.name);
+			return hostPort;
+		} catch (err) {
+			await removeContainer(options.name, true).catch(() => {});
+			if (options.explicitPort || attempt >= 2 || !isPortConflictError(err)) {
+				throw err;
+			}
+			hostPort = await findFreeLoopbackPort();
+		}
+	}
 }
 
 /**
@@ -249,7 +322,7 @@ export async function bootstrapContainers(): Promise<{
 	}
 
 	// 1. PostgreSQL container
-	const pgPort = await resolvePostgresPort();
+	let pgPort = await resolvePostgresPort();
 	let pgInspect = await inspectContainer(POSTGRES_CONTAINER_NAME);
 	if (!pgInspect && LEGACY_CONTAINERS_ENABLED) {
 		const legacyPg = await inspectContainer(LEGACY_POSTGRES_CONTAINER_NAME);
@@ -300,8 +373,13 @@ export async function bootstrapContainers(): Promise<{
 	}
 
 	if (!pgInspect) {
-		await createContainerWithPullRetry(
-			{
+		pgPort = await createAndStartContainerWithPortRetry({
+			name: POSTGRES_CONTAINER_NAME,
+			imageRepo: "postgres",
+			imageTag: "16-alpine",
+			initialPort: pgPort,
+			explicitPort: parsePortOverride(process.env.POSTGRES_PORT) !== null,
+			createOptions: (hostPort) => ({
 				name: POSTGRES_CONTAINER_NAME,
 				Image: "postgres:16-alpine",
 				Cmd: [
@@ -317,7 +395,7 @@ export async function bootstrapContainers(): Promise<{
 				ExposedPorts: { [POSTGRES_CONTAINER_PORT_KEY]: {} },
 				HostConfig: {
 					PortBindings: {
-						[POSTGRES_CONTAINER_PORT_KEY]: [{ HostIp: hostBindIp, HostPort: String(pgPort) }],
+						[POSTGRES_CONTAINER_PORT_KEY]: [{ HostIp: hostBindIp, HostPort: String(hostPort) }],
 					},
 					Binds: [
 						`${path.resolve(hostDataDir, "postgres")}:/var/lib/postgresql/data`,
@@ -326,11 +404,8 @@ export async function bootstrapContainers(): Promise<{
 					],
 					RestartPolicy: { Name: "unless-stopped" },
 				},
-			},
-			"postgres",
-			"16-alpine",
-		);
-		await startContainer(POSTGRES_CONTAINER_NAME);
+			}),
+		});
 	} else if (!pgInspect.State.Running) {
 		await startContainer(POSTGRES_CONTAINER_NAME);
 	}
@@ -366,9 +441,15 @@ export async function bootstrapContainers(): Promise<{
 		}
 	}
 
+	let swPort = await resolveSeaweedFSPort();
 	if (!swInspect) {
-		await createContainerWithPullRetry(
-			{
+		swPort = await createAndStartContainerWithPortRetry({
+			name: SEAWEEDFS_CONTAINER_NAME,
+			imageRepo: "chrislusf/seaweedfs",
+			imageTag: "latest",
+			initialPort: swPort,
+			explicitPort: parsePortOverride(process.env.SEAWEEDFS_S3_PORT) !== null,
+			createOptions: (hostPort) => ({
 				name: SEAWEEDFS_CONTAINER_NAME,
 				Image: "chrislusf/seaweedfs:latest",
 				Cmd: [
@@ -383,16 +464,13 @@ export async function bootstrapContainers(): Promise<{
 				},
 				HostConfig: {
 					PortBindings: {
-						[SEAWEEDFS_CONTAINER_PORT_KEY]: [{ HostIp: hostBindIp, HostPort: String(SEAWEEDFS_S3_PORT) }],
+						[SEAWEEDFS_CONTAINER_PORT_KEY]: [{ HostIp: hostBindIp, HostPort: String(hostPort) }],
 					},
 					Binds: [`${path.resolve(hostDataDir, "seaweedfs")}:/data`],
 					RestartPolicy: { Name: "unless-stopped" },
 				},
-			},
-			"chrislusf/seaweedfs",
-			"latest",
-		);
-		await startContainer(SEAWEEDFS_CONTAINER_NAME);
+			}),
+		});
 	} else if (!swInspect.State.Running) {
 		await startContainer(SEAWEEDFS_CONTAINER_NAME);
 	}
@@ -400,13 +478,14 @@ export async function bootstrapContainers(): Promise<{
 	const postgresHost = process.env.POSTGRES_HOST || "localhost";
 	const pgInternalPort = postgresHost === "postgres" ? POSTGRES_INTERNAL_PORT : pgPort;
 	process.env.POSTGRES_PORT = String(pgPort);
+	process.env.SEAWEEDFS_S3_PORT = String(swPort);
 	if (!process.env.DATABASE_URL) {
 		process.env.DATABASE_URL = `postgresql://${masterDb.username}:${masterDb.password}@${postgresHost}:${pgInternalPort}/${SYSTEM_DATABASE_NAME}`;
 	}
 
 	return {
 		postgresPort: pgPort,
-		seaweedfsS3Port: SEAWEEDFS_S3_PORT,
+		seaweedfsS3Port: swPort,
 	};
 }
 
@@ -533,7 +612,7 @@ export async function runMigrations(connectionString?: string): Promise<void> {
 }
 
 export async function checkSeaweedFSReady(
-	port = SEAWEEDFS_S3_PORT,
+	port = resolveSeaweedFSPortFromEnv(process.env),
 	timeoutMs = 1500,
 ): Promise<boolean> {
 	const seaweedfsHost = process.env.SEAWEEDFS_HOST || "localhost";
@@ -609,11 +688,12 @@ export async function getServicesHealth(): Promise<ServicesHealth> {
 
 	// Check SeaweedFS
 	const swRunning = await isContainerRunning(SEAWEEDFS_CONTAINER_NAME);
+	const swPort = await resolveSeaweedFSPort();
 	let swStatus: ServiceHealth["status"] = "stopped";
 	let swMessage: string | undefined;
 
 	if (swRunning) {
-		const ready = await checkSeaweedFSReady(SEAWEEDFS_S3_PORT);
+		const ready = await checkSeaweedFSReady(swPort);
 		if (ready) {
 			swStatus = "healthy";
 		} else {
@@ -633,7 +713,7 @@ export async function getServicesHealth(): Promise<ServicesHealth> {
 		seaweedfs: {
 			name: "SeaweedFS",
 			status: swStatus,
-			port: SEAWEEDFS_S3_PORT,
+			port: swPort,
 			containerRunning: swRunning,
 			message: swMessage,
 		},
@@ -641,7 +721,7 @@ export async function getServicesHealth(): Promise<ServicesHealth> {
 }
 
 export async function waitForSeaweedFSReady(
-	port = SEAWEEDFS_S3_PORT,
+	port = resolveSeaweedFSPortFromEnv(process.env),
 	timeoutMs = 15000,
 ): Promise<boolean> {
 	const start = Date.now();
@@ -664,10 +744,10 @@ export async function runAutoBootstrap(): Promise<{
 	postgresPort: number;
 	status: "ready";
 }> {
-	const { postgresPort } = await bootstrapContainers();
+	const { postgresPort, seaweedfsS3Port } = await bootstrapContainers();
 	await Promise.all([
 		waitForPostgresReady(postgresPort),
-		waitForSeaweedFSReady(),
+		waitForSeaweedFSReady(seaweedfsS3Port),
 	]);
 	await initSystemDatabase(postgresPort);
 	const { username, password } = getMasterDatabaseCredentials();

@@ -18,10 +18,7 @@ class TestHostGitIdentityResolution(unittest.TestCase):
     def test_resolve_from_git_author_env(self):
         with patch.dict(os.environ, {"GIT_AUTHOR_NAME": "Alice", "GIT_AUTHOR_EMAIL": "alice@example.com"}):
             ident = resolve_host_git_identity()
-            self.assertEqual(ident.get("GIT_AUTHOR_NAME"), "Alice")
-            self.assertEqual(ident.get("GIT_AUTHOR_EMAIL"), "alice@example.com")
-            self.assertEqual(ident.get("DEFAULT_GIT_NAME"), "Alice")
-            self.assertEqual(ident.get("DEFAULT_GIT_EMAIL"), "alice@example.com")
+            self.assertEqual(ident, {"DEFAULT_GIT_NAME": "Alice", "DEFAULT_GIT_EMAIL": "alice@example.com"})
 
     def test_resolve_from_default_git_env(self):
         empty_env = {
@@ -31,10 +28,7 @@ class TestHostGitIdentityResolution(unittest.TestCase):
         }
         with patch.dict(os.environ, empty_env, clear=False):
             ident = resolve_host_git_identity()
-            self.assertEqual(ident.get("GIT_AUTHOR_NAME"), "Default User")
-            self.assertEqual(ident.get("GIT_AUTHOR_EMAIL"), "default@example.com")
-            self.assertEqual(ident.get("DEFAULT_GIT_NAME"), "Default User")
-            self.assertEqual(ident.get("DEFAULT_GIT_EMAIL"), "default@example.com")
+            self.assertEqual(ident, {"DEFAULT_GIT_NAME": "Default User", "DEFAULT_GIT_EMAIL": "default@example.com"})
 
     def test_resolve_from_dotenv_file(self):
         with tempfile.TemporaryDirectory() as td:

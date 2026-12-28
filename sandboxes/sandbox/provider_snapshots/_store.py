@@ -73,6 +73,23 @@ class ProviderSnapshotStore:
             )
         return self.read(dataset, scope) or {}
 
+    def update_payload(self, dataset: str, scope: str, payload: dict) -> dict[str, Any] | None:
+        """Replace only the payload JSON of an existing row, preserving its timestamps and error."""
+        dataset = _clean(dataset, label="dataset")
+        scope = _clean(scope, label="scope")
+        with self.database.transaction() as db:
+            existing = db.execute(
+                "SELECT 1 FROM provider_snapshots WHERE dataset = ? AND scope = ?",
+                (dataset, scope),
+            ).fetchone()
+            if existing is None:
+                return None
+            db.execute(
+                "UPDATE provider_snapshots SET payload = ? WHERE dataset = ? AND scope = ?",
+                (json.dumps(payload, sort_keys=True), dataset, scope),
+            )
+        return self.read(dataset, scope)
+
     def save_failure(self, dataset: str, scope: str, error: str, attempted_at: str) -> dict[str, Any]:
         dataset = _clean(dataset, label="dataset")
         scope = _clean(scope, label="scope")

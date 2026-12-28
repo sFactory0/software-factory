@@ -8,7 +8,10 @@ across multiple Modal workspace profiles.
 from __future__ import annotations
 
 import argparse
+from contextlib import redirect_stdout
+import io
 import json
+import os
 from pathlib import Path
 import sys
 from typing import Any
@@ -18,14 +21,25 @@ _REPO_ROOT = Path(__file__).resolve().parent.parent
 if str(_REPO_ROOT) not in sys.path:
     sys.path.insert(0, str(_REPO_ROOT))
 
-from sandbox.lifecycle import (
-    get_sandboxes,
-    probe_sandbox_by_id,
-    profile_scope,
-    resolve_instance_name,
-    terminate_sandbox,
-    terminate_sandboxes,
-)
+# The Modal SDK reads its configuration when `modal` is imported, so a malformed file fails this import, before any
+# argument is parsed. The failure is held rather than raised: --check reports it as an inconclusive probe, and the other
+# subcommands re-raise it. The SDK's install-failure banner goes to stdout during that import, so stdout is held too.
+_import_stdout = io.StringIO()
+_lifecycle_import_error: Exception | None = None
+try:
+    with redirect_stdout(_import_stdout):
+        from sandbox.lifecycle import (
+            get_sandboxes,
+            probe_sandbox_by_id,
+            profile_scope,
+            resolve_instance_name,
+            terminate_sandbox,
+            terminate_sandboxes,
+        )
+except Exception as exc:
+    _lifecycle_import_error = exc
+else:
+    sys.stdout.write(_import_stdout.getvalue())
 
 __all__ = [
     "get_sandboxes",
@@ -101,6 +115,28 @@ def _refuse_unresolved(
     return 1
 
 
+def _modal_config_path() -> Path:
+    """The Modal configuration file that sandbox/profiles.py reads: MODAL_CONFIG_PATH, else ~/.modal.toml. Derived here
+    because importing that module imports modal."""
+    return Path(os.environ.get("MODAL_CONFIG_PATH") or Path.home() / ".modal.toml").expanduser().resolve()
+
+
+def _lifecycle_import_failure(sandbox_id: str, exc: Exception) -> dict[str, Any]:
+    """The probe-shaped result for --check when importing the Modal lifecycle module failed. It is inconclusive, never
+    absence. Only the error's type is named, because the SDK's message embeds the configuration parser's text."""
+    error = (
+        f"profiles could not be loaded: modal config {_modal_config_path()} could not be read or parsed "
+        f"({type(exc).__name__})"
+    )
+    return {
+        "id": sandbox_id,
+        "status": "inconclusive",
+        "owner_profile": None,
+        "creator": None,
+        "profiles": [{"profile": None, "outcome": "inconclusive", "error": error}],
+    }
+
+
 def main() -> int:
     parser = argparse.ArgumentParser(
         description="List, inspect, and terminate Modal sandboxes by ID or instance name across profiles."
@@ -148,9 +184,17 @@ def main() -> int:
     if args.check:
         if args.terminate or args.keep:
             parser.error("--check is read-only and cannot be combined with --terminate or --keep")
+        if _lifecycle_import_error is not None:
+            print(json.dumps(_lifecycle_import_failure(args.check, _lifecycle_import_error), indent=2))
+            return 2
         result = probe_sandbox_by_id(args.check)
         print(json.dumps(result, indent=2))
         return 2 if result["status"] == "inconclusive" else 0
+
+    if _lifecycle_import_error is not None:
+        # Every other subcommand needs the Modal SDK: replay the held stdout, then re-raise the same error.
+        sys.stdout.write(_import_stdout.getvalue())
+        raise _lifecycle_import_error
 
     lookup_failures: list[dict[str, str]] = []
     sandboxes = get_sandboxes(

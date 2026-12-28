@@ -7,7 +7,6 @@ from fastapi.testclient import TestClient
 
 from host_config_support import Rejected
 from sandbox.apps._store import set_default_store
-from sandbox.credentials_transfer import EXCLUDED_SECRET_KEYS, carried_keys
 from sandbox.factory_db import FactoryDatabase
 from sandbox.host_config import REGISTRY, _validators as validators
 from sandbox.sandbox_credentials import _launch
@@ -89,11 +88,6 @@ def test_the_password_is_a_write_only_secret_with_no_hint_and_no_export_or_launc
     assert view["configured"] is True
     assert "hint" not in view and "value" not in view
     assert all(not name.startswith("FACTORY_TEST_USER") for name in config.launch_env())
-
-
-def test_the_password_is_left_out_of_credentials_transfer_with_a_reason(config):
-    assert EXCLUDED_SECRET_KEYS["factory_test_user_password"].strip()
-    assert "factory_test_user_password" not in {key.name for key in carried_keys(config)}
 
 
 def test_the_enabled_switch_accepts_only_true_or_false_in_one_spelling():

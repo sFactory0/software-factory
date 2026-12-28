@@ -1,12 +1,7 @@
 import {
-  VercelCommitsSchema,
   VercelConnectionSchema,
-  VercelHostingSchema,
-  VercelProjectsSchema,
   VercelUsageSchema,
-  type VercelCommits,
   type VercelConnection,
-  type VercelHosting,
   type VercelUsage,
 } from "@dashboard/types";
 import { extractApiError } from "@/lib/format";
@@ -21,9 +16,7 @@ function json(method: string, body: object = {}): RequestInit {
   return { method, headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) };
 }
 
-const projectBase = (repo: string) => `/api/projects/${encodeURIComponent(repo)}/vercel`;
-
-/** Vercel Hosting API: the connection, the pickable Vercel projects, and one Factory Project's link. */
+/** Vercel connection API: one host-wide sign-in and usage for the Factory Dashboard and Factory Docs releases. */
 export const vercelApi = {
   connection: (signal?: AbortSignal): Promise<VercelConnection> =>
     request("/api/vercel/connection", VercelConnectionSchema, { signal }),
@@ -42,20 +35,4 @@ export const vercelApi = {
     request("/api/vercel/usage", VercelUsageSchema, { signal }),
   refreshUsage: (): Promise<VercelUsage> =>
     request("/api/vercel/usage/refresh", VercelUsageSchema, { method: "POST" }),
-  projects: () => request("/api/vercel/projects", VercelProjectsSchema),
-  hosting: (repo: string, signal?: AbortSignal): Promise<VercelHosting> =>
-    request(projectBase(repo), VercelHostingSchema, { signal }),
-  link: (repo: string, projectId: string): Promise<VercelHosting> =>
-    request(projectBase(repo), VercelHostingSchema, json("PUT", { project_id: projectId })),
-  unlink: (repo: string): Promise<VercelHosting> =>
-    request(projectBase(repo), VercelHostingSchema, { method: "DELETE" }),
-  prepare: (repo: string): Promise<VercelHosting> =>
-    request(`${projectBase(repo)}/prepare`, VercelHostingSchema, { method: "POST" }),
-  commits: (repo: string): Promise<VercelCommits> => request(`${projectBase(repo)}/commits`, VercelCommitsSchema),
-  deploy: (repo: string, commit?: string): Promise<VercelHosting> =>
-    request(`${projectBase(repo)}/deploy`, VercelHostingSchema, json("POST", commit ? { commit } : {})),
-  refresh: (repo: string): Promise<VercelHosting> =>
-    request(`${projectBase(repo)}/refresh`, VercelHostingSchema, { method: "POST" }),
-  cancel: (repo: string): Promise<VercelHosting> =>
-    request(`${projectBase(repo)}/cancel`, VercelHostingSchema, { method: "POST" }),
 };

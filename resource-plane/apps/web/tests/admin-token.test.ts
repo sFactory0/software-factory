@@ -15,7 +15,7 @@ test('Admin Token Management Seam', async (t) => {
   const originalEnvNeonAdmin = process.env.NEON_ADMIN_TOKEN
 
   t.before(async () => {
-    await ensureSystemReady().catch(() => {})
+    await ensureSystemReady()
   })
 
   t.beforeEach(async () => {

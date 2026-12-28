@@ -11,7 +11,6 @@ from sandbox.config import resolve_factory_root
 
 DOCKERFILES = (
     Path("app-template/packages/web/payload/Dockerfile"),
-    Path("app-template/integration/fixtures/consumer/Dockerfile"),
 )
 
 

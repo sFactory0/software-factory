@@ -10,7 +10,6 @@ from typing import Callable
 
 from sandbox._dashboard_env import (
     DASHBOARD_TARGET,
-    DEFAULT_INTERNAL_CONTROL_PLANE_URL,
     DEFAULT_LEGACY_STAGING_APP_SLUG,
     DEFAULT_LEGACY_STAGING_COMPOSE_PROJECT,
     DEFAULT_LEGACY_STAGING_CONTAINER,
@@ -27,6 +26,7 @@ from sandbox._dashboard_env import (
 )
 from sandbox.app_deploy._caddy import remove_app_caddy_route
 from sandbox.app_deploy._config import serialize_dotenv
+from sandbox.backend_addresses import factory_backend_origin
 from sandbox.deployments._ghcr import ghcr_registry_env
 from sandbox.caddy_deploy import caddy_preflight
 from sandbox.caddy_wildcard import (
@@ -36,6 +36,7 @@ from sandbox.caddy_wildcard import (
     resolve_dashboard_upstream,
 )
 from sandbox.config import parse_env_file, resolve_factory_root, resolve_web_ui_credentials
+from sandbox.host_cleanup import cleanup_legacy_deployment_stack
 from sandbox.infra_deploy import (
     VpsSshConfig,
     build_ssh_cmd,
@@ -192,7 +193,7 @@ def deploy_vps_nextjs_stack(
         )
         if not caddy_backend_upstream:
             raise ValueError(lookup_err or "Could not resolve Factory Backend upstream.")
-        bff_origin = (control_plane_url or "").strip().rstrip("/") or DEFAULT_INTERNAL_CONTROL_PLANE_URL
+        bff_origin = (control_plane_url or "").strip().rstrip("/") or factory_backend_origin(env_map)
         creds = resolve_deploy_credentials(root, env_map, staging=target == STAGING_TARGET)
         resolved_cf = resolve_cloudflare_dns_token(None, dotenv=env_map)
         commit_label, full_commit, image_vars = resolve_stack_images(
@@ -216,6 +217,17 @@ def deploy_vps_nextjs_stack(
     if not docker_ok:
         _emit(f"❌ {docker_msg}", err=True)
         return 1
+    if target == DASHBOARD_TARGET:
+        # Host-wide legacy cleanup rewrites shared ingress and deletes /opt/deployment-backend. Staging work may
+        # coexist with a Live reservation, so only the live stack path owns this cleanup (ADR 0247).
+        try:
+            cleanup_legacy_deployment_stack(
+                target_cfg, factory_root=root, dotenv=env_map,
+                log_cb=lambda message: _emit(f"   ✓ {message}"),
+            )
+        except RuntimeError as exc:
+            _emit(f"❌ {exc}", err=True)
+            return 1
 
     source_dir = find_source_fn(root)
     if not sync_fn(target_cfg, source_dir):

@@ -123,7 +123,7 @@ def read_env_record(repository: str, name: str) -> dict[str, Any] | None:
 
 
 def retire_env_records(paths: list[str], *, store_read, store_delete) -> dict[str, Any]:
-    """Deletes the Project Store's env rows only when the Secrets Store holds a record for each one (ADR 0241).
+    """Deletes the repository environment record store's env rows only when the Secrets Store holds a record for each one (ADR 0241).
 
     A row with no Secrets Store record is named and nothing is deleted, so a partial migration cannot lose data.
     """

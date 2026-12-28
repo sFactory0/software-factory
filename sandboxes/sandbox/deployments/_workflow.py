@@ -8,6 +8,33 @@ from typing import Callable, Mapping
 import httpx
 
 
+class WorkflowError(RuntimeError):
+    """The image workflow could not be dispatched, read, or completed; the message names the workflow and cause."""
+
+
+class WorkflowDispatchError(WorkflowError):
+    """GitHub refused the workflow dispatch, or the dispatch request could not be sent."""
+
+
+class WorkflowPollingError(WorkflowError):
+    """GitHub could not answer a run status query: a transport error or an HTTP error status."""
+
+
+class WorkflowRunFailedError(WorkflowError):
+    """The matched workflow run completed with a conclusion other than success."""
+
+
+class WorkflowTimeoutError(TimeoutError):
+    """The bounded wait ended before the matched workflow run completed."""
+
+
+def _transport_detail(exc: httpx.HTTPError) -> str:
+    """Names the status or exception class only; request headers, which carry the token, are never shown."""
+    if isinstance(exc, httpx.HTTPStatusError):
+        return f"HTTP {exc.response.status_code}"
+    return type(exc).__name__
+
+
 def parse_gh_timestamp(raw: str | None) -> datetime | None:
     if not raw:
         return None
@@ -43,14 +70,19 @@ def dispatch_workflow(
     base_api = f"https://api.github.com/repos/{owner}/{repo}/actions/workflows/{workflow_file}"
 
     log(f"==> Triggering GitHub Actions build ({workflow_file}) for {label}...")
-    dispatch_resp = client.post(
-        f"{base_api}/dispatches",
-        headers=github_headers(gh_token),
-        json={"ref": ref, "inputs": dict(inputs)},
-        timeout=30,
-    )
+    try:
+        dispatch_resp = client.post(
+            f"{base_api}/dispatches",
+            headers=github_headers(gh_token),
+            json={"ref": ref, "inputs": dict(inputs)},
+            timeout=30,
+        )
+    except httpx.HTTPError as exc:
+        raise WorkflowDispatchError(
+            f"GitHub Actions workflow '{workflow_file}' could not be dispatched ({_transport_detail(exc)})."
+        ) from exc
     if dispatch_resp.status_code not in (201, 204):
-        raise RuntimeError(
+        raise WorkflowDispatchError(
             f"Failed dispatching GitHub Actions workflow '{workflow_file}' "
             f"(HTTP {dispatch_resp.status_code}): {dispatch_resp.text.strip()}"
         )
@@ -68,27 +100,47 @@ def find_workflow_run_once(
     run_id: int | None = None,
     prefer_run_id: int | None = None,
 ) -> dict | None:
-    """Queries GitHub once for the run, matching the first dispatched at or after ``dispatched_at``."""
+    """Queries GitHub once for the run, matching the first dispatched at or after ``dispatched_at``.
+
+    Any answer that is not a usable run object or run list raises WorkflowPollingError, never a raw
+    httpx, ValueError or AttributeError.
+    """
     headers = github_headers(gh_token)
+    label = f"GitHub run status for '{workflow_file}'"
+    try:
+        if run_id is not None:
+            response = client.get(
+                f"https://api.github.com/repos/{owner}/{repo}/actions/runs/{run_id}",
+                headers=headers,
+                timeout=30,
+            )
+            if response.status_code == 404:
+                return None
+            response.raise_for_status()
+            body = response.json()
+        else:
+            response = client.get(
+                f"https://api.github.com/repos/{owner}/{repo}/actions/workflows/{workflow_file}/runs"
+                "?event=workflow_dispatch&per_page=10",
+                headers=headers,
+                timeout=30,
+            )
+            response.raise_for_status()
+            body = response.json()
+    except httpx.HTTPError as exc:
+        raise WorkflowPollingError(f"{label} could not be read ({_transport_detail(exc)}).") from exc
+    except ValueError as exc:
+        raise WorkflowPollingError(f"{label} was not JSON.") from exc
+    if not isinstance(body, dict):
+        raise WorkflowPollingError(f"{label} returned an unexpected body ({type(body).__name__}).")
     if run_id is not None:
-        response = client.get(
-            f"https://api.github.com/repos/{owner}/{repo}/actions/runs/{run_id}",
-            headers=headers,
-            timeout=30,
-        )
-        if response.status_code == 404:
-            return None
-        response.raise_for_status()
-        body = response.json()
-        return body if isinstance(body, dict) else None
-    response = client.get(
-        f"https://api.github.com/repos/{owner}/{repo}/actions/workflows/{workflow_file}/runs"
-        "?event=workflow_dispatch&per_page=10",
-        headers=headers,
-        timeout=30,
-    )
-    response.raise_for_status()
-    runs = response.json().get("workflow_runs") or []
+        return body
+    runs = body.get("workflow_runs") or []
+    # Each run is an object whose created_at parse_gh_timestamp can read (a string, or absent or empty).
+    if not isinstance(runs, list) or not all(
+        isinstance(item, dict) and isinstance(item.get("created_at") or "", str) for item in runs
+    ):
+        raise WorkflowPollingError(f"{label} returned a malformed run list.")
     if prefer_run_id is not None:
         for item in runs:
             if item.get("id") == prefer_run_id:
@@ -138,8 +190,12 @@ def wait_for_workflow_run(
                     f"https://api.github.com/repos/{owner}/{repo}/actions/workflows/{workflow_file}"
                 )
                 if conclusion != "success":
-                    raise RuntimeError(f"GitHub Actions workflow '{workflow_file}' failed ({conclusion}): {url}")
+                    raise WorkflowRunFailedError(
+                        f"GitHub Actions workflow '{workflow_file}' failed ({conclusion}): {url}"
+                    )
                 return
         sleep_fn(poll_interval)
 
-    raise TimeoutError(f"Timed out after {timeout_secs}s waiting for {workflow_file} run for {commit[:7]}.")
+    raise WorkflowTimeoutError(
+        f"Timed out after {timeout_secs}s waiting for {workflow_file} run for {commit[:7]}."
+    )

@@ -21,7 +21,7 @@ def _entry(entry_id: str, **changes):
 
 
 def _save_writing(store, writing: list) -> None:
-    store.save_agent_config({"models": {"builder": load_default()["models"]["builder"], "writing": writing}})
+    store.save_agent_config({"models": {"writing": writing}})
 
 
 def _ready_codex(store) -> None:

@@ -47,6 +47,7 @@ The Shared Base Image and its optional layers are declared in [`sandboxes/shared
 | T3 Code | `0.1.15` | GitHub release |
 | Codex CLI | `0.171.0` | npm |
 | Claude Code | `2.1.332` | npm |
+| OpenCode | `2.6.7` | npm |
 | Antigravity | `1.5.29` | Google release |
 
 The base image also installs these apt packages: `curl`, `git`, `htop`, `jq`, `openssh-server`, `wget`, `docker.io`, `docker-buildx`, `docker-compose-v2`, `unzip`, `ripgrep`, `age`, `tree`, `lsof`, `psmisc`, `fd-find`, `python3`, `python3-pip`, `python3-venv`, `python-is-python3`, `file`, `bsdextrautils`, `bc`, `gettext-base`, `xxd`, `dos2unix`, `zip`, `zstd`, `dnsutils`, `iputils-ping`, `rsync`, `socat`, `strace`, `postgresql-client`, `sqlite3`, `shfmt`, `shellcheck`, `tmux`, `nano`, `libnss3`, `libatk1.0-0t64`, `libatk-bridge2.0-0t64`, `libatspi2.0-0t64`, `libdbus-1-3`, `libx11-6`, `libxcb1`, `libxcomposite1`, `libxdamage1`, `libxext6`, `libxfixes3`, `libxrandr2`, `libxkbcommon0`, `libgbm1`, `libatomic1`, `libasound2t64`, `libexpat1`, `fontconfig`, `fonts-liberation`.
@@ -79,6 +80,7 @@ When `--vm` is specified, the launcher instructs Modal to boot a virtual machine
 Key capabilities include:
 - **Docker Daemon**: The VM boots with an active Docker daemon. You can run `docker build`, `docker run`, and `docker compose up` directly inside the sandbox.
 - **Custom System Daemons**: Run background services and daemons with the VM runtime. Factory startup launches services directly; a full `systemd` boot is not provisioned.
+- **Factory Backend Host Service (Factory Host, transition)**: On the Factory Host itself (not inside a Development Sandbox), ADR 0248 packages the Factory Backend as a role-scoped systemd unit (`factory-backend-live.service`, `factory-backend-staging.service`) from a verified Official Release source archive and committed `requirements-host.lock` venv, binding the Docker bridge `172.24.0.1:8780`/`8781` with one uvicorn worker and no Docker socket. The container-backed `factory-backend:8000` / `factory-staging-backend:8000` stack stays the default until Preview and Production cutover acceptance.
 - **Swap Allocation**: Swapfile memory allocation is managed automatically to handle intensive build tasks.
 
 ```bash

@@ -1,4 +1,4 @@
-"""Maintenance gate and in-flight activity tracking for Factory Backend and Deployment Backend."""
+"""Maintenance gate and in-flight activity tracking for the Factory Backend."""
 
 from __future__ import annotations
 
@@ -149,9 +149,8 @@ _READ_ONLY_EXACT_PATHS = frozenset({
     "/api/profiles",
     "/api/providers",
     "/api/launch-options",
-    "/api/projects",
-    "/api/models",
     "/api/sandboxes",
+    "/api/modal-apps",
     "/api/t3-connect",
     "/api/sandboxes/costs",
     "/api/billing/summary",
@@ -162,8 +161,6 @@ _READ_ONLY_EXACT_PATHS = frozenset({
     "/api/github/repos",
     "/api/scratchpad/notes",
     "/api/sign-ins/sandbox/status",
-    "/api/dashboard/deploy",
-    "/api/docs/deploy",
     "/api/internal/maintenance/status",
     "/api/t3-usage/manifest",
     "/api/t3-usage/bundle",
@@ -175,9 +172,6 @@ _READ_ONLY_EXACT_PATHS = frozenset({
 _READ_ONLY_SINGLE_SEGMENT_PREFIXES = (
     "/api/apps/",
     "/api/launches/",
-    "/api/projects/",
-    "/api/dashboard/deploy/",
-    "/api/docs/deploy/",
 )
 
 
@@ -192,10 +186,6 @@ def is_read_only_http_request(method: str, path: str) -> bool:
             rest = path[len(prefix):]
             if rest and "/" not in rest:
                 return True
-    for suffix in ("/detail", "/status"):
-        if path.startswith("/api/projects/") and path.endswith(suffix):
-            middle = path[len("/api/projects/") : -len(suffix)]
-            return bool(middle) and "/" not in middle
     if path.startswith("/api/t3-usage/files/") and len(path) > len("/api/t3-usage/files/"):
         return True
     for suffix in ("/t3-links", "/context"):

@@ -8,7 +8,7 @@ import { createReload } from "./reload";
 import { createSlices } from "./slices";
 import type { Core, InventoryDeps, InventoryState, Slice } from "./types";
 
-export type { InventoryDeps, InventoryState, Slice } from "./types";
+export type { InventoryDeps, InventoryState, SandboxProfileStatus, Slice } from "./types";
 
 /**
  * What exists in the factory for the selected Modal Profile: Builder Workspaces, Development
@@ -42,6 +42,7 @@ export function createInventory(deps: InventoryDeps, initial: Partial<InventoryS
     appsRefreshing: false,
     sandboxes: [],
     sandboxesRefreshing: false,
+    sandboxProfiles: [],
     snapshots: [],
     snapshotsRefreshing: false,
     sandboxCosts: {},

@@ -14,6 +14,10 @@ import { PostgresStorageRepository } from "./storage/_repository";
 export const DEFAULT_S3_ENDPOINT = resolveDefaultS3Endpoint(process.env);
 export const DEFAULT_S3_REGION = resolveDefaultS3Region(process.env);
 
+function currentDefaultS3Endpoint(): string {
+  return resolveDefaultS3Endpoint(process.env);
+}
+
 export interface CreateObjectStorageInput {
   projectId: string;
   bucketName: string;
@@ -23,13 +27,13 @@ export interface CreateObjectStorageInput {
 
 const lifecycle = new StorageLifecycle(new PostgresStorageRepository(), new SeaweedStorageEngine());
 
-export function getAdminS3Client(endpoint = DEFAULT_S3_ENDPOINT) {
+export function getAdminS3Client(endpoint = currentDefaultS3Endpoint()) {
   return storageS3Client({ endpoint, region: DEFAULT_S3_REGION });
 }
 
 export async function createObjectStorage(input: CreateObjectStorageInput): Promise<ObjectStorage> {
   await ensureSystemReady();
-  return lifecycle.create({ ...input, endpoint: input.endpoint?.trim() || DEFAULT_S3_ENDPOINT,
+  return lifecycle.create({ ...input, endpoint: input.endpoint?.trim() || currentDefaultS3Endpoint(),
     region: input.region?.trim() || DEFAULT_S3_REGION });
 }
 

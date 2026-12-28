@@ -1,9 +1,9 @@
 import { windowBrowser, type BrowserPort } from "./browser";
 import { createInventory, type Inventory, type InventoryState } from "./inventory";
 import { createModalProfile, type ModalProfile, type ModalProfileState } from "./modal-profile";
-import { createModelCatalog, type ModelCatalog } from "./launches";
 import { createFactorySettings, type FactorySettings, type FactorySettingsState } from "./factory-settings";
 import { createConnections, type Connections, type ModalProfilesState } from "./connections";
+import { createModalApps, type ModalApps, type ModalAppsState } from "./modal-apps";
 import { createHostConfig, type HostConfig, type HostConfigState } from "./host-config";
 import { createGithubConnection, type GithubConnection, type GithubConnectionState } from "./github-connection";
 import { createToolsReport, type ToolsReport, type ToolsReportState } from "./tools-report";
@@ -28,8 +28,6 @@ export interface Dashboard {
   route: Route;
   modalProfile: ModalProfile;
   inventory: Inventory;
-  /** The model picker's catalog, read by the Projects integration launcher. */
-  modelCatalog: ModelCatalog;
   issueEditor: IssueEditor;
   t3Connect: T3Connect;
   factorySettings: FactorySettings;
@@ -39,6 +37,8 @@ export interface Dashboard {
   githubConnection: GithubConnection;
   /** Stored Modal Profiles (the Connections section); also feeds the Setup Checklist. */
   connections: Connections;
+  /** Saved live Modal Apps per Profile in Connections, with explicit refresh and stop cleanup. */
+  modalApps: ModalApps;
   /** The Local Factory's startup tool report; feeds the Setup Checklist. */
   toolsReport: ToolsReport;
   /** Settings Export and import (ADR 0132). */
@@ -74,6 +74,7 @@ export interface DashboardOptions {
     hostConfig?: Partial<HostConfigState>;
     githubConnection?: Partial<GithubConnectionState>;
     connections?: Partial<ModalProfilesState>;
+    modalApps?: Partial<ModalAppsState>;
     toolsReport?: Partial<ToolsReportState>;
     settingsTransfer?: Partial<SettingsTransferState>;
     driveBackup?: Partial<DriveBackupState>;
@@ -116,13 +117,13 @@ export function createDashboard({
     { notify: feedback.notify, confirm: feedback.confirm, reloadSelector: modalProfile.load },
     initial.connections,
   );
+  const modalApps = createModalApps({ notify: feedback.notify, confirm: feedback.confirm }, initial.modalApps);
   const toolsReport = createToolsReport(initial.toolsReport);
   const settingsTransfer = createSettingsTransfer({ notify: feedback.notify, download }, initial.settingsTransfer);
   const driveBackup = createDriveBackup(
     { notify: feedback.notify, confirm: feedback.confirm },
     initial.driveBackup,
   );
-  const modelCatalog = createModelCatalog();
   const scratchpadNotes = createScratchpadNotes(
     { notify: feedback.notify, confirm: feedback.confirm },
     initial.scratchpadNotes,
@@ -134,19 +135,19 @@ export function createDashboard({
 
   /**
    * First load, in this order: restore the remembered Modal Profile (before anything asks for
-   * profile-scoped data), load profiles, the model catalog, Factory Settings with the Repository
-   * Catalog and the Scratchpad catalog together, and finally Inventory. Host Configuration loads
-   * alongside, but nothing waits for it: the Setup Checklist it feeds never holds the dashboard back.
+   * profile-scoped data), load profiles, Factory Settings with the Repository Catalog and the
+   * Scratchpad catalog together, and finally Inventory. Host Configuration loads alongside, but
+   * nothing waits for it: the Setup Checklist it feeds never holds the dashboard back.
    */
   async function bootstrap() {
     void hostConfig.load();
     void githubConnection.load();
     void connections.load();
+    void modalApps.load();
     void toolsReport.load();
     void driveBackup.load();
     await Promise.all([
       modalProfile.load(),
-      modelCatalog.load().catch((err: unknown) => console.error("Failed fetching models:", err)),
       factorySettings.load(),
       scratchpadNotes.load(),
     ]);
@@ -158,13 +159,13 @@ export function createDashboard({
     route,
     modalProfile,
     inventory,
-    modelCatalog,
     issueEditor,
     t3Connect,
     factorySettings,
     hostConfig,
     githubConnection,
     connections,
+    modalApps,
     toolsReport,
     settingsTransfer,
     driveBackup,
