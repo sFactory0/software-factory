@@ -148,8 +148,10 @@ export function stepEnvironment(inherited, overrides = {}) {
  * in its own process group. A step whose direct process or wrapper exits because an outside signal ended it, or whose
  * process group/background descendant ends before the step completes, is classified as a non-pass naming the signal
  * when observable; a step that exceeds `timeoutMs` or whose `signal` aborts has its whole group terminated and is
- * reported with exit 124 or the runner cancellation status. Classification uses the direct process's exit event and
- * process-group liveness, not stdout close alone (ADR 0187 amendment 2026-12-28).
+ * reported with exit 124 or the runner cancellation status. Only an observable external signal clears the timeout for
+ * prompt cleanup of remaining descendants; a plain non-zero exit keeps the timeout, and runner abort stays active until
+ * the step settles. Classification uses the direct process's exit event and process-group liveness, not stdout close
+ * alone (ADR 0187 amendment 2026-12-28).
  */
 export function runStep({argv, cwd, env, logPath, timeoutMs = DEFAULT_STEP_TIMEOUT_MS, graceMs = DEFAULT_KILL_GRACE_MS, signal}) {
   return new Promise((resolve) => {
@@ -227,13 +229,27 @@ export function runStep({argv, cwd, env, logPath, timeoutMs = DEFAULT_STEP_TIMEO
     const stopGroup = (kind, label) => {
       if (interruption) return;
       interruption = {kind, label};
+      if (timer) {
+        clearTimeout(timer);
+        timer = null;
+      }
+      if (killTimer) {
+        clearTimeout(killTimer);
+        killTimer = null;
+      }
+      if (fallbackTimer) {
+        clearTimeout(fallbackTimer);
+        fallbackTimer = null;
+      }
       capture(kind === "timeout"
         ? `\n[check runner] step timed out after ${duration(timeoutMs)}; terminating process group\n`
         : `\n[check runner] cancelled by ${label}; terminating process group\n`);
       signalProcessGroup(child, "SIGTERM");
       killTimer = setTimeout(() => {
+        killTimer = null;
         signalProcessGroup(child, "SIGKILL");
         fallbackTimer = setTimeout(() => {
+          fallbackTimer = null;
           child.stdout?.destroy();
           child.stderr?.destroy();
           finish(resultFor(closedResult ?? {status: 1}));
@@ -294,17 +310,22 @@ export function runStep({argv, cwd, env, logPath, timeoutMs = DEFAULT_STEP_TIMEO
         return;
       }
       outcome = directOutcome;
-      if (timer) {
-        clearTimeout(timer);
-        timer = null;
+      if (externalSignal) {
+        // Only an observable external signal takes prompt cleanup and clears the timeout; a plain non-zero exit
+        // keeps the existing wait/timeout behavior, and runner SIGINT/SIGTERM stays able to cancel it until settle.
+        if (timer) {
+          clearTimeout(timer);
+          timer = null;
+        }
+        if (processGroupAlive(child)) {
+          terminateRemainingGroup();
+          watchGroup();
+        } else {
+          scheduleCloseFallback();
+        }
+        return;
       }
-      if (signal) signal.removeEventListener("abort", onAbort);
-      if (processGroupAlive(child)) {
-        terminateRemainingGroup();
-        watchGroup();
-      } else {
-        scheduleCloseFallback();
-      }
+      if (processGroupAlive(child)) watchGroup();
     });
     child.on("close", (code, closeSignal) => {
       closed = true;

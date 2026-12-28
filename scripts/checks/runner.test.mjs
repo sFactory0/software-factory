@@ -334,6 +334,25 @@ function writeSignaledParentFixture(directory, pidFile) {
   return script;
 }
 
+/** Writes a Node fixture whose direct process starts one descendant and exits 1, recording both pids. */
+function writeNonZeroExitFixture(directory, pidFile, {ignoreDescendantTerm = true} = {}) {
+  const script = path.join(directory, "nonzero-exit.mjs");
+  const signalHandlers = ignoreDescendantTerm ? 'process.on("SIGTERM", () => {}); process.on("SIGINT", () => {}); ' : "";
+  const childProgram = `${signalHandlers}require("node:fs").writeFileSync(process.env.READY_FILE, ""); setInterval(() => {}, 1000);`;
+  fs.writeFileSync(script, [
+    'import {spawn} from "node:child_process";',
+    'import fs from "node:fs";',
+    'const pidFile = process.argv[2];',
+    'const readyFile = `${pidFile}.ready`;',
+    `const child = spawn(process.execPath, ["-e", ${JSON.stringify(childProgram)}], {stdio: "inherit", env: {...process.env, READY_FILE: readyFile}});`,
+    "const deadline = Date.now() + 5000;",
+    "while (!fs.existsSync(readyFile) && Date.now() < deadline) Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 10);",
+    'fs.writeFileSync(pidFile, JSON.stringify({parent: process.pid, child: child.pid}));',
+    'process.exit(1);',
+  ].join("\n"));
+  return script;
+}
+
 /** Writes a Node fixture that wraps one grandchild and exits 128 + signal when the grandchild is signaled. */
 function writeWrapperFixture(directory, pidFile) {
   const script = path.join(directory, "wrapper.mjs");
@@ -671,6 +690,175 @@ test("a background child with redirected stdout still fails the step when an out
     assert.equal(verdictFor(results).exitCode, EXIT.failed);
     assert.equal(fs.existsSync(marker), false, "a failed step stops the check's later steps");
     await waitFor(() => !isAlive(pids.child), {message: "the redirected background child to die"});
+  } finally {
+    killPids([pids?.parent, pids?.child]);
+    fs.rmSync(root, {recursive: true, force: true});
+  }
+});
+
+for (const signal of ["SIGINT", "SIGTERM"]) {
+  test(`${signal} to the runner during a non-zero preparation's descendant wait fails the preparation and kills its group`, async () => {
+    const root = fs.mkdtempSync(path.join(os.tmpdir(), "runner-cancel-nonzero-prepare-"));
+    const logDir = path.join(root, "logs");
+    const pidFile = path.join(root, "pids.json");
+    const script = writeNonZeroExitFixture(root, pidFile);
+    const driver = path.join(root, "driver.mjs");
+    const runnerUrl = pathToFileURL(path.resolve(path.dirname(fileURLToPath(import.meta.url)), "runner.mjs")).href;
+    fs.writeFileSync(driver, [
+      `import {formatResult, runChecks, verdictFor} from ${JSON.stringify(runnerUrl)};`,
+      "const [logDir, pidFile, script, root] = process.argv.slice(2);",
+      "const checks = [{",
+      '  id: "tool:nonzero-prepare",',
+      '  subsystem: "tool",',
+      '  label: "nonzero preparation",',
+      "  requires: [],",
+      '  prepare: [{cwd: root, argv: [process.execPath, script, pidFile], timeoutMs: 30000}],',
+      '  steps: [{cwd: root, argv: ["never-run"]}],',
+      "}];",
+      'const results = await runChecks({checks, mode: "complete", repoRoot: root, logDir, probes: {}, jobs: 1, killGraceMs: 500});',
+      "for (const result of results) process.stdout.write(`${formatResult(result)}\\n`);",
+      "const verdict = verdictFor(results);",
+      "process.stdout.write(`Verdict: ${verdict.verdict} ${verdict.exitCode}\\n`);",
+      "process.exitCode = verdict.exitCode;",
+    ].join("\n"));
+    let driverProcess = null;
+    let pids = null;
+    try {
+      driverProcess = spawn(process.execPath, [driver, logDir, pidFile, script, root], {cwd: root, stdio: ["ignore", "pipe", "pipe"]});
+      let stdout = "";
+      let stderr = "";
+      driverProcess.stdout.on("data", (chunk) => {
+        stdout += chunk;
+      });
+      driverProcess.stderr.on("data", (chunk) => {
+        stderr += chunk;
+      });
+      const exited = new Promise((resolve) => driverProcess.once("close", (code, closeSignal) => resolve({code, closeSignal})));
+      await waitFor(() => {
+        pids = readPids(pidFile);
+        return pids !== null && !isAlive(pids.parent);
+      }, {message: `${signal} driver to start its non-zero preparation`});
+      driverProcess.kill(signal);
+      const outcome = await withTimeout(exited, 5000, `${signal} driver exit`);
+      assert.equal(outcome.code, 1, `driver stdout: ${stdout}\ndriver stderr: ${stderr}`);
+      assert.equal(outcome.closeSignal, null);
+      assert.match(stdout, /FAIL\s+tool:nonzero-prepare/);
+      assert.match(stdout, new RegExp(`cancelled by ${signal} during preparation`));
+      assert.match(stdout, /Verdict: failed 1/);
+      await waitFor(() => !isAlive(pids.child), {message: `the cancelled ${signal} preparation descendant to die`});
+    } finally {
+      if (driverProcess && driverProcess.exitCode === null && driverProcess.signalCode === null) driverProcess.kill("SIGKILL");
+      killPids([pids?.parent, pids?.child]);
+      fs.rmSync(root, {recursive: true, force: true});
+    }
+  });
+}
+
+test("SIGTERM to the runner during a non-zero step's descendant wait fails the step as cancelled and kills its group", async () => {
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), "runner-cancel-nonzero-step-"));
+  const logDir = path.join(root, "logs");
+  const pidFile = path.join(root, "pids.json");
+  const marker = path.join(root, "later-step-ran");
+  const script = writeNonZeroExitFixture(root, pidFile);
+  const driver = path.join(root, "driver.mjs");
+  const runnerUrl = pathToFileURL(path.resolve(path.dirname(fileURLToPath(import.meta.url)), "runner.mjs")).href;
+  fs.writeFileSync(driver, [
+    `import {formatResult, runChecks, verdictFor} from ${JSON.stringify(runnerUrl)};`,
+    "const [logDir, pidFile, script, root, marker] = process.argv.slice(2);",
+    "const checks = [{",
+    '  id: "tool:nonzero-step",',
+    '  subsystem: "tool",',
+    '  label: "nonzero step",',
+    "  requires: [],",
+    '  steps: [{cwd: root, argv: [process.execPath, script, pidFile], timeoutMs: 30000},',
+    '    {cwd: root, argv: [process.execPath, "-e", `require("node:fs").writeFileSync(${JSON.stringify(marker)}, "")`]}],',
+    "}];",
+    'const results = await runChecks({checks, mode: "complete", repoRoot: root, logDir, probes: {}, jobs: 1, killGraceMs: 500});',
+    "for (const result of results) process.stdout.write(`${formatResult(result)}\\n`);",
+    "const verdict = verdictFor(results);",
+    "process.stdout.write(`Verdict: ${verdict.verdict} ${verdict.exitCode}\\n`);",
+    "process.exitCode = verdict.exitCode;",
+  ].join("\n"));
+  let driverProcess = null;
+  let pids = null;
+  try {
+    driverProcess = spawn(process.execPath, [driver, logDir, pidFile, script, root, marker], {cwd: root, stdio: ["ignore", "pipe", "pipe"]});
+    let stdout = "";
+    let stderr = "";
+    driverProcess.stdout.on("data", (chunk) => {
+      stdout += chunk;
+    });
+    driverProcess.stderr.on("data", (chunk) => {
+      stderr += chunk;
+    });
+    const exited = new Promise((resolve) => driverProcess.once("close", (code, closeSignal) => resolve({code, closeSignal})));
+    await waitFor(() => {
+      pids = readPids(pidFile);
+      return pids !== null && !isAlive(pids.parent);
+    }, {message: "the SIGTERM step driver to start its non-zero step"});
+    driverProcess.kill("SIGTERM");
+    const outcome = await withTimeout(exited, 5000, "SIGTERM step driver exit");
+    assert.equal(outcome.code, 1, `driver stdout: ${stdout}\ndriver stderr: ${stderr}`);
+    assert.equal(outcome.closeSignal, null);
+    assert.match(stdout, /FAIL\s+tool:nonzero-step/);
+    assert.match(stdout, /exited 143 \(cancelled by SIGTERM\)/);
+    assert.match(stdout, /Verdict: failed 1/);
+    assert.equal(fs.existsSync(marker), false, "a cancelled step stops the check's later steps");
+    await waitFor(() => !isAlive(pids.child), {message: "the cancelled preparation-style step descendant to die"});
+  } finally {
+    if (driverProcess && driverProcess.exitCode === null && driverProcess.signalCode === null) driverProcess.kill("SIGKILL");
+    killPids([pids?.parent, pids?.child]);
+    fs.rmSync(root, {recursive: true, force: true});
+  }
+});
+
+test("a plain non-zero exit with a lingering descendant is still reported as a timeout", async () => {
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), "runner-nonzero-timeout-"));
+  const pidFile = path.join(root, "pids.json");
+  const script = writeNonZeroExitFixture(root, pidFile);
+  let pids = null;
+  try {
+    const checks = [{id: "tool:nonzero-timeout", subsystem: "tool", label: "nonzero timeout", requires: [], steps: [
+      {cwd: root, argv: [process.execPath, script, pidFile], timeoutMs: 200},
+    ]}];
+    const results = await withTimeout(
+      runChecks({checks, mode: "complete", repoRoot: root, logDir: path.join(root, "logs"), probes: {}, jobs: 1, killGraceMs: 400}),
+      5000,
+      "plain non-zero timeout result",
+    );
+    assert.equal(results[0].status, "failed");
+    assert.match(results[0].reason, /^step 1 of 1 exited 124 \(timed out after 200ms\): /);
+    assert.equal(verdictFor(results).exitCode, EXIT.failed);
+    pids = readPids(pidFile);
+    assert.ok(pids, "the non-zero fixture must record its process and child");
+    await waitFor(() => !isAlive(pids.parent) && !isAlive(pids.child), {message: "the timed-out non-zero process group to die"});
+  } finally {
+    killPids([pids?.parent, pids?.child]);
+    fs.rmSync(root, {recursive: true, force: true});
+  }
+});
+
+test("a plain non-zero exit whose descendant ends before the timeout keeps the direct exit status", async () => {
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), "runner-nonzero-descendant-"));
+  const pidFile = path.join(root, "pids.json");
+  const script = writeNonZeroExitFixture(root, pidFile, {ignoreDescendantTerm: false});
+  let pids = null;
+  try {
+    const checks = [{id: "tool:nonzero-descendant", subsystem: "tool", label: "nonzero descendant", requires: [], steps: [
+      {cwd: root, argv: [process.execPath, script, pidFile], timeoutMs: 2000},
+    ]}];
+    const running = runChecks({checks, mode: "complete", repoRoot: root, logDir: path.join(root, "logs"), probes: {}, jobs: 1, killGraceMs: 100});
+    await waitFor(() => {
+      pids = readPids(pidFile);
+      return pids !== null && !isAlive(pids.parent);
+    }, {message: "the non-zero direct process to exit and leave its descendant"});
+    process.kill(pids.child, "SIGTERM");
+    const results = await withTimeout(running, 5000, "non-zero descendant result");
+    assert.equal(results[0].status, "failed");
+    assert.match(results[0].reason, /^step 1 of 1 exited 1: /);
+    assert.doesNotMatch(results[0].reason, /timed out|exited 124/);
+    assert.equal(verdictFor(results).exitCode, EXIT.failed);
+    await waitFor(() => !isAlive(pids.child), {message: "the descendant to die"});
   } finally {
     killPids([pids?.parent, pids?.child]);
     fs.rmSync(root, {recursive: true, force: true});
