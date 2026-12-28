@@ -57,7 +57,8 @@ def launch(req: LaunchRequest) -> LaunchResponse:
 def snapshot(req: SnapshotRequest) -> SnapshotResponse:
     """Captures a filesystem snapshot of a target running sandbox.
 
-    The request has no profile field, so capture discovers the owning Modal Profile.
+    The request has no profile field, so capture discovers the owning Modal Profile
+    and refuses termination of a sandbox owned by another profile before capture.
     """
     return _outcomes.capture_snapshot(
         req.sandbox_id,

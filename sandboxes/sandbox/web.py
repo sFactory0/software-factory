@@ -346,7 +346,9 @@ def api_terminate_sandbox(
 def api_create_snapshot(sandbox_id: str, payload: SnapshotCreatePayload) -> SnapshotResponse:
     """Captures a filesystem snapshot of a running sandbox.
 
-    Raises HTTPException with status 500 when capture fails.
+    Raises HTTPException with status 409 when the sandbox lacks a complete launch
+    configuration or a requested termination targets another profile's sandbox, or
+    500 when capture fails.
     """
     if sandbox_id.startswith(("openshell-", "docker-")):
         backend = "OpenShell" if sandbox_id.startswith("openshell-") else "Docker Cloud"
