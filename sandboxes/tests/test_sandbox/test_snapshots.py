@@ -140,11 +140,6 @@ class TestSnapshotRunnerExecution(unittest.TestCase):
                     ),
                 )
             )
-        # Discovery without a profile reads every configured profile; keep these tests off real profiles.
-        no_profiles = patch("sandbox.profiles.get_all_clients", return_value={})
-        no_profiles.start()
-        self.addCleanup(no_profiles.stop)
-
     @patch("modal.Sandbox.from_id")
     def test_capture_snapshot_invokes_sync_and_snapshot_filesystem(self, mock_from_id, mock_record):
         import io
@@ -176,7 +171,7 @@ class TestSnapshotRunnerExecution(unittest.TestCase):
             image_id = capture_snapshot("sb-test-123", ttl_days=10, terminate=False)
 
         self.assertEqual(image_id, "im-snap-999")
-        mock_from_id.assert_called_once_with("sb-test-123")
+        mock_from_id.assert_called_once_with("sb-test-123", client=ANY)
         mock_sandbox.exec.assert_any_call("sync")
         mock_sync_proc.wait.assert_called_once()
         mock_sandbox.snapshot_filesystem.assert_called_once_with(timeout=180, ttl=864000)
@@ -243,7 +238,7 @@ class TestSnapshotRunnerExecution(unittest.TestCase):
 
     @patch("sandbox.profiles.get_profile_status", new=MagicMock(return_value=SimpleNamespace(outcome="ok")))
     @patch("modal.Sandbox.from_id")
-    def test_capture_without_profile_discovers_owning_profile_with_or_without_echo(self, mock_from_id, mock_record):
+    def test_capture_without_profile_uses_the_active_profile_with_or_without_echo(self, mock_from_id, mock_record):
         from sandbox.snapshots import capture_sandbox_snapshot
 
         for echo in (True, False):
@@ -258,18 +253,20 @@ class TestSnapshotRunnerExecution(unittest.TestCase):
                     return sandbox
 
                 mock_from_id.side_effect = from_id
-                clients = {"other": MagicMock(name="other-client"), "owner": owner}
-                with patch("sandbox.profiles.get_all_clients", return_value=clients), contextlib.redirect_stdout(io.StringIO()):
+                with patch("sandbox.profiles.get_active_profile_name", return_value="owner"), \
+                        patch("sandbox.profiles.get_client_for_profile", return_value=owner) as resolver, \
+                        contextlib.redirect_stdout(io.StringIO()) as output:
                     result = capture_sandbox_snapshot("sb-owned", echo=echo)
 
                 self.assertEqual(result.image_id, "im-owned")
                 self.assertEqual(mock_record.call_args.kwargs["profile"], "owner")
+                resolver.assert_called_once_with(None)
                 mock_from_id.assert_any_call("sb-owned", client=owner)
                 sandbox.snapshot_filesystem.assert_called_once()
+                self.assertEqual("Modal profile 'owner'" in output.getvalue(), echo)
 
-    @patch("sandbox.profiles.get_all_clients", return_value={})
     @patch("modal.Sandbox.from_id")
-    def test_capture_snapshot_records_in_registry(self, mock_from_id, _mock_clients, mock_record):
+    def test_capture_snapshot_records_in_registry(self, mock_from_id, mock_record):
         from unittest.mock import MagicMock
         from sandbox.snapshots import capture_sandbox_snapshot
 
@@ -427,7 +424,7 @@ class TestSnapshotRunnerExecution(unittest.TestCase):
 
         mock_build_image.assert_not_called()
         mock_image_from_id.assert_called_once_with("im-snap-123")
-        mock_app_lookup.assert_called_once_with("my-restored-app", create_if_missing=True)
+        mock_app_lookup.assert_called_once_with("my-restored-app", create_if_missing=True, client=ANY)
 
         call_kwargs = mock_sandbox_create.call_args.kwargs
         self.assertEqual(call_kwargs["image"], mock_image)
@@ -491,7 +488,7 @@ class TestSnapshotRunnerExecution(unittest.TestCase):
         mock_build_image.assert_not_called()
         mock_image_from_id.assert_called_once_with("im-snap-456")
         mock_image.add_local_file.assert_not_called()
-        mock_app_lookup.assert_called_once_with("my-repo", create_if_missing=True)
+        mock_app_lookup.assert_called_once_with("my-repo", create_if_missing=True, client=ANY)
         call_kwargs = mock_sandbox_create.call_args.kwargs
         self.assertEqual(call_kwargs["image"], mock_image)
         self.assertEqual(call_kwargs["env"]["RESUME_SNAPSHOT"], "1")

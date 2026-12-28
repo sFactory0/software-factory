@@ -43,8 +43,9 @@ def health() -> dict[str, str]:
 def launch(req: LaunchRequest) -> LaunchResponse:
     """Provisions a new sandbox synchronously and returns connection metadata.
 
-    Failures are translated by `sandbox._outcomes.launch`. Any `req.profile` is
-    resolved by the launcher itself, not eagerly here.
+    Failures are translated by `sandbox._outcomes.launch`. An explicit `req.profile`
+    is resolved by the launcher itself, not eagerly here; an unnamed launch uses the
+    configured active Modal Profile.
     """
     return _outcomes.launch(req, origin="cli")
 
@@ -57,8 +58,9 @@ def launch(req: LaunchRequest) -> LaunchResponse:
 def snapshot(req: SnapshotRequest) -> SnapshotResponse:
     """Captures a filesystem snapshot of a target running sandbox.
 
-    The request has no profile field, so capture discovers the owning Modal Profile
-    and refuses termination of a sandbox owned by another profile before capture.
+    The request has no profile field, so capture uses the configured active Modal
+    Profile and refuses termination of a sandbox owned by another profile before
+    capture.
     """
     return _outcomes.capture_snapshot(
         req.sandbox_id,

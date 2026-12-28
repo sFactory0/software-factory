@@ -172,7 +172,7 @@ class SandboxLauncher:
 
         pubkey_content = self.load_pubkey_fn()
         target_client = self.client
-        if target_client is None and req.profile:
+        if target_client is None:
             from sandbox.profiles import get_client_for_profile
             target_client = get_client_for_profile(req.profile)
 

@@ -78,7 +78,7 @@ class LaunchCoordinator:
         launch_fn: Callable[..., Any] | None = None,
         terminate_fn: Callable[..., dict[str, Any]] | None = None,
         list_snapshots_fn: Callable[..., list[dict[str, Any]]] | None = None,
-        client_for_profile_fn: Callable[[str], Any] | None = None,
+        client_for_profile_fn: Callable[[str | None], Any] | None = None,
         sandbox_from_id_fn: Callable[..., Any] | None = None,
         env: dict[str, str] | None = None,
         sandbox_wait_timeout_secs: float = 300.0,
@@ -266,8 +266,8 @@ class LaunchCoordinator:
 
     def _attach_sandbox(self, sandbox_id: str, profile: str | None) -> Any | None:
         try:
-            client = self.client_for_profile_fn(profile) if profile else None
-            return self.sandbox_from_id_fn(sandbox_id, client=client) if client else self.sandbox_from_id_fn(sandbox_id)
+            client = self.client_for_profile_fn(profile)
+            return self.sandbox_from_id_fn(sandbox_id, client=client)
         except Exception:
             return None
 
