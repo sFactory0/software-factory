@@ -23,6 +23,7 @@ import httpx
 
 from sandbox.provider_snapshots import ProviderSnapshotStore
 from sandbox.vercel._client import VercelApi, VercelApiError
+from sandbox.vercel._errors import VercelPreCliError
 from sandbox.vercel._service import VercelError
 from sandbox.vercel._markers import (
     ALL_DASHBOARD_KINDS, INPUT_FINGERPRINTS_KEY, saved_input_fingerprints,
@@ -177,14 +178,18 @@ class VercelDashboardsService:
                     attempts.pop(kind, None)
                     resolved = True
                     continue
-                if not recover:
+                if attempt.get("state") == "failed":
+                    # A pre-CLI failure created no deployment, so an ordinary retry is safe (issue #903).
+                    attempts.pop(kind, None)
+                elif not recover:
                     raise VercelError(
                         f"The Vercel dashboard submission for {kind} at "
                         f"{attempt_commit[:7] or 'an earlier commit'} has an uncertain outcome. "
                         "Check Vercel, then retry with explicit recovery.",
                         status=409,
                     )
-                attempts.pop(kind, None)
+                else:
+                    attempts.pop(kind, None)
             to_upload.append(kind)
         for kind in to_upload:
             if kind not in provided_markers:
@@ -225,10 +230,11 @@ class VercelDashboardsService:
                 self.snapshots.save_success(DATASET, SCOPE, payload, _now())
                 try:
                     deployments[kind] = _deployment_record(upload(clean, ids[kind]))
-                except Exception as exc:  # noqa: BLE001 - preserve the uncertain attempt before reporting
+                except Exception as exc:  # noqa: BLE001 - preserve the pre-CLI failure or uncertain attempt before reporting
                     message = str(exc).strip() or type(exc).__name__
                     attempts[kind] = {
-                        **attempts.get(kind, {}), "state": "uncertain",
+                        **attempts.get(kind, {}),
+                        "state": "failed" if isinstance(exc, VercelPreCliError) else "uncertain",
                         "error": message[:500], "failed_at": _now(),
                     }
                     payload["deployments"] = deployments
