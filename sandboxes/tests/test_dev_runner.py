@@ -36,7 +36,8 @@ class TestDevRunner(unittest.TestCase):
         dockerfile = (REPO_ROOT / "sandboxes" / "Dockerfile").read_text(encoding="utf-8")
         for package in ("@openai/codex", "@anthropic-ai/claude-code"):
             self.assertRegex(pinned[package], r"^\d+\.\d+\.\d+$", f"{package} must be an exact pin")
-            self.assertIn(f"{package}@{pinned[package]}", dockerfile, f"{package} pin must match sandboxes/Dockerfile")
+            tarball = f"{package}/-/{package.rsplit('/', 1)[-1]}-{pinned[package]}.tgz"
+            self.assertIn(tarball, dockerfile, f"{package} pin must match sandboxes/Dockerfile")
         self.assertIn(f"sops/releases/download/v{self._sops_version()}/", dockerfile)
 
     def _sops_version(self) -> str:

@@ -67,13 +67,26 @@ def make_item(
 class FakeGitHub:
     """In-memory GitHub with the GhClient methods. Every write is recorded in `events`, in order."""
 
-    def __init__(self, items: list[Item], *, list_delay: float = 0.0, failing_comments: frozenset[int] = frozenset()):
+    def __init__(
+        self,
+        items: list[Item],
+        *,
+        list_delay: float = 0.0,
+        failing_comments: frozenset[int] = frozenset(),
+        comment_errors: dict[int, Exception] | None = None,
+        label_errors: dict[int, Exception] | None = None,
+        remove_label_errors: dict[int, Exception] | None = None,
+    ):
         self.items = {item.number: item for item in items}
         self.comments_by_number: dict[int, list[tuple[int, str]]] = {item.number: [] for item in items}
         self.events: list[tuple] = []
         self.comment_reads: list[int] = []
         self.list_delay = list_delay
-        self.failing_comments = failing_comments
+        self.comment_errors = dict(comment_errors or {})
+        for number in failing_comments:
+            self.comment_errors.setdefault(number, GhError("comment refused"))
+        self.label_errors = dict(label_errors or {})
+        self.remove_label_errors = dict(remove_label_errors or {})
         self._next_id = 1000
         self._lock = threading.Lock()
 
@@ -99,18 +112,22 @@ class FakeGitHub:
 
     def add_label(self, number: int, label: str) -> None:
         with self._lock:
+            if number in self.label_errors:
+                raise self.label_errors[number]
             self.events.append(("add_label", number))
             self._relabel(number, self.items[number].labels | {label})
 
     def remove_label(self, number: int, label: str) -> None:
         with self._lock:
+            if number in self.remove_label_errors:
+                raise self.remove_label_errors[number]
             self.events.append(("remove_label", number))
             self._relabel(number, self.items[number].labels - {label})
 
     def post_comment(self, number: int, body: str) -> int:
         with self._lock:
-            if number in self.failing_comments:
-                raise GhError("comment refused")
+            if number in self.comment_errors:
+                raise self.comment_errors[number]
             self._next_id += 1
             self.comments_by_number[number].append((self._next_id, body))
             self.events.append(("post_comment", number))
@@ -200,7 +217,7 @@ def test_queue_selections_skip_live_verification_issues_and_never_link_them_to_a
 
     result = run_walk(gh, tmp_path, select=select, count=3)
 
-    assert [(row["number"], row["linked_issues"]) for row in result["claimed"]] == [(50, [])]
+    assert [(row["number"], row["linked_issues"], row["linked_prs"]) for row in result["claimed"]] == [(50, [], [])]
     assert result["held"] == [], "a claimed verification issue holds neither the queue nor a PR naming it"
     assert gh.claimed_numbers() == {20, 50}
 
@@ -259,6 +276,7 @@ def test_pull_request_claims_its_linked_issue_and_is_held_when_that_issue_is_cla
 
     assert [row["number"] for row in result["claimed"]] == [50, 60]
     assert result["claimed"][0]["linked_issues"] == [20]
+    assert result["claimed"][0]["linked_prs"] == []
     assert sorted(result["held"]) == [21, 51], "a PR whose linked issue is claimed is held as a whole"
     assert {20, 50, 60} <= gh.claimed_numbers()
     assert 51 not in gh.claimed_numbers()

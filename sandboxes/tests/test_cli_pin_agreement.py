@@ -1,4 +1,4 @@
-"""Agreement tests: the SOPS and OpenCode pins name one artifact wherever they are installed or declared.
+"""Agreement tests: the SOPS, OpenCode and npm CLI pins name one artifact wherever they are installed or declared.
 
 The Factory Backend Dockerfile repeats the Image Manifest's digests, and the host dev runner pins the SOPS digest for
 its own platform. Each copy is checked against the manifest, the one authority, and each download is verified before
@@ -11,12 +11,27 @@ from __future__ import annotations
 import re
 from pathlib import Path
 
-from shared.image._versions import OPENCODE_SHA512, OPENCODE_TARBALL_URL, SOPS_SHA256, SOPS_URL
+from shared.image._manifest import manifest
+from shared.image._versions import (
+    CLAUDE_CODE_TARBALL_URL,
+    CODEX_TARBALL_URL,
+    OPENCODE_SHA512,
+    OPENCODE_TARBALL_URL,
+    SOPS_SHA256,
+    SOPS_URL,
+    VERCEL_TARBALL_URL,
+)
 
 ROOT = Path(__file__).resolve().parents[2]
 BACKEND_DOCKERFILE = ROOT / "sandboxes/Dockerfile"
 HOST_SOPS_MODULE = ROOT / "scripts/dev/sops.mjs"
 BACKEND_BASE_HEADER = "FROM python:3.12-slim AS backend-base"
+# (Dockerfile ARG, manifest versions key, tarball URL, local path) for each npm CLI the backend installs.
+BACKEND_NPM_TARBALLS = (
+    ("CODEX_SHA512", "codex_sha512", CODEX_TARBALL_URL, "/tmp/codex.tgz"),
+    ("CLAUDE_CODE_SHA512", "claude_code_sha512", CLAUDE_CODE_TARBALL_URL, "/tmp/claude-code.tgz"),
+    ("VERCEL_SHA512", "vercel_sha512", VERCEL_TARBALL_URL, "/tmp/vercel.tgz"),
+)
 
 
 def _backend_base_stage() -> str:
@@ -76,6 +91,21 @@ def test_backend_image_fetches_the_manifest_opencode_package_and_verifies_before
         ),
     )
     assert "opencode.ai/v2/install" not in BACKEND_DOCKERFILE.read_text(encoding="utf-8")
+
+
+def test_backend_image_verifies_each_npm_tarball_before_installing_it():
+    stage = _backend_base_stage()
+    for arg, version_key, url, path in BACKEND_NPM_TARBALLS:
+        digest = getattr(manifest.versions, version_key)
+        assert f"ARG {arg}={digest}" in stage.splitlines()
+        _assert_commands_in_order(
+            stage,
+            (
+                f"curl -fsSL {url} -o {path}",
+                f'echo "${{{arg}}}  {path}" | sha512sum -c -',
+                f"npm install -g {path}",
+            ),
+        )
 
 
 def test_host_sops_tool_pins_the_same_linux_x64_digest_as_the_images():

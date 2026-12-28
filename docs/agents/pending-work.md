@@ -676,8 +676,8 @@ Claims let parallel runs in one sandbox take disjoint work ([ADR 0237](../adr/02
     - `complete-pending-work` runs bounded claim rounds, calling `walk --select ready-for-agent --count <remaining> --order oldest` once per round. `remaining` is `count` minus the selected work items already claimed in earlier rounds.
     - A run claims under the sandbox claim lock, an exclusive `flock` on an empty file in `~/.config/software-factory/`.
     - Selection reads labels only: a labeled item is held and is not inspected further.
-    - A claim writes the label first and the comment second, and a failed step undoes its own writes.
-    - A PR claims the open issues its title or body names as a whole `#<n>`, and a group is claimed all or nothing.
+    - A claim writes the label first and the comment second, and any failure undoes the group's own writes; if rollback fails, the error names the item still labeled.
+    - A PR and the open non-Live-Verification issues its title or body names as a whole `#<n>` form one group, and so do an open non-Live-Verification issue and the open non-draft `main`-targeting PRs that name it with their linked issues. A group is claimed all or nothing, and the walk summary reports other group issues in `linked_issues` and other group PRs in `linked_prs`.
 - **Held claims across rounds.** Selected-item and conflict-check claims from earlier rounds stay held while the run continues. A claim made only to relabel a directly [unblocked item](#selection) is released after relabeling and before the next walk; the run's single final release covers every claim still held, including selected-item and conflict-check claims, complete or not.
 - **Release.**
     - A thread releases only claims whose comment names its own thread. It deletes the comment first and the label last, under the claim lock.

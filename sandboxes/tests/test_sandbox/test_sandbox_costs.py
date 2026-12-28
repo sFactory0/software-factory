@@ -377,6 +377,16 @@ class TestProfileCostStatus(unittest.TestCase):
             {"profile": "gamma", "status": "error", "error": "auth rejected"},
         ])
 
+    def test_unnamed_target_with_an_unusable_active_profile_is_named_and_reads_no_environment(self):
+        with patch("modal.Client.from_env") as from_env:
+            res = _costs_with(_profile_patches(profiles={"legacy": {"token_id": "ak-legacy"}}), profile=None)
+
+        from_env.assert_not_called()
+        self.assertEqual(res.costs, {})
+        self.assertEqual(_statuses(res), [
+            {"profile": "legacy", "status": "error", "error": "profile 'legacy' has no token credentials"},
+        ])
+
     def test_named_unknown_profile_is_an_error_status_and_never_reads_the_environment(self):
         with patch("modal.Client.from_env") as from_env:
             res = _costs_with(_profile_patches(), profile="ghost")
