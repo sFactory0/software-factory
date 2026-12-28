@@ -149,7 +149,7 @@ After confirmation, offer **Create GitHub issue** or **Implement now** unless th
 - **Create GitHub issue:** use [create-issue](../create-issue/SKILL.md).
   - Pass the agreed outcome, scope, decisions, acceptance criteria, final diagram, relevant code/ADR links, deferred details, dependencies and publication authorization.
   - Return its issue URL and created/reused/blocked outcome.
-  - Creating the issue does not authorize implementation.
+  - Creating the issue publishes the agreed work; it does not itself start implementation. An item carrying `ready-for-agent` is the explicit implementation request that satisfies any "explicit implementation request" gate in its body; a `blocked` item is not authorized.
 - **Implement now:** use [implement-work](../implement-work/SKILL.md).
   - Pass the agreed design and acceptance criteria, relevant evidence, explicit implementation authorization, and this caller's run context.
   - The coordinator delegates preparation and completes review, merge and final feedback through the shared [merge gate](../../../docs/agents/pending-work.md#merge-gate).
