@@ -9,6 +9,7 @@ import shlex
 from sandbox.backend_addresses import host_service_role
 
 from ._paths import HostServiceLayout
+from ._tools import DEFAULT_TOOL_PATH, tools_bin_dir, tools_node_bin_dir
 
 ROLE_ENV = "FACTORY_HOST_SERVICE_ROLE"
 
@@ -38,6 +39,8 @@ def installed_module_command(
     python_path = f"{current}/.venv/bin/python"
     env_file = f"{current}/.env"
     sandboxes = f"{current}/sandboxes"
+    tools_bin = tools_bin_dir(current)
+    node_bin = tools_node_bin_dir(current)
     message = (
         f"Factory Backend host service is not installed for {clean_role} at {current}; "
         f"run modal-sandbox host-service install --role {clean_role}."
@@ -47,7 +50,9 @@ def installed_module_command(
     return (
         "set -euo pipefail; "
         f"python={shlex.quote(python_path)}; "
+        f"tools_bin={shlex.quote(tools_bin)}; node_bin={shlex.quote(node_bin)}; "
         f"if [ ! -x \"$python\" ]; then printf '%s\\n' {shlex.quote(message)} >&2; exit 127; fi; "
+        f"export PATH=\"$tools_bin:$node_bin:${{PATH:-{DEFAULT_TOOL_PATH}}}\"; "
         f"export PYTHONPATH={shlex.quote(sandboxes)}:{shlex.quote(current)}"
         "${PYTHONPATH:+:$PYTHONPATH}; "
         f"exec \"$python\" -m sandbox.host_service._runtime "

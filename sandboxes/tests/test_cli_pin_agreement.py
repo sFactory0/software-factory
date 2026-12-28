@@ -140,3 +140,69 @@ def test_both_images_set_opencode_disable_autoupdate():
     backend_lines = [line.strip().removesuffix("\\").strip() for line in _backend_base_stage().splitlines()]
     assert "OPENCODE_DISABLE_AUTOUPDATE=1" in backend_lines
     assert "ENV OPENCODE_DISABLE_AUTOUPDATE=1" in dockerfile().splitlines()
+
+
+def test_host_service_cli_tools_reuse_the_manifest_pins_and_verify_downloads():
+    from sandbox.host_service._tools import HOST_CLI_TOOLS, render_install_script
+    from shared.image import _versions as versions
+
+    by_name = {tool.name: tool for tool in HOST_CLI_TOOLS}
+    assert set(by_name) == {
+        "node", "codex", "claude", "vercel", "sops", "opencode", "antigravity", "t3"
+    }
+    assert (
+        by_name["node"].version,
+        by_name["node"].url,
+        by_name["node"].digest,
+        by_name["node"].size_bytes,
+    ) == (NODE_VERSION, versions.NODE_TAR_URL, NODE_SHA256, NODE_SIZE_BYTES)
+    assert (by_name["sops"].url, by_name["sops"].digest) == (SOPS_URL, SOPS_SHA256)
+    assert (by_name["opencode"].url, by_name["opencode"].digest) == (
+        OPENCODE_TARBALL_URL, OPENCODE_SHA512
+    )
+    assert (
+        by_name["codex"].version,
+        by_name["codex"].url,
+        by_name["codex"].digest,
+    ) == (manifest.versions.codex_version, CODEX_TARBALL_URL, manifest.versions.codex_sha512)
+    assert (
+        by_name["claude"].version,
+        by_name["claude"].url,
+        by_name["claude"].digest,
+    ) == (
+        manifest.versions.claude_code_version,
+        CLAUDE_CODE_TARBALL_URL,
+        manifest.versions.claude_code_sha512,
+    )
+    assert (
+        by_name["vercel"].version,
+        by_name["vercel"].url,
+        by_name["vercel"].digest,
+    ) == (
+        manifest.versions.vercel_version,
+        VERCEL_TARBALL_URL,
+        manifest.versions.vercel_sha512,
+    )
+    assert (
+        by_name["antigravity"].version,
+        by_name["antigravity"].url,
+        by_name["antigravity"].digest,
+        by_name["antigravity"].executable_bytes,
+    ) == (
+        versions.T3_ANTIGRAVITY_VERSION,
+        versions.T3_ANTIGRAVITY_URL,
+        versions.T3_ANTIGRAVITY_SHA512,
+        versions.T3_ANTIGRAVITY_BYTES,
+    )
+    assert (by_name["t3"].version, by_name["t3"].url, by_name["t3"].digest) == (
+        versions.T3_VERSION,
+        versions.T3_TAR_URL,
+        versions.T3_SHA256,
+    )
+    script = render_install_script("/opt/factory-backend/live/releases/v1.0.0-aaaaaaaaaaaa")
+    for tool in HOST_CLI_TOOLS:
+        assert tool.url in script and tool.digest in script
+        assert script.index(tool.url) < script.index(tool.digest)
+    assert "deb.nodesource.com" not in script
+    assert "npx --yes" not in script
+    assert "opencode.ai/v2/install" not in script

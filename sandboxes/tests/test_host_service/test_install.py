@@ -93,6 +93,8 @@ def test_fresh_install_renders_env_unit_activates_and_verifies(tmp_path):
         f"FACTORY_DATA_DIR={LIVE_DATA}", f"FACTORY_STATE_DB_PATH={DATA_SENTINEL}",
         "T3_HOST_BASE_DIR=/opt/t3-host/state", "T3_HOST_PUBLIC_URL=https://t3.apps.example.com",
         "FACTORY_PUBLIC_URL=https://apps.example.com", f"SOFTWARE_FACTORY_COMMIT={COMMIT_1}",
+        "FACTORY_HOST_SERVICE=1", f"FACTORY_HOST_SERVICE_TOOLS_DIR={release_dir}/tools",
+        "OPENCODE_DISABLE_AUTOUPDATE=1", "AGY_CLI_DISABLE_AUTO_UPDATE=1",
     ):
         assert key in env_text, key
     assert "CONTAINER_NAME" not in env_text and "COMPOSE_PROFILES" not in env_text
@@ -100,6 +102,11 @@ def test_fresh_install_renders_env_unit_activates_and_verifies(tmp_path):
     unit = h.host.files[f"{release_dir}/factory-backend.service"]
     assert h.host.modes[f"{release_dir}/factory-backend.service"] == "0644"
     assert "--host 172.24.0.1 --port 8780 --workers 1" in unit
+    assert (
+        f'Environment="PATH=/opt/factory-backend/live/current/tools/bin:'
+        f'/opt/factory-backend/live/current/tools/node/bin:'
+        '/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin"'
+    ) in unit
     active_unit = h.host.files[LAYOUT.unit_path("live")]
     assert active_unit == unit and h.host.modes[LAYOUT.unit_path("live")] == "0644"
     assert h.host.current[LAYOUT.role_dir("live")] == active["release_id"]
@@ -134,6 +141,12 @@ def test_update_retains_previous_release_and_keeps_data(tmp_path):
     assert first["release_dir"] in h.host.dirs
     assert f"SOFTWARE_FACTORY_COMMIT={COMMIT_1}" in h.host.files[f"{first['release_dir']}/.env"]
     assert f"SOFTWARE_FACTORY_COMMIT={COMMIT_2}" in h.host.files[state["active"]["env_file"]]
+    assert f"FACTORY_HOST_SERVICE_TOOLS_DIR={first['release_dir']}/tools" in h.host.files[
+        first["env_file"]
+    ]
+    assert f"FACTORY_HOST_SERVICE_TOOLS_DIR={state['active']['release_dir']}/tools" in h.host.files[
+        state["active"]["env_file"]
+    ]
     assert h.host.current[LAYOUT.role_dir("live")] == state["active"]["release_id"]
     assert h.host.verify_calls[-1][2] == state["active"]["release_id"]
     assert h.channel.applied_version() == VERSION_2
@@ -226,6 +239,12 @@ def test_rollback_restores_previous_release_and_records_applied_version(tmp_path
     assert state["previous"]["release_id"] == second["release_id"]
     assert h.host.current[LAYOUT.role_dir("live")] == first["release_id"]
     assert h.host.verify_calls[-1][2] == first["release_id"]
+    assert f"FACTORY_HOST_SERVICE_TOOLS_DIR={first['release_dir']}/tools" in h.host.files[
+        first["env_file"]
+    ]
+    assert f"FACTORY_HOST_SERVICE_TOOLS_DIR={second['release_dir']}/tools" in h.host.files[
+        second["env_file"]
+    ]
     assert h.channel.applied_version() == VERSION_1
     assert h.channel.applied_release()["commit"] == COMMIT_1
     assert second["release_dir"] in h.host.dirs

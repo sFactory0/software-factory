@@ -19,6 +19,8 @@ Type=simple
 WorkingDirectory={{service_dir}}/current
 EnvironmentFile={{service_dir}}/current/.env
 Environment=PYTHONPATH={{service_dir}}/current/sandboxes:{{service_dir}}/current
+# Release-local pinned host CLIs first, then the host's standard tool directories.
+Environment="PATH={{tools_path}}"
 # One worker: WAL SQLite transitions and maintenance admission are held in process (ADR 0111).
 ExecStart={{service_dir}}/current/.venv/bin/uvicorn sandbox.server:app --host {{bind_address}} --port {{port}} --workers 1
 Restart=on-failure

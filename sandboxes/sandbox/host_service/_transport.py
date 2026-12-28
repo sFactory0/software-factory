@@ -12,6 +12,8 @@ import subprocess
 import tarfile
 from typing import Any, Callable, Mapping
 
+from ._tools import render_install_script
+
 DEFAULT_SCRIPT_TIMEOUT = 300
 DEFAULT_VERIFY_TIMEOUT = 15
 _MODE_RE = re.compile(r"^[0-7]{3,4}$")
@@ -246,7 +248,12 @@ class SshHost:
             ".venv/bin/python -m pip install --disable-pip-version-check --no-cache-dir "
             "--require-hashes -r requirements-host.lock"
         )
-        self._must_run(script, action=f"Install Python environment in {release}", timeout=1800)
+        script = script + "\n" + render_install_script(release)
+        self._must_run(
+            script,
+            action=f"Install Python environment and pinned host CLIs in {release}",
+            timeout=1800,
+        )
 
     def verify_backend(self, bind: str, env_file: str) -> dict[str, Any]:
         env_path = _safe_absolute(env_file, label="host-service environment file")
