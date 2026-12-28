@@ -38,10 +38,10 @@ The three backlog skills:
     - It writes issues, and only labels and one evidence comment on PRs; it changes no repository files or branches and never merges.
 - **`complete-pending-work` coordinates delivery.**
     - It claims up to `count` oldest `ready-for-agent` PRs and issues (FIFO) through bounded claim rounds, each claiming the oldest free ready items up to the remaining capacity, and checks each round's newly claimed items for [conflicts](#conflict-check) with every open ready item.
-    - It uses `implement-work` for implementation and repair through merging, handles bugs under [Bugs found during the run](#bugs-found-during-the-run), moves every pending post-merge live check into one [Live Verification Issue](#live-verification), and records newly discovered operator decisions in one pending decision issue per run.
+    - It uses `implement-work` for implementation and repair through merging, handles bugs under [Bugs found during the run](#bugs-found-during-the-run), keeps every post-merge live check on its origin issue in its `## Live checks` section and runs each [post-merge check](#post-merge-checks) it can, and records newly discovered operator decisions in one pending decision issue per run.
     - After each round's merges and closures it labels directly [unblocked items](#selection) and releases relabel-only claims before another round claims remaining capacity. Run-level outcomes stay singular across all rounds: one final work-item update/report phase, at most one new pending decision issue batch, one Agent Feedback submission after the final merge, and one final claim release. It never deploys or asks the operator questions.
 - **`complete-live-verification` runs only when the operator invokes it.**
-    - It claims every free Live Verification Issue and every other free item labeled `needs-operator-action`, asks for every approval in one session, runs the approved [operator actions](#operator-actions), deploys pinned `main` once, runs the pending checks, and files an individual ready-for-agent bug issue for each failed check.
+    - It claims every free legacy Live Verification Issue, every free issue labeled `waiting-for-deployment`, and every other free item labeled `needs-operator-action`, asks for every approval in one session, runs the approved [operator actions](#operator-actions), deploys pinned `main` when a check or action needs it, runs the pending checks, and files an individual ready-for-agent bug issue for each failed check.
     - The only fix it writes is for a [deployment bug](#approval-session-and-action-execution).
 
 Target repository and overlap:
@@ -58,10 +58,10 @@ Each procedure has one owner; callers supply scope and authority rather than cop
 | --- | --- | --- |
 | [align-design](https://github.com/YoungMahesh/software-factory/blob/main/.agents/skills/align-design/SKILL.md) | Discuss and confirm the design; obtain the next-action choice | Pass the confirmed design to `create-issue` or `implement-work` |
 | [create-pending-work](https://github.com/YoungMahesh/software-factory/blob/main/.agents/skills/create-pending-work/SKILL.md) | Select work items, classify, resolve decisions, record answers, and update readiness | Use `create-issue` for required new decision issues or ordinary PR-origin routine-choice records; update existing records in place |
-| [complete-pending-work](https://github.com/YoungMahesh/software-factory/blob/main/.agents/skills/complete-pending-work/SKILL.md) | Select ready work in bounded claim rounds, coordinate delivery, move pending live checks into a Live Verification Issue, and maintain final records and the labels of items its merges or closures unblock | Use `implement-work` for delivery and bounded repairs; use `create-issue` for accepted bug, decision and Live Verification Issues |
+| [complete-pending-work](https://github.com/YoungMahesh/software-factory/blob/main/.agents/skills/complete-pending-work/SKILL.md) | Select ready work in bounded claim rounds, coordinate delivery, keep post-merge checks on their origin issues and run the checks it can, and maintain final records and the labels of items its merges or closures unblock | Use `implement-work` for delivery and bounded repairs; use `create-issue` for accepted bugs and decisions |
 | [complete-live-verification](https://github.com/YoungMahesh/software-factory/blob/main/.agents/skills/complete-live-verification/SKILL.md) | Run approved operator actions, deploy, run pending live checks, and record results | Follow `deploy-core-factory-stack` for the rollout; use `implement-work` for deployment bug fixes and `create-issue` for bug and decision issues |
 | [implement-work](https://github.com/YoungMahesh/software-factory/blob/main/.agents/skills/implement-work/SKILL.md) | Implement or repair, check, review, and merge assigned settled work | Use `pr` and follow `save-changes`; return evidence and remaining work to the caller |
-| [create-issue](https://github.com/YoungMahesh/software-factory/blob/main/.agents/skills/create-issue/SKILL.md) | Deduplicate and publish ordinary, decision or Live Verification Issues with the appropriate schema and labels | Return the created or matching issue and its state; leave existing-record maintenance to the caller |
+| [create-issue](https://github.com/YoungMahesh/software-factory/blob/main/.agents/skills/create-issue/SKILL.md) | Deduplicate and publish ordinary or decision issues with the appropriate schema and labels | Return the created or matching issue and its state; leave existing-record maintenance to the caller |
 
 **Inputs.**
 
@@ -129,9 +129,9 @@ Publication by `create-issue`:
 `complete-pending-work`'s final report covers all claimed items and claim rounds and also states:
 
 - pre-existing work items closed by the run;
-- follow-up issues filed by the run by kind: bug, decision, Live Verification;
+- follow-up issues filed by the run by kind: bug, decision;
 - net issue change attributable to the run: issues closed minus issues opened by the run, including follow-ups;
-- current open counts by state: ready (`ready-for-agent`), blocked (`blocked`), operator decision (`needs-operator-decision`), and live verification (`only-live-verification`), across open PRs and issues.
+- current open counts by label: ready (`ready-for-agent`), blocked (`blocked`), operator decision (`needs-operator-decision`), and legacy Live Verification Issues (`only-live-verification`), across open PRs and issues.
 
 Obtain the current open counts with read-only label counts only; never inspect or update work items outside the scope the run handles to produce them.
 

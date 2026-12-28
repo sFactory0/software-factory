@@ -128,7 +128,7 @@ Apply the shared [bug-filing gate](../../../docs/agents/pending-work.md#bugs-fou
 - updated items;
 - agent choices;
 - recorded operator actions and relabeled unblocked items;
-- the [progress report](../../../docs/agents/pending-work.md#progress-report): pre-existing work items closed; follow-up issues filed by kind (bug, decision) with URLs or none; net issue change attributable to the run (closed minus opened); current open counts by state (ready, blocked, operator decision, live verification) from read-only label counts only;
+- the [progress report](../../../docs/agents/pending-work.md#progress-report): pre-existing work items closed; follow-up issues filed by kind (bug, decision) with URLs or none; net issue change attributable to the run (closed minus opened); current open counts by label (ready, blocked, operator decision, legacy Live Verification Issues) from read-only label counts only;
 - post-merge checks run, passed and left on their items, with the cause that gates each left check;
 - blockers and released claims.
 

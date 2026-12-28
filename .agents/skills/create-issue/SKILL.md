@@ -43,7 +43,7 @@ Publish caller-supplied work or decision content under [skill handoffs](../../..
    - For batched decisions, deduplicate each question block: return existing canonical references, and publish only the remaining new blocks within the caller's original batch limit.
    - If every block already exists, return **reused** without publication. One matching question never suppresses other new questions.
    - Preserve existing bodies, markers, author text and history; the caller performs any separately authorized update under its maintenance rules.
-   - Do not open another issue merely because a fix merged, a question was answered, or the caller changed skills; a Live Verification Issue is the one record a merge calls for.
+   - Do not open another issue merely because a fix merged, a question was answered, or the caller changed skills; a post-merge check stays on its origin issue's `## Live checks` section, and no Live Verification Issue is created.
 
 ## Prepare the record
 

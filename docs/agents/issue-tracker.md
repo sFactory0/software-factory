@@ -7,7 +7,7 @@ Issues and specs for this repo live as GitHub issues. Use the `gh` CLI for all o
 - **Issue type**: choose the GitHub Issue type from the issue kind before creating:
   - bug issue → `Bug`;
   - ordinary request, idea, or new functionality → `Feature`;
-  - specific implementation, cleanup, or refactor work, decision issue, or Live Verification Issue → `Task`.
+  - specific implementation, cleanup, or refactor work or decision issue → `Task`.
   For an ordinary design/work issue, the caller supplies `Feature` or `Task`.
 - **Create an issue**: set `title`, the exact multiline `body`, explicit `labels`, and `type` in one REST request so GitHub validates the type during creation. Assemble a JSON payload from the body file and send it with `gh api --method POST repos/<owner>/<repo>/issues --input -`:
 

@@ -56,7 +56,7 @@ By caller:
 - **Complete Pending Work:**
   - Consume each claim round's fixed selection and classification.
   - Return new operator decisions for its decision-issue recording; never ask in chat or with a question tool.
-  - The caller retains the run-wide `count`, per-round selection, the bounded review/repair budget (at most two consolidated repair + focused re-review rounds per PR in this run), the Live Verification Issue, final issue maintenance, and publication of bugs and decisions.
+  - The caller retains the run-wide `count`, per-round selection, the bounded review/repair budget (at most two consolidated repair + focused re-review rounds per PR in this run), post-merge checks on their origin issues, final issue maintenance, and publication of bugs and decisions.
   - It never deploys or verifies live.
   - Repairs and newly found work do not start another invocation or replenish a limit; another claim round may fill only unclaimed capacity under the caller's `count` ([ADR 0237](../../../docs/adr/0237-pending-work-counts-bound-the-queue-and-labels-are-the-handoff.md), [ADR 0242](../../../docs/adr/0242-complete-live-verification-deploys-and-verifies.md)).
 - **Complete Live Verification:** only [deployment bug fixes](../../../docs/agents/pending-work.md#approval-session-and-action-execution) reach this procedure, within that run's attempt, deadline and request limits ([ADR 0233](../../../docs/adr/0233-core-factory-stack-acceptance-drives-redeployment-and-rollback.md), [ADR 0244](../../../docs/adr/0244-operator-actions-are-approved-once-and-blocked-means-nothing-can-start.md)).

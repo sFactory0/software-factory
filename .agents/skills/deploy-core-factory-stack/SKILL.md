@@ -53,7 +53,7 @@ Before the first attempt, record these in the run ledger:
 2. The attempt limit: one initial forward rollout plus at most four repair redeployments or transient retries, five forward attempts in total.
 3. The elapsed-time deadline: eight hours from the declaration, or a shorter caller deadline.
 4. The provider-request budget: 300 calls to GitHub, Vercel, Modal, and Factory Host endpoints, or a smaller caller budget. Count every call, including reads.
-5. The target repository, the Factory Host, and, when a caller supplies one, its Pending Work Verification Batch (the Live Verification Issues and tasks).
+5. The target repository, the Factory Host, and, when a caller supplies one, its Pending Work Verification Batch (legacy Live Verification Issues, `waiting-for-deployment` issues and their tasks).
 
 Never extend the deadline or budget within a run. When either is exhausted, record the incomplete outcome in the ledger and stop. There is no stored accepted-deployment record and no automatic Core Deployment Stack rollback.
 

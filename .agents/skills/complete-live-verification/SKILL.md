@@ -24,7 +24,7 @@ Handle the steps that wait on the operator, then deploy and verify the merged wo
 ```mermaid
 flowchart TD
     A{"Any argument?"} -->|Yes| U["Print usage, change nothing"]
-    A -->|No| B["1. Claim verification issues and needs-operator-action items"]
+    A -->|No| B["1. Claim legacy verification issues, waiting-for-deployment issues and needs-operator-action items"]
     B -->|"No check and no action"| Z["Release claims, report held and failed, stop"]
     B --> C["2. Classify every check and action, deduplicate, order"]
     C --> P["3. Pin main, one approval session"]
@@ -46,7 +46,7 @@ flowchart TD
 ## 1. Claim
 
 1. Resolve the repository with `gh repo view --json nameWithOwner --jq .nameWithOwner`.
-2. Claim with the helper, both selections ([work claims](../../../docs/agents/pending-work.md#work-claims)):
+2. Claim with the helper, all three selections ([work claims](../../../docs/agents/pending-work.md#work-claims)):
    - `python3 sandboxes/scripts/pending_work_claims walk --repo <owner/name> --select only-live-verification` claims every free open legacy Live Verification Issue.
    - `python3 sandboxes/scripts/pending_work_claims walk --repo <owner/name> --select needs-operator-action` claims every other free open PR and issue labeled `needs-operator-action`.
    - `python3 sandboxes/scripts/pending_work_claims walk --repo <owner/name> --select waiting-for-deployment` claims every free open issue labeled `waiting-for-deployment`, ready or blocked.
