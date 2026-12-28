@@ -11,7 +11,13 @@ from types import SimpleNamespace
 from unittest.mock import ANY, MagicMock, patch
 import pytest
 
-from startup_support import inlined_startup
+from startup_support import (
+    assert_startup_isolated,
+    host_etc_state,
+    inlined_startup,
+    prepare_startup_fake_root,
+    render_startup,
+)
 
 pytestmark = pytest.mark.slow_sandbox
 
@@ -125,18 +131,12 @@ class TestSandboxCliArgs(unittest.TestCase):
     def test_startup_script_standalone_no_repo_initializes_git_workspace(self):
         import tempfile
 
-        startup_sh = inlined_startup()
-
+        host_before = host_etc_state()
         with tempfile.TemporaryDirectory() as tmpdir:
-            fake_root = Path(tmpdir) / "root"
-            fake_root.mkdir()
-            fake_bin = Path(tmpdir) / "bin"
-            fake_bin.mkdir()
-            (fake_bin / "repo-bootstrap").write_text("#!/bin/sh\nexit 0\n")
-            (fake_bin / "repo-bootstrap").chmod(0o755)
-
+            fake = prepare_startup_fake_root(Path(tmpdir))
+            run_script = render_startup(fake, startup_sh=inlined_startup())
             test_script = f"""
-            export HOME="{fake_root}"
+            export HOME="{fake.root}"
             export NO_REPO="1"
             export RESUME_SNAPSHOT="0"
             export APP_NAME="my-standalone-app"
@@ -151,23 +151,14 @@ class TestSandboxCliArgs(unittest.TestCase):
             export ENABLE_PI="0"
             export ENABLE_REACT_NATIVE="0"
             export ENABLE_HERDR="0"
-            export PATH="{fake_bin}:$PATH"
-            sed -e 's|/root|{fake_root}|g' \
-                -e 's|/usr/local/bin|{fake_bin}|g' \
-                -e 's|/etc/software-factory-version.json|{tmpdir}/etc-software-factory-version.json|g' \
-                -e 's|/etc/environment|{tmpdir}/etc-environment|g' \
-                -e 's|/etc/timezone|{tmpdir}/etc-timezone|g' \
-                -e 's|/etc/localtime|{tmpdir}/etc-localtime|g' \
-                -e 's|/usr/sbin/sshd|true|g' \
-                -e 's|exec sleep infinity|exit 0|g' \
-                "{startup_sh}" > "{tmpdir}/run_startup.sh"
-            bash "{tmpdir}/run_startup.sh"
+            export PATH="{fake.bin_dir}:$PATH"
+            bash "{run_script}"
             """
             res = subprocess.run(["bash", "-c", test_script], capture_output=True, text=True)
             self.assertEqual(res.returncode, 0, f"startup.sh failed: {res.stderr}\nstdout: {res.stdout}")
             self.assertIn("No repository provided: skipping repository fetch.", res.stdout)
             self.assertIn("Initializing empty Git repository with branch main", res.stdout)
-            target_dir = fake_root / "my-standalone-app"
+            target_dir = fake.root / "my-standalone-app"
             self.assertTrue(target_dir.is_dir())
             self.assertTrue((target_dir / ".git").is_dir())
             self.assertTrue((target_dir / ".gitignore").is_file())
@@ -185,6 +176,7 @@ class TestSandboxCliArgs(unittest.TestCase):
                 check=True,
             )
             self.assertIn("initial commit", git_log.stdout)
+            assert_startup_isolated(fake, host_before, workspace=target_dir)
 
     def test_parser_parses_github_branch_flag(self):
         from sandbox.main import create_parser
