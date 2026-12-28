@@ -97,6 +97,36 @@ function combined(result) {
   return `${result.stdout ?? ""}${result.stderr ?? ""}`;
 }
 
+function embeddedCompose(installerSource) {
+  const match = installerSource.match(/<<'COMPOSE_YAML'\n([\s\S]*?)\nCOMPOSE_YAML\n/);
+  assert.ok(match, "expected an embedded COMPOSE_YAML heredoc");
+  return `${match[1]}\n`;
+}
+
+function composeServiceBlock(compose, service) {
+  const lines = compose.split("\n");
+  const start = lines.indexOf(`  ${service}:`);
+  assert.notEqual(start, -1, `expected a ${service} service`);
+  const rest = lines.slice(start + 1);
+  const end = rest.findIndex((line) => /^  \S/.test(line));
+  return (end === -1 ? rest : rest.slice(0, end)).join("\n");
+}
+
+function serviceEnvironment(compose, service) {
+  const lines = composeServiceBlock(compose, service).split("\n");
+  const start = lines.indexOf("    environment:");
+  assert.notEqual(start, -1, `${service} must declare an environment mapping`);
+  const environment = {};
+  for (const line of lines.slice(start + 1)) {
+    if (!line.startsWith("      ")) break;
+    if (line.trimStart().startsWith("#")) continue;
+    const match = line.match(/^      ([A-Za-z_][A-Za-z0-9_]*):\s*(.+?)\s*$/);
+    assert.ok(match, `unexpected ${service} environment line: ${line}`);
+    environment[match[1]] = match[2].replace(/^"(.*)"$/, "$1");
+  }
+  return environment;
+}
+
 function passwordFrom(file) {
   const line = fs.readFileSync(file, "utf8").split("\n").find((entry) => entry.startsWith("WEB_UI_PASSWORD="));
   assert.ok(line, `expected WEB_UI_PASSWORD in ${file}`);
@@ -124,9 +154,21 @@ test("installer script parses with bash -n", () => {
 
 test("the embedded Compose file matches the checked-in copy", () => {
   const source = fs.readFileSync(INSTALLER, "utf8");
-  const match = source.match(/<<'COMPOSE_YAML'\n([\s\S]*?)\nCOMPOSE_YAML\n/);
-  assert.ok(match, "expected an embedded COMPOSE_YAML heredoc");
-  assert.equal(`${match[1]}\n`, fs.readFileSync(COMPOSE, "utf8"));
+  assert.equal(embeddedCompose(source), fs.readFileSync(COMPOSE, "utf8"));
+});
+
+test("the Local Factory Compose services declare an explicit live instance role", () => {
+  const composeCopies = {
+    "checked-in": fs.readFileSync(COMPOSE, "utf8"),
+    embedded: embeddedCompose(fs.readFileSync(INSTALLER, "utf8")),
+  };
+  for (const [label, compose] of Object.entries(composeCopies)) {
+    const backendRole = serviceEnvironment(compose, "factory-backend").FACTORY_INSTANCE_ROLE;
+    const webRole = serviceEnvironment(compose, "web").FACTORY_INSTANCE_ROLE;
+    assert.equal(backendRole, "live", `${label} factory-backend role`);
+    assert.equal(webRole, "live", `${label} web role`);
+    assert.equal(webRole, backendRole, `${label} web role must match factory-backend`);
+  }
 });
 
 test("help and version work without Docker", LINUX_ONLY, () => {
