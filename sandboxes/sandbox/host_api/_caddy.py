@@ -45,6 +45,13 @@ def render_host_api_route(
     secrets_block = ""
     if secrets_store_upstream and secrets_store_upstream.strip():
         secrets_block = (
+            f"@{matcher}_secrets_internal {{\n"
+            f"\thost {host}\n"
+            "\tpath /secrets-api/internal /secrets-api/internal/*\n"
+            "}\n"
+            f"handle @{matcher}_secrets_internal {{\n"
+            '\trespond "Not Found" 404\n'
+            "}\n"
             f"@{matcher}_secrets {{\n"
             f"\thost {host}\n"
             "\tpath /secrets-api/*\n"

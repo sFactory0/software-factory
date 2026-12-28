@@ -33,6 +33,24 @@ def test_host_endpoint_is_derived_and_local_factory_keeps_its_loopback_url(monke
     assert resolve_factory_endpoint({**config, "MODAL_SANDBOX_ENDPOINT_URL": "http://127.0.0.1:8000"}) == "http://127.0.0.1:8000"
 
 
+def test_secrets_store_cutover_flags_are_deployment_configuration(tmp_path, monkeypatch):
+    flags = {
+        "SECRETS_STORE_ENABLED": "1",
+        "SECRETS_STORE_URL": "http://172.24.0.1:8790",
+        "SECRETS_STORE_TOKEN": "host-only-token",
+    }
+    assert set(flags) <= DEPLOYMENT_KEYS
+    for key in set(flags) | DEPLOYMENT_KEYS:
+        monkeypatch.delenv(key, raising=False)
+    (tmp_path / ".env").write_text(
+        "\n".join(f"{key}={value}" for key, value in flags.items()) + "\n", encoding="utf-8"
+    )
+
+    assert deployment_values(flags) == flags
+    collected = collect_control_plane_secrets_dict(repo_root=tmp_path, env={}, provenance={})
+    assert {key: collected.get(key) for key in flags} == flags
+
+
 def test_removed_resource_plane_aliases_are_never_used(monkeypatch):
     import pytest
     from sandbox.db_host_client import resolve_db_host_config
