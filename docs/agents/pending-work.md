@@ -74,7 +74,7 @@ Each procedure has one owner; callers supply scope and authority rather than cop
 
 - Design confirmation establishes the requested behavior, not permission to publish or implement.
 - After confirmation, Align Design offers **Create GitHub issue** or **Implement now** and waits for the choice; the operator may end at agreement. Honor an already explicit action request without asking again.
-- Issue creation authorizes publication of the agreed work, not implementation.
+- Issue creation authorizes publication of the agreed work; it does not by itself authorize implementation. An item carrying `ready-for-agent` is the explicit implementation request: the label satisfies an "explicit implementation request" gate in the item's body, and a `blocked` item does not.
 - Implement now authorizes implementation through reviewed, gated merging, not deployment or unrelated issue publication.
 - A shared-skill call inherits only the caller's authorized scope, access, roles and limits; it never starts a fresh backlog run or resets a repair, retry or deployment budget.
 
