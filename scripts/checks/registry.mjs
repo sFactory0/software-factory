@@ -6,7 +6,8 @@
 // A check with `unitTests` can be narrowed to the test files the change reaches; any other check declares `paths` and
 // runs whole when one of them changes (selection.mjs). `coveredBy` marks a check whose tests another check executes;
 // `coverageTests` names the test files that make that coverage real. `group` names a shared resource: checks in one group
-// never run at the same time.
+// never run at the same time. `clear` names generated output (repository-relative) that the runner removes before the check runs,
+// and `prepare` regenerates what its steps read from the current source (ADR 0187 amendment 2026-12-28).
 import fs from "node:fs";
 import path from "node:path";
 
@@ -278,6 +279,19 @@ export function developerChecks(repoRoot) {
   const python = path.join(venvBin, "python");
   const zensical = path.join(venvBin, "zensical");
   const at = (...parts) => path.join(repoRoot, ...parts);
+  // Python steps keep their bytecode out of the source tree (ADR 0187 amendment 2026-12-28): interpreters and pytest write it under
+  // .cache/checks/pycache instead, so a check run leaves no `__pycache__` behind to outlive a removed module.
+  const pythonCache = {PYTHONPYCACHEPREFIX: at(".cache", "checks", "pycache")};
+  // A Next.js app's typecheck reads the route types under `.next/types` and `.next/dev/types`, which describe the routes of the
+  // revision that wrote them. The check clears them and `next typegen` regenerates the route types from the current source, so a
+  // removed route cannot reach tsc. FACTORY_DASHBOARD_DIST_DIR can move the dashboard's build directory, so it is removed for these
+  // steps: they must read the `.next` directory they clear.
+  const nextEnv = {FACTORY_DASHBOARD_DIST_DIR: null};
+  const nextTypeOutputs = (app) => [`${app}/.next/types`, `${app}/.next/dev/types`];
+  const nextRouteTypes = (app) => ({
+    clear: nextTypeOutputs(app),
+    prepare: [{cwd: at(...app.split("/")), argv: ["pnpm", "exec", "next", "typegen"], env: nextEnv}],
+  });
   // Docker steps pull through an empty Docker configuration, so the operator's Docker Hub login cannot change a result
   // (ADR 0187 decision 5). The runner creates that configuration with no credentials.
   const anonymousDocker = {DOCKER_CONFIG: at(".cache", "checks", "docker-anonymous")};
@@ -292,10 +306,11 @@ export function developerChecks(repoRoot) {
     PATH: [pnpm12Bin, venvBin, process.env.PATH ?? ""].join(path.delimiter),
     REQUIRE_DOCKER_INTEGRATION: "1",
     ...anonymousDocker,
+    ...pythonCache,
   };
   // The sandbox suite pins the factory's default timezone, so an operator's TZ or DEFAULT_TIMEZONE is removed for its steps.
   // Any file listed in FROZEN_TESTS is ignored by name and named in the check output; a skip would make the check incomplete.
-  const sandboxEnv = {TZ: null, DEFAULT_TIMEZONE: null, ...anonymousDocker};
+  const sandboxEnv = {TZ: null, DEFAULT_TIMEZONE: null, ...anonymousDocker, ...pythonCache};
   const sandboxIgnores = FROZEN_TESTS.map((item) => `--ignore=${item.path}`);
   const pytestStep = (markerExpression, extraArgv = []) => ({
     cwd: repoRoot,
@@ -404,6 +419,7 @@ export function developerChecks(repoRoot) {
       group: "dashboard",
       label: "Factory Dashboard typecheck",
       requires: ["pnpm", "dashboard-dependencies"],
+      ...nextRouteTypes("dashboard/apps/web"),
       steps: [{cwd: repoRoot, argv: ["pnpm", "--dir", "dashboard", "typecheck"]}],
       paths: ["dashboard/"],
     },
@@ -414,7 +430,7 @@ export function developerChecks(repoRoot) {
       group: "dashboard",
       label: "Factory Dashboard production build",
       requires: ["pnpm", "dashboard-dependencies"],
-      steps: [{cwd: repoRoot, argv: ["pnpm", "--dir", "dashboard", "build"]}],
+      steps: [{cwd: repoRoot, argv: ["pnpm", "--dir", "dashboard", "build"], env: nextEnv}],
       paths: ["dashboard/"],
     },
     {
@@ -434,6 +450,7 @@ export function developerChecks(repoRoot) {
       group: "secrets-stack",
       label: "Secrets Dashboard typecheck",
       requires: ["pnpm", "secrets-dashboard-dependencies"],
+      ...nextRouteTypes("secrets-stack/dashboard"),
       steps: [{cwd: repoRoot, argv: ["pnpm", "--dir", "secrets-stack/dashboard", "typecheck"]}],
       paths: ["secrets-stack/dashboard/"],
     },
@@ -454,7 +471,7 @@ export function developerChecks(repoRoot) {
       group: "secrets-stack",
       label: "Secrets Store API tests (SQLite, age keys and the real HTTP routes)",
       requires: ["python-venv"],
-      steps: [{cwd: repoRoot, argv: [python, "-m", "pytest", "-q", "-p", "no:cacheprovider", "secrets-stack/store-api/tests"]}],
+      steps: [{cwd: repoRoot, argv: [python, "-m", "pytest", "-q", "-p", "no:cacheprovider", "secrets-stack/store-api/tests"], env: pythonCache}],
       paths: ["secrets-stack/store-api/"],
     },
     {
@@ -464,6 +481,8 @@ export function developerChecks(repoRoot) {
       label: "Resource Plane tests (Docker-backed Postgres and SeaweedFS containers)",
       requires: ["pnpm", "resource-plane-dependencies", "docker"],
       group: "docker",
+      // No declared step reads these route types today; clearing them keeps a stale set out of any typecheck added to this check.
+      clear: nextTypeOutputs("resource-plane/apps/web"),
       steps: [{cwd: repoRoot, argv: ["pnpm", "--dir", "resource-plane", "test"]}],
       paths: ["resource-plane/"],
     },

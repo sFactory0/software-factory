@@ -7,13 +7,16 @@
 //   pnpm check --on-demand <name>...  the named on-demand checks or subsystems, in full
 //   pnpm check <name>...              focused: the named subsystems or check ids, both tiers, in full
 //   pnpm check --list                 the declared checks, their tier, and what the current change selects (runs nothing)
+// Every run except --list and --help first takes the sandbox's check lock, so one full run executes at a time (ADR 0187).
 import os from "node:os";
 import {fileURLToPath} from "node:url";
 import path from "node:path";
 import {DECLARED_READS, EXPLICIT_DEPENDENCIES, developerChecks, PREREQUISITES, SUBSYSTEMS} from "./checks/registry.mjs";
 import {defaultProbes, prerequisiteCache, unmetPrerequisites} from "./checks/prerequisites.mjs";
 import {changedFiles, defaultBase, selectAffected} from "./checks/selection.mjs";
-import {formatResult, runChecks, selectChecks, tierSummary, UnknownSubsystemError, verdictFor} from "./checks/runner.mjs";
+import {removeBytecodeCaches} from "./checks/generated.mjs";
+import {acquireCheckLock, checkLockPath, CheckLockCancelled} from "./checks/lock.mjs";
+import {EXIT, formatResult, runChecks, selectChecks, tierSummary, UnknownSubsystemError, verdictFor} from "./checks/runner.mjs";
 
 const repoRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const USAGE_EXIT = 64;
@@ -130,6 +133,22 @@ export function listChecks(checks, {plan, probes = defaultProbes(repoRoot), root
   for (const [key, description] of Object.entries(PREREQUISITES)) write(`  ${key.padEnd(34)} ${description}`);
 }
 
+/**
+ * Takes the sandbox's check lock before any check starts. A SIGINT or SIGTERM while the run waits cancels the wait: no check runs
+ * and the run fails with that reason, as a cancelled run does (ADR 0187). Resolves with the held lock.
+ */
+function takeCheckLock() {
+  const controller = new AbortController();
+  const onSigint = () => controller.abort("SIGINT");
+  const onSigterm = () => controller.abort("SIGTERM");
+  process.on("SIGINT", onSigint);
+  process.on("SIGTERM", onSigterm);
+  return acquireCheckLock({lockPath: checkLockPath(), log: out, signal: controller.signal}).finally(() => {
+    process.off("SIGINT", onSigint);
+    process.off("SIGTERM", onSigterm);
+  });
+}
+
 async function main(argv) {
   if (argv.includes("--help") || argv.includes("-h")) {
     out(usage);
@@ -195,18 +214,34 @@ async function main(argv) {
   const onDemandCount = selected.length - regularCount;
   const jobs = options.jobs ?? Math.min(4, os.availableParallelism());
   out(`Developer checks (${mode}): ${selected.length} selected, ${regularCount} regular, ${onDemandCount} on-demand, up to ${jobs} at once. Logs: .cache/checks/`);
+  let lock;
+  try {
+    lock = await takeCheckLock();
+  } catch (error) {
+    const cancelled = error instanceof CheckLockCancelled;
+    out(`Verdict: ${cancelled ? "failed" : "incomplete"} (${error.message}); no check ran.`);
+    return cancelled ? EXIT.failed : EXIT.incomplete;
+  }
+  // The load is sampled once the lock is held, so it describes the machine as the checks start.
   const load = {oneMinute: os.loadavg()[0], cpus: os.availableParallelism()};
-  const results = await runChecks({
-    checks: selected,
-    mode,
-    repoRoot,
-    logDir: path.join(repoRoot, ".cache", "checks"),
-    probes: defaultProbes(repoRoot),
-    log: out,
-    jobs,
-    stepTimeoutMs: options.stepTimeout === null ? undefined : options.stepTimeout * 1000,
-    prepareTimeoutMs: options.prepareTimeout === null ? undefined : options.prepareTimeout * 1000,
-  });
+  let results;
+  try {
+    const removed = removeBytecodeCaches(repoRoot);
+    if (removed.length) out(`Removed ${removed.length} stale __pycache__ ${removed.length === 1 ? "directory" : "directories"} from the source tree.`);
+    results = await runChecks({
+      checks: selected,
+      mode,
+      repoRoot,
+      logDir: path.join(repoRoot, ".cache", "checks"),
+      probes: defaultProbes(repoRoot),
+      log: out,
+      jobs,
+      stepTimeoutMs: options.stepTimeout === null ? undefined : options.stepTimeout * 1000,
+      prepareTimeoutMs: options.prepareTimeout === null ? undefined : options.prepareTimeout * 1000,
+    });
+  } finally {
+    await lock.release();
+  }
   const {verdict, exitCode, counts} = verdictFor(results);
   out("");
   out("Summary");
