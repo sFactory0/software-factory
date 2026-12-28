@@ -64,7 +64,7 @@ entries:
   - id: run-factory-backend-host-service
     name: Factory Backend Host Service
     kind: factory-host-service
-    summary: "Role-scoped systemd service on the Factory Host from a verified Official Release archive and committed Python lock; live binds 172.24.0.1:8780 and staging 172.24.0.1:8781 with one uvicorn worker, no Docker socket and an explicit 0600 EnvironmentFile, retaining previous release/rollback until operator cutover."
+    summary: "Role-scoped systemd service on the Factory Host from a verified Official Release archive, committed Python lock and release-local checksum-verified pinned host CLIs (Node/npm, SOPS, OpenCode, Codex, Claude Code, Vercel, Antigravity and T3) on the PATH; live binds 172.24.0.1:8780 and staging 172.24.0.1:8781 with one uvicorn worker, no Docker socket and an explicit 0600 EnvironmentFile, retaining previous release/rollback until operator cutover."
     code: ["sandboxes/sandbox/host_service/", "requirements-host.lock"]
     docs: ["docs/guides/deployment-backend.md", "docs/guides/cli.md"]
     adrs: ["0111", "0112", "0215", "0218", "0247", "0248", "0131", "0156", "0169", "0200", "0185", "0221", "0225", "0199", "0203", "0241", "0211", "0220", "0226", "0233", "0242", "0244", "0246", "0249"]

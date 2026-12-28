@@ -219,7 +219,7 @@ entries:
   - id: factory-backend-host-service
     name: Factory Backend Host Service
     kind: subsystem
-    summary: "Role-scoped systemd packaging and Official Release installer/updater/rollback for the Factory Backend on the Factory Host: live and staging units bind the dbhost-network bridge (172.24.0.1:8780/8781), a committed hash-verified requirements-host.lock pins dependencies, and release state keeps only active/previous pointers without touching data directories."
+    summary: "Role-scoped systemd packaging and Official Release installer/updater/rollback for the Factory Backend on the Factory Host: live and staging units bind the dbhost-network bridge (172.24.0.1:8780/8781), a committed hash-verified requirements-host.lock pins Python dependencies, each release installs checksum-verified pinned host CLIs into its own tools directory on the release PATH, and release state keeps only active/previous pointers without touching data directories."
     code: ["sandboxes/sandbox/host_service/", "sandboxes/sandbox/backend_addresses.py", "requirements-host.lock"]
     docs: ["docs/guides/deployment-backend.md", "docs/guides/cli.md", "docs/adr/0248-factory-backend-host-service.md"]
     adrs: ["0111", "0112", "0209", "0215", "0218", "0233", "0247", "0248", "0131", "0156", "0169", "0200", "0185", "0221", "0225", "0242", "0244", "0199", "0203", "0241", "0211", "0220", "0226", "0246", "0249"]

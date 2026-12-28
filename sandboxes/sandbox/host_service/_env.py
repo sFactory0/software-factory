@@ -20,7 +20,8 @@ from sandbox.backend_addresses import (
     host_service_role,
 )
 
-from ._paths import HostServiceLayout
+from ._paths import HostServiceLayout, release_id
+from ._tools import HOST_SERVICE_ENV, TOOLS_DIR_ENV, tools_dir
 
 HOST_SERVICE_CONTAINER_KEYS: frozenset[str] = frozenset(
     {
@@ -95,6 +96,7 @@ def build_host_service_env(
     for key in HOST_SERVICE_CONTAINER_KEYS:
         env.pop(key, None)
     data_dir = layout.data_dir(clean_role)
+    release_dir = layout.release_dir(clean_role, release_id(version, clean_commit))
     env.update(
         {
             "APPS_BASE_DOMAIN": base_domain,
@@ -111,6 +113,11 @@ def build_host_service_env(
             "SOFTWARE_FACTORY_COMMIT_SHORT": clean_commit[:7],
             "SOFTWARE_FACTORY_REF": f"official-release/{version}",
             "SOFTWARE_FACTORY_DIRTY": "0",
+            HOST_SERVICE_ENV: "1",
+            TOOLS_DIR_ENV: tools_dir(release_dir),
+            # Keep the pinned provider CLIs from replacing themselves at runtime (sandboxes/Dockerfile parity).
+            "AGY_CLI_DISABLE_AUTO_UPDATE": "1",
+            "OPENCODE_DISABLE_AUTOUPDATE": "1",
         }
     )
     if clean_role == "live":

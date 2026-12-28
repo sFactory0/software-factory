@@ -10,11 +10,13 @@ from sandbox.backend_addresses import (
 )
 
 from ._paths import HostServiceLayout, ROLE_LABELS
+from ._tools import tools_path
 
 TEMPLATE_PATH = Path(__file__).resolve().parent / "deploy" / "factory-backend.service.template"
 REQUIRED_DIRECTIVES = (
     "After=network-online.target docker.service",
     "EnvironmentFile=",
+    'Environment="PATH=',
     "ExecStart=",
     "Restart=on-failure",
     "UMask=0077",
@@ -56,6 +58,7 @@ def render_unit(
         ("{{service_dir}}", service_dir),
         ("{{bind_address}}", address),
         ("{{port}}", str(port)),
+        ("{{tools_path}}", tools_path(f"{service_dir}/current")),
     ):
         rendered = rendered.replace(placeholder, value)
     if "{{" in rendered or "}}" in rendered:

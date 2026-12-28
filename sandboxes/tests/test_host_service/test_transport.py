@@ -184,6 +184,26 @@ def test_install_environment_uses_venv_and_hash_verified_lock_only():
     assert "requirements.txt" not in script
     assert "modal>=1" not in script and "fastapi>=" not in script
     assert "sys.version_info >= (3, 11)" in script
+    assert script.index("--require-hashes -r requirements-host.lock") < script.index(
+        'curl -fsSL https://nodejs.org/dist/v24.24.0/node-v24.24.0-linux-x64.tar.gz'
+    )
+
+
+def test_install_environment_installs_pinned_host_clis_verified_without_runtime_installers():
+    runner = Runner()
+    host = _host(runner)
+    host.install_environment("/opt/factory-backend/live/releases/r1")
+    script = runner.calls[0][0][-1]
+
+    assert 'release=/opt/factory-backend/live/releases/r1' in script
+    assert 'curl -fsSL https://nodejs.org/dist/v24.24.0/node-v24.24.0-linux-x64.tar.gz' in script
+    assert "sha256sum -c -" in script and "sha512sum -c -" in script
+    assert '"$stage/node/bin/npm" install --global --prefix "$stage/node"' in script
+    assert 'mv -T -- "$stage" "$tools"' in script
+    assert "deb.nodesource.com" not in script
+    assert "npx --yes" not in script
+    assert "opencode.ai/v2/install" not in script
+    assert runner.calls[0][1]["timeout"] == 1800
 
 
 def test_verify_backend_requests_health_and_authenticated_version_without_secret_arguments():

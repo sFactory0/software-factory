@@ -109,6 +109,11 @@ def test_unit_renders_live_and_preview_with_distinct_bridge_ports_and_hardening(
         unit = render_unit(role, layout=layout)
         assert f"EnvironmentFile=/opt/factory-backend/{role}/current/.env" in unit
         assert (
+            f'Environment="PATH=/opt/factory-backend/{role}/current/tools/bin:'
+            f'/opt/factory-backend/{role}/current/tools/node/bin:'
+            '/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin"'
+        ) in unit
+        assert (
             f"ExecStart=/opt/factory-backend/{role}/current/.venv/bin/uvicorn sandbox.server:app "
             f"--host 172.24.0.1 --port {port} --workers 1"
         ) in unit
@@ -132,6 +137,11 @@ def test_unit_render_refuses_loopback_and_uses_custom_service_root():
     )
     assert "WorkingDirectory=/srv/factory-backend/live/current" in unit
     assert "--host 172.25.0.1 --port 8790 --workers 1" in unit
+    assert (
+        'Environment="PATH=/srv/factory-backend/live/current/tools/bin:'
+        '/srv/factory-backend/live/current/tools/node/bin:'
+        '/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin"'
+    ) in unit
 
 
 def _base_env() -> dict[str, str]:
@@ -163,6 +173,12 @@ def test_host_service_env_renders_explicit_runtime_and_no_container_keys(tmp_pat
         )
         assert env["SOFTWARE_FACTORY_COMMIT"] == COMMIT
         assert env["SOFTWARE_FACTORY_COMMIT_SHORT"] == COMMIT[:7]
+        assert env["FACTORY_HOST_SERVICE"] == "1"
+        assert env["FACTORY_HOST_SERVICE_TOOLS_DIR"] == (
+            f"/opt/factory-backend/{role}/releases/v1.2.3-{COMMIT[:12]}/tools"
+        )
+        assert env["AGY_CLI_DISABLE_AUTO_UPDATE"] == "1"
+        assert env["OPENCODE_DISABLE_AUTOUPDATE"] == "1"
         for key in env:
             assert "CONTAINER_NAME" not in key and "COMPOSE" not in key and not key.endswith("_IMAGE")
     assert live["FACTORY_DATA_DIR"] != staging["FACTORY_DATA_DIR"]
@@ -202,6 +218,12 @@ def test_installed_module_command_uses_release_runtime_and_keeps_args_quoted():
     )
     assert "docker compose" not in command and "docker exec" not in command
     assert "/opt/factory-backend/live/current/.venv/bin/python" in command
+    assert "tools_bin=/opt/factory-backend/live/current/tools/bin" in command
+    assert "node_bin=/opt/factory-backend/live/current/tools/node/bin" in command
+    assert (
+        'export PATH="$tools_bin:$node_bin:${PATH:-/usr/local/sbin:/usr/local/bin:'
+        '/usr/sbin:/usr/bin:/sbin:/bin}"'
+    ) in command
     assert "--env-file /opt/factory-backend/live/current/.env" in command
     assert "--module sandbox.agent_sessions._cli" in command
     assert "end 'work flow;$(x)' --local" in command

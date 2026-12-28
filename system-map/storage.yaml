@@ -381,8 +381,8 @@ entries:
   - id: store-host-service-releases
     name: Factory Backend host-service releases
     kind: host-file
-    summary: "Versioned release directories and venv under /opt/factory-backend/<role>/releases/<version>-<commit[:12]>, each with a 0600 .env and rendered unit, plus the active/previous release pointers in <root>/<role>/state.json and 0600 runtime environment file at current/.env. The role data directories stay outside and untouched by install, update, or rollback."
-    code: ["sandboxes/sandbox/host_service/_paths.py", "sandboxes/sandbox/host_service/_env.py", "sandboxes/sandbox/host_service/_installer.py", "sandboxes/sandbox/host_service/_render.py"]
+    summary: "Versioned release directories, venv and checksum-verified pinned host CLI tools under /opt/factory-backend/<role>/releases/<version>-<commit[:12]>, each with a 0600 .env, rendered unit and tools/install.json metadata, plus the active/previous release pointers in <root>/<role>/state.json and 0600 runtime environment file at current/.env. Update and rollback keep each release's own tools alongside its venv, and the role data directories stay outside and untouched by install, update, or rollback."
+    code: ["sandboxes/sandbox/host_service/_paths.py", "sandboxes/sandbox/host_service/_env.py", "sandboxes/sandbox/host_service/_installer.py", "sandboxes/sandbox/host_service/_render.py", "sandboxes/sandbox/host_service/_tools.py"]
     docs: ["docs/guides/deployment-backend.md", "docs/guides/cli.md"]
     adrs: ["0111", "0112", "0218", "0247", "0248", "0131", "0156", "0169", "0200", "0185", "0215", "0221", "0225", "0199", "0203", "0241", "0211", "0220", "0226", "0233", "0242", "0244", "0246", "0249"]
     terms: ["Factory Backend Host Service", "Production Factory", "Preview Factory"]

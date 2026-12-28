@@ -24,13 +24,15 @@ from pathlib import Path
 
 import httpx
 
+from sandbox.host_service._tools import HOST_SERVICE_ENV, TOOLS_DIR_ENV
 from sandbox.vercel._errors import VercelPreCliError
 from sandbox.vercel._service import VercelError
+from shared.image._manifest import manifest
 
 _COMMIT = re.compile(r"^[0-9a-f]{40}$")
 _TIMEOUT_SECONDS = 900
 # The CLI version the sandbox and Factory Backend images install. Its `deploy --help` lists `--environment`.
-_CLI_PACKAGE = "vercel@69.1.0"
+_CLI_PACKAGE = f"vercel@{manifest.versions.vercel_version}"
 _ENVIRONMENT_FLAGS = {"production": ["--prod"], "preview": ["--environment=preview"]}
 
 
@@ -129,10 +131,22 @@ def export_github_commit(
 
 
 def cli_command() -> list[str]:
-    """The installed Vercel CLI, an explicit override, or a pinned npx fallback."""
+    """The override, the release-local pinned CLI on host-service paths, or the developer fallback."""
     override = (os.environ.get("VERCEL_CLI") or "").strip()
     if override:
         return shlex.split(override)
+    host_service = (os.environ.get(HOST_SERVICE_ENV) or "").strip() == "1"
+    tools_dir = (os.environ.get(TOOLS_DIR_ENV) or "").strip()
+    if host_service or tools_dir:
+        if tools_dir:
+            binary = Path(tools_dir) / "node" / "bin" / "vercel"
+            if binary.is_file() and os.access(binary, os.X_OK):
+                return [str(binary)]
+        raise VercelError(
+            f"The pinned Vercel CLI ({_CLI_PACKAGE}) is not installed in the Factory Backend "
+            "host-service release tools. Reinstall or update the host-service release.",
+            status=503,
+        )
     if shutil.which("vercel"):
         return ["vercel"]
     if shutil.which("npx"):

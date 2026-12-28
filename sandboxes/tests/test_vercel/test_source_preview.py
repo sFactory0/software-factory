@@ -10,12 +10,20 @@ from pathlib import Path
 import pytest
 
 from sandbox.vercel import _source
+from sandbox.vercel._service import VercelError
 from sandbox.vercel._source import VercelCliSource, cli_command
+from shared.image._manifest import manifest
 
 TOKEN = "vercel-secret-token"
 PROJECT = "prj-dashboard"
 COMMIT = "a" * 40
 REPOSITORY_ROOT = Path(__file__).resolve().parents[3]
+
+
+@pytest.fixture(autouse=True)
+def clear_cli_environment(monkeypatch):
+    for name in ("VERCEL_CLI", "FACTORY_HOST_SERVICE", "FACTORY_HOST_SERVICE_TOOLS_DIR"):
+        monkeypatch.delenv(name, raising=False)
 
 
 class RecordingRunner:
@@ -105,11 +113,33 @@ def test_cli_prefers_an_installed_vercel_binary(monkeypatch):
     assert cli_command() == ["vercel"]
 
 
+def test_cli_prefers_the_pinned_host_service_binary(tmp_path, monkeypatch):
+    tools = tmp_path / "tools"
+    binary = tools / "node" / "bin" / "vercel"
+    binary.parent.mkdir(parents=True)
+    binary.write_text("#!/bin/sh\n", encoding="utf-8")
+    binary.chmod(0o755)
+    monkeypatch.setenv("FACTORY_HOST_SERVICE", "1")
+    monkeypatch.setenv("FACTORY_HOST_SERVICE_TOOLS_DIR", str(tools))
+    monkeypatch.setattr(_source.shutil, "which", lambda name: "/usr/bin/npx")
+
+    assert cli_command() == [str(binary)]
+
+
+def test_cli_refuses_the_npx_fetch_fallback_on_host_service_paths(tmp_path, monkeypatch):
+    monkeypatch.setenv("FACTORY_HOST_SERVICE", "1")
+    monkeypatch.setenv("FACTORY_HOST_SERVICE_TOOLS_DIR", str(tmp_path / "tools"))
+    monkeypatch.setattr(_source.shutil, "which", lambda name: "/usr/bin/npx" if name == "npx" else None)
+
+    with pytest.raises(VercelError, match="pinned Vercel CLI"):
+        cli_command()
+
+
 @pytest.mark.parametrize("dockerfile", ["sandboxes/Dockerfile"])
 def test_the_cli_fallback_pin_matches_the_images_that_install_the_cli(dockerfile):
     """The fallback and each image install one CLI version; a drift would change the Preview flags."""
     text = (REPOSITORY_ROOT / dockerfile).read_text(encoding="utf-8")
     pinned = re.findall(r"vercel(?:@|-)(\d+\.\d+\.\d+)", text)
 
-    assert pinned == ["69.1.0"]
-    assert _source._CLI_PACKAGE == f"vercel@{pinned[0]}"
+    assert pinned == [manifest.versions.vercel_version]
+    assert _source._CLI_PACKAGE == f"vercel@{manifest.versions.vercel_version}"
