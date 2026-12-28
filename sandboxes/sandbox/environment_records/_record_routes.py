@@ -42,6 +42,10 @@ class RecordDeletePayload(BaseModel):
     expected_sha: str
 
 
+class RetireEnvPayload(BaseModel):
+    repository: str
+
+
 def _store():
     return default_project_record_store()
 
@@ -85,6 +89,16 @@ def _validated_directory_parts(directory: str) -> tuple[str, ...]:
     if not parts or parts[0] != "env" or _retired_path(parts):
         raise _only_environment_paths()
     return parts
+
+
+def _validated_repository(repository: str) -> str:
+    clean = repository.strip()
+    if not clean or "/" in clean or "\\" in clean or clean in (".", ".."):
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail="A single repository name is required.",
+        )
+    return clean
 
 
 def _record_parts(request: Request, path: str) -> tuple[object, tuple[str, ...]] | None:
@@ -296,21 +310,27 @@ def delete_record(request: Request, path: str, payload: RecordDeletePayload) -> 
 
 
 @router.post("/api/project-records/retire-env")
-def retire_env_records(request: Request) -> dict:
-    """Operator only: deletes the store's env rows after the Secrets Store holds each one (ADR 0241)."""
+def retire_env_records(request: Request, payload: RetireEnvPayload) -> dict:
+    """Deletes one repository's env rows after the Secrets Store holds each one (ADR 0241).
+
+    Agent Sessions may call this one repository at a time after cutover step 2 passes; sandbox
+    credentials remain refused.
+    """
     if sandbox_scope(request) is not None:
-        raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="Only the operator retires environment records.")
+        raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="A sandbox credential cannot retire environment records.")
     if not secrets_store.enabled():
         raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail="The Secrets Store is not enabled.")
+    repository = _validated_repository(payload.repository)
     store = _store()
+    prefix = f"env/{repository}/"
     paths = [
         entry["path"]
         for entry in store.list_tree()
-        if entry.get("type") == "blob" and str(entry.get("path", "")).startswith("env/")
+        if entry.get("type") == "blob" and str(entry.get("path", "")).startswith(prefix)
     ]
     try:
         return secrets_store_records.retire_env_records(
-            paths, store_read=store.read_legacy, store_delete=store.delete_legacy
+            repository, paths, store_read=store.read_legacy, store_delete=store.delete_legacy
         )
     except secrets_store_records.RecordError as exc:
         raise _error(exc) from None

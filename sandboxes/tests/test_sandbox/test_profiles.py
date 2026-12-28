@@ -10,6 +10,7 @@ from unittest.mock import MagicMock, patch
 
 from sandbox.profiles import (
     _CLIENT_CACHE,
+    _CLIENT_PAIR_DIGESTS,
     ProfileConfigError,
     clear_client_cache,
     get_active_profile_name,
@@ -413,3 +414,76 @@ token_secret = "as-2"
             self.assertIs(get_client_for_profile(None, missing), environment_client)
             self.assertIs(get_client_for_profile(None, missing), environment_client)
         mock_from_env.assert_called_once()
+
+    @patch("modal.Client.from_env")
+    @patch("modal.Client.from_credentials")
+    def test_a_profile_removed_from_its_source_raises_and_drops_the_cached_client(
+        self, mock_from_credentials, mock_from_env
+    ):
+        mock_from_credentials.return_value = MagicMock(name="credentialed")
+        removals = {
+            "entry removed": lambda path: path.write_text(
+                '[other]\ntoken_id = "ak-other"\ntoken_secret = "as-other"\n', encoding="utf-8"
+            ),
+            "file deleted": lambda path: path.unlink(),
+        }
+        for label, remove in removals.items():
+            with self.subTest(removal=label), tempfile.TemporaryDirectory() as td:
+                toml_path = Path(td) / ".modal.toml"
+                self._write_team_file(toml_path, "first")
+                get_client_for_profile("team", toml_path)
+                remove(toml_path)
+                for _ in range(2):
+                    with self.assertRaisesRegex(ProfileConfigError, "profile 'team' is not configured"):
+                        get_client_for_profile("team", toml_path)
+                self.assertEqual(_CLIENT_CACHE, {})
+                self.assertEqual(_CLIENT_PAIR_DIGESTS, {})
+        mock_from_env.assert_not_called()
+
+    @patch("modal.Client.from_credentials")
+    def test_a_rotated_secret_builds_a_new_client_even_when_size_and_mtime_are_unchanged(self, mock_from_credentials):
+        mock_from_credentials.side_effect = lambda token_id, token_secret: SimpleNamespace(token_secret=token_secret)
+        with tempfile.TemporaryDirectory() as td:
+            toml_path = Path(td) / ".modal.toml"
+            toml_path.write_text('[team]\ntoken_id = "ak-team"\ntoken_secret = "as-first"\n', encoding="utf-8")
+            before = toml_path.stat()
+            first = get_client_for_profile("team", toml_path)
+            stored = list(_CLIENT_PAIR_DIGESTS.values())
+            self.assertEqual(len(stored), 1)  # the named client's pair is recorded as a digest,
+            self.assertNotIn("as-first", stored[0])  # never as the secret itself
+            # Same length and same mtime: only a check of the token pair itself can see this rotation.
+            toml_path.write_text('[team]\ntoken_id = "ak-team"\ntoken_secret = "as-other"\n', encoding="utf-8")
+            os.utime(toml_path, ns=(before.st_atime_ns, before.st_mtime_ns))
+            second = get_client_for_profile("team", toml_path)
+        self.assertIsNot(second, first)
+        self.assertEqual(second.token_secret, "as-other")
+        self.assertEqual(mock_from_credentials.call_count, 2)
+
+    @patch("modal.Client.from_env")
+    @patch("modal.Client.from_credentials")
+    def test_a_source_that_becomes_malformed_or_unreadable_raises_instead_of_serving_the_cached_client(
+        self, mock_from_credentials, mock_from_env
+    ):
+        cached = MagicMock(name="credentialed")
+        mock_from_credentials.return_value = cached
+
+        def turn_into_directory(path):
+            path.unlink()
+            path.mkdir()
+
+        damages = {
+            "malformed": lambda path: path.write_text('[team\ntoken_id = "ak-first"\n', encoding="utf-8"),
+            "unreadable": turn_into_directory,
+        }
+        for label, damage in damages.items():
+            with self.subTest(damage=label), tempfile.TemporaryDirectory() as td:
+                toml_path = Path(td) / ".modal.toml"
+                self._write_team_file(toml_path, "first")
+                self.assertIs(get_client_for_profile("team", toml_path), cached)
+                damage(toml_path)
+                # MODAL_PROFILE reaches the cached named validation instead of raising in get_active_profile_name.
+                with patch.dict(os.environ, {"MODAL_PROFILE": "team"}):
+                    for _ in range(2):
+                        with self.assertRaises(ProfileConfigError):
+                            get_client_for_profile("team", toml_path)
+        mock_from_env.assert_not_called()

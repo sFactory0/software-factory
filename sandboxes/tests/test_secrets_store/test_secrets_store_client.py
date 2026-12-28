@@ -41,9 +41,9 @@ def test_store_mode_is_off_until_the_cutover_flag_is_set() -> None:
     assert enabled({"SECRETS_STORE_ENABLED": "yes"}) is True
 
 
-def test_settings_default_to_the_local_store_and_keep_the_token_out_of_the_url() -> None:
+def test_settings_default_to_the_bridge_store_and_keep_the_token_out_of_the_url() -> None:
     settings = settings_from_env({"SECRETS_STORE_TOKEN": "t"})
-    assert settings.url == "http://127.0.0.1:8790"
+    assert settings.url == "http://172.24.0.1:8790"
     assert settings.token == "t"
 
 

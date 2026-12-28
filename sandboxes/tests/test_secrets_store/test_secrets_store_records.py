@@ -170,6 +170,7 @@ def test_retiring_deletes_a_row_only_when_the_store_holds_it(monkeypatch) -> Non
     deleted: list[tuple[str, str]] = []
 
     result = _records.retire_env_records(
+        "app",
         ["env/app/default.env"],
         store_read=lambda path: type("Stored", (), {"sha": "abc"})(),
         store_delete=lambda path, sha, message: deleted.append((path, sha)),
@@ -186,6 +187,7 @@ def test_retiring_refuses_everything_when_one_row_has_no_store_record(monkeypatc
 
     with pytest.raises(_records.RecordError) as refused:
         _records.retire_env_records(
+            "app",
             ["env/app/default.env", "env/app/web.env"],
             store_read=lambda path: type("Stored", (), {"sha": "abc"})(),
             store_delete=lambda path, sha, message: deleted.append((path, sha)),
@@ -194,3 +196,31 @@ def test_retiring_refuses_everything_when_one_row_has_no_store_record(monkeypatc
     assert refused.value.status == 409
     assert "env/app/web.env" in refused.value.detail
     assert deleted == []
+
+
+def test_retiring_validates_one_repository_and_rejects_other_paths_before_storing(monkeypatch) -> None:
+    monkeypatch.setenv("GH_ORG_NAME", "acme")
+    fake = _use(monkeypatch, FakeStore(identity=None, records=[{"kind": "env", "name": "default.env", "revision": 1}]))
+    deleted: list[tuple[str, str]] = []
+
+    with pytest.raises(_records.RecordError) as refused:
+        _records.retire_env_records(
+            "app",
+            ["env/app/default.env", "env/other/default.env"],
+            store_read=lambda path: type("Stored", (), {"sha": "abc"})(),
+            store_delete=lambda path, sha, message: deleted.append((path, sha)),
+        )
+
+    assert refused.value.status == 400
+    assert "env/other/default.env" in refused.value.detail
+    assert deleted == []
+    assert fake.closed is False
+
+    with pytest.raises(_records.RecordError) as invalid:
+        _records.retire_env_records(
+            "acme/app",
+            ["env/app/default.env"],
+            store_read=lambda path: None,
+            store_delete=lambda path, sha, message: None,
+        )
+    assert invalid.value.status == 400
