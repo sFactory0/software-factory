@@ -100,6 +100,23 @@ class TestDashboardDeploy(unittest.TestCase):
         self.assertEqual(env["DASHBOARD_COMPOSE_PROJECT"], "sandbox-dashboard")
         self.assertEqual(env["FACTORY_INSTANCE_ROLE"], "live")
 
+    def test_factory_backend_env_passes_secrets_store_cutover_flags(self):
+        with patch.dict(os.environ, {}, clear=True):
+            env = build_factory_backend_remote_env(
+                self.tmp_path,
+                {
+                    "APPS_BASE_DOMAIN": "apps.example.com",
+                    "SECRETS_STORE_ENABLED": "1",
+                    "SECRETS_STORE_URL": "http://172.24.0.1:8790",
+                    "SECRETS_STORE_TOKEN": "host-only-token",
+                },
+                base_domain="apps.example.com", control_plane_url="http://factory-backend:8000",
+                username="admin", password="secret", dashboard_commit=COMMIT, image_vars={},
+            )
+        self.assertEqual(env["SECRETS_STORE_ENABLED"], "1")
+        self.assertEqual(env["SECRETS_STORE_URL"], "http://172.24.0.1:8790")
+        self.assertEqual(env["SECRETS_STORE_TOKEN"], "host-only-token")
+
     def test_staging_credentials_fall_back_to_the_live_pair(self):
         from sandbox.dashboard_stack_deploy import resolve_deploy_credentials
 
