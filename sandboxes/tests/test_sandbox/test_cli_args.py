@@ -154,7 +154,12 @@ class TestSandboxCliArgs(unittest.TestCase):
             export PATH="{fake.bin_dir}:$PATH"
             bash "{run_script}"
             """
-            res = subprocess.run(["bash", "-c", test_script], capture_output=True, text=True)
+            res = subprocess.run(
+                ["bash", "-c", test_script],
+                capture_output=True,
+                text=True,
+                env={"PATH": os.environ["PATH"], "LANG": "C"},
+            )
             self.assertEqual(res.returncode, 0, f"startup.sh failed: {res.stderr}\nstdout: {res.stdout}")
             self.assertIn("No repository provided: skipping repository fetch.", res.stdout)
             self.assertIn("Initializing empty Git repository with branch main", res.stdout)
