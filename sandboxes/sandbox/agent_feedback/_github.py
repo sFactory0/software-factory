@@ -9,7 +9,7 @@ from sandbox.secret_screen import SecretScreenError, assert_no_secrets
 
 from ._models import AgentFeedbackValidationError, FeedbackIssue, FeedbackProvenance, FeedbackReport
 
-KIND_LABELS = {"problem_report": "bug", "improvement_proposal": "feature"}
+KIND_TYPES = {"problem_report": "Bug", "improvement_proposal": "Feature"}
 TYPE_TITLES = {"problem_report": "Problem report", "improvement_proposal": "Improvement proposal"}
 
 
@@ -132,17 +132,14 @@ class AgentFeedbackFiler:
                 known_secrets=known_secrets,
             )
         prepared = [
-            (KIND_LABELS[report.type], report.title, compose_issue_body(report, credential_id=credential_id))
+            (KIND_TYPES[report.type], report.title, compose_issue_body(report, credential_id=credential_id))
             for report in reports
         ]
         created: list[FeedbackIssue] = []
         try:
             self.github.validate(self.repository)
-            labels_by_kind: dict[str, list[str]] = {}
-            for kind, title, body in prepared:
-                if kind not in labels_by_kind:
-                    labels_by_kind[kind] = self.github.labels(self.repository, kind)
-                receipt = self.github.create_issue(self.repository, title, body, labels_by_kind[kind])
+            for issue_type, title, body in prepared:
+                receipt = self.github.create_issue(self.repository, title, body, issue_type)
                 created.append(
                     FeedbackIssue(
                         title=title,

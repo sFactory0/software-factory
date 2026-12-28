@@ -2,7 +2,7 @@
 name: Bug Report
 about: Create a report to help us improve Modal Sandboxes
 title: "[BUG]: "
-labels: ["bug"]
+type: Bug
 assignees: ""
 ---
 

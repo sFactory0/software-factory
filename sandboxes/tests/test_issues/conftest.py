@@ -23,7 +23,7 @@ def setup(tmp_path, monkeypatch):
     ]))
     github = MagicMock(spec=IssueGitHub)
     github.templates.return_value = {kind: ("generic-" + kind, text) for kind, text in FALLBACKS.items()}
-    github.labels.return_value = ["bug"]
+    github.issue_type.return_value = "Bug"
     github.create.return_value = {"number": 42, "html_url": "https://github.com/owner/app/issues/42"}
     github.reconcile.return_value = None
     refine = MagicMock(return_value=({"kind": "bug", "title": "Login fails", "body": "## Bug\nLogin fails.",

@@ -88,7 +88,6 @@ def seed_db(tmp_path, rows: list[dict] | None = None, *, receipts: int = 0) -> t
 class FakeGitHub:
     def __init__(self, fail_after: int | None = None, on_create=None) -> None:
         self.repository = REPO
-        self.available = {"bug", "enhancement"}
         self.fail_after = fail_after
         self.on_create = on_create
         self.issues: dict[int, dict] = {}
@@ -96,9 +95,6 @@ class FakeGitHub:
         self.create_calls = 0
         self.comment_calls = 0
         self.state_calls: list[tuple[int, str, str | None]] = []
-
-    def available_labels(self) -> set[str]:
-        return set(self.available)
 
     def find_issues(self, report_ids):
         found = {}
@@ -116,7 +112,7 @@ class FakeGitHub:
             "state_reason": issue["state_reason"],
         }
 
-    def create_issue(self, title, body, labels):
+    def create_issue(self, title, body, issue_type):
         if self.fail_after is not None and self.create_calls >= self.fail_after:
             raise MigrationError("GitHub returned HTTP 500 for POST /issues.")
         self.create_calls += 1
@@ -124,7 +120,7 @@ class FakeGitHub:
         issue = {
             "title": title,
             "body": body,
-            "labels": list(labels),
+            "type": issue_type,
             "state": "open",
             "state_reason": None,
             "html_url": f"https://github.com/{REPO}/issues/{number}",
@@ -208,9 +204,9 @@ def test_apply_creates_issues_preserves_state_and_notes_and_drops_tables(tmp_pat
         "afr-000000000003": f"https://github.com/{REPO}/issues/102",
     }
     assert result.dropped_tables == ("agent_feedback_reports", "agent_feedback_receipts")
-    assert github.issues[100]["labels"] == ["bug"]
-    assert github.issues[101]["labels"] == ["enhancement"]
-    assert github.issues[102]["labels"] == ["bug"]
+    assert github.issues[100]["type"] == "Bug"
+    assert github.issues[101]["type"] == "Feature"
+    assert github.issues[102]["type"] == "Bug"
     assert github.issues[100]["state"] == "open"
     assert github.issues[101]["state"] == "closed" and github.issues[101]["state_reason"] == "completed"
     assert github.issues[102]["state"] == "closed" and github.issues[102]["state_reason"] == "not_planned"

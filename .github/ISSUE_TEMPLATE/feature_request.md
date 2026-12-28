@@ -2,7 +2,7 @@
 name: Feature Request
 about: Suggest an idea or enhancement for Modal Sandboxes
 title: "[FEAT]: "
-labels: ["enhancement"]
+type: Feature
 assignees: ""
 ---
 

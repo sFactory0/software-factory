@@ -27,26 +27,16 @@ SECRET_SHAPES = {
 class FakeIssueGitHub:
     """The IssueGitHub methods the Agent Feedback filer uses, without network calls."""
 
-    def __init__(self, available=("bug", "enhancement")) -> None:
-        self.available = set(available)
+    def __init__(self) -> None:
         self.repository = "factory-org/factory"
         self.validated: list[str] = []
-        self.label_calls: list[tuple[str, str]] = []
         self.issues: list[dict] = []
         self.fail_after: int | None = None
-        self.label_error: Exception | None = None
 
     def validate(self, repo):
         self.validated.append(repo)
 
-    def labels(self, repo, kind):
-        self.label_calls.append((repo, kind))
-        if self.label_error is not None:
-            raise self.label_error
-        wanted = {"bug" if kind == "bug" else "enhancement"}
-        return sorted(wanted & self.available)
-
-    def create_issue(self, repo, title, body, labels):
+    def create_issue(self, repo, title, body, issue_type):
         if self.fail_after is not None and len(self.issues) >= self.fail_after:
             raise GitHubFailure(500, "GitHub returned HTTP 500. Check repository access and Issues permissions.")
         number = 42 + len(self.issues)
@@ -54,7 +44,7 @@ class FakeIssueGitHub:
             "repository": repo,
             "title": title,
             "body": body,
-            "labels": list(labels),
+            "type": issue_type,
             "number": number,
             "html_url": f"https://github.com/{repo}/issues/{number}",
         }

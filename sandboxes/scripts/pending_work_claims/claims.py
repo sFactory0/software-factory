@@ -16,6 +16,7 @@ from .locks import LOCK_POLL_SECONDS, LOCK_WAIT_SECONDS, exclusive_lock
 from .model import (
     CLAIM_ALL_SELECTIONS,
     CLAIM_LABEL,
+    DEPLOYMENT_LABEL,
     OPERATOR_LABEL,
     ORDERINGS,
     READY_LABEL,
@@ -46,8 +47,8 @@ def walk(
 ) -> dict[str, Any]:
     """Claim the `order`-first `count` (default 1) free work items. Claimed items take no slot; held items are reported only.
 
-    `order` is `newest` (default) or `oldest`. Selecting Live Verification Issues, or the other items labeled
-    `needs-operator-action`, claims every free one, so it takes no `count`.
+    `order` is `newest` (default) or `oldest`. Selecting legacy Live Verification Issues, issues labeled
+    `waiting-for-deployment`, or the other items labeled `needs-operator-action` claims every free one, so it takes no `count`.
     """
     if select not in SELECTIONS:
         raise UsageError(f"--select must be one of {', '.join(SELECTIONS)}")
@@ -183,6 +184,8 @@ def _eligible(item: Item, select: str) -> bool:
     verification = item.kind == "issue" and VERIFICATION_LABEL in item.labels
     if verification or select == VERIFICATION_LABEL:
         return verification and select == VERIFICATION_LABEL
+    if select == DEPLOYMENT_LABEL:
+        return item.kind == "issue" and DEPLOYMENT_LABEL in item.labels
     if select == OPERATOR_LABEL:
         return OPERATOR_LABEL in item.labels
     return select != READY_LABEL or READY_LABEL in item.labels

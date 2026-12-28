@@ -60,7 +60,7 @@ Never extend the deadline or budget within a run. When either is exhausted, reco
 ## Run ledger and resumption
 
 - The ledger is one machine-readable comment per run on the tracking issue the caller names:
-  - for Complete Live Verification, the oldest claimed Live Verification Issue with a runnable task, or else the oldest claimed item with one;
+  - for Complete Live Verification, the oldest claimed item with a runnable task (legacy Live Verification Issues and waiting-for-deployment issues included), or else the oldest claimed item with one;
   - for a direct run, the issue the operator names.
 - If no issue is named, the ledger is the run report, and the report says so.
 - Each attempt row records its number, requested commit, command exit status, each checklist result with evidence, any known-good redeploy command, the budget used, and the time.

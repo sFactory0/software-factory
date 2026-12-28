@@ -227,6 +227,7 @@ def test_triage_labels_use_the_canonical_gate_vocabulary():
         "needs-operator-decision",
         "needs-operator-action",
         "waiting-on-issue",
+        "waiting-for-deployment",
         "only-live-verification",
     ):
         assert f"`{label}`" in triage, f"triage-labels.md does not name `{label}`"
@@ -254,7 +255,7 @@ def test_triage_labels_use_the_canonical_gate_vocabulary():
         ".agents/skills/create-issue/SKILL.md",
     ):
         text = (ROOT / relative).read_text()
-        for label in ("blocked", "needs-operator-action", "waiting-on-issue"):
+        for label in ("blocked", "needs-operator-action", "waiting-on-issue", "waiting-for-deployment"):
             assert f"`{label}`" in text, f"{relative} does not name `{label}`"
     assert_retired(ROOT / ".agents/skills/next-issue")
     active_docs = [

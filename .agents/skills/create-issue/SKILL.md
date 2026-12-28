@@ -58,9 +58,9 @@ Publish caller-supplied work or decision content under [skill handoffs](../../..
 - A live finding retains its exact observed deployed revision/component identity and explicit pending retest, including environment, steps, expected result and required revision/component. A merged fix does not satisfy that retest.
 - For Complete Pending Work and Complete Live Verification findings, follow [Bugs found during the run](../../../docs/agents/pending-work.md#bugs-found-during-the-run) for whether to publish; publish one ordinary individual bug issue per accepted defect, never batch bugs into one issue, and do not also submit it through Agent Feedback.
 
-### Live Verification Issues
+### Live checks
 
-Only Complete Pending Work requests these. Use the marker and task records of [Live Verification Issues](../../../docs/agents/pending-work.md#live-verification-issues).
+No Live Verification Issue is created ([ADR 0249](../../../docs/adr/0249-post-merge-checks-stay-on-their-issues-and-labels-have-categories.md)). A post-merge check stays in its origin issue's `## Live checks` section, written with the task records of [post-merge checks](../../../docs/agents/pending-work.md#post-merge-checks).
 
 ### Decision issues
 
@@ -83,7 +83,7 @@ Only Complete Pending Work requests these. Use the marker and task records of [L
 
 - Derive labels from the body and [triage policy](../../../docs/agents/triage-labels.md).
 - Create with exactly one of `ready-for-agent` or `blocked`.
-- Choose the state and apply applicable cause labels among `needs-operator-decision`, `needs-operator-action` and `waiting-on-issue` per [Labels](../../../docs/agents/pending-work.md#labels-and-live-gates), and `only-live-verification` only on a Live Verification Issue. Name any blocking issue(s) in the body.
+- Choose the state and apply applicable cause labels among `needs-operator-decision`, `needs-operator-action`, `waiting-on-issue` and `waiting-for-deployment` per [Labels](../../../docs/agents/pending-work.md#labels-and-live-gates), and never `only-live-verification`, which marks only legacy issues. Name any blocking issue(s) in the body.
 - Record each [operator action](../../../docs/agents/pending-work.md#operator-actions) in the body.
 - For each live check, record the check, environment/revision, expected result, clearing evidence, blocker and required action in the body.
 - Never infer completion from labels or a merge.

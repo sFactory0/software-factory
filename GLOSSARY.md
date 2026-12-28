@@ -241,7 +241,7 @@ A tracked provisioning attempt to create or relaunch a Builder Workspace. Reconn
 One independently verifiable requirement that must be checked against a live environment before work is accepted. An issue may contain several tasks, and several issues may share one task.
 
 **Live Verification Issue**:
-A GitHub issue labeled `only-live-verification` that holds Live Verification Tasks for merged code, including blocked ones and ones waiting on an Operator Action. Complete Pending Work creates it; Complete Live Verification, which only the operator invokes, runs its tasks and closes it once all pass.
+A legacy GitHub issue labeled `only-live-verification` that holds Live Verification Tasks for merged code, created before ADR 0249, including blocked ones and ones waiting on an Operator Action. No new ones are created: post-merge checks stay on their origin issue. Complete Live Verification, which only the operator invokes, runs a legacy issue's tasks and closes it once all pass.
 
 **Operator Action**:
 A step that needs the operator's approval or the operator's own hands before agent work or acceptance can proceed. Complete Live Verification collects these, asks for every approval at the start of a run, and runs the approved ones. Distinct from an operator decision, which chooses between outcomes.

@@ -305,6 +305,7 @@ nav:
     - '0246: Remove Project Adoption and the Factory Feature Ownership Model': adr/0246-remove-project-adoption-and-factory-feature-ownership.md
     - '0247: Remove the Core Deployment Stack': adr/0247-remove-the-core-deployment-stack.md
     - '0248: Run the Factory Backend as a Pinned Host Service': adr/0248-factory-backend-host-service.md
+    - '0249: Post-Merge Checks Stay on Their Issues, and Labels Have Four Categories': adr/0249-post-merge-checks-stay-on-their-issues-and-labels-have-categories.md
 - Agent Guidelines:
   - Domain Documentation: agents/domain.md
   - External Downloads: agents/downloads.md
