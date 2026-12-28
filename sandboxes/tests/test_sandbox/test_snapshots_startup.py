@@ -1,12 +1,19 @@
 """Startup script snapshot-resume tests for Modal Sandboxes."""
 
 import json
+import os
 from pathlib import Path
 import subprocess
 import unittest
 import pytest
 
-from startup_support import inlined_startup
+from startup_support import (
+    assert_startup_isolated,
+    host_etc_state,
+    inlined_startup,
+    prepare_startup_fake_root,
+    render_startup,
+)
 
 pytestmark = pytest.mark.slow_sandbox
 
@@ -19,23 +26,22 @@ class TestStartupScriptResume(unittest.TestCase):
     def test_startup_script_execution_on_resume(self):
         import tempfile
 
+        host_before = host_etc_state()
         with tempfile.TemporaryDirectory() as tmpdir:
-            fake_root = Path(tmpdir) / "root"
-            fake_root.mkdir()
+            fake = prepare_startup_fake_root(Path(tmpdir))
+            fake_root = fake.root
             fake_repo = fake_root / "test-repo"
             fake_repo.mkdir()
             (fake_repo / ".git").mkdir()
             (fake_repo / "pnpm-lock.yaml").write_text("lockfile")
 
-            fake_bin = Path(tmpdir) / "bin"
-            fake_bin.mkdir()
-
-            (fake_bin / "sshd").write_text("#!/bin/sh\nexit 0\n")
-            (fake_bin / "pnpm").write_text("#!/bin/sh\necho 'PNPM CALLED' >&2\nexit 1\n")
-            (fake_bin / "git").write_text("#!/bin/sh\necho 'GIT CALLED' >&2\nexit 1\n")
+            (fake.bin_dir / "sshd").write_text("#!/bin/sh\nexit 0\n")
+            (fake.bin_dir / "pnpm").write_text("#!/bin/sh\necho 'PNPM CALLED' >&2\nexit 1\n")
+            (fake.bin_dir / "git").write_text("#!/bin/sh\necho 'GIT CALLED' >&2\nexit 1\n")
             for cmd in ["sshd", "pnpm", "git"]:
-                (fake_bin / cmd).chmod(0o755)
+                (fake.bin_dir / cmd).chmod(0o755)
 
+            run_script = render_startup(fake, startup_sh=self.startup_sh)
             test_script = f"""
             export HOME="{fake_root}"
             export RESUME_SNAPSHOT="1"
@@ -49,32 +55,33 @@ class TestStartupScriptResume(unittest.TestCase):
             export ENABLE_PI="0"
             export ENABLE_REACT_NATIVE="0"
             export ENABLE_HERDR="0"
-            export PATH="{fake_bin}:$PATH"
-            sed -e 's|/root|{fake_root}|g' \
-                -e 's|/usr/local/bin|{fake_bin}|g' \
-                -e 's|/etc/workspace-target-dir|{fake_root}/etc-workspace-target-dir|g; s|/etc/software-factory-version.json|{fake_root}/etc-software-factory-version.json|g; s|/etc/environment|{fake_root}/etc-environment|g; s|/etc/timezone|{fake_root}/etc-timezone|g; s|/etc/localtime|{fake_root}/etc-localtime|g' \
-                -e 's|/usr/sbin/sshd|true|g' \
-                -e 's|exec sleep infinity|exit 0|g' \
-                "{self.startup_sh}" > "{tmpdir}/run_startup.sh"
-            bash "{tmpdir}/run_startup.sh"
+            export PATH="{fake.bin_dir}:$PATH"
+            bash "{run_script}"
             """
-            res = subprocess.run(["bash", "-c", test_script], capture_output=True, text=True)
+            res = subprocess.run(
+                ["bash", "-c", test_script],
+                capture_output=True,
+                text=True,
+                env={"PATH": os.environ["PATH"], "LANG": "C"},
+            )
             self.assertEqual(res.returncode, 0, f"startup.sh failed: {res.stderr}\nstdout: {res.stdout}")
             self.assertIn("Resuming from filesystem snapshot", res.stdout)
             self.assertNotIn("PNPM CALLED", res.stderr)
             self.assertNotIn("GIT CALLED", res.stderr)
             self.assertIn(f"Workspace resolved to {fake_repo}", res.stdout)
-            record = json.loads((fake_root / "etc-software-factory-version.json").read_text())
+            record = json.loads((fake.etc / "software-factory-version.json").read_text())
             self.assertEqual(record["target_dir"], str(fake_repo))
             self.assertIn("resumed_commit", record)
             self.assertNotIn("Warning: Failed to write", res.stderr)
+            assert_startup_isolated(fake, host_before, workspace=fake_repo)
 
     def test_startup_script_prefers_saved_target_dir_on_resume(self):
         import tempfile
 
+        host_before = host_etc_state()
         with tempfile.TemporaryDirectory() as tmpdir:
-            fake_root = Path(tmpdir) / "root"
-            fake_root.mkdir()
+            fake = prepare_startup_fake_root(Path(tmpdir))
+            fake_root = fake.root
 
             # Create a directory that comes first alphabetically
             alpha_first = fake_root / "a-repo"
@@ -87,14 +94,13 @@ class TestStartupScriptResume(unittest.TestCase):
 
             (fake_root / ".workspace-target-dir").write_text(str(real_repo))
 
-            fake_bin = Path(tmpdir) / "bin"
-            fake_bin.mkdir()
-            (fake_bin / "sshd").write_text("#!/bin/sh\nexit 0\n")
-            (fake_bin / "pnpm").write_text("#!/bin/sh\nexit 0\n")
-            (fake_bin / "git").write_text("#!/bin/sh\nexit 0\n")
+            (fake.bin_dir / "sshd").write_text("#!/bin/sh\nexit 0\n")
+            (fake.bin_dir / "pnpm").write_text("#!/bin/sh\nexit 0\n")
+            (fake.bin_dir / "git").write_text("#!/bin/sh\nexit 0\n")
             for cmd in ["sshd", "pnpm", "git"]:
-                (fake_bin / cmd).chmod(0o755)
+                (fake.bin_dir / cmd).chmod(0o755)
 
+            run_script = render_startup(fake, startup_sh=self.startup_sh)
             test_script = f"""
             export HOME="{fake_root}"
             export RESUME_SNAPSHOT="1"
@@ -108,25 +114,26 @@ class TestStartupScriptResume(unittest.TestCase):
             export ENABLE_PI="0"
             export ENABLE_REACT_NATIVE="0"
             export ENABLE_HERDR="0"
-            export PATH="{fake_bin}:$PATH"
-            sed -e 's|/root|{fake_root}|g' \
-                -e 's|/usr/local/bin|{fake_bin}|g' \
-                -e 's|/etc/workspace-target-dir|{fake_root}/etc-workspace-target-dir|g; s|/etc/software-factory-version.json|{fake_root}/etc-software-factory-version.json|g; s|/etc/environment|{fake_root}/etc-environment|g; s|/etc/timezone|{fake_root}/etc-timezone|g; s|/etc/localtime|{fake_root}/etc-localtime|g' \
-                -e 's|/usr/sbin/sshd|true|g' \
-                -e 's|exec sleep infinity|exit 0|g' \
-                "{self.startup_sh}" > "{tmpdir}/run_startup.sh"
-            bash "{tmpdir}/run_startup.sh"
+            export PATH="{fake.bin_dir}:$PATH"
+            bash "{run_script}"
             """
-            res = subprocess.run(["bash", "-c", test_script], capture_output=True, text=True)
+            res = subprocess.run(
+                ["bash", "-c", test_script],
+                capture_output=True,
+                text=True,
+                env={"PATH": os.environ["PATH"], "LANG": "C"},
+            )
             self.assertEqual(res.returncode, 0, f"startup.sh failed: {res.stderr}\nstdout: {res.stdout}")
             self.assertIn(f"Workspace resolved to {real_repo}", res.stdout)
+            assert_startup_isolated(fake, host_before, workspace=real_repo)
 
     def test_startup_script_ignores_backup_directories_on_resume(self):
         import tempfile
 
+        host_before = host_etc_state()
         with tempfile.TemporaryDirectory() as tmpdir:
-            fake_root = Path(tmpdir) / "root"
-            fake_root.mkdir()
+            fake = prepare_startup_fake_root(Path(tmpdir))
+            fake_root = fake.root
 
             # Backup directory that sorts before the main project
             backup_repo = fake_root / "repo-backups"
@@ -137,14 +144,13 @@ class TestStartupScriptResume(unittest.TestCase):
             main_repo.mkdir()
             (main_repo / ".git").mkdir()
 
-            fake_bin = Path(tmpdir) / "bin"
-            fake_bin.mkdir()
-            (fake_bin / "sshd").write_text("#!/bin/sh\nexit 0\n")
-            (fake_bin / "pnpm").write_text("#!/bin/sh\nexit 0\n")
-            (fake_bin / "git").write_text("#!/bin/sh\nexit 0\n")
+            (fake.bin_dir / "sshd").write_text("#!/bin/sh\nexit 0\n")
+            (fake.bin_dir / "pnpm").write_text("#!/bin/sh\nexit 0\n")
+            (fake.bin_dir / "git").write_text("#!/bin/sh\nexit 0\n")
             for cmd in ["sshd", "pnpm", "git"]:
-                (fake_bin / cmd).chmod(0o755)
+                (fake.bin_dir / cmd).chmod(0o755)
 
+            run_script = render_startup(fake, startup_sh=self.startup_sh)
             test_script = f"""
             export HOME="{fake_root}"
             export RESUME_SNAPSHOT="1"
@@ -158,15 +164,15 @@ class TestStartupScriptResume(unittest.TestCase):
             export ENABLE_PI="0"
             export ENABLE_REACT_NATIVE="0"
             export ENABLE_HERDR="0"
-            export PATH="{fake_bin}:$PATH"
-            sed -e 's|/root|{fake_root}|g' \
-                -e 's|/usr/local/bin|{fake_bin}|g' \
-                -e 's|/etc/workspace-target-dir|{fake_root}/etc-workspace-target-dir|g; s|/etc/software-factory-version.json|{fake_root}/etc-software-factory-version.json|g; s|/etc/environment|{fake_root}/etc-environment|g; s|/etc/timezone|{fake_root}/etc-timezone|g; s|/etc/localtime|{fake_root}/etc-localtime|g' \
-                -e 's|/usr/sbin/sshd|true|g' \
-                -e 's|exec sleep infinity|exit 0|g' \
-                "{self.startup_sh}" > "{tmpdir}/run_startup.sh"
-            bash "{tmpdir}/run_startup.sh"
+            export PATH="{fake.bin_dir}:$PATH"
+            bash "{run_script}"
             """
-            res = subprocess.run(["bash", "-c", test_script], capture_output=True, text=True)
+            res = subprocess.run(
+                ["bash", "-c", test_script],
+                capture_output=True,
+                text=True,
+                env={"PATH": os.environ["PATH"], "LANG": "C"},
+            )
             self.assertEqual(res.returncode, 0, f"startup.sh failed: {res.stderr}\nstdout: {res.stdout}")
             self.assertIn(f"Workspace resolved to {main_repo}", res.stdout)
+            assert_startup_isolated(fake, host_before, workspace=main_repo)
