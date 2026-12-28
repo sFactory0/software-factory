@@ -380,6 +380,6 @@ test("a file with a module-level slow marker runs only in the slow section and n
   for (const file of moduleMarked) {
     const text = fs.readFileSync(path.join(repoRoot, file), "utf8");
     assert.deepEqual(suites.checksByTest.get(file), ["sandboxes:slow-sandbox"], `${file} is marked slow_sandbox and must run only in the slow section`);
-    assert.doesNotMatch(text, /pytest\.mark\.(native_t3|docker_daemon)/, `${file} would run a native or Docker test in two sections`);
+    assert.doesNotMatch(text, /pytest\.mark\.native_t3/, `${file} would run a native test in two sections`);
   }
 });

@@ -170,28 +170,37 @@ const ENVIRONMENT_IMAGE_SLOW = Object.freeze([
 
 /**
  * Guard tests that stay in the regular tier whatever they cost (ADR 0187 amendment 2026-12-28): the repository contract
- * scans, the ADR and documentation contracts, the age passphrase encryption tests, the dev runner's Node tests (which
- * cover `scripts:node-tests`), the source guard against writing staging credentials, the agreement and characterization
- * tests of copies that must match (ADR 0148), and the environment image tests the regular tier ran before that amendment.
- * The regular run and every on-demand section partition the suite, so a guard that gained a slow marker would leave the
- * regular tier. The registry tests fail when a listed guard carries a marker.
+ * scans, the ADR and documentation contracts, the generated-block drift check, the age passphrase encryption tests, the dev
+ * runner's Node tests (which cover `scripts:node-tests`), the source guard against writing staging credentials, the agreement
+ * and characterization tests of copies that must match (ADR 0148 and ADR 0241), the System Map fixer contract, the sign-in
+ * route tests that assert no response carries a token or auth file, and the environment image tests the regular tier ran
+ * before that amendment. The regular run and every on-demand section partition the suite, so a guard that gained a slow
+ * marker would leave the regular tier. The registry tests fail when a listed guard carries a marker.
  */
 export const REGULAR_GUARDS = Object.freeze([
   "sandboxes/tests/test_adr_contracts.py",
   "sandboxes/tests/test_age_passphrase.py",
+  "sandboxes/tests/test_claude_login/test_claude_routes.py",
+  "sandboxes/tests/test_codex_login/test_codex_routes.py",
   "sandboxes/tests/test_compose_files.py",
   "sandboxes/tests/test_dev_runner.py",
+  "sandboxes/tests/test_docgen.py",
   "sandboxes/tests/test_dockerfile_dependencies.py",
   "sandboxes/tests/test_documentation_contracts.py",
   "sandboxes/tests/test_github_workflows.py",
+  "sandboxes/tests/test_host_api/test_secrets_store_deploy_templates.py",
   "sandboxes/tests/test_host_config/test_hc_derived_copies.py",
+  "sandboxes/tests/test_host_config/test_hc_registry_rows.py",
   "sandboxes/tests/test_pnpm_lockfiles.py",
   "sandboxes/tests/test_provider_registry/test_registry_agreement.py",
   "sandboxes/tests/test_resource_plane_agreement.py",
   "sandboxes/tests/test_stack_image_characterization.py",
+  "sandboxes/tests/test_stack_image_workflows.py",
+  "sandboxes/tests/test_stack_images.py",
   "sandboxes/tests/test_standards.py",
   "sandboxes/tests/test_staging_credential_writers.py",
   "sandboxes/tests/test_system_map.py",
+  "sandboxes/tests/test_system_map_fixer.py",
   ...ENVIRONMENT_IMAGE_TESTS.filter((test) => !ENVIRONMENT_IMAGE_SLOW.includes(test)),
 ]);
 

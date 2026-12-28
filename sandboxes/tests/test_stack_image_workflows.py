@@ -12,9 +12,6 @@ from pathlib import Path
 import yaml
 
 from sandbox import stack_images as table
-import pytest
-
-pytestmark = pytest.mark.slow_sandbox
 
 WORKFLOWS = Path(__file__).resolve().parents[2] / ".github" / "workflows"
 BUILD_ACTION = "docker/build-push-action"

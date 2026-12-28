@@ -11,8 +11,6 @@ from sandbox.agent_config._models import REGISTRY
 from sandbox.docgen import Drift, Generator, apply_blocks, check_blocks, render_block_text
 from sandbox.docgen.__main__ import main
 
-pytestmark = pytest.mark.slow_sandbox
-
 START = "<!-- generated:{name} - edit the registry, then run python -m sandbox.docgen -->"
 END = "<!-- /generated:{name} -->"
 

@@ -484,12 +484,12 @@ test("a system-map edit is docs-owned and narrows to the System Map contract and
     for (const test of reachedTests) {
       assert.ok(pytest.tests.includes(test), `${file} must reach ${test}`);
     }
-    // The moved System Map fixer test reads the map too, so it narrows the slow section (ADR 0187 amendment 2026-12-28).
-    // The path is joined so this file names no Python test as a literal: a literal would make this Node test a dependent.
+    // The System Map fixer test reads the map too. It is a regular guard (REGULAR_GUARDS, ADR 0187 amendment 2026-12-28), so a
+    // map edit reaches it in the regular suite and selects no slow test. The path is joined so this file names no Python test
+    // as a literal: a literal would make this Node test a dependent.
     const fixer = ["sandboxes", "tests", "test_system_map_fixer.py"].join("/");
-    const slow = plan.details.get("sandboxes:slow-sandbox");
-    assert.deepEqual(slow ? [...slow.tests] : [], [fixer], `${file} must narrow the slow section to the fixer test`);
-    assert.equal(slow ? slow.full : false, false, `${file} must not run the slow section whole`);
+    assert.ok(pytest.tests.includes(fixer), `${file} must reach the regular fixer test`);
+    assert.equal(plan.details.has("sandboxes:slow-sandbox"), false, `${file} must select no slow test`);
     for (const id of [
       "docs:build",
       "docs:agent-skills",
