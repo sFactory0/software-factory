@@ -18,7 +18,7 @@ Issues and specs for this repo live as GitHub issues. Use the `gh` CLI for all o
     gh api --method POST repos/<owner>/<repo>/issues --input -
   ```
 
-  Do not pre-query repository Issue types or use `gh issue create --type`, which creates the issue before setting its type. If GitHub rejects the request, no issue was created; return the error. Verify the returned `type` matches the requested type: GitHub silently drops `type` without push access, so report a created issue without its type and never retry or duplicate it.
+  Do not pre-query repository Issue types or use `gh issue create --type`, which creates the issue before setting its type. If GitHub returns HTTP 422, it created no issue; retry the same request once without `type`. If that untyped retry fails, or GitHub returns any other error (not 422), make no further attempt and return the error. Verify the returned `type` matches the requested type: GitHub silently drops `type` without push access, so report a created issue without its type and never retry or duplicate it.
 - **Read an issue**: `gh issue view <number> --json number,title,body,labels,comments`.
 - **List issues**: `gh issue list --state open --json number,title,body,labels,comments --jq '[.[] | {number, title, body, labels: [.labels[].name], comments: [.comments[].body]}]'` with appropriate `--label` and `--state` filters.
 - **Make an issue a sub-issue of a parent**: after creating it, use `gh issue edit <parent> --add-sub-issue <child>` (`gh` 2.94+). Older `gh`: `gh api --method POST repos/<owner>/<repo>/issues/<parent>/sub_issues -F sub_issue_id=<child-db-id>` (database id, as in **Blocking** below). Without sub-issues, put `Part of #<parent>` at the top of the child body.

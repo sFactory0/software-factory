@@ -9,6 +9,7 @@ import pytest
 
 from sandbox.agent_feedback import FeedbackReport, compose_issue_body as api_issue_body
 from scripts.migrate_agent_feedback_to_github import (
+    GitHubClient,
     MigrationError,
     compose_issue_body,
     issue_body_with_marker,
@@ -216,6 +217,56 @@ def test_apply_creates_issues_preserves_state_and_notes_and_drops_tables(tmp_pat
     assert "<!-- agent-feedback-report:afr-000000000001 -->" in github.issues[100]["body"]
     assert "The verifier printed nothing before it failed." in github.issues[100]["body"]
     assert not (_tables(path) & {"agent_feedback_reports", "agent_feedback_receipts"})
+
+
+def test_github_client_creation_retries_untyped_once_on_422():
+    calls = []
+    receipt = {
+        "number": 120,
+        "html_url": f"https://github.com/{REPO}/issues/120",
+        "state": "open",
+        "state_reason": None,
+    }
+
+    def scripted(method, path, payload, params):
+        calls.append((method, path, payload, params))
+        if len(calls) == 1:
+            raise MigrationError("GitHub returned HTTP 422 for POST /issues.")
+        return receipt
+
+    result = GitHubClient(REPO, "token", request=scripted).create_issue("Title", "Body", "Bug")
+
+    assert result["number"] == 120
+    assert [call[:2] for call in calls] == [("POST", "/issues"), ("POST", "/issues")]
+    assert calls[0][2] == {"title": "Title", "body": "Body", "type": "Bug"}
+    assert calls[1][2] == {"title": "Title", "body": "Body"}
+    assert calls[0][3] is None and calls[1][3] is None
+
+
+def test_github_client_creation_does_not_retry_non_422_or_a_failed_untyped_retry():
+    calls = []
+
+    def forbidden(method, path, payload, params):
+        calls.append(payload)
+        raise MigrationError("GitHub returned HTTP 403 for POST /issues.")
+
+    with pytest.raises(MigrationError, match="HTTP 403"):
+        GitHubClient(REPO, "token", request=forbidden).create_issue("Title", "Body", "Bug")
+    assert calls == [{"title": "Title", "body": "Body", "type": "Bug"}]
+
+    calls.clear()
+
+    def retry_fails(method, path, payload, params):
+        calls.append(payload)
+        status = 422 if len(calls) == 1 else 500
+        raise MigrationError(f"GitHub returned HTTP {status} for POST /issues.")
+
+    with pytest.raises(MigrationError, match="HTTP 500"):
+        GitHubClient(REPO, "token", request=retry_fails).create_issue("Title", "Body", "Bug")
+    assert calls == [
+        {"title": "Title", "body": "Body", "type": "Bug"},
+        {"title": "Title", "body": "Body"},
+    ]
 
 
 def test_failed_apply_keeps_tables_and_rerun_reconciles_without_duplicates(tmp_path):
