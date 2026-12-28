@@ -258,7 +258,8 @@ def _probe_archive(resource: Resource, manifest: Manifest, client: httpx.Client,
         with client.stream(
             "GET",
             resource.url,
-            headers={"Range": f"bytes=0-{thresholds.sample_bytes - 1}"},
+            # Identity encoding: Content-Range then reports the file's own size, which is what size_bytes records.
+            headers={"Range": f"bytes=0-{thresholds.sample_bytes - 1}", "Accept-Encoding": "identity"},
             timeout=thresholds.timeout_seconds,
         ) as response:
             http_status = response.status_code
