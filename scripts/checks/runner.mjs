@@ -1,11 +1,14 @@
 // Runs declared developer checks and turns each outcome into one status (ADR 0187).
 //   passed      every step exited 0 and no test was skipped
-//   failed      a step exited non-zero (later steps of that check do not run)
-//   incomplete  a declared prerequisite is missing, a preparation could not run, or tests were skipped; the evidence is missing, not passing
+//   failed      a step exited non-zero or was ended by a signal (later steps of that check do not run)
+//   incomplete  a declared prerequisite is missing, a preparation could not run or was ended by a signal, or tests were skipped;
+//               the evidence is missing, not passing
 //   covered     another selected check already runs these tests in this run, so they are not repeated
-// Checks run concurrently, up to `jobs` at a time. Checks that share a `group` never run at once.
+// Checks run concurrently, up to `jobs` at a time. Checks that share a `group` never run at once. A check's `clear` paths are
+// removed before its preparations and steps run (ADR 0187 amendment 2026-12-28).
 import {spawn} from "node:child_process";
-import {createWriteStream, existsSync, mkdirSync, writeFileSync} from "node:fs";
+import {appendFileSync, createWriteStream, existsSync, mkdirSync, rmSync, writeFileSync} from "node:fs";
+import os from "node:os";
 import path from "node:path";
 import {checksFor, SUBSYSTEMS} from "./registry.mjs";
 import {prerequisiteCache, unmetPrerequisites} from "./prerequisites.mjs";
@@ -19,6 +22,8 @@ export const DEFAULT_KILL_GRACE_MS = 5_000;
 /** The exit status reported for a timed-out step, as GNU timeout reports it. */
 const TIMEOUT_EXIT = 124;
 const SIGNAL_EXIT = Object.freeze({SIGINT: 130, SIGTERM: 143});
+/** The exit status a shell reports for a child that one signal ended: 128 plus the signal number (1 when no signal ended it). */
+const signalExitStatus = (signal) => (signal ? 128 + (os.constants.signals[signal] ?? 0) : 1);
 
 const duration = (ms) => (ms >= 1000 ? `${Number((ms / 1000).toFixed(1))}s` : `${Math.round(ms)}ms`);
 
@@ -184,7 +189,7 @@ export function runStep({argv, cwd, env, logPath, timeoutMs = DEFAULT_STEP_TIMEO
       finish(resultFor({status: 127, error: error.message}));
     });
     child.on("close", (code, closeSignal) => {
-      closedResult = {status: code ?? 1, exitSignal: closeSignal};
+      closedResult = {status: code ?? signalExitStatus(closeSignal), exitSignal: closeSignal};
       if (!interruption) {
         finish(resultFor(closedResult));
         return;
@@ -201,10 +206,26 @@ export function runStep({argv, cwd, env, logPath, timeoutMs = DEFAULT_STEP_TIMEO
 }
 
 /**
- * Runs the preparations, then the steps, of one check that has its prerequisites and a free slot. Times the check from its first step.
- * `ran` is true once a step has started, so a check that never started is not counted as on-demand time.
+ * Removes one generated output that a check declares (`clear`), given repository-relative. Returns whether anything was there.
+ * A path that leaves the repository is refused: a check may clear only the checkout's own generated output.
  */
-async function runOne(check, {logPath, exec, log, stepTimeoutMs, prepareTimeoutMs, killGraceMs, signal}) {
+export function clearGeneratedOutput(repoRoot, relative) {
+  const target = path.resolve(repoRoot, relative);
+  const inside = path.relative(repoRoot, target);
+  if (!inside || inside === ".." || inside.startsWith(`..${path.sep}`) || path.isAbsolute(inside)) {
+    throw new Error(`${relative} is outside the repository`);
+  }
+  if (!existsSync(target)) return false;
+  rmSync(target, {recursive: true, force: true});
+  return true;
+}
+
+/**
+ * Runs the preparations, then the steps, of one check that has its prerequisites and a free slot. Times the check from its first step.
+ * `ran` is true once a step has started, so a check that never started is not counted as on-demand time. A step or preparation that
+ * another process ended with a signal is reported with that signal, which is not the runner's own cancellation (ADR 0187).
+ */
+async function runOne(check, {repoRoot, logPath, exec, log, stepTimeoutMs, prepareTimeoutMs, killGraceMs, signal}) {
   const started = Date.now();
   const exclusions = (check.excluded ?? []).map((item) => `excluded ${item.path}: ${item.reason}`);
   // Each check starts its log fresh so the file holds only the run that produced the result.
@@ -227,6 +248,20 @@ async function runOne(check, {logPath, exec, log, stepTimeoutMs, prepareTimeoutM
     graceMs: step.graceMs ?? killGraceMs,
     signal,
   });
+  // Generated output the check declares is cleared first, so a previous revision's output never reaches the check. A path
+  // that cannot be cleared leaves the check incomplete: its evidence is not the current revision's.
+  for (const relative of check.clear ?? []) {
+    let removed;
+    try {
+      removed = clearGeneratedOutput(repoRoot, relative);
+    } catch (error) {
+      return {...base(), status: "incomplete", reason: `could not clear generated output ${relative}: ${error.message} (log: ${logPath})`};
+    }
+    if (removed) {
+      appendFileSync(logPath, `removed generated output: ${relative}\n`);
+      log(`  removed generated output: ${relative}`);
+    }
+  }
   // A preparation makes evidence the check reads available before any step runs (ADR 0187 decision 3). When it fails,
   // the check cannot give its evidence: it is incomplete, and none of its steps run.
   for (const step of check.prepare ?? []) {
@@ -238,9 +273,12 @@ async function runOne(check, {logPath, exec, log, stepTimeoutMs, prepareTimeoutM
       return {...base(), status: "failed", reason: `cancelled by ${result.cancelSignal ?? String(signal?.reason ?? "signal")} during preparation: ${renderStep(step)}`};
     }
     if (result.status !== 0) {
+      // A preparation that another process ended is incomplete, not failed: only the runner's own cancellation fails it (above).
       const detail = result.timedOut
         ? `timed out after ${duration(result.timeoutMs ?? step.timeoutMs ?? prepareTimeoutMs)}`
-        : lastLine(result.output);
+        : result.exitSignal
+          ? `cancelled by an external ${result.exitSignal}`
+          : lastLine(result.output);
       return {...base(), status: "incomplete", reason: `could not prepare: ${renderStep(step)} exited ${result.status}${detail ? `: ${detail}` : ""} (log: ${logPath})`};
     }
   }
@@ -258,7 +296,11 @@ async function runOne(check, {logPath, exec, log, stepTimeoutMs, prepareTimeoutM
       break;
     }
     if (result.status !== 0) {
-      const detail = result.timedOut ? ` (timed out after ${duration(result.timeoutMs ?? step.timeoutMs ?? stepTimeoutMs)})` : "";
+      const detail = result.timedOut
+        ? ` (timed out after ${duration(result.timeoutMs ?? step.timeoutMs ?? stepTimeoutMs)})`
+        : result.exitSignal
+          ? ` (cancelled by an external ${result.exitSignal})`
+          : "";
       failure = `step ${index + 1} of ${check.steps.length} exited ${result.status}${detail}: ${renderStep(step)}`;
       break;
     }
@@ -363,6 +405,7 @@ export async function runChecks({
           for (const group of groups) busyGroups.add(group);
           log(`> ${check.id}  ${check.label}`);
           runOne(check, {
+            repoRoot,
             logPath: logPathFor(check),
             exec,
             log,

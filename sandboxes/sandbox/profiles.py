@@ -276,9 +276,10 @@ def get_client_for_profile(
 
     A named profile is used only with its own credentials: an unknown or credential-less name raises
     ProfileConfigError and never falls back to the environment client. With no name, the active profile is the default
-    target, which keeps the environment client when it has no usable credentials (ADR 0045 amendment 2026-12-27).
-    The label "default" with no configured profile is the same unnamed target: T3 Connect stores that label on such a
-    host (ADR 0045 line 57, the default-profile label).
+    target. Once any profile is configured, an unknown or credential-less active profile raises the same error
+    (ADR 0045 amendment 2026-12-28). Only when no profile is configured is the environment client the target. The label
+    "default" with no configured profile is the same unnamed target: T3 Connect stores that label on such a host
+    (ADR 0045 line 57, the default-profile label).
 
     A cached named client is served only while the source still holds the token pair it was built from. A removed,
     credential-less or rotated profile is dropped and rebuilt through the build path below (see _cached_pair_is_current).
@@ -303,8 +304,8 @@ def get_client_for_profile(
     if use_cache and cache_key in _CLIENT_CACHE:
         if not target_profile or _cached_pair_is_current(cache_key, target_profile, config_path):
             return _CLIENT_CACHE[cache_key]
-        # The source no longer holds the pair this client was built from: drop it and rebuild; a removed or
-        # credential-less named profile raises below.
+        # The source no longer holds the pair this client was built from: drop it and rebuild. A removed or
+        # credential-less profile raises below.
         _CLIENT_CACHE.pop(cache_key, None)
         _CLIENT_PAIR_DIGESTS.pop(cache_key, None)
 
@@ -321,12 +322,12 @@ def get_client_for_profile(
                 _CLIENT_PAIR_DIGESTS[cache_key] = _pair_digest(token_id, token_secret)
             return client
 
-    if named is not None:
-        reason = "has no token credentials" if named in profiles else "is not configured"
-        raise ProfileConfigError(f"profile '{named}' {reason}")
+    if named is not None or profiles:
+        # A named profile, or the active profile once any profile is configured, is used only with its own credentials.
+        reason = "has no token credentials" if target_profile in profiles else "is not configured"
+        raise ProfileConfigError(f"profile '{target_profile}' {reason}")
 
-    # The default target's environment client. A named target never reaches this point, so only the default target
-    # keeps its environment client cached.
+    # No profile is configured, so the environment client is the one target. Only the `__default__` target is cached.
     client = modal.Client.from_env()
     if use_cache and not target_profile:
         _CLIENT_CACHE[cache_key] = client

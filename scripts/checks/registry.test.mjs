@@ -383,3 +383,40 @@ test("a file with a module-level slow marker runs only in the slow section and n
     assert.doesNotMatch(text, /pytest\.mark\.native_t3/, `${file} would run a native test in two sections`);
   }
 });
+
+test("each Next.js typecheck clears its generated route types and regenerates them with next typegen before tsc, from the app's own directory", () => {
+  for (const [id, app] of [["dashboard:typecheck", "dashboard/apps/web"], ["secrets-dashboard:typecheck", "secrets-stack/dashboard"]]) {
+    const check = byId.get(id);
+    assert.deepEqual(check.clear, [`${app}/.next/types`, `${app}/.next/dev/types`], `${id} must clear the route types it reads`);
+    assert.equal(check.prepare.length, 1, `${id} must regenerate the route types before its typecheck`);
+    assert.deepEqual(check.prepare[0].argv, ["pnpm", "exec", "next", "typegen"]);
+    assert.equal(check.prepare[0].cwd, path.join(repoRoot, ...app.split("/")));
+    assert.equal(check.prepare[0].env.FACTORY_DASHBOARD_DIST_DIR, null, `${id} must not read a moved build directory`);
+  }
+});
+
+test("the dashboard build reads the same .next directory that its typecheck clears, so no moved build directory reaches either", () => {
+  assert.equal(byId.get("dashboard:build").steps[0].env.FACTORY_DASHBOARD_DIST_DIR, null);
+  assert.equal(byId.get("dashboard:test").steps[0].env, undefined, "the dashboard test step needs no build-directory override");
+});
+
+test("the Resource Plane check clears its generated route types before its tests", () => {
+  assert.deepEqual(byId.get("resource-plane:test").clear, ["resource-plane/apps/web/.next/types", "resource-plane/apps/web/.next/dev/types"]);
+});
+
+test("every Python step writes its bytecode under the check cache, never into the source tree", () => {
+  const cacheRoot = path.join(repoRoot, ".cache", "checks", "pycache");
+  const pythonSteps = checks.flatMap((check) => check.steps.filter((step) => /(^|\/)python$/.test(step.argv[0])).map((step) => ({id: check.id, step})));
+  assert.deepEqual(
+    [...new Set(pythonSteps.map(({id}) => id))].sort(),
+    ["sandboxes:native-t3", "sandboxes:pytest", "sandboxes:slow-sandbox", "secrets-store-api:test"],
+    "the Python steps are the sandbox suite and its sections, and the Secrets Store API tests",
+  );
+  for (const {id, step} of pythonSteps) {
+    assert.equal(step.env?.PYTHONPYCACHEPREFIX, cacheRoot, `${id} must set the bytecode cache prefix`);
+  }
+  // The App Template steps run the factory CLI through pnpm, so every one of them carries the prefix in its environment instead.
+  for (const step of byId.get("app-template:integration").steps) {
+    assert.equal(step.env.PYTHONPYCACHEPREFIX, cacheRoot, "the factory CLI that the integration suite runs imports from the repository");
+  }
+});

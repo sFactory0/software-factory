@@ -1,12 +1,13 @@
 // Status rules of the developer check runner (ADR 0187): missing prerequisites, skipped tests, failures and coverage.
 import {test} from "node:test";
 import assert from "node:assert/strict";
-import {spawn} from "node:child_process";
+import {spawn, spawnSync} from "node:child_process";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import {fileURLToPath, pathToFileURL} from "node:url";
 import {
+  clearGeneratedOutput,
   ensureAnonymousDockerConfig,
   EXIT,
   runChecks,
@@ -429,3 +430,138 @@ for (const signal of ["SIGINT", "SIGTERM"]) {
     }
   });
 }
+
+/** A command that ends itself with SIGTERM: the runner is not signaled; the child's own signal is what another process would send. */
+const selfTerminating = (cwd) => ({cwd, argv: [process.execPath, "-e", "process.kill(process.pid, 'SIGTERM')"]});
+
+test("a step that an outside signal ends fails its check, names the signal, and stops its later steps", async () => {
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), "runner-external-step-"));
+  const marker = path.join(root, "later-step-ran");
+  try {
+    const checks = [{id: "tool:external", subsystem: "tool", label: "external", requires: [], steps: [
+      selfTerminating(root),
+      {cwd: root, argv: [process.execPath, "-e", `require("node:fs").writeFileSync(${JSON.stringify(marker)}, "")`]},
+    ]}];
+    const results = await runChecks({checks, mode: "complete", repoRoot: root, logDir: path.join(root, "logs"), probes: {}, jobs: 1});
+    assert.equal(results[0].status, "failed");
+    assert.match(results[0].reason, /^step 1 of 2 exited 143 \(cancelled by an external SIGTERM\): /);
+    assert.equal(verdictFor(results).exitCode, EXIT.failed);
+    assert.equal(fs.existsSync(marker), false, "a failed step stops the check's later steps");
+  } finally {
+    fs.rmSync(root, {recursive: true, force: true});
+  }
+});
+
+test("a preparation that an outside signal ends makes its check incomplete rather than failed, names the signal, and runs no step", async () => {
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), "runner-external-prepare-"));
+  const marker = path.join(root, "step-ran");
+  try {
+    const checks = [{
+      id: "tool:external-prepare",
+      subsystem: "tool",
+      label: "external preparation",
+      requires: [],
+      prepare: [selfTerminating(root)],
+      steps: [{cwd: root, argv: [process.execPath, "-e", `require("node:fs").writeFileSync(${JSON.stringify(marker)}, "")`]}],
+    }];
+    const results = await runChecks({checks, mode: "complete", repoRoot: root, logDir: path.join(root, "logs"), probes: {}, jobs: 1});
+    assert.equal(results[0].status, "incomplete");
+    assert.match(results[0].reason, /^could not prepare: .* exited 143: cancelled by an external SIGTERM \(log: /);
+    assert.equal(verdictFor(results).exitCode, EXIT.incomplete);
+    assert.equal(fs.existsSync(marker), false, "an incomplete preparation runs no step");
+  } finally {
+    fs.rmSync(root, {recursive: true, force: true});
+  }
+});
+
+test("a check's clear removes stale generated output before its preparation and steps run, and its log names what was removed", async () => {
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), "runner-clear-"));
+  const logDir = path.join(root, "logs");
+  const stale = path.join(root, "app", ".next", "types", "app", "projects", "page.ts");
+  try {
+    fs.mkdirSync(path.dirname(stale), {recursive: true});
+    fs.writeFileSync(stale, "import type * as removed from '../../../../app/projects/page.js';\n");
+    const seen = [];
+    const exec = async ({argv}) => {
+      seen.push([argv[0], fs.existsSync(stale)]);
+      return {status: 0, output: ""};
+    };
+    const lines = [];
+    const checks = [{
+      id: "tool:types",
+      subsystem: "tool",
+      label: "types",
+      requires: [],
+      clear: ["app/.next/types"],
+      prepare: [{cwd: root, argv: ["regenerate"]}],
+      steps: [{cwd: root, argv: ["typecheck"]}],
+    }];
+    const results = await runChecks({checks, mode: "complete", repoRoot: root, logDir, probes: {}, exec, log: (line) => lines.push(line)});
+    assert.equal(results[0].status, "passed");
+    assert.deepEqual(seen, [["regenerate", false], ["typecheck", false]], "the stale output is gone before the preparation and every step");
+    assert.equal(fs.existsSync(path.join(root, "app", ".next", "types")), false);
+    assert.ok(lines.includes("  removed generated output: app/.next/types"), "the run output names the cleared output");
+    assert.match(fs.readFileSync(path.join(logDir, "tool--types.log"), "utf8"), /removed generated output: app\/\.next\/types/);
+  } finally {
+    fs.rmSync(root, {recursive: true, force: true});
+  }
+});
+
+test("a clear path outside the repository is refused, the check is incomplete, and nothing outside the repository is removed", async () => {
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), "runner-clear-root-"));
+  const outside = `${root}-outside`;
+  try {
+    fs.mkdirSync(outside, {recursive: true});
+    fs.writeFileSync(path.join(outside, "keep.txt"), "keep\n");
+    const checks = [{id: "tool:escape", subsystem: "tool", label: "escape", requires: [], clear: [`../${path.basename(outside)}`], steps: [{cwd: root, argv: ["never-run"]}]}];
+    const {exec, calls} = recordingExec();
+    const results = await runChecks({checks, mode: "complete", repoRoot: root, logDir: path.join(root, "logs"), probes: {}, exec});
+    assert.equal(results[0].status, "incomplete");
+    assert.match(results[0].reason, /^could not clear generated output \.\.\/.+: \.\.\/.+ is outside the repository \(log: /);
+    assert.deepEqual(calls, [], "no step runs when a clear is refused");
+    assert.equal(fs.readFileSync(path.join(outside, "keep.txt"), "utf8"), "keep\n");
+  } finally {
+    fs.rmSync(root, {recursive: true, force: true});
+    fs.rmSync(outside, {recursive: true, force: true});
+  }
+});
+
+test("clearGeneratedOutput refuses the repository itself and any path that leaves it, and reports whether anything was removed", () => {
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), "runner-clear-unit-"));
+  try {
+    assert.throws(() => clearGeneratedOutput(root, "."), /outside the repository/);
+    assert.throws(() => clearGeneratedOutput(root, "../elsewhere"), /outside the repository/);
+    assert.equal(clearGeneratedOutput(root, "absent/.next/types"), false);
+    fs.mkdirSync(path.join(root, ".next", "types"), {recursive: true});
+    assert.equal(clearGeneratedOutput(root, ".next/types"), true);
+    assert.equal(fs.existsSync(path.join(root, ".next")), true, "only the named output is removed");
+  } finally {
+    fs.rmSync(root, {recursive: true, force: true});
+  }
+});
+
+test("a Python step that writes bytecode under the check's cache prefix leaves no __pycache__ in the source tree", async (t) => {
+  if (spawnSync("python3", ["--version"]).status !== 0) {
+    t.skip("python3 is needed to run this step");
+    return;
+  }
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), "runner-pycache-"));
+  try {
+    fs.mkdirSync(path.join(root, "pkg"));
+    fs.writeFileSync(path.join(root, "pkg", "mod.py"), "VALUE = 1\n");
+    const prefix = path.join(root, ".cache", "checks", "pycache");
+    const checks = [{
+      id: "tool:python",
+      subsystem: "tool",
+      label: "python",
+      requires: [],
+      steps: [{cwd: root, argv: ["python3", "-c", "import pkg.mod"], env: {PYTHONPYCACHEPREFIX: prefix, PYTHONDONTWRITEBYTECODE: null}}],
+    }];
+    const results = await runChecks({checks, mode: "complete", repoRoot: root, logDir: path.join(root, ".cache", "checks"), probes: {}, jobs: 1});
+    assert.equal(results[0].status, "passed", results[0].reason);
+    assert.equal(fs.existsSync(path.join(root, "pkg", "__pycache__")), false, "no bytecode is written into the source tree");
+    assert.ok(fs.readdirSync(prefix, {recursive: true}).some((name) => String(name).endsWith(".pyc")), "the bytecode is written under the prefix");
+  } finally {
+    fs.rmSync(root, {recursive: true, force: true});
+  }
+});

@@ -4,11 +4,14 @@ Modal is mocked at the client and sandbox seams: poll() decides whether a worksp
 terminate() call is recorded so termination reach can be asserted directly.
 """
 
+from unittest.mock import MagicMock
+
 import modal
 import pytest
 
 from sandbox.lifecycle import lookup_sandbox, terminate_sandbox
 from sandbox.profiles import (
+    _CLIENT_CACHE,
     PROFILE_CREDENTIAL_LESS,
     PROFILE_ERROR,
     PROFILE_OK,
@@ -42,6 +45,16 @@ BROKEN = """
 [broken]
 token_id = "ak-broken"
 token_secret = "as-broken"
+"""
+
+ACTIVE_LEGACY = """
+[alpha]
+token_id = "ak-alpha"
+token_secret = "as-alpha"
+
+[legacy]
+token_id = "ak-legacy"
+active = true
 """
 
 
@@ -291,3 +304,80 @@ def test_named_lookup_with_no_configured_profile_never_uses_the_environment_clie
     assert profile == "ghost"
     assert "ghost (not configured): error: profile 'ghost' is not configured" in error
     assert "absence is not proven" in error
+
+
+def test_unnamed_target_with_a_credential_less_active_profile_raises_and_never_uses_the_environment(
+    workspaces, monkeypatch
+):
+    workspaces.use_config(ACTIVE_LEGACY)
+    from_env = MagicMock(name="from_env")
+    monkeypatch.setattr(modal.Client, "from_env", from_env)
+
+    with pytest.raises(ProfileConfigError, match="profile 'legacy' has no token credentials"):
+        get_client_for_profile()
+
+    from_env.assert_not_called()
+    assert _CLIENT_CACHE == {}
+
+
+def test_unnamed_target_with_an_unknown_active_profile_raises_and_never_uses_the_environment(workspaces, monkeypatch):
+    monkeypatch.setenv("MODAL_PROFILE", "ghost")
+    from_env = MagicMock(name="from_env")
+    monkeypatch.setattr(modal.Client, "from_env", from_env)
+
+    with pytest.raises(ProfileConfigError, match="profile 'ghost' is not configured"):
+        get_client_for_profile()
+
+    from_env.assert_not_called()
+
+
+def test_unnamed_target_with_a_valid_active_profile_keeps_its_own_client(workspaces, monkeypatch):
+    from_env = MagicMock(name="from_env")
+    monkeypatch.setattr(modal.Client, "from_env", from_env)
+
+    assert get_client_for_profile().token_id == "ak-alpha"
+
+    from_env.assert_not_called()
+
+
+def test_named_profiles_are_unchanged_while_the_active_profile_has_no_credentials(workspaces, monkeypatch):
+    workspaces.use_config(ACTIVE_LEGACY)
+    from_env = MagicMock(name="from_env")
+    monkeypatch.setattr(modal.Client, "from_env", from_env)
+
+    assert get_client_for_profile("alpha").token_id == "ak-alpha"
+    with pytest.raises(ProfileConfigError, match="profile 'legacy' has no token credentials"):
+        get_client_for_profile("legacy")
+
+    from_env.assert_not_called()
+
+
+def test_unnamed_target_with_no_configured_profile_keeps_the_environment_client(workspaces, monkeypatch):
+    workspaces.use_config()
+    monkeypatch.setenv("MODAL_PROFILE", "ghost")
+
+    assert get_client_for_profile().token_id == "env"
+
+
+def test_unnamed_lookup_never_finds_an_environment_sandbox_under_an_unusable_active_profile(workspaces):
+    workspaces.use_config(ACTIVE_LEGACY)
+    workspaces.holds["env"] = {"sb-under-legacy"}
+
+    sandbox, profile, error = lookup_sandbox("sb-under-legacy")
+
+    assert sandbox is None
+    assert profile is None
+    assert "legacy (no token credentials): error: profile 'legacy' has no token credentials" in error
+    assert "environment client" not in error
+    assert "absence is not proven" in error
+    assert workspaces.terminated == []
+
+
+def test_unnamed_lookup_still_finds_the_owner_past_an_unusable_active_profile(workspaces):
+    workspaces.use_config(ACTIVE_LEGACY)
+    workspaces.holds["ak-alpha"] = {"sb-owned-by-alpha"}
+
+    sandbox, profile, error = lookup_sandbox("sb-owned-by-alpha")
+
+    assert sandbox is not None
+    assert (profile, error) == ("alpha", None)
