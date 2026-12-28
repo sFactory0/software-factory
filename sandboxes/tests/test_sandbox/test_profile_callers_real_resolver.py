@@ -17,6 +17,7 @@ import pytest
 from sandbox import _outcomes, billing
 from sandbox.core import LaunchRequest
 from sandbox.launcher import SandboxLauncher
+from sandbox.lifecycle import get_sandboxes
 from sandbox.profiles import ProfileConfigError, get_client_for_profile
 from sandbox.t3_connect._sandbox import SandboxAdapter
 
@@ -140,6 +141,30 @@ def test_billing_summary_rejects_a_named_unknown_profile_before_reading(modal_en
     assert caught.value.status_code == 400
     modal_env.from_env.assert_not_called()
     modal_env.from_credentials.assert_not_called()
+
+
+def test_billing_resolver_for_the_unnamed_target_reads_nothing_when_its_active_profile_has_no_credentials(modal_env):
+    modal_env.config.write_text('[legacy]\ntoken_id = "ak-legacy"\nactive = true\n', encoding="utf-8")
+
+    name, workspace, error = billing._resolve("legacy", False)
+
+    assert (name, workspace) == ("", None)
+    assert error == billing._READ_ERROR
+    modal_env.from_env.assert_not_called()
+    modal_env.from_credentials.assert_not_called()
+
+
+def test_listing_for_the_unnamed_target_names_an_unusable_active_profile_and_shows_no_environment_rows(modal_env):
+    modal_env.config.write_text('[legacy]\ntoken_id = "ak-legacy"\nactive = true\n', encoding="utf-8")
+    failures = []
+
+    rows = get_sandboxes(profile=None, lookup_failures=failures)
+
+    assert rows == []
+    assert failures == [
+        {"profile": "legacy", "step": "client creation", "error": "profile 'legacy' has no token credentials"},
+    ]
+    modal_env.from_env.assert_not_called()
 
 
 def test_default_label_with_no_configured_profile_uses_the_environment_client(modal_env):
