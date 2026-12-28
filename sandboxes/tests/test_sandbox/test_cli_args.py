@@ -100,7 +100,7 @@ class TestSandboxCliArgs(unittest.TestCase):
 
         run_sandbox_launch(args)
 
-        mock_app_lookup.assert_called_once_with("standalone-app", create_if_missing=True)
+        mock_app_lookup.assert_called_once_with("standalone-app", create_if_missing=True, client=ANY)
         call_kwargs = mock_sandbox_create.call_args.kwargs
         self.assertEqual(call_kwargs["image"], mock_image)
         self.assertTrue(call_kwargs["name"].startswith("standalone-app-"))
@@ -255,7 +255,7 @@ class TestSandboxCliArgs(unittest.TestCase):
             with patch.dict(os.environ, {"GH_ORG": "inherited-org", "GH_ORG_NAME": "inherited-org"}, clear=False):
                 run_sandbox_launch(args, repo_root=Path(tmpdir))
 
-        mock_app_lookup.assert_called_once_with("my-project", create_if_missing=True)
+        mock_app_lookup.assert_called_once_with("my-project", create_if_missing=True, client=ANY)
         call_kwargs = mock_sandbox_create.call_args.kwargs
         self.assertTrue(call_kwargs["name"].startswith("my-project-"))
         self.assertEqual(call_kwargs["env"]["APP_NAME"], call_kwargs["name"])
@@ -290,7 +290,7 @@ class TestSandboxCliArgs(unittest.TestCase):
             args = parser.parse_args(["-r", "test1", "--testing"])
             run_sandbox_launch(args, repo_root=Path(tmpdir))
 
-        mock_app_lookup.assert_called_once_with("test-test1", create_if_missing=True)
+        mock_app_lookup.assert_called_once_with("test-test1", create_if_missing=True, client=ANY)
         call_kwargs = mock_sandbox_create.call_args.kwargs
         self.assertTrue(call_kwargs["name"].startswith("test-test1-"))
         self.assertEqual(call_kwargs["env"]["APP_NAME"], call_kwargs["name"])

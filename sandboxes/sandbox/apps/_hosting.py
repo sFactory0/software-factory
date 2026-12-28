@@ -82,21 +82,31 @@ def _tag_value(tags: Any, key: str) -> str | None:
 
 
 def probe_sandbox_observation(
-    client_for_profile_fn: Callable[[str], Any],
+    client_for_profile_fn: Callable[[str | None], Any],
     sandbox_from_id_fn: Callable[..., Any],
     sandbox_id: str | None,
     profile: str | None,
 ) -> SandboxObservation:
     """Checks whether a sandbox is alive and captures available stop evidence.
 
-    A missing sandbox is confirmed terminated without an exit code. A transient
-    network or probe error stays unknown and is never treated as termination.
+    A named profile uses that profile's client; an unnamed probe resolves the
+    configured active Modal Profile (the environment client only when none is
+    configured). An unnamed profile resolution error (such as `ProfileConfigError`)
+    propagates rather than falling back to the environment client, while a named
+    profile keeps the probe's unknown outcome. A missing sandbox is confirmed
+    terminated without an exit code. A transient network or probe error stays unknown
+    and is never treated as termination.
     """
     if not sandbox_id:
         return SandboxObservation("unknown")
     try:
-        client = client_for_profile_fn(profile) if profile else None
-        sb = sandbox_from_id_fn(sandbox_id, client=client) if client else sandbox_from_id_fn(sandbox_id)
+        client = client_for_profile_fn(profile)
+    except Exception:
+        if profile:
+            return SandboxObservation("unknown")
+        raise
+    try:
+        sb = sandbox_from_id_fn(sandbox_id, client=client)
     except modal.exception.NotFoundError:
         return SandboxObservation("terminated")
     except Exception:
@@ -128,7 +138,7 @@ def probe_sandbox_observation(
 
 
 def probe_sandbox_liveness(
-    client_for_profile_fn: Callable[[str], Any],
+    client_for_profile_fn: Callable[[str | None], Any],
     sandbox_from_id_fn: Callable[..., Any],
     sandbox_id: str | None,
     profile: str | None,

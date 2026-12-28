@@ -310,7 +310,7 @@ def _require_sandbox_launch_config(
 
 
 def _environment_client_sees(sandbox_id: str) -> bool:
-    """Whether the environment client, the default client termination used before discovery, sees the sandbox.
+    """Whether the environment client sees the sandbox.
 
     Visibility decides ownership: a sandbox is visible to one workspace only. A configured profile name does not,
     because the active profile is often the environment's own workspace.
@@ -338,10 +338,12 @@ def capture_sandbox_snapshot(
 ) -> SnapshotResult:
     """Flushes buffers, captures a filesystem snapshot, records it in the registry, and optionally terminates.
 
-    The recorded profile is the Modal Profile whose own credentials served the capture, or None.
+    The recorded profile is the Modal Profile whose own credentials served the capture, or None. Without an
+    explicit client or profile, capture uses the configured active Modal Profile (the environment client only
+    when none is configured) and raises `ProfileConfigError` for an unusable configured profile.
 
     With `refuse_owner_termination` (the CLI and HTTP routes set it), `terminate` is refused before any capture
-    when the profile that served the capture (discovered or explicit) is another Modal Profile the environment
+    when the profile that served the capture (active or explicit) is another Modal Profile the environment
     client cannot see.
     """
     resolved_config = _require_sandbox_launch_config(sandbox_id, launch_config)
@@ -350,34 +352,23 @@ def capture_sandbox_snapshot(
 
     target_client = client
     target_profile = profile
-    discovered_profile: str | None = None
-    if target_client is None and target_profile:
-        from sandbox.profiles import get_client_for_profile
+    resolved_profile: str | None = None
+    if target_client is None:
+        from sandbox.profiles import get_active_profile_name, get_client_for_profile
 
-        # A named profile is used only with its own credentials: an unknown or credential-less name raises here.
-        target_client = get_client_for_profile(target_profile)
-    elif target_client is None:
-        try:
-            from sandbox.profiles import get_all_clients
-
-            for prof_name, cli in get_all_clients().items():
-                try:
-                    sb_probe = modal.Sandbox.from_id(sandbox_id, client=cli)
-                    sb_probe.poll()
-                    target_client = cli
-                    target_profile = prof_name
-                    discovered_profile = prof_name
-                    break
-                except Exception:
-                    pass
-        except Exception:
-            pass
-    owner = discovered_profile or target_profile  # guard keys on the serving owner, not the name kept below
+        # A named profile is used only with its own credentials; an unnamed capture targets the active profile
+        # (ADR 0045 amendment 2026-12-28). An unusable configured active profile raises here for every caller.
+        if not target_profile:
+            target_profile = get_active_profile_name()
+        target_client = get_client_for_profile(profile)
+        if not profile:
+            resolved_profile = target_profile
+    owner = target_profile  # guard keys on the serving owner, not the name kept below
     # Keep a name only when that profile's own credentials served the capture (ADR 0045 decision 3; ADR 0071).
     from sandbox.profiles import has_own_client
 
     if target_profile and not has_own_client(target_profile):
-        target_profile = discovered_profile = None
+        target_profile = None
     if owner is not None:
         # The CLI and HTTP routes opt in; direct callers keep the default termination behavior.
         if refuse_owner_termination and terminate and not _environment_client_sees(sandbox_id):
@@ -387,8 +378,8 @@ def capture_sandbox_snapshot(
                 "by another profile is reserved to the operator (ADR 0238). Snapshot it without termination, or ask "
                 "the operator to terminate it."
             )
-    if echo and discovered_profile is not None:
-        print(f"🔎 Sandbox {sandbox_id} belongs to Modal profile '{discovered_profile}'; capturing through it.")
+    if echo and resolved_profile is not None and target_profile is not None:
+        print(f"🔎 Sandbox {sandbox_id} belongs to Modal profile '{resolved_profile}'; capturing through it.")
 
     sandbox = (
         modal.Sandbox.from_id(sandbox_id, client=target_client)

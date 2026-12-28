@@ -2,7 +2,7 @@
 
 from contextlib import nullcontext
 from types import SimpleNamespace
-from unittest.mock import patch
+from unittest.mock import MagicMock, patch
 
 import modal.config
 import pytest
@@ -47,9 +47,12 @@ def isolate_factory_state_db(tmp_path, monkeypatch):
 @pytest.fixture(autouse=True)
 def isolate_modal_configuration(tmp_path, monkeypatch):
     """No host Modal configuration reaches a unit test: the file it would read is absent, the SDK's parsed copy is
-    empty, and no client cached by another test survives. A test that needs a Modal Profile or a client fakes it."""
+    empty, no client cached by another test survives, and the environment client is a fresh synthetic stand-in (tests
+    that exercise its failure patch `Client.from_env` themselves). A test that needs a Modal Profile fakes one."""
     monkeypatch.setenv("MODAL_CONFIG_PATH", str(tmp_path / "absent-modal.toml"))
     monkeypatch.setattr(modal.config, "_user_config", {})
+    # Unnamed launches, probes and snapshots resolve the environment client when no Modal Profile is configured.
+    monkeypatch.setattr(modal.Client, "from_env", lambda: MagicMock(name="environment-client"))
     clear_client_cache()
     yield
     clear_client_cache()

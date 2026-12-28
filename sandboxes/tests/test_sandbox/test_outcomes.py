@@ -22,6 +22,7 @@ import modal
 from sandbox import _outcomes
 from sandbox.config import DEFAULT_SNAPSHOT_TIMEOUT
 from sandbox.core import LaunchRequest, LaunchResponse, SnapshotResponse
+from sandbox.profiles import ProfileConfigError
 from sandbox.snapshots import SnapshotResult
 from sandbox.web import app
 
@@ -81,14 +82,16 @@ class TestOutcomesInterface(unittest.TestCase):
     @patch(LAUNCH)
     def test_launch_returns_response_and_forwards_log_callback(self, mock_launch, mock_client_for):
         mock_launch.return_value = (MagicMock(), _launch_response())
+        environment = MagicMock(name="environment-client")
+        mock_client_for.return_value = environment
         req = LaunchRequest(name="demo")
         log_cb = MagicMock()
 
         response = _outcomes.launch(req, log_cb=log_cb)
 
         self.assertEqual(response.sandbox_id, "sb-1")
-        mock_launch.assert_called_once_with(req, client=None, log_cb=log_cb)
-        mock_client_for.assert_not_called()
+        mock_client_for.assert_called_once_with(None)
+        mock_launch.assert_called_once_with(req, client=environment, log_cb=log_cb)
 
     @patch(CLIENT_FOR_PROFILE)
     @patch(LAUNCH)
@@ -122,6 +125,19 @@ class TestOutcomesInterface(unittest.TestCase):
 
         self.assertEqual(caught.exception.status_code, 400)
         self.assertEqual(caught.exception.detail, "Invalid profile 'ghost': no credentials for ghost")
+        mock_launch.assert_not_called()
+
+    @patch(CLIENT_FOR_PROFILE, side_effect=RuntimeError("profile 'legacy' has no token credentials"))
+    @patch(LAUNCH)
+    def test_unusable_active_profile_is_a_400_and_never_launches(self, mock_launch, mock_client_for):
+        with self.assertRaises(HTTPException) as caught:
+            _outcomes.launch(LaunchRequest(name="demo"))
+
+        self.assertEqual(caught.exception.status_code, 400)
+        self.assertEqual(
+            caught.exception.detail, "Invalid active profile: profile 'legacy' has no token credentials"
+        )
+        mock_client_for.assert_called_once_with(None)
         mock_launch.assert_not_called()
 
     @patch(LAUNCH)
@@ -167,6 +183,16 @@ class TestOutcomesInterface(unittest.TestCase):
 
         self.assertEqual(caught.exception.status_code, 500)
         self.assertEqual(caught.exception.detail, "Snapshot capture failed: boom")
+
+    @patch(CAPTURE, side_effect=ProfileConfigError("profile 'legacy' has no token credentials"))
+    def test_unusable_active_profile_capture_is_a_500(self, _mock_capture):
+        with self.assertRaises(HTTPException) as caught:
+            _outcomes.capture_snapshot("sb-abc")
+
+        self.assertEqual(caught.exception.status_code, 500)
+        self.assertEqual(
+            caught.exception.detail, "Snapshot capture failed: profile 'legacy' has no token credentials"
+        )
 
     def test_dependencies_are_resolved_at_their_definition_sites(self):
         # `_outcomes` is imported above, before any patch below is applied. A stale

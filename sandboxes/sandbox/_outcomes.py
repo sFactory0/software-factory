@@ -53,12 +53,14 @@ def launch(
     later snapshot capture (ADR 0121, ADR 0166).
 
     When `profile` names a Modal Profile, its client is resolved first and the
-    sandbox is created under it; without one the launcher resolves any
-    `req.profile` itself. Raises HTTPException with status 400 for an invalid
-    profile or launch options, 404 for a missing file, 409 for an existing
-    sandbox, or 500 for missing Factory Backend credentials and other failures.
+    sandbox is created under it. An explicit `req.profile` without `profile` is
+    left to the launcher; an unnamed launch resolves the configured active Modal
+    Profile and refuses an unusable one. Raises HTTPException with status 400 for
+    an invalid profile or launch options, 404 for a missing file, 409 for an
+    existing sandbox, or 500 for missing Factory Backend credentials and other
+    failures.
     """
-    client = None if req.backend in {"openshell", "docker"} else _resolve_client(profile)
+    client = None if req.backend in {"openshell", "docker"} else _launch_client(req, profile)
     source_config: SandboxLaunchConfiguration | None = None
     if req.from_snapshot:
         try:
@@ -87,8 +89,9 @@ def capture_snapshot(
 ) -> SnapshotResponse:
     """Captures a filesystem snapshot of a running sandbox and records it.
 
-    Without a `profile`, capture discovers the Modal Profile that owns the
-    sandbox. Both HTTP routes refuse `terminate` for a sandbox owned by another
+    Without a `profile`, capture uses the configured active Modal Profile (the
+    environment client only when none is configured) and refuses an unusable active
+    profile. Both HTTP routes refuse `terminate` for a sandbox owned by another
     profile before capture. Raises HTTPException with status 409 when the sandbox
     lacks a complete launch configuration or termination is refused, or 500 for
     any other capture failure.
@@ -154,15 +157,23 @@ def _record_features(
                 pass
 
 
-def _resolve_client(profile: str | None) -> modal.Client | None:
-    if not profile:
+def _launch_client(req: LaunchRequest, profile: str | None) -> modal.Client | None:
+    """An explicit route profile resolves here; the request's named profile stays with the launcher."""
+    if profile:
+        return _resolve_client(profile)
+    if req.profile:
         return None
+    return _resolve_client(None)
+
+
+def _resolve_client(profile: str | None) -> modal.Client:
     try:
         return profiles.get_client_for_profile(profile)
     except Exception as exc:
+        detail = f"Invalid profile '{profile}': {exc}" if profile else f"Invalid active profile: {exc}"
         raise HTTPException(
             status_code=status.HTTP_400_BAD_REQUEST,
-            detail=f"Invalid profile '{profile}': {exc}",
+            detail=detail,
         ) from exc
 
 
