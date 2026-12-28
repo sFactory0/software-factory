@@ -15,7 +15,7 @@ from urllib.parse import quote
 
 import httpx
 
-DEFAULT_URL = "http://127.0.0.1:8790"
+DEFAULT_URL = "http://172.24.0.1:8790"
 TIMEOUT_SECONDS = 15.0
 _TRUE = {"1", "true", "yes", "on"}
 

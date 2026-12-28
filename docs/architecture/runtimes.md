@@ -37,11 +37,11 @@ The Shared Base Image and its optional layers are declared in [`sandboxes/shared
 | Tool | Version | Provided by |
 | :--- | :--- | :--- |
 | Node.js | `24` | NodeSource |
-| pnpm | `12.25.1` | corepack |
+| pnpm | `12.25.1` | npm tarball |
 | ruff | `0.17.6` | uv tool |
-| uv | `latest` | Astral installer |
+| uv | `0.14.0` | GitHub release |
 | SOPS | `v3.13.3` | GitHub release |
-| cloudflared | `latest` | GitHub release |
+| cloudflared | `2026.12.2` | GitHub release |
 | yq | `v4.54.3` | GitHub release |
 | GitHub CLI | `2.97.0` | GitHub release |
 | T3 Code | `0.1.15` | GitHub release |

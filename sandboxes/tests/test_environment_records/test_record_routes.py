@@ -187,3 +187,77 @@ def test_the_import_route_rejects_sandbox_credentials(client, monkeypatch):
     http, _ = client
     monkeypatch.setattr(_record_routes, "sandbox_scope", lambda request: object())
     assert http.post("/api/project-records/import").status_code == 403
+
+
+class _RetireStoreClient:
+    def __init__(self, records_by_repository):
+        self.records_by_repository = records_by_repository
+        self.requested: list[str] = []
+
+    def records(self, repository):
+        self.requested.append(repository)
+        return list(self.records_by_repository.get(repository, []))
+
+    def close(self):
+        pass
+
+
+def _seed_two_repositories_with_secrets_store_enabled(monkeypatch, records):
+    from sandbox import secrets_store
+
+    monkeypatch.delenv("SECRETS_STORE_ENABLED", raising=False)
+    records.write("env/my-app/default.env", b"my-app-ciphertext", "Seed environment record")
+    records.write("env/other-app/default.env", b"other-ciphertext", "Seed environment record")
+    monkeypatch.setenv("SECRETS_STORE_ENABLED", "1")
+    monkeypatch.setenv("GH_ORG_NAME", "acme")
+    fake = _RetireStoreClient({
+        "acme/my-app": [{"kind": "env", "name": "default.env", "revision": 1}],
+        "acme/other-app": [{"kind": "env", "name": "default.env", "revision": 1}],
+    })
+    monkeypatch.setattr(secrets_store, "open_client", lambda environ=None: fake)
+    return fake
+
+
+def test_retire_env_deletes_only_the_selected_repository_for_an_agent_session(client, monkeypatch):
+    from sandbox import _auth
+
+    http, records = client
+    fake = _seed_two_repositories_with_secrets_store_enabled(monkeypatch, records)
+    monkeypatch.setattr(_auth, "_agent_session_scope", lambda token: object())
+
+    response = http.post(
+        "/api/project-records/retire-env",
+        json={"repository": "my-app"},
+        headers={"X-Agent-Session": "session-token"},
+    )
+
+    assert response.status_code == 200
+    assert response.json() == {"retired": 1}
+    assert fake.requested == ["acme/my-app"]
+    assert records.read_legacy("env/my-app/default.env") is None
+    assert records.read_legacy("env/other-app/default.env").content == b"other-ciphertext"
+
+
+def test_retire_env_requires_one_repository_name(client, monkeypatch):
+    http, _ = client
+    _seed_two_repositories_with_secrets_store_enabled(monkeypatch, client[1])
+
+    missing = http.post("/api/project-records/retire-env", json={})
+    blank = http.post("/api/project-records/retire-env", json={"repository": ""})
+    qualified = http.post("/api/project-records/retire-env", json={"repository": "acme/my-app"})
+    traversal = http.post("/api/project-records/retire-env", json={"repository": ".."})
+
+    assert missing.status_code == 422
+    assert blank.status_code == 400
+    assert qualified.status_code == 400
+    assert traversal.status_code == 400
+
+
+def test_retire_env_refuses_sandbox_credentials(client, monkeypatch):
+    http, _ = client
+    monkeypatch.setattr(_record_routes, "sandbox_scope", lambda request: object())
+
+    response = http.post("/api/project-records/retire-env", json={"repository": "my-app"})
+
+    assert response.status_code == 403
+    assert response.json()["detail"] == "A sandbox credential cannot retire environment records."

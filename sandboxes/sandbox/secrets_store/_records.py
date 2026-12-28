@@ -122,30 +122,39 @@ def read_env_record(repository: str, name: str) -> dict[str, Any] | None:
     }
 
 
-def retire_env_records(paths: list[str], *, store_read, store_delete) -> dict[str, Any]:
-    """Deletes the repository environment record store's env rows only when the Secrets Store holds a record for each one (ADR 0241).
+def retire_env_records(repository: str, paths: list[str], *, store_read, store_delete) -> dict[str, Any]:
+    """Deletes one repository's env rows only when the Secrets Store holds a record for each one (ADR 0241).
 
-    A row with no Secrets Store record is named and nothing is deleted, so a partial migration cannot lose data.
+    Every path must belong to the selected repository under ``env/<repository>/``. A row with no Secrets
+    Store record is named and nothing is deleted, so a partial migration cannot lose data.
     """
+    clean = repository.strip()
+    if not clean or "/" in clean or "\\" in clean or clean in (".", ".."):
+        raise RecordError(400, "A single repository name is required.")
+    names: dict[str, str] = {}
+    for path in paths:
+        parts = path.split("/")
+        if len(parts) != 3 or parts[0] != "env" or parts[1] != clean or not parts[2]:
+            raise RecordError(400, f"{path} is not an env record of repository {clean}.")
+        names[path] = parts[2]
+    if not paths:
+        return {"retired": 0}
     client = _client()
     try:
-        recorded: dict[str, set[tuple[str, str]]] = {}
-        missing: list[str] = []
-        for path in paths:
-            parts = path.split("/")
-            if len(parts) != 3:
-                missing.append(path)
-                continue
-            repository = store_repository_id(parts[1])
-            if repository not in recorded:
-                try:
-                    recorded[repository] = {(entry["kind"], entry["name"]) for entry in client.records(repository)}
-                except SecretsStoreError as exc:
-                    raise RecordError(502, str(exc)) from None
-            if (_bundle.kind_for_name(parts[2]), parts[2]) not in recorded[repository]:
-                missing.append(path)
+        store_repository = store_repository_id(clean)
+        try:
+            recorded = {
+                (entry["kind"], entry["name"]) for entry in client.records(store_repository)
+            }
+        except SecretsStoreError as exc:
+            raise RecordError(502, str(exc)) from None
     finally:
         client.close()
+    missing = [
+        path
+        for path in paths
+        if (_bundle.kind_for_name(names[path]), names[path]) not in recorded
+    ]
     if missing:
         raise RecordError(409, "No Secrets Store record for: " + ", ".join(missing) + ". Nothing was deleted.")
     for path in paths:

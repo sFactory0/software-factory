@@ -44,11 +44,11 @@ def render_image_tools() -> str:
     versions = manifest.versions
     rows = (
         ("Node.js", str(versions.node_major), "NodeSource"),
-        ("pnpm", versions.pnpm, "corepack"),
+        ("pnpm", versions.pnpm, "npm tarball"),
         ("ruff", versions.ruff, "uv tool"),
-        ("uv", "latest", "Astral installer"),
+        ("uv", versions.uv_version, "GitHub release"),
         ("SOPS", versions.sops, "GitHub release"),
-        ("cloudflared", "latest", "GitHub release"),
+        ("cloudflared", versions.cloudflared_version, "GitHub release"),
         ("yq", versions.yq, "GitHub release"),
         ("GitHub CLI", versions.gh_version, "GitHub release"),
         ("T3 Code", versions.t3_version, "GitHub release"),

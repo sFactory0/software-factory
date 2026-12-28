@@ -33,6 +33,29 @@ versions:
   antigravity_bytes: 338625512  # size of the extracted `antigravity` executable, not the downloaded archive
   # The Playwright companion image's runner and the Chromium it installs (ADR 0231).
   playwright_version: "1.66.1"
+  # Pinned release assets. Each digest is the publisher's checksum file or release metadata, recorded with its source in
+  # the pull request; a `download` step verifies it before the file is used (ADR 0039).
+  cloudflared_version: "2026.12.2"
+  cloudflared_sha256: "758796d8fdea3c095a6899865e50a7a80b99d12d63a6e0e881ac14dcb1da51c2"  # GitHub release asset digest
+  yq_sha256: "129534601871538efe0ba4c5e62a34fb1d5f469bcb975c4fddeb467d82974973"  # the release's `checksums` file
+  uv_version: "0.14.0"
+  uv_sha256: "5ef099434875a9c9178db4c6d058b829f9b0619aaf9258ee38dec848acc216b9"  # the release's `.sha256` file
+  ruff_wheel_sha256: "aa3b08254a732acba246891089a152c47c5733dc36b8ecb76ce8602f8326e5e4"  # PyPI file digest
+  # Google's repository index (repository2-3.xml) publishes these SHA-1 values with the archive sizes, which the
+  # download steps check too (ADR 0039). platform-tools, platforms;android-34 and build-tools;34.0.0 are direct zips for that reason.
+  android_cmdline_tools_sha1: "d313adb7aedccf6cf0cfca51ec180f0059f5f8f8"
+  android_platform_tools_version: "37.0.4"
+  android_platform_tools_sha1: "ea47cb02c83c6194957d618fe62c3d68bccd7f38"
+  android_platforms_34_sha1: "1f2e9478d6a7601425ceaa553311dc43191f103d"  # platforms;android-34 revision 3
+  android_build_tools_34_sha1: "d6d58e0c6925a9e4d9a541e84cd1f405c2f9d2a9"  # build-tools;34.0.0
+  pnpm_sha512: "a6c677d7034d3d79af136f33db33cd6d4133d73fa565a06bd64a8f096d2537dd87a08d68e18ff377771ff51c18e2ec31be03b44670eb19e241890eae3aed016a"  # npm registry integrity
+  modal_wheel_sha256: "12e5827e87753722bae8bd8aa21f07ca1e39cadc07e06c37cf18baadf8ee2fc6"  # PyPI file digest
+  ngrok_version: "4.1.3"  # the 4.1.x range ADR 0033 specifies
+  ngrok_sha512: "004498691386206296c16994c90a145dc6ef6946639a979c0b96ee02b5f1628bbe4480fcd7717c4f46398d0d87518e3d999a587c98b2f68878552377ec682b5c"  # npm registry integrity
+  codex_sha512: "d48385ccbd9783cead2ddc3a903a371a829b91010d8108bb4c8eab944bcdd77d91ee7812c3b48d3884284dc9cacd2659f247fd37d1b29c2c1e4a86856ea93612"  # npm registry integrity
+  claude_code_sha512: "b6f4a1e9b2ef11b77dec03c3df5027a233ab442dc099c463e51f2c17c408422b6edf1dae70e6f590a9939060f0e35923bdaf821897e992dfb0628ba4eb2bf9e9"  # npm registry integrity
+  vercel_version: "69.1.0"
+  vercel_sha512: "8061d7bddf8735831613fc5051f16427b812fca02b099b3279ea17d3229cd0c0b25d3901590a33b2f68b85957217e788f716b82289e896a31e14f360fc4564b9"  # npm registry integrity
 
 base:
   image:
@@ -113,8 +136,15 @@ base:
   install:
     - kind: node
       major: node_major
-    - kind: corepack
-      pnpm: pnpm
+    # pnpm: the pinned registry tarball, verified by sha512 before npm installs it (ADR 0039, ADR 0236).
+    - kind: download
+      url: "{{ pnpm_tarball_url }}"
+      destination: /tmp/pnpm.tgz
+      sha512: pnpm_sha512
+    - kind: run
+      command: npm install -g /tmp/pnpm.tgz
+    - kind: run
+      command: rm -f /tmp/pnpm.tgz
     # SOPS release binary, checksum-verified before installing (ADR 0131 decision 4, ADR 0039).
     - kind: template
       command: curl -fsSL {{ sops_url }} -o /tmp/sops
@@ -125,15 +155,19 @@ base:
     - kind: run
       command: rm -f /tmp/sops
     - kind: download
-      url: "https://github.com/cloudflare/cloudflared/releases/latest/download/cloudflared-linux-amd64"
+      repo: cloudflare/cloudflared
+      version: cloudflared_version
+      asset: cloudflared-linux-amd64
       destination: /usr/local/bin/cloudflared
       chmod: true
+      sha256: cloudflared_sha256
     - kind: download
       repo: mikefarah/yq
       version: yq
       asset: yq_linux_amd64
       destination: /usr/local/bin/yq
       chmod: true
+      sha256: yq_sha256
     # GitHub CLI official release, checksum-verified before installing (ADR 0039).
     - kind: template
       command: curl -fsSL {{ gh_tar_url }} -o /tmp/gh_{{ gh_version }}_linux_amd64.tar.gz
@@ -145,12 +179,30 @@ base:
       command: install -D -m 0755 /tmp/gh_{{ gh_version }}_linux_amd64/bin/gh /usr/bin/gh
     - kind: template
       command: rm -rf /tmp/gh_{{ gh_version }}_linux_amd64 /tmp/gh_{{ gh_version }}_linux_amd64.tar.gz
-    - kind: uv
-      install_dir: /usr/local/bin
+    # uv: the pinned release tarball, verified before its two binaries are installed (ADR 0025 rejects installer scripts).
+    - kind: download
+      repo: astral-sh/uv
+      version: uv_version
+      asset: uv-x86_64-unknown-linux-gnu.tar.gz
+      destination: /tmp/uv.tar.gz
+      sha256: uv_sha256
+    - kind: run
+      command: tar -xzf /tmp/uv.tar.gz -C /tmp
+    - kind: run
+      command: install -m 0755 /tmp/uv-x86_64-unknown-linux-gnu/uv /tmp/uv-x86_64-unknown-linux-gnu/uvx /usr/local/bin/
+    - kind: run
+      command: rm -rf /tmp/uv.tar.gz /tmp/uv-x86_64-unknown-linux-gnu
+    # ruff: the pinned PyPI wheel, verified before uv installs it; uv requires the wheel to keep its file name.
+    - kind: download
+      url: "https://files.pythonhosted.org/packages/be/48/3df7d81249fd69ee6a49519b149fb5d11e13118fd7d0e8d65329a237087b/ruff-0.17.6-py3-none-manylinux_2_17_x86_64.manylinux2014_x86_64.whl"
+      destination: /tmp/ruff-0.17.6-py3-none-manylinux_2_17_x86_64.manylinux2014_x86_64.whl
+      sha256: ruff_wheel_sha256
     - kind: uv_tool
       name: ruff
-      version: ruff
+      wheel: /tmp/ruff-0.17.6-py3-none-manylinux_2_17_x86_64.manylinux2014_x86_64.whl
       python: python3
+    - kind: run
+      command: rm -f /tmp/ruff-0.17.6-py3-none-manylinux_2_17_x86_64.manylinux2014_x86_64.whl
     - kind: symlink
       target: /usr/bin/fdfind
       link: /usr/local/bin/fd
@@ -337,15 +389,21 @@ layers:
       - openjdk-17-jdk
       - watchman
     install:
-      - kind: npm_global
-        ignore_scripts: true
-        packages:
-          - {name: "@expo/ngrok"}
+      - kind: download
+        url: "{{ ngrok_tarball_url }}"
+        destination: /tmp/ngrok.tgz
+        sha512: ngrok_sha512
+      - kind: run
+        command: npm install -g --ignore-scripts /tmp/ngrok.tgz
+      - kind: run
+        command: rm -f /tmp/ngrok.tgz
       - kind: run
         command: mkdir -p /opt/android-sdk/cmdline-tools
-      - kind: run
-        command: >-
-          curl -fsSL https://dl.google.com/android/repository/commandlinetools-linux-11076708_latest.zip -o /tmp/cmdline-tools.zip
+      - kind: download
+        url: "https://dl.google.com/android/repository/commandlinetools-linux-11076708_latest.zip"
+        destination: /tmp/cmdline-tools.zip
+        sha1: android_cmdline_tools_sha1
+        size_bytes: 153607504
       - kind: run
         command: unzip -q /tmp/cmdline-tools.zip -d /opt/android-sdk/cmdline-tools
       - kind: run
@@ -355,9 +413,42 @@ layers:
       - kind: run
         command: >-
           yes | /opt/android-sdk/cmdline-tools/latest/bin/sdkmanager --licenses > /dev/null || true
+      # The SDK packages are pinned zips. Each is checked against Google's index (sha1 and size) before it is
+      # unpacked where sdkmanager would have put it.
+      - kind: download
+        url: "https://dl.google.com/android/repository/platform-tools_r{{ android_platform_tools_version }}-linux.zip"
+        destination: /tmp/platform-tools.zip
+        sha1: android_platform_tools_sha1
+        size_bytes: 9562182
+      - kind: run
+        command: unzip -q /tmp/platform-tools.zip -d /opt/android-sdk
+      - kind: run
+        command: rm -f /tmp/platform-tools.zip
+      - kind: download
+        url: "https://dl.google.com/android/repository/platform-34-ext7_r03.zip"
+        destination: /tmp/platform-34.zip
+        sha1: android_platforms_34_sha1
+        size_bytes: 63180081
+      - kind: run
+        command: unzip -q /tmp/platform-34.zip -d /opt/android-sdk/platforms
+      - kind: run
+        command: rm -f /tmp/platform-34.zip
+      - kind: download
+        url: "https://dl.google.com/android/repository/build-tools_r34-linux.zip"
+        destination: /tmp/build-tools-34.zip
+        sha1: android_build_tools_34_sha1
+        size_bytes: 61224257
+      - kind: run
+        command: unzip -q /tmp/build-tools-34.zip -d /opt/android-sdk/build-tools
+      - kind: run
+        command: mv /opt/android-sdk/build-tools/android-14 /opt/android-sdk/build-tools/34.0.0
+      - kind: run
+        command: rm -f /tmp/build-tools-34.zip
+      # cmake and the NDK stay on sdkmanager. A direct unpack is not listed by sdkmanager (no valid package.xml),
+      # and sdkmanager, not the factory, checks their Google SHA-1 here.
       - kind: run
         command: >-
-          /opt/android-sdk/cmdline-tools/latest/bin/sdkmanager 'platform-tools' 'platforms;android-34' 'build-tools;34.0.0' 'cmake;3.22.1' 'ndk;26.1.10909125'
+          /opt/android-sdk/cmdline-tools/latest/bin/sdkmanager 'cmake;3.22.1' 'ndk;26.1.10909125'
       - kind: run
         command: mkdir -p /root/.gradle /run/user/0
     path_prefixes:
@@ -396,8 +487,14 @@ layers:
     install:
       - kind: run
         command: python3 -m venv /opt/modal-env
+      - kind: download
+        url: "https://files.pythonhosted.org/packages/5a/fe/bcc411ecde2ce9bc21e313a30fbc6961ae74e5b72f098c9df771997933a1/modal-1.7.1-py3-none-any.whl"
+        destination: /tmp/modal-1.7.1-py3-none-any.whl
+        sha256: modal_wheel_sha256
       - kind: run
-        command: /opt/modal-env/bin/pip install --upgrade modal
+        command: /opt/modal-env/bin/pip install /tmp/modal-1.7.1-py3-none-any.whl
+      - kind: run
+        command: rm -f /tmp/modal-1.7.1-py3-none-any.whl
       - kind: run
         command: mkdir -p /root/.modal
     path_prefixes:
@@ -410,10 +507,22 @@ layers:
         command: chmod 755 /usr/local/bin/codexprofile
       - kind: run
         command: chmod 755 /usr/local/bin/claudeprofile
-      - kind: npm_global
-        packages:
-          - {name: "@openai/codex", version: codex_version}
-          - {name: "@anthropic-ai/claude-code", version: claude_code_version}
+      - kind: download
+        url: "{{ codex_tarball_url }}"
+        destination: /tmp/codex.tgz
+        sha512: codex_sha512
+      - kind: run
+        command: npm install -g /tmp/codex.tgz
+      - kind: run
+        command: rm -f /tmp/codex.tgz
+      - kind: download
+        url: "{{ claude_code_tarball_url }}"
+        destination: /tmp/claude-code.tgz
+        sha512: claude_code_sha512
+      - kind: run
+        command: npm install -g /tmp/claude-code.tgz
+      - kind: run
+        command: rm -f /tmp/claude-code.tgz
       - kind: run
         command: mkdir -p /opt/t3
       - kind: template
@@ -431,8 +540,14 @@ layers:
         name: T3_PATCH_SCRIPT
       - kind: template
         command: mkdir -p {{ t3_antigravity_version_dir }}
+      - kind: download
+        url: "{{ t3_antigravity_url }}"
+        destination: /tmp/antigravity.tar.gz
+        sha512: antigravity_sha512
       - kind: template
-        command: curl -fsSL {{ t3_antigravity_url }} | tar -xz -C {{ t3_antigravity_version_dir }}
+        command: tar -xzf /tmp/antigravity.tar.gz -C {{ t3_antigravity_version_dir }}
+      - kind: run
+        command: rm -f /tmp/antigravity.tar.gz
       - kind: template
         command: chmod 0755 {{ t3_antigravity_version_dir }}/antigravity
       - kind: template

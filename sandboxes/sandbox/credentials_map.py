@@ -354,6 +354,30 @@ CREDENTIALS: tuple[Credential, ...] = (
         holders="Factory Host and Development Sandboxes whose launch enables the tunnel (not `--no-cloudflare`).",
         note="optional; delivered only to launches that enable the tunnel; without a token startup skips the tunnel",
     ),
+    Credential(
+        group=GROUPS[3],
+        names=("SECRETS_STORE_URL",),
+        purpose="Address of the Secrets Store API the Factory Backend calls; defaults to `http://172.24.0.1:8790`.",
+        location="The Factory Backend's environment on the Factory Host; the Store API's environment file.",
+        holders="The Factory Host only. Not a secret.",
+        note="optional; set at the Secrets Store cutover",
+    ),
+    Credential(
+        group=GROUPS[3],
+        names=("SECRETS_STORE_TOKEN",),
+        purpose="Bearer token the Factory Backend presents to the Secrets Store API; it never reaches a sandbox.",
+        location="The Factory Backend's environment on the Factory Host; the Store API's environment file.",
+        holders="The Factory Host only.",
+        note="needed after the Secrets Store cutover",
+    ),
+    Credential(
+        group=GROUPS[3],
+        names=("SECRETS_STORE_ENABLED",),
+        purpose="Cutover flag that makes the Factory Backend read and write repository env records in the Secrets Store.",
+        location="The Factory Backend's environment on the Factory Host.",
+        holders="The Factory Host only. Not a secret.",
+        note="optional; set last at the Secrets Store cutover",
+    ),
 )
 
 # Deployment configuration that is not a credential: coordinates, paths and public settings. Keeping the list here

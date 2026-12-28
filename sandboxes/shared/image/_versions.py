@@ -29,6 +29,20 @@ GH_TAR_URL = (
     f"gh_{GH_VERSION}_linux_amd64.tar.gz"
 )
 
+
+def _npm_tarball_url(package: str, version: str) -> str:
+    """The registry tarball of one npm package version, e.g. `@openai/codex` 0.171.0."""
+    name = package.rsplit("/", 1)[-1]
+    return f"https://registry.npmjs.org/{package}/-/{name}-{version}.tgz"
+
+
+# npm CLIs installed from their verified registry tarballs (ADR 0039)
+CODEX_TARBALL_URL = _npm_tarball_url("@openai/codex", _VERSIONS.codex_version)
+CLAUDE_CODE_TARBALL_URL = _npm_tarball_url("@anthropic-ai/claude-code", _VERSIONS.claude_code_version)
+NGROK_TARBALL_URL = _npm_tarball_url("@expo/ngrok", _VERSIONS.ngrok_version)
+VERCEL_TARBALL_URL = _npm_tarball_url("vercel", _VERSIONS.vercel_version)
+PNPM_TARBALL_URL = _npm_tarball_url("pnpm", _VERSIONS.pnpm)
+
 # T3 Code release and the Codex and Claude Code CLIs it drives
 T3_VERSION = _VERSIONS.t3_version
 T3_SHA256 = _VERSIONS.t3_sha256
@@ -75,6 +89,27 @@ VERSION_CONTEXT: dict[str, str | int] = {
     "opencode_sha512": OPENCODE_SHA512,
     "opencode_tarball_url": OPENCODE_TARBALL_URL,
     "yq": YQ_VERSION,
+    "yq_sha256": _VERSIONS.yq_sha256,
+    "cloudflared_version": _VERSIONS.cloudflared_version,
+    "cloudflared_sha256": _VERSIONS.cloudflared_sha256,
+    "uv_version": _VERSIONS.uv_version,
+    "uv_sha256": _VERSIONS.uv_sha256,
+    "ruff_wheel_sha256": _VERSIONS.ruff_wheel_sha256,
+    "android_cmdline_tools_sha1": _VERSIONS.android_cmdline_tools_sha1,
+    "android_platform_tools_version": _VERSIONS.android_platform_tools_version,
+    "android_platform_tools_sha1": _VERSIONS.android_platform_tools_sha1,
+    "android_platforms_34_sha1": _VERSIONS.android_platforms_34_sha1,
+    "android_build_tools_34_sha1": _VERSIONS.android_build_tools_34_sha1,
+    "pnpm_tarball_url": PNPM_TARBALL_URL,
+    "pnpm_sha512": _VERSIONS.pnpm_sha512,
+    "modal_wheel_sha256": _VERSIONS.modal_wheel_sha256,
+    "ngrok_version": _VERSIONS.ngrok_version,
+    "ngrok_sha512": _VERSIONS.ngrok_sha512,
+    "ngrok_tarball_url": NGROK_TARBALL_URL,
+    "codex_tarball_url": CODEX_TARBALL_URL,
+    "codex_sha512": _VERSIONS.codex_sha512,
+    "claude_code_tarball_url": CLAUDE_CODE_TARBALL_URL,
+    "claude_code_sha512": _VERSIONS.claude_code_sha512,
     "gh_version": GH_VERSION,
     "gh_sha256": GH_SHA256,
     "gh_tar_url": GH_TAR_URL,
