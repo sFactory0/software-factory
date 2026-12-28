@@ -1,6 +1,5 @@
 "use client";
 
-import { CredentialsTransferCard } from "./credentials-transfer-card";
 import { DriveBackupCard } from "./drive-backup-card";
 import { RestoreUsageCard } from "./restore-usage-card";
 import { useRef } from "react";
@@ -99,7 +98,7 @@ function SectionCard({
   );
 }
 
-/** Backup and Transfer: a Settings Export that is safe to share (ADR 0132); an encrypted Credentials Transfer. */
+/** Backup and Transfer: Google Drive usage backup and restore, and a Settings Export that is safe to share (ADR 0132). */
 export function BackupTransferSection() {
   const transfer = useSettingsTransfer();
   const input = useRef<HTMLInputElement>(null);
@@ -223,8 +222,6 @@ export function BackupTransferSection() {
           </>
         )}
       </div>
-
-      <CredentialsTransferCard />
     </SettingsSection>
   );
 }

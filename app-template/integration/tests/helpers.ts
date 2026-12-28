@@ -5,7 +5,6 @@ import net from "node:net";
 import path from "node:path";
 
 export const APP_TEMPLATE = path.resolve(import.meta.dirname, "../..");
-export const PACKAGES = path.join(APP_TEMPLATE, "packages");
 
 export function dockerAvailable(): boolean {
   const result = spawnSync("docker", ["info"], { stdio: "ignore" });
@@ -66,20 +65,6 @@ export function tryRunAsync(
       },
     );
   });
-}
-
-/**
- * Installs a package's dependencies and packs it into `destDir`, returning the
- * tarball. `prepack` builds, so the tarball always carries fresh output.
- */
-export function packPackage(name: string, destDir: string): string {
-  const cwd = path.join(PACKAGES, name);
-  fs.mkdirSync(destDir, { recursive: true });
-  run("pnpm", ["install", "--frozen-lockfile"], { cwd });
-  run("pnpm", ["pack", "--pack-destination", destDir], { cwd });
-  const found = fs.readdirSync(destDir).find((f) => f.startsWith(`software-factory-${name}-`));
-  if (!found) throw new Error(`no tarball for ${name} in ${destDir}`);
-  return path.join(destDir, found);
 }
 
 export function freePort(): Promise<number> {

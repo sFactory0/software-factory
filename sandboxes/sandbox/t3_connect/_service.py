@@ -5,6 +5,7 @@ from __future__ import annotations
 from uuid import uuid4
 
 from ._models import ConnectState, DeviceAttempt, LinkRecord, now_iso, public_attempt, public_link
+from ._profiles import resolve_link_profile
 from . import _state
 
 
@@ -32,6 +33,7 @@ def request_link(store, sandbox_id: str, profile: str | None, enabled: bool, nam
         raise ValueError("Sandbox ID is required.")
     if profile == "all":
         raise ValueError("A specific owning profile is required.")
+    profile = resolve_link_profile(profile)
     result: list[LinkRecord] = []
 
     def update(state: ConnectState) -> ConnectState:
@@ -41,8 +43,11 @@ def request_link(store, sandbox_id: str, profile: str | None, enabled: bool, nam
         if link is None:
             link = LinkRecord(sandbox_id=sandbox_id, profile=profile, name=name)
             state.links.append(link)
-        elif link.profile != profile and profile is not None:
-            raise ValueError("Sandbox profile does not match its managed link.")
+        else:
+            link_profile = resolve_link_profile(link.profile)
+            if link_profile != profile and profile is not None:
+                raise ValueError("Sandbox profile does not match its managed link.")
+            link.profile = link_profile
         if link.desired == enabled and link.status not in {"capacity", "error"}:
             result.append(link.model_copy(deep=True))
             return state

@@ -202,12 +202,8 @@ def resolve_host_git_identity(repo_root: Path | None = None) -> dict[str, str]:
             pass
 
     if name:
-        git_env["GIT_AUTHOR_NAME"] = name
-        git_env["GIT_COMMITTER_NAME"] = name
         git_env["DEFAULT_GIT_NAME"] = name
     if email:
-        git_env["GIT_AUTHOR_EMAIL"] = email
-        git_env["GIT_COMMITTER_EMAIL"] = email
         git_env["DEFAULT_GIT_EMAIL"] = email
     return git_env
 

@@ -1,19 +1,21 @@
-"""Portable, secret-free transfer of customized and default-following spec sections (schema version 4).
+"""Portable, secret-free transfer of customized and default-following spec sections (schema version 5).
 
-Version 4 carries ``models.writing`` as its stored per-entry delta (ADR 0235 decision 7), next to a ``models``
-section that holds only the Builder catalog. A version 3 file is converted to this shape by the format migration.
+Version 5 carries ``models.writing`` only as its stored per-entry delta (ADR 0235 decision 7); the retired
+Builder catalog and the ``models`` section bookkeeping are gone. A version 4 file is converted by the format migration.
 """
 
 from sandbox.agent_config._core import (
     canonical, load_default, merge_writing, normalize_legacy_writing_model, validate_document, writing_delta_from,
 )
-from sandbox.agent_config._models import REGISTRY, RETIRED_SECTIONS, SECTION_MODELS, BuilderCatalog, WritingDelta
+from sandbox.agent_config._models import REGISTRY, RETIRED_SECTIONS, SECTION_MODELS, WritingDelta
 
 from ._plan import FieldChange, InvalidFile, SectionPlan, Skipped
 
 ID = "orchestration_spec"
 LABEL = "Orchestration Spec"
 _NAMES = tuple(section.name for section in REGISTRY)
+_TRANSFER_NAMES = tuple(name for name in _NAMES if name != "models")
+_RETIRED_BOOKKEEPING = (*RETIRED_SECTIONS, "models")
 _LABELS = {section.name: section.title for section in REGISTRY}
 _DELTA_KEYS = {"overrides", "additions", "hidden"}
 
@@ -22,12 +24,9 @@ def export(store) -> dict:
     effective, states = store.get_agent_config()
     customized: dict = {}
     following: list[str] = []
-    for name in _NAMES:
+    for name in _TRANSFER_NAMES:
         if states[name]["state"] != "customized":
             following.append(name)
-        elif name == "models":
-            # models.writing travels as writing_delta, so this record holds only the Builder catalog.
-            customized[name] = {"builder": effective[name]["builder"]}
         elif name == "writing_model" and states[name]["fallback"]:
             # A removed selection falls back only in effective resolution; the export carries the saved choice (ADR 0235 decision 5).
             customized[name] = store.get_saved_writing_model()
@@ -44,32 +43,26 @@ def _read(incoming: dict) -> tuple[dict, list[str], dict]:
         raise InvalidFile("The Orchestration Spec section has an invalid section list.")
     if not isinstance(delta, dict) or set(delta) != _DELTA_KEYS:
         raise InvalidFile("The Orchestration Spec writing_delta must name overrides, additions and hidden.")
-    # An older export may still name a retired section (ADR 0239 decision 6); it is ignored, never an error.
-    custom = {name: value for name, value in custom.items() if name not in RETIRED_SECTIONS}
-    following = [name for name in following if name not in RETIRED_SECTIONS]
+    # An older export may still name a retired section or the retired models bookkeeping; it is ignored, never an error.
+    custom = {name: value for name, value in custom.items() if name not in _RETIRED_BOOKKEEPING}
+    following = [name for name in following if name not in _RETIRED_BOOKKEEPING]
     names = set(custom) | set(following)
-    if names != set(_NAMES) or len(following) != len(set(following)) or set(custom) & set(following):
+    if names != set(_TRANSFER_NAMES) or len(following) != len(set(following)) or set(custom) & set(following):
         raise InvalidFile("The Orchestration Spec section must include each known section exactly once.")
     if any(not isinstance(value, dict) for value in custom.values()):
         raise InvalidFile("Each customized Orchestration Spec section must be an object.")
-    if "models" in following and any(delta.values()):
-        raise InvalidFile("The Orchestration Spec lists models as following, so it cannot carry a writing_delta.")
     return custom, following, delta
 
 
-def _writing_candidate(custom: dict, following: list[str], incoming: dict, defaults: dict) -> tuple[dict, dict]:
-    """The Builder catalog and the canonical Writing Model delta that an import would store (ADR 0235 decisions 2 and 7)."""
-    if "models" in following:
-        builder = defaults["models"]["builder"]
-    else:
-        builder = BuilderCatalog.model_validate(custom["models"]).model_dump(mode="json")["builder"]
+def _writing_candidate(incoming: dict, defaults: dict) -> dict:
+    """The canonical Writing Model delta that an import would store (ADR 0235 decisions 2 and 7)."""
     delta = WritingDelta.model_validate(incoming).model_dump(mode="json")
     if defaults["writing_model"]["selected"] in delta["hidden"]:
         raise ValueError("The Built-in Default Writing Model cannot be removed.")
     built_in = defaults["models"]["writing"]
     built_in_ids = {entry["id"] for entry in built_in}
     pinned = frozenset(row["id"] for row in delta["overrides"] if row["id"] not in built_in_ids)
-    return builder, writing_delta_from(merge_writing(built_in, delta), built_in, pinned)
+    return writing_delta_from(merge_writing(built_in, delta), built_in, pinned)
 
 
 def plan(store, incoming: dict) -> SectionPlan:
@@ -84,16 +77,14 @@ def plan(store, incoming: dict) -> SectionPlan:
     delta = current_delta
     skipped: list[Skipped] = []
 
-    for name in _NAMES:
-        if name == "models":
-            # The Builder catalog and the Writing Model delta are one candidate: both keep this host's values on a failure.
-            try:
-                builder, delta = _writing_candidate(custom, following, incoming_delta, defaults)
-                target[name] = {"builder": builder, "writing": merge_writing(defaults["models"]["writing"], delta)}
-            except Exception as exc:
-                skipped.append(Skipped(_LABELS[name], _reason(exc)))
-                target[name], delta = current[name], current_delta
-            continue
+    try:
+        delta = _writing_candidate(incoming_delta, defaults)
+        target["models"] = {"writing": merge_writing(defaults["models"]["writing"], delta)}
+    except Exception as exc:
+        skipped.append(Skipped(_LABELS["models"], _reason(exc)))
+        target["models"], delta = current["models"], current_delta
+
+    for name in _TRANSFER_NAMES:
         if name in following:
             target[name] = defaults[name]
             continue

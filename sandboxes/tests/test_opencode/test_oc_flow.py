@@ -8,7 +8,7 @@ import pytest
 from opencode_support import KEY, OTHER, stored_key
 from sandbox.opencode import (
     FLOW, KeyRefused, KeyRejected, KeyUnverified, OpenCodeFlow, SignInUnavailable, SubscriptionRequired, Unavailable,
-    fetch_usage, save_key,
+    fetch_usage,
 )
 from sandbox.opencode._usage import USAGE_URL
 from sandbox.sign_ins._flows import flow_for
@@ -136,25 +136,3 @@ def test_set_key_without_a_key_is_refused_before_contacting_opencode(signs, card
     with pytest.raises(KeyRefused) as caught:
         OpenCodeFlow(fetch=usage).set_key(signs, signs.sign_in(card), None)
     assert caught.value.reason == "invalid" and usage.calls == [] and stored_key(signs, card) == KEY
-
-
-def test_save_key_strips_the_key_and_replaces_or_reactivates_the_primary_card(signs, usage):
-    assert save_key(signs, f"  {KEY}\n", fetch=usage) == "added"
-    assert usage.calls == [KEY]
-    [card] = signs.accounts("opencode")
-    sign_in_id = card["sign_ins"][0]["id"]
-    signs.mark_sign_in_required(sign_in_id)
-
-    assert save_key(signs, OTHER, fetch=usage) == "replaced"
-
-    assert signs.sign_in(sign_in_id)["state"] == "ready"
-    assert signs.sign_in(sign_in_id)["account_hint"] == OTHER[-4:]
-    assert stored_key(signs, sign_in_id) == OTHER
-    assert [c["id"] for c in signs.accounts("opencode")] == [card["id"]]
-
-
-def test_saving_a_key_on_an_existing_unsigned_card_is_reported_as_added(signs, usage):
-    card = signs.create_account("opencode", "OpenCode")
-    assert save_key(signs, KEY, fetch=usage) == "added"
-    assert [c["id"] for c in signs.accounts("opencode")] == [card["id"]]
-    assert signs.sign_in(card["sign_ins"][0]["id"])["state"] == "ready"

@@ -47,20 +47,6 @@ class T3(StrictModel):
     )
 
 
-class BuilderOption(StrictModel):
-    id: str
-    label: str
-
-
-class BuilderModel(StrictModel):
-    provider: str
-    model: str
-    label: str
-    is_default: bool = False
-    thought_levels: list[BuilderOption] = Field(default_factory=list)
-    default_thought_level: str | None = None
-
-
 class WritingOption(StrictModel):
     id: str
     value: str
@@ -89,14 +75,7 @@ class WritingDelta(StrictModel):
 
 
 class Models(StrictModel):
-    builder: list[BuilderModel] = Field(description="Maintainer-curated Builder model catalog.")
     writing: list[ModelEntry] = Field(description="Writing Model catalog entries.")
-
-
-class BuilderCatalog(StrictModel):
-    """The Settings Export content of a customized ``models`` section: the Builder catalog only (ADR 0235 decision 7)."""
-
-    builder: list[BuilderModel] = Field(description="Maintainer-curated Builder model catalog.")
 
 
 class WritingModel(StrictModel):
@@ -134,14 +113,15 @@ class Section:
         self.name, self.model, self.title, self.description = name, model, title, description
 
 
-# Keys the Orchestration Spec retired (ADR 0239 decision 6). A stored copy is removed once and idempotently;
+# Keys the Orchestration Spec retired (ADR 0239 decisions 4 and 6). A stored copy is removed once and idempotently;
 # no retired key is ever validated, and an import that carries one ignores it.
 RETIRED_SECTIONS = ("subagents", "fallback")
 RETIRED_PROMPT_KEYS = ("work_on_issues_template",)
+RETIRED_MODEL_KEYS = ("builder",)
 
 SECTIONS = (
     Section("t3", T3, "T3", "T3 thread defaults and curated model choices."),
-    Section("models", Models, "Models", "Builder and Writing Model catalogs."),
+    Section("models", Models, "Models", "Writing Model catalog."),
     Section("writing_model", WritingModel, "Writing Model", "Selected Writing Model catalog entry."),
     Section("prompts", Prompts, "Prompts", "Issue Improvement prompt."),
     Section("opencode", OpenCode, "OpenCode", "Non-secret OpenCode MCP and formatter settings."),

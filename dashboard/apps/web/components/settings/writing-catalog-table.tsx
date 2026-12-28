@@ -51,7 +51,7 @@ function editorSchema(schema: JsonSchema, adding: boolean): JsonSchema {
   };
 }
 
-/** One Orchestration → Models table for `models.writing`: built-in rows, overrides, hides and custom entries (ADR 0235 decision 8). */
+/** One General → Writing Model catalog table for `models.writing`: built-in rows, overrides, hides and custom entries (ADR 0235 decision 8). */
 export function WritingCatalogTable({
   entries,
   builtIn,

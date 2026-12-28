@@ -1,6 +1,6 @@
 # A Staging Factory Deploys from the Deployment Dashboard as a Deploy Kind
 
-**Status**: Accepted; implemented (amends [ADR 0184](0184-a-staging-factory-runs-beside-the-live-factory.md), whose deferral of browser-triggered staging deploys this reverses; extends [ADR 0151](0151-deploy-jobs-are-declared-by-kind.md) from three Deploy Kinds to four; builds on [ADR 0112](0112-factory-host-deployment-backend.md) and [ADR 0188](0188-factory-reservations-serialize-live-staging-and-host-work.md)).
+**Status**: Accepted; implemented (amends [ADR 0184](0184-a-staging-factory-runs-beside-the-live-factory.md), whose deferral of browser-triggered staging deploys this reverses; extends [ADR 0151](0151-deploy-jobs-are-declared-by-kind.md) from three Deploy Kinds to four; builds on [ADR 0112](0112-factory-host-deployment-backend.md) and [ADR 0188](0188-factory-reservations-serialize-live-staging-and-host-work.md)). **Amended by** [ADR 0247](0247-remove-the-core-deployment-stack.md) (Core Deployment Stack removal).
 
 Operators deploy the Live Factory, the Resources Dashboard, and Factory Docs from the Deployment Dashboard, with a durable record, logs, and recovery. The Staging Factory could only be deployed from the command line (`modal-sandbox infra dashboard --staging`). This ADR gives it the same path, without the browser ever connecting to the Factory Host.
 

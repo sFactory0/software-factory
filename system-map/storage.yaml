@@ -14,9 +14,9 @@ entries:
       - "docs/architecture/overview.md"
       - "docs/guides/control-plane.md"
       - "docs/architecture/secrets.md"
-    adrs: ["0111", "0112", "0130", "0131", "0145", "0156", "0169", "0172", "0173", "0175", "0185", "0199", "0200", "0203", "0211", "0215", "0217", "0219", "0218", "0220", "0221", "0225", "0226", "0233", "0241", "0242", "0244"]
+    adrs: ["0111", "0112", "0130", "0131", "0145", "0156", "0169", "0172", "0173", "0175", "0185", "0199", "0200", "0203", "0211", "0215", "0217", "0218", "0219", "0220", "0221", "0225", "0226", "0233", "0241", "0242", "0244", "0246", "0247", "0248"]
     terms: ["Factory State Store", "Production Factory", "Preview Factory", "Local Factory", "Connection", "Sandbox Termination Evidence"]
-    related: ["store-project-store", "store-deployment-backend-db"]
+    related: ["store-repository-environment-records", "store-factory-reservations"]
 
   - id: store-agent-sessions
     name: Agent Workflow and Session records
@@ -24,7 +24,7 @@ entries:
     summary: "The agent_workflows, agent_session_bootstraps, and agent_sessions tables in factory.db: workflow deadlines and revocation, single-use login-code digests, and session token digests with 30-minute expiry capped at the workflow deadline (at most eight hours)."
     code: ["sandboxes/sandbox/agent_sessions/_store.py"]
     docs: ["docs/guides/cli.md", "docs/guides/control-plane.md", "docs/adr/0232-agent-sessions-for-autonomous-factory-dashboard-testing.md"]
-    adrs: ["0220", "0232"]
+    adrs: ["0220", "0232", "0247", "0248"]
     terms: ["Agent Session", "Agent Workflow", "Factory State Store"]
     related: ["store-factory-state-db", "auth-agent-session"]
 
@@ -36,7 +36,7 @@ entries:
       - "installer/install.sh"
     docs:
       - "docs/guides/local-factory.md"
-    adrs: ["0131", "0209"]
+    adrs: ["0131", "0209", "0248"]
     terms: ["Local Factory", "Factory Installer", "Factory State Store"]
     related: ["store-factory-state-db"]
 
@@ -47,7 +47,7 @@ entries:
     summary: "The `github_app_connection` and one-time `github_app_flows` tables in factory.db, plus launch capabilities and recorded installation tokens in the GitHub launch store; App ID, installation ID and write-only private key stay in Host Configuration while metadata, errors, expiry and cleanup_pending survive restarts."
     code: ["sandboxes/sandbox/github_app/_connection_store.py", "sandboxes/sandbox/github_app/_store.py"]
     docs: ["docs/guides/control-plane.md", "docs/reference/credentials.md"]
-    adrs: ["0130", "0145", "0172", "0173", "0185", "0194", "0202", "0208", "0211", "0216", "0219", "0220", "0226", "0241"]
+    adrs: ["0130", "0145", "0172", "0173", "0185", "0194", "0202", "0208", "0211", "0216", "0219", "0220", "0226", "0241", "0246", "0247", "0248"]
     terms: ["GitHub Organization Connection", "Launch Capability", "Factory State Store"]
     related: ["store-factory-state-db", "github-organization-connection"]
 
@@ -57,37 +57,33 @@ entries:
     summary: "The disposable local cache of verified Official Release manifests, checksummed source archives, and the applied-release marker used for downgrade protection under `FACTORY_RELEASE_CACHE_DIR` (default `<FACTORY_DATA_DIR>/release-cache`); it stores no credential."
     code: ["sandboxes/sandbox/release_channel/_channel.py", "sandboxes/sandbox/release_channel/_source.py"]
     docs: ["docs/guides/deployment-backend.md", "docs/guides/cli.md"]
-    adrs: ["0218", "0221", "0225", "0226"]
+    adrs: ["0218", "0221", "0225", "0226", "0246", "0247", "0248"]
     terms: ["Official Release Channel", "Consumer Deployment Mode"]
     related: ["store-factory-state-db", "official-release-channel"]
 
-  - id: store-project-store
-    name: Project Store
+  - id: store-repository-environment-records
+    name: Repository Environment Records
     kind: sqlite
-    summary: "The Factory Host's private record of Factory Project state, held as tables inside the Factory State Store file rather than in a Git repository."
-    code:
-      - "sandboxes/sandbox/projects/_record_store.py"
-      - "sandboxes/sandbox/env_store.py"
-    docs:
-      - "docs/architecture/secrets.md"
-      - "docs/guides/control-plane.md"
-    adrs: ["0093", "0136", "0154", "0180", "0181", "0182", "0194", "0208", "0211", "0216", "0219", "0220", "0226", "0241"]
-    terms: ["Project Store", "Factory Project", "Environment Mapping Manifest", "Staging Credentials"]
+    summary: "The Factory Host's repository environment records under `env/<repo>/` in `factory.db` (table `factory_project_records`), holding repository `default.env`, `env.map`, `staging.env` and Git authorship; removed feature, comparison, adoption and per-app Vercel rows stay untouched and unread (ADR 0182, ADR 0241, ADR 0246)."
+    code: ["sandboxes/sandbox/environment_records/_record_store.py", "sandboxes/sandbox/environment_records/_record_routes.py", "sandboxes/sandbox/secrets_store/_records.py"]
+    docs: ["docs/architecture/secrets.md", "docs/guides/cli.md"]
+    adrs: ["0093", "0136", "0154", "0180", "0181", "0182", "0194", "0208", "0211", "0216", "0219", "0220", "0226", "0241", "0246", "0247", "0248"]
+    terms: ["Repository Environment Records", "Environment Mapping Manifest", "Staging Credentials"]
     related: ["store-factory-state-db", "store-central-config", "store-repository-environment-cache"]
 
   - id: store-factory-config
     name: Factory Config Store
     kind: sqlite
-    summary: "The Factory Host's record of Raw Notes (raw/) and the Pinned Host Key (factory-host/known_hosts), held in factory.db with the Project Store's compare-and-swap contract. Operator-only through /api/config-records (ADR 0211)."
+    summary: "The Factory Host's record of Raw Notes (raw/) and the Pinned Host Key (factory-host/known_hosts), held in factory.db with the repository environment records' compare-and-swap contract. Operator-only through /api/config-records (ADR 0211)."
     code:
       - "sandboxes/sandbox/factory_records/"
       - "sandboxes/sandbox/host_key/_store.py"
     docs:
       - "docs/guides/control-plane.md"
       - "docs/guides/cli.md"
-    adrs: ["0180", "0181", "0182", "0185", "0194", "0208", "0211", "0216", "0219", "0220", "0226", "0241"]
+    adrs: ["0180", "0181", "0182", "0185", "0194", "0208", "0211", "0216", "0219", "0220", "0226", "0241", "0246", "0247", "0248"]
     terms: ["Factory Config Store"]
-    related: ["store-factory-state-db", "store-project-store", "store-central-config", "store-scratchpad-raw-notes", "store-pinned-host-key-copy"]
+    related: ["store-factory-state-db", "store-repository-environment-records", "store-central-config", "store-scratchpad-raw-notes", "store-pinned-host-key-copy"]
 
   - id: store-central-config
     name: Central Config Store
@@ -100,9 +96,9 @@ entries:
       - "docs/architecture/ingress.md"
       - "docs/guides/control-plane.md"
       - "docs/guides/cli.md"
-    adrs: ["0093", "0095", "0143", "0180", "0181", "0182", "0185", "0194", "0208", "0211", "0216", "0219", "0220", "0226", "0241"]
+    adrs: ["0093", "0095", "0143", "0180", "0181", "0182", "0185", "0194", "0208", "0211", "0216", "0219", "0220", "0226", "0241", "0246", "0247", "0248"]
     terms: ["Central Config Store"]
-    related: ["store-factory-config", "store-host-ingress-config", "store-pinned-host-key-copy", "store-project-store"]
+    related: ["store-factory-config", "store-host-ingress-config", "store-pinned-host-key-copy", "store-repository-environment-records"]
 
   - id: store-scratchpad-raw-notes
     name: Raw Note
@@ -118,53 +114,10 @@ entries:
     terms: ["Raw Note", "Scratchpad", "Factory Config Store"]
     related: ["store-factory-config", "store-central-config", "store-factory-state-db"]
 
-  - id: store-deployment-backend-db
-    name: Deployment Backend SQLite database
-    kind: sqlite
-    summary: "The Deployment Backend's own SQLite file in its state directory on the Factory Host, kept separate from the Factory State Store and from its protected configuration records; job payloads retain the shared durable Waiting Checkpoint across worker restarts and browser reloads."
-    code:
-      - "sandboxes/sandbox/deployment_host/_sqlite.py"
-      - "sandboxes/sandbox/deployment_host/_store.py"
-      - "sandboxes/sandbox/deployments/_progress.py"
-      - "deployment-backend/compose.yml"
-    docs:
-      - "docs/guides/deployment-backend.md"
-      - "deployment-backend/README.md"
-    adrs: ["0111", "0112", "0185", "0199", "0200", "0203", "0211", "0215", "0218", "0220", "0221", "0131", "0156", "0169", "0225", "0226", "0233", "0241", "0242", "0244"]
-    terms: ["Deployment Backend", "Factory Host", "Waiting Checkpoint"]
-    related: ["store-deployment-config-snapshots", "store-commit-comparison", "store-factory-reservations"]
-
-  - id: store-deployment-config-snapshots
-    name: Deployment configuration snapshots
-    kind: host-file
-    summary: "Immutable JSON configuration snapshots, addressed by content hash, kept in a protected directory beside the Deployment Backend's state on the Factory Host, which its API and workers read."
-    code:
-      - "sandboxes/sandbox/deployment_host/_snapshots.py"
-      - "deployment-backend/compose.yml"
-    docs:
-      - "docs/guides/deployment-backend.md"
-      - "docs/architecture/secrets.md"
-    adrs: ["0112", "0143", "0185", "0211", "0215", "0218", "0220", "0221", "0225", "0226"]
-    terms: ["Deployment Backend", "Factory Host Connection"]
-    related: ["store-deployment-backend-db"]
-
-  - id: store-commit-comparison
-    name: Commit Comparison
-    kind: host-file
-    summary: "The saved result of the last operator-requested GitHub lookup, kept as one JSON file in the Deployment Backend's state directory on the Factory Host."
-    code:
-      - "sandboxes/sandbox/deployment_host/_commits.py"
-    docs:
-      - "docs/guides/deployment-backend.md"
-      - "deployment-backend/README.md"
-    adrs: ["0111", "0112", "0131", "0156", "0169", "0185", "0199", "0200", "0203", "0211", "0215", "0218", "0220", "0221", "0225", "0226", "0233", "0241", "0242", "0244"]
-    terms: ["Commit Comparison"]
-    related: ["store-deployment-backend-db"]
-
   - id: store-factory-reservations
     name: Factory Reservation ledger
     kind: sqlite
-    summary: "The Factory Host's SQLite ledger of Factory Reservations, kept as a separate file in the Deployment Backend's state directory."
+    summary: "The Factory Host's standalone SQLite ledger of Factory Reservations at `/opt/factory-reservations/factory-reservations.sqlite3` (0700 directory, 0600 files), created on first guarded command and independent of the removed Deployment Backend."
     code:
       - "sandboxes/sandbox/factory_reservations/_ledger.py"
       - "sandboxes/sandbox/factory_reservations/_scopes.py"
@@ -172,9 +125,9 @@ entries:
     docs:
       - "docs/guides/deployment-backend.md"
       - "docs/guides/control-plane.md"
-    adrs: ["0112", "0184", "0185", "0188", "0211", "0212", "0215", "0218", "0220", "0221", "0225", "0226"]
+    adrs: ["0112", "0184", "0185", "0188", "0211", "0212", "0215", "0218", "0220", "0221", "0225", "0226", "0246", "0247", "0248"]
     terms: ["Factory Reservation", "Production Factory", "Preview Factory", "Factory Host"]
-    related: ["store-deployment-backend-db"]
+    related: ["store-factory-state-db"]
 
   - id: store-resource-plane-system-db
     name: System Database
@@ -189,7 +142,7 @@ entries:
     docs:
       - "docs/architecture/resource-plane.md"
       - "docs/guides/storage-recovery.md"
-    adrs: ["0081", "0101", "0107"]
+    adrs: ["0081", "0101", "0107", "0247", "0248"]
     terms: ["System Database", "Database", "Resources API", "Resource Plane"]
     related: ["store-resource-plane-app-databases", "store-resource-plane-object-storage"]
 
@@ -219,7 +172,7 @@ entries:
     docs:
       - "docs/architecture/resource-plane.md"
       - "docs/guides/storage-recovery.md"
-    adrs: ["0079", "0081", "0101", "0107", "0139", "0144", "0178"]
+    adrs: ["0079", "0081", "0101", "0107", "0139", "0144", "0178", "0246", "0247", "0248"]
     terms: ["Object Storage", "Storage Credentials", "Storage Lifecycle Operation", "Resource Plane Project"]
     related: ["store-resource-plane-system-db"]
 
@@ -247,7 +200,7 @@ entries:
     docs:
       - "docs/guides/cli.md"
       - "docs/architecture/snapshots.md"
-    adrs: ["0044", "0075", "0152", "0156", "0168", "0169", "0172", "0225", "0226", "0239"]
+    adrs: ["0044", "0075", "0152", "0156", "0168", "0169", "0172", "0225", "0226", "0239", "0246", "0247", "0248"]
     terms: ["T3 Code Server"]
     related: ["store-t3-usage-host"]
 
@@ -280,7 +233,7 @@ entries:
       - "docs/guides/deployment-backend.md"
       - "docs/guides/control-plane.md"
       - "docs/architecture/overview.md"
-    adrs: ["0130", "0145", "0169", "0172", "0173", "0185", "0211", "0219", "0220", "0241"]
+    adrs: ["0130", "0145", "0169", "0172", "0173", "0185", "0211", "0219", "0220", "0241", "0246", "0247", "0248"]
     terms: ["T3 Usage Backup", "Software Factory Backups Folder", "Recovery Passphrase"]
     related: ["store-t3-usage-host"]
 
@@ -320,9 +273,9 @@ entries:
     docs:
       - "docs/architecture/secrets.md"
       - "docs/architecture/snapshots.md"
-    adrs: ["0065", "0067", "0182", "0194", "0208", "0216", "0219", "0220", "0226", "0241"]
+    adrs: ["0065", "0067", "0182", "0194", "0208", "0216", "0219", "0220", "0226", "0241", "0246", "0247", "0248"]
     terms: ["Repository Environment Cache", "Target Repository", "Environment Mapping Manifest"]
-    related: ["store-project-store", "store-development-sandbox-filesystem"]
+    related: ["store-repository-environment-records", "store-development-sandbox-filesystem"]
 
   - id: store-sandbox-t3-usage-copy
     name: T3 Usage Sync Directory
@@ -364,7 +317,7 @@ entries:
     docs:
       - "docs/guides/cli.md"
       - "docs/guides/deployment-backend.md"
-    adrs: ["0143", "0185", "0211", "0220"]
+    adrs: ["0143", "0185", "0211", "0220", "0247", "0248"]
     terms: ["Pinned Host Key", "Factory Host Connection", "Factory Config Store"]
     related: ["store-factory-config", "store-central-config"]
 
@@ -379,7 +332,7 @@ entries:
     docs:
       - "docs/architecture/secrets.md"
       - "docs/guides/cli.md"
-    adrs: ["0053", "0130", "0145", "0172", "0173", "0185", "0211", "0219", "0220", "0241"]
+    adrs: ["0053", "0130", "0145", "0172", "0173", "0185", "0211", "0219", "0220", "0241", "0246", "0247", "0248"]
     terms: ["Bootstrap Configuration", "Factory Host"]
     related: ["store-secrets-directory", "store-factory-state-db"]
 
@@ -425,6 +378,16 @@ entries:
     terms: ["Factory Host T3 Code Server", "Pairing URL"]
     related: ["store-factory-state-db"]
 
+  - id: store-host-service-releases
+    name: Factory Backend host-service releases
+    kind: host-file
+    summary: "Versioned release directories and venv under /opt/factory-backend/<role>/releases/<version>-<commit[:12]>, each with a 0600 .env and rendered unit, plus the active/previous release pointers in <root>/<role>/state.json and 0600 runtime environment file at current/.env. The role data directories stay outside and untouched by install, update, or rollback."
+    code: ["sandboxes/sandbox/host_service/_paths.py", "sandboxes/sandbox/host_service/_env.py", "sandboxes/sandbox/host_service/_installer.py", "sandboxes/sandbox/host_service/_render.py"]
+    docs: ["docs/guides/deployment-backend.md", "docs/guides/cli.md"]
+    adrs: ["0111", "0112", "0218", "0247", "0248", "0131", "0156", "0169", "0200", "0185", "0215", "0221", "0225", "0199", "0203", "0241", "0211", "0220", "0226", "0233", "0242", "0244", "0246"]
+    terms: ["Factory Backend Host Service", "Production Factory", "Preview Factory"]
+    related: ["store-factory-state-db", "store-root-env-file"]
+
   - id: store-secrets-store
     name: Secrets Store
     kind: sqlite
@@ -435,6 +398,6 @@ entries:
       - "secrets-stack/store-api/secrets_store_api/_keyring.py"
     docs:
       - "docs/adr/0241-core-secrets-stack-and-secrets-store.md"
-    adrs: ["0241", "0175"]
+    adrs: ["0241", "0175", "0246"]
     terms: ["Secrets Store", "Age Key Rotation", "Core Secrets Stack"]
-    related: ["secrets-store-api", "store-project-store"]
+    related: ["secrets-store-api", "store-repository-environment-records"]

@@ -1,6 +1,6 @@
 # Operator Actions Are Approved Once, and Blocked Means Nothing Can Start
 
-**Status**: Accepted (operator design confirmation through Align Design, 2026-12-26); implemented in the pending-work skills, the shared contract, the triage labels and the claim helper. Amends [ADR 0237](0237-pending-work-counts-bound-the-queue-and-labels-are-the-handoff.md), [ADR 0242](0242-complete-live-verification-deploys-and-verifies.md), [ADR 0233](0233-core-factory-stack-acceptance-drives-redeployment-and-rollback.md) and [ADR 0199](0199-manual-external-data-refresh-and-direct-bulk-transfers.md), and the meaning of `blocked` in [ADR 0228](0228-blocked-issues-carry-a-blocked-label.md). [ADR 0238](0238-agents-never-terminate-sandboxes-they-did-not-create.md) is unchanged.
+**Status**: Accepted (operator design confirmation through Align Design, 2026-12-26); implemented in the pending-work skills, the shared contract, the triage labels and the claim helper. Amends [ADR 0237](0237-pending-work-counts-bound-the-queue-and-labels-are-the-handoff.md), [ADR 0242](0242-complete-live-verification-deploys-and-verifies.md), [ADR 0233](0233-core-factory-stack-acceptance-drives-redeployment-and-rollback.md) and [ADR 0199](0199-manual-external-data-refresh-and-direct-bulk-transfers.md), and the meaning of `blocked` in [ADR 0228](0228-blocked-issues-carry-a-blocked-label.md). [ADR 0238](0238-agents-never-terminate-sandboxes-they-did-not-create.md) is unchanged. **Amended by** [ADR 0247](0247-remove-the-core-deployment-stack.md) (Core Deployment Stack removal). **Amended 2026-12-27**: cause labels are `needs-operator-decision`, `needs-operator-action` and `waiting-on-issue`; state labels and selection are unchanged.
 
 ## Context
 
@@ -54,3 +54,14 @@ Recorded under [ADR 0236](0236-routine-engineering-decisions-belong-to-agents.md
 - One session keeps the run unattended after the start, but the operator approves before the run reaches the action. The read-only recheck, not a second confirmation, guards irreversible steps.
 - A `ready-for-agent` item can carry open gates, so its labels alone no longer say it can be completed; the body and cause labels do.
 - The deployed commit can move during a run to include deployment bug fixes, which may bring in other merged changes.
+
+## Amendment: cause-label names and issue dependencies (2026-12-27)
+
+Operator decision (2026-12-27, Align Design): keep the state labels and selection rules unchanged, rename the cause labels to name the gate they record, and add a cause label for open issue dependencies. All three cause labels may sit beside either state label.
+
+1. **State labels stay.** Every open PR and issue still carries exactly one of `blocked` or `ready-for-agent`. `blocked` still means no agent can start any part of an item; `ready-for-agent` still means an agent can start at least one part. Selection and claim semantics are unchanged.
+2. **Cause labels are renamed.** `needs-operator-decision` replaces `needs-decision`, and `needs-operator-action` replaces `needs-operator`. The canonical terms "operator decision" and "Operator Action" are unchanged. `complete-live-verification` claims every free item labeled `needs-operator-action` (`walk --select needs-operator-action`).
+3. **`waiting-on-issue` labels open issue dependencies.** It applies beside either state label whenever an open native blocker (`blocked_by` or `Blocked by: #<n>`) or remaining scope routed to an open origin issue gates any required part of the item. The issue body names the blocking issue(s). `create-pending-work` and `complete-pending-work` apply it in label reconciliation, including whenever a conflict check adds a native blocker or `Blocked by:` line, and clear it once no dependency or routed-scope gate remains.
+4. **Other labels and surfaces are unchanged.** `only-live-verification` remains the kind label and `claimed` remains the process marker. No new state store, workflow, dashboard surface or runtime behavior is added.
+
+Details live in [triage labels](../agents/triage-labels.md) and the [pending-work contract](../agents/pending-work.md#labels-and-live-gates).

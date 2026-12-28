@@ -73,19 +73,11 @@ RUN ln -sf /opt/t3/t3 /usr/local/bin/t3
 
 WORKDIR /app
 
-# Install Python runtime dependencies before copying sources to maximize build layer caching
-RUN pip install --no-cache-dir \
-    "modal>=1.6.4" \
-    "qrcode>=7.4.2" \
-    "fastapi>=0.100.0" \
-    "uvicorn>=0.30.0" \
-    "pydantic>=2.0.0" \
-    "httpx>=0.27.0" \
-    "python-dotenv>=1.0.0" \
-    "PyYAML>=6.0.2" \
-    "PyJWT[crypto]>=2.8.0" \
-    "pyrage>=1.4.0" \
-    "tzdata>=2024.1"
+# Install Python runtime and docs dependencies from the committed hash-verified lock (ADR 0248).
+# Keep them in the backend-base stage so the `api` and `t3-host` images inherit them, and the host
+# service installer uses the same lock.
+COPY requirements-host.lock /app/requirements-host.lock
+RUN pip install --no-cache-dir --require-hashes -r requirements-host.lock
 
 COPY pyproject.toml GLOSSARY.md /app/
 COPY sandboxes /app/sandboxes

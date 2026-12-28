@@ -1,8 +1,8 @@
 #!/usr/bin/env python3
-"""Push local project environment secrets to the Factory Project Store.
+"""Push local project environment secrets to the factory repository environment record store.
 
 Encrypts a project's .env to the public Age recipient (AGE_RECIPIENT, or --recipient) with SOPS and writes
-the ciphertext under env/<repo>/ in the Project Store (ADR 0182), through the Factory Project Record API.
+the ciphertext under env/<repo>/ in the repository environment record store (ADR 0182), through the Factory repository environment record API.
 Encryption needs only the public recipient, so no private key is required (ADR 0208).
 """
 
@@ -96,7 +96,7 @@ def main() -> None:
 
     if is_git_subcommand:
         git_parser = argparse.ArgumentParser(
-            description="Push repository Git authorship (git.env) to the Factory Project Store."
+            description="Push repository Git authorship (git.env) to the factory repository environment record store."
         )
         git_parser.add_argument("subcommand", choices=["git"])
         git_parser.add_argument("--name", help="Git author name (GIT_AUTHOR_NAME).")
@@ -127,7 +127,7 @@ def main() -> None:
         )
     else:
         parser = argparse.ArgumentParser(
-            description="Push local project .env secrets to the Factory Project Store."
+            description="Push local project .env secrets to the factory repository environment record store."
         )
         parser.add_argument(
             "-r", "--repo", help="Target repository name (defaults to git remote origin)."
@@ -194,11 +194,11 @@ def main() -> None:
     elif res.success:
         pushed_files = getattr(res, "pushed_files", None) or []
         if len(pushed_files) > 1:
-            print(f"✅ Successfully encrypted and stored {len(pushed_files)} files in the Factory Project Store:")
+            print(f"✅ Successfully encrypted and stored {len(pushed_files)} files in the factory repository environment record store:")
             for item in pushed_files:
                 print(f"   • {item.rel_path} -> {item.target_path} (SHA: {item.commit_sha})")
         else:
-            print(f"✅ Successfully encrypted and stored {res.target_path} in the Factory Project Store.")
+            print(f"✅ Successfully encrypted and stored {res.target_path} in the factory repository environment record store.")
             print(f"   Commit SHA: {res.commit_sha}")
         print("🚀 Future modal-sandbox launches will automatically inject these settings!")
         sys.exit(0)

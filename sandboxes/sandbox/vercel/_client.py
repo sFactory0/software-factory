@@ -1,4 +1,4 @@
-"""The small, typed part of Vercel's REST API that Vercel Hosting needs."""
+"""The small, typed part of Vercel's REST API that the Vercel Connection and factory dashboard hosting need."""
 
 from __future__ import annotations
 

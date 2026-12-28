@@ -11,7 +11,7 @@ Handle the steps that wait on the operator, then deploy and verify the merged wo
 - Only the operator invokes this skill.
 - It writes and merges code only for [deployment bug fixes](../../../docs/agents/pending-work.md#approval-session-and-action-execution); it implements no other work.
 - The shared [live verification contract](../../../docs/agents/pending-work.md#live-verification) owns the task records, [approval session and execution rules](../../../docs/agents/pending-work.md#approval-session-and-action-execution) ([ADR 0242](../../../docs/adr/0242-complete-live-verification-deploys-and-verifies.md), [ADR 0244](../../../docs/adr/0244-operator-actions-are-approved-once-and-blocked-means-nothing-can-start.md)); [operator actions](../../../docs/agents/pending-work.md#operator-actions) owns the action record.
-- Follow the delegation rules in [`AGENTS.md`](../../../AGENTS.md): classify with read-only subagents, name ADRs and an exit criterion in every brief, and start no nested subagents.
+- Follow the delegation rules in [`AGENTS.md`](../../../AGENTS.md): classify with read-only subagents, name ADRs and an exit criterion in every brief, and allow nested delegation only when a brief explicitly authorizes it for a major task.
 - Settle routine choices under [decision authority](../../../docs/agents/pending-work.md#decision-authority).
 - The only thing it asks the operator for is action approval and operator steps, all in step 3; record operator decisions in step 7.
 
@@ -24,7 +24,7 @@ Handle the steps that wait on the operator, then deploy and verify the merged wo
 ```mermaid
 flowchart TD
     A{"Any argument?"} -->|Yes| U["Print usage, change nothing"]
-    A -->|No| B["1. Claim verification issues and needs-operator items"]
+    A -->|No| B["1. Claim verification issues and needs-operator-action items"]
     B -->|"No check and no action"| Z["Release claims, report held and failed, stop"]
     B --> C["2. Classify every check and action, deduplicate, order"]
     C --> P["3. Pin main, one approval session"]
@@ -48,7 +48,7 @@ flowchart TD
 1. Resolve the repository with `gh repo view --json nameWithOwner --jq .nameWithOwner`.
 2. Claim with the helper, both selections ([work claims](../../../docs/agents/pending-work.md#work-claims)):
    - `python3 sandboxes/scripts/pending_work_claims walk --repo <owner/name> --select only-live-verification` claims every free open Live Verification Issue.
-   - `python3 sandboxes/scripts/pending_work_claims walk --repo <owner/name> --select needs-operator` claims every other free open PR and issue labeled `needs-operator`.
+   - `python3 sandboxes/scripts/pending_work_claims walk --repo <owner/name> --select needs-operator-action` claims every other free open PR and issue labeled `needs-operator-action`.
 3. If the claimed items hold neither a check nor an action, release any claims, report the held and failed ones and stop without deploying.
 
 ## 2. Classify
@@ -72,7 +72,7 @@ flowchart TD
 
 ## 5. Deploy
 
-1. When a runnable task needs a deployment that no action already performed, or an approved action depends on the rollout, read and follow [`deploy-core-factory-stack`](../deploy-core-factory-stack/SKILL.md) for the run's one coordinated rollout, with the commit the [rollout rules](../../../docs/agents/pending-work.md#running-live-verification) give.
+1. When a runnable task needs a deployment that no action already performed, or an approved action depends on the rollout, read and follow [`deploy-core-factory-stack`](../deploy-core-factory-stack/SKILL.md) for the run's one coordinated CLI rollout, with the commit the [rollout rules](../../../docs/agents/pending-work.md#running-live-verification) give.
 2. Deploy only what the tasks and actions require and reuse healthy matching deployments.
 3. Handle a failed deployment under that skill's [caller contract](../deploy-core-factory-stack/SKILL.md#caller-contract).
 4. Right after the rollout and before step 6, run the approved actions that depend on it, under step 4's rules.
@@ -91,7 +91,7 @@ flowchart TD
 
 ## 8. Update, release, report
 
-1. [Close or rewrite](../../../docs/agents/pending-work.md#running-live-verification) each claimed item, then apply [Labels](../../../docs/agents/pending-work.md#labels-and-live-gates): `needs-operator` comes off when no action is pending.
+1. [Close or rewrite](../../../docs/agents/pending-work.md#running-live-verification) each claimed item, then apply [Labels](../../../docs/agents/pending-work.md#labels-and-live-gates): `needs-operator-action` comes off when no action is pending, and `waiting-on-issue` comes off when no dependency or routed-scope gate remains.
 2. After the run's final repair merge, follow [`save-changes`](../save-changes/SKILL.md) step 6 once.
 3. Release every claim this run made: `python3 sandboxes/scripts/pending_work_claims release-own --repo <owner/name> --issues <n,...> --prs <n,...>`, passing each claimed item and its `linked_issues` from the walk output.
 

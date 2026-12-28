@@ -22,20 +22,6 @@ from sandbox.config import DEFAULT_METRO_PORT, DEFAULT_T3_PORT, DEFAULT_XFCE_POR
 from shared.image import DEFAULT_T3_USAGE_VOLUME
 
 DEFAULT_APP_BASE_PORT = 3001
-
-
-def _default_builder_entry_for(catalog: list[dict]) -> dict:
-    """Returns the marked builder default, or the first catalog entry as a fallback."""
-    return next((row for row in catalog if row.get("is_default")), catalog[0])
-
-
-def _default_builder_entry(catalog: list[dict] | None = None) -> dict:
-    """Returns a builder default from a catalog or the Built-in Default."""
-    from sandbox.agent_config._core import load_default
-
-    selected_catalog = catalog or load_default()["models"]["builder"]
-    return _default_builder_entry_for(selected_catalog)
-
 MAX_LAUNCH_LOG_LINES = 80
 
 LaunchStatus = Literal[
@@ -70,7 +56,7 @@ class ModelChoice(BaseModel):
 
 
 class CreateAppPayload(BaseModel):
-    """HTTP payload submitted from the builder homepage to launch a Factory App."""
+    """Payload used to launch a Factory App."""
 
     prompt: str = ""
     name: str | None = None
@@ -96,8 +82,8 @@ class CreateAppPayload(BaseModel):
     profile: str | None = None
     sandbox_id: str | None = None
     adoption_sha256: str | None = None
-    provider: str = Field(default_factory=lambda: _default_builder_entry()["provider"])
-    model: str = Field(default_factory=lambda: _default_builder_entry()["model"])
+    provider: str | None = None
+    model: str | None = None
     thought_level: str | None = None
 
     @model_validator(mode="after")
@@ -171,8 +157,8 @@ class FactoryAppRecord(BaseModel):
     xfce_password: str | None = None
     profile: str | None = None
     provider_instance_id: str | None = None
-    provider: str = Field(default_factory=lambda: _default_builder_entry()["provider"])
-    model: str = Field(default_factory=lambda: _default_builder_entry()["model"])
+    provider: str | None = None
+    model: str | None = None
     thought_level: str | None = None
     imported: bool = False
     status: Literal["provisioning", "ready", "failed"] = "provisioning"
@@ -277,23 +263,13 @@ STEP_DEFINITIONS: tuple[tuple[LaunchStatus, str], ...] = cast(
 )
 
 def resolve_default_thought_level(
-    provider: str,
-    model: str,
+    provider: str | None,
+    model: str | None,
     explicit: str | None = None,
-    catalog: list[dict] | None = None,
 ) -> str | None:
-    """Returns explicit thought_level when provided, else the catalog default for provider/model."""
+    """Returns explicit thought_level when provided; there is no spec-catalog default."""
     clean = (explicit or "").strip()
-    if clean:
-        return clean
-    if catalog is None:
-        from sandbox.agent_config._core import load_default
-
-        catalog = load_default()["models"]["builder"]
-    for choice in catalog:
-        if choice["provider"] == provider and choice["model"] == model:
-            return choice.get("default_thought_level")
-    return None
+    return clean or None
 
 
 def build_factory_app_record(
@@ -302,7 +278,6 @@ def build_factory_app_record(
     app_id: str,
     request_id: str,
     repo_full: str | None,
-    builder_catalog: list[dict] | None = None,
 ) -> FactoryAppRecord:
     """Constructs a FactoryAppRecord from a validated CreateAppPayload and resolved repo."""
     slug = derive_app_slug(payload.prompt, payload.name, repo=repo_full)
@@ -314,13 +289,7 @@ def build_factory_app_record(
     effective_rn = bool(payload.react_native or mobile_app)
     effective_memory = payload.memory if effective_vm else None
     provider, model = payload.provider, payload.model
-    if builder_catalog is not None:
-        default_entry = _default_builder_entry(builder_catalog)
-        if "provider" not in payload.model_fields_set:
-            provider = default_entry["provider"]
-        if "model" not in payload.model_fields_set:
-            model = default_entry["model"]
-    thought_level = resolve_default_thought_level(provider, model, payload.thought_level, builder_catalog)
+    thought_level = resolve_default_thought_level(provider, model, payload.thought_level)
     repo_base_path = shared_repo_base_dir(repo_full) if repo_full else None
     worktree_branch = derive_worktree_branch(slug, app_id) if repo_full else None
     return FactoryAppRecord(

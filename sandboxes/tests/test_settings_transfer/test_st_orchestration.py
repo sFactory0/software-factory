@@ -64,7 +64,7 @@ def test_an_older_file_without_the_moved_sections_gains_no_spec_or_factory_secti
 
 # --- Version 4: the stored models.writing delta travels as a delta (ADR 0235 decision 7) -----------------------
 
-ALL_SECTIONS = ("t3", "models", "writing_model", "prompts", "opencode")
+ALL_SECTIONS = ("t3", "writing_model", "prompts", "opencode")
 
 
 def _delta_writing() -> list:
@@ -74,18 +74,18 @@ def _delta_writing() -> list:
     return [*writing, {**writing[0], "id": "custom", "model": "custom-model"}]
 
 
-def test_a_version_4_export_carries_the_delta_and_round_trips_exactly(store, target, make_transfer):
-    builder = load_default()["models"]["builder"]
-    store.save_agent_config({"models": {"builder": builder, "writing": _delta_writing()}})
+def test_a_version_5_export_carries_only_the_delta_and_round_trips_exactly(store, target, make_transfer):
+    store.save_agent_config({"models": {"writing": _delta_writing()}})
 
     exported = make_transfer(store).export()
     spec = exported["sections"][ORCHESTRATION]
 
-    assert exported["schema_version"] == 4
+    assert exported["schema_version"] == 5
     assert spec["writing_delta"]["hidden"] == ["opencode-go-deepseek"]
     assert [row["id"] for row in spec["writing_delta"]["overrides"]] == ["claude-haiku"]
     assert [row["id"] for row in spec["writing_delta"]["additions"]] == ["custom"]
-    assert spec["customized"]["models"] == {"builder": builder}
+    assert "models" not in spec["customized"] and "models" not in spec["following"]
+    assert "builder" not in str(exported)
 
     result = make_transfer(target).apply(exported, [ORCHESTRATION])
 
@@ -95,8 +95,8 @@ def test_a_version_4_export_carries_the_delta_and_round_trips_exactly(store, tar
     assert _section(make_transfer(target).preview(exported), ORCHESTRATION)["status"] == "unchanged"
 
 
-def test_a_version_4_import_applies_the_delta_without_hiding_anything_else(store, target, make_transfer):
-    store.save_agent_config({"models": {"builder": load_default()["models"]["builder"], "writing": _delta_writing()}})
+def test_a_version_5_import_applies_the_delta_without_hiding_anything_else(store, target, make_transfer):
+    store.save_agent_config({"models": {"writing": _delta_writing()}})
     exported = make_transfer(store).export()
 
     make_transfer(target).apply(exported, [ORCHESTRATION])
@@ -105,19 +105,55 @@ def test_a_version_4_import_applies_the_delta_without_hiding_anything_else(store
     assert ids == ["antigravity-helium", "codex-luna", "claude-haiku", "custom"]
 
 
+def test_a_version_4_import_drops_builder_catalog_and_models_bookkeeping(target, make_transfer):
+    builder = [{"provider": "codex", "model": "gpt-5.4", "label": "Codex · Default"}]
+    spec = {
+        "customized": {"models": {"builder": builder}},
+        "following": list(ALL_SECTIONS),
+        "writing_delta": {"overrides": [], "additions": [], "hidden": ["codex-luna"]},
+    }
+    file = {"kind": KIND, "schema_version": 4, "sections": {ORCHESTRATION: spec}}
+
+    result = make_transfer(target).apply(file, [ORCHESTRATION])
+
+    assert _section(result, ORCHESTRATION)["outcome"] == "applied"
+    effective_models = target.get_agent_config()[0]["models"]
+    assert set(effective_models) == {"writing"}
+    assert "codex-luna" not in [row["id"] for row in effective_models["writing"]]
+    exported_spec = make_transfer(target).export()["sections"][ORCHESTRATION]
+    assert "models" not in exported_spec["customized"] and "models" not in exported_spec["following"]
+    assert "builder" not in str(exported_spec)
+
+
+def test_a_version_4_following_models_section_drops_bookkeeping(target, make_transfer):
+    spec = {
+        "customized": {},
+        "following": ["t3", "models", "writing_model", "prompts", "opencode"],
+        "writing_delta": {"overrides": [], "additions": [], "hidden": []},
+    }
+    file = {"kind": KIND, "schema_version": 4, "sections": {ORCHESTRATION: spec}}
+
+    plan = _section(make_transfer(target).preview(file), ORCHESTRATION)
+    result = _section(make_transfer(target).apply(file, [ORCHESTRATION]), ORCHESTRATION)
+
+    assert plan["status"] == "unchanged"
+    assert result["outcome"] == "unchanged"
+    assert target.get_agent_config()[0]["models"] == {"writing": load_default()["models"]["writing"]}
+
+
 @pytest.mark.parametrize("delta", [
     {"overrides": [], "additions": [], "hidden": [], "order": []},
     {"overrides": [], "additions": []},
 ])
 def test_a_writing_delta_with_unknown_or_missing_keys_is_refused(target, make_transfer, delta):
     spec = {"customized": {}, "following": list(ALL_SECTIONS), "writing_delta": delta}
-    file = {"kind": KIND, "schema_version": 4, "sections": {ORCHESTRATION: spec}}
+    file = {"kind": KIND, "schema_version": 5, "sections": {ORCHESTRATION: spec}}
     with pytest.raises(InvalidFile):
         make_transfer(target).preview(file)
 
 
-def test_a_following_models_section_cannot_carry_a_writing_delta(target, make_transfer):
-    spec = {"customized": {}, "following": list(ALL_SECTIONS), "writing_delta": {
+def test_a_version_4_following_models_section_cannot_carry_a_writing_delta(target, make_transfer):
+    spec = {"customized": {}, "following": ["t3", "models", *ALL_SECTIONS[1:]], "writing_delta": {
         "overrides": [], "additions": [], "hidden": ["codex-luna"],
     }}
     file = {"kind": KIND, "schema_version": 4, "sections": {ORCHESTRATION: spec}}
@@ -134,7 +170,7 @@ def _without(writing_id: str) -> list:
 def _save_then_remove_selection(store) -> None:
     """Save codex-luna at high effort, then drop its entry from the catalog: the effective selection falls back."""
     store.save_agent_config({"writing_model": {"selected": "codex-luna", "effort": "high"}})
-    store.save_agent_config({"models": {"builder": load_default()["models"]["builder"], "writing": _without("codex-luna")}})
+    store.save_agent_config({"models": {"writing": _without("codex-luna")}})
     assert store.get_agent_config()[1]["writing_model"]["fallback"]["removed"] == "codex-luna"
     assert store.get_agent_config()[0]["writing_model"]["selected"] == "antigravity-helium"
 

@@ -11,7 +11,7 @@ Land the work already in this worktree; no planning, implementation, or review. 
 When called by [`implement-work`](../implement-work/SKILL.md):
 
 - Steps 1–4 may run separately as delivery preparation in an isolated writing-subagent worktree.
-- Return the branch, PR URL, checks and missing evidence, choices, and blockers to the caller. Subagents never merge, edit issues, or start subagents.
+- Return the branch, PR URL, checks and missing evidence, choices, and blockers to the caller. Subagents never merge, edit issues, or submit feedback; keep one PR owner per branch. Nested delegation is opt-in only when a brief explicitly authorizes it for a major task, under [`AGENTS.md`](../../../AGENTS.md).
 - The coordinator owns independent review, the shared [merge gate](../../../docs/agents/pending-work.md#merge-gate), sequential merges, and feedback once after its final merge, including repairs.
 - Follow the shared [skill handoffs](../../../docs/agents/pending-work.md#skill-handoffs); preparation does not authorize a subagent to run steps 5–6.
 
@@ -39,7 +39,7 @@ flowchart TD
     G -->|"Step 3 and required checks pass"| H["5. Merge"]
     G -->|"Otherwise"| I["PR stays open and unmerged"]
     H -->|"Lock held: retry"| H
-    H -->|"main moved: once, coordinated: child PREPARE then re-review"| B
+    H -->|"main moved: once, child PREPARE sync/verify, focused delta review"| B
     H -->|"Other gap"| I
     H -->|"Merged into main"| J["6. Feedback"]
 ```
@@ -71,7 +71,9 @@ flowchart TD
    - Standalone, ask each operator-decision conflict with [`detailed-questions`](../detailed-questions/SKILL.md), and stop dependent work until answered.
 
 3. **Verify.**
-   - Run `pnpm check --regular --on-demand`, or the complete `pnpm check` when the change is broad (shared config, the check runner, or an uncertain impact).
+   - During implementation and repairs, run focused tests or affected `pnpm check` per [ADR 0187](../../../docs/adr/0187-developer-checks-and-prepared-test-run-builds.md). Final required verification on each PR's final reviewed and synced head before merge is affected `pnpm check`.
+   - Run `pnpm check --all` only when the change is broad or uncertain, shared configuration changes, or the check runner changes; do not run `--all` after every repair or clean sync.
+   - Reuse a passing verification result when a later follow-up changes only docs or screenshots and invalidates no code; run the affected docs check when a docs-only follow-up needs verification.
    - Fix a failure this change caused, commit the fix (identity preflight from step 1 first), and re-run.
    - A failed or incomplete run (missing prerequisite or skipped test) still opens the PR but never merges.
    - Report the on-demand time line the run prints, or `On-demand tests: none (0s).`
@@ -92,7 +94,7 @@ flowchart TD
 
    - This step alone takes the lock, for standalone and coordinated runs: never wrap it in another `with-merge-lock`, because the lock is not re-entrant and the inner call fails as busy.
    - Retry when another run holds the lock.
-   - If `main` moved, repeat steps 2–3 once outside the lock and retry. In a coordinated run, a writing child does that repeat as its PREPARE, and the coordinator re-reviews the result before it retries this step.
+   - If `main` moved, repeat steps 2–3 once outside the lock and retry. In a coordinated run, a writing child performs that sync and verification as its PREPARE. A clean sync does not restart full review; a conflicting resolution that changes code gets a focused delta review from the coordinator, not a new full review round, and final required verification runs on the new head before this step retries.
    - Otherwise report the gap and leave the PR unmerged.
 
 6. **Feedback.**

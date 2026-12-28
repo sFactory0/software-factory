@@ -1,10 +1,17 @@
 import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { ApplyResultsList, DriftNotice, RawYamlEditor, SchemaField, diff } from "@/components/settings/orchestration-section";
+import { SchemaField } from "@/components/settings/orchestration-schema-field";
+import { ApplyResultsList, DriftNotice, RawYamlEditor } from "@/components/settings/settings-controls";
+import { diffLines as diff } from "@/lib/text-diff";
 import {
+  AgentConfigSaveError,
+  buildGeneralAgentConfigWrite,
   canonicalEqual,
+  isStaleWritingCatalogError,
   nextEffortForModel,
+  saveAgentConfigSections,
+  saveGeneralAgentConfig,
   savePromptsViaSpec,
   saveWritingModelViaSpec,
   scaffoldSchemaValue,
@@ -176,6 +183,8 @@ describe("Orchestration Spec controls", () => {
     expect(html).toContain("Save YAML");
     expect(html).toContain("Download");
     expect(html).toContain("Upload");
+    expect(html).toContain("Workspace → General");
+    expect(html).not.toContain("Models table");
     expect(html).toContain("<strong>t3</strong> · t3.driver_order: Field required");
     expect(html).toContain("Diff against stored spec");
     expect(html).toContain("Diff against Built-in Default");
@@ -247,6 +256,105 @@ describe("Orchestration Spec controls", () => {
     });
     expect(reloadSettings).toHaveBeenCalledTimes(2);
     expect(notify).toHaveBeenCalledWith("Prompts saved.", "success");
+  });
+
+  it("builds one combined General request and omits writing_model when only the catalog changed", () => {
+    const writingCatalog = [{ id: "codex-luna", provider: "codex", model: "gpt-6-luna", label: "Codex · Luna" }];
+    expect(buildGeneralAgentConfigWrite({
+      writingModelChanged: true,
+      catalogChanged: true,
+      writingModel: "codex-luna",
+      writingEffort: "high",
+      writingCatalog,
+      writingBaseHash: "H0",
+    })).toEqual({
+      sections: {
+        models: { writing: writingCatalog },
+        writing_model: { selected: "codex-luna", effort: "high" },
+      },
+      baseWritingHash: "H0",
+    });
+    expect(buildGeneralAgentConfigWrite({
+      writingModelChanged: false,
+      catalogChanged: true,
+      writingModel: "codex-luna",
+      writingEffort: "high",
+      writingCatalog,
+      writingBaseHash: "H0",
+    })).toEqual({
+      sections: { models: { writing: writingCatalog } },
+      baseWritingHash: "H0",
+    });
+    expect(buildGeneralAgentConfigWrite({
+      writingModelChanged: true,
+      catalogChanged: false,
+      writingModel: "codex-luna",
+      writingEffort: "low",
+      writingBaseHash: "H0",
+    })).toEqual({
+      sections: { writing_model: { selected: "codex-luna", effort: "low" } },
+      baseWritingHash: undefined,
+    });
+  });
+
+  it("saves General changes in one PUT /api/agent-config and refreshes Factory Settings", async () => {
+    const calls: { url: string; body: Record<string, unknown> }[] = [];
+    const fetchMock = vi.fn(async (url: string, init?: RequestInit) => {
+      calls.push({ url, body: JSON.parse(String(init?.body)) as Record<string, unknown> });
+      return Response.json({
+        yaml: "yaml",
+        sections: {},
+        document: { writing_model: { selected: "codex-luna", effort: "high" } },
+        default_document: { writing_model: { selected: "codex-luna" } },
+        default_yaml: "yaml",
+        section_yaml: {},
+        default_section_yaml: {},
+      });
+    });
+    vi.stubGlobal("fetch", fetchMock);
+    const reloadSettings = vi.fn(async () => undefined);
+    const notify = vi.fn();
+    const catalog = [{ id: "codex-luna", provider: "codex", model: "gpt-6-luna", label: "Codex · Luna" }];
+    const result = await saveGeneralAgentConfig({
+      writingModelChanged: false,
+      catalogChanged: true,
+      writingModel: "codex-luna",
+      writingCatalog: catalog,
+      writingBaseHash: "H0",
+      options: [{
+        id: "codex-luna", provider: "codex", model: "gpt-6-luna", label: "Codex · Luna",
+        is_default: false, thought_levels: [], issues_ready: true, issues_detail: "ready",
+      }],
+      reloadSettings,
+      notify,
+    });
+
+    expect(calls).toHaveLength(1);
+    expect(calls[0]?.url).toBe("/api/agent-config");
+    expect(calls[0]?.body).toEqual({
+      sections: { models: { writing: catalog } },
+      replace: false,
+      base_writing_hash: "H0",
+    });
+    expect(result.writtenSections).toEqual(["models"]);
+    expect(reloadSettings).toHaveBeenCalledTimes(1);
+    expect(notify).toHaveBeenCalledWith("Writing Model catalog saved.", "success");
+  });
+
+  it("keeps stale or missing catalog base refusals identifiable by HTTP status", async () => {
+    vi.stubGlobal("fetch", vi.fn(async () => Response.json({ detail: "catalog changed" }, { status: 409 })));
+    let caught: unknown;
+    try {
+      await saveAgentConfigSections({ models: { writing: [] } }, false, "old");
+    } catch (reason) {
+      caught = reason;
+    }
+    expect(caught).toBeInstanceOf(AgentConfigSaveError);
+    expect((caught as AgentConfigSaveError).status).toBe(409);
+    expect(isStaleWritingCatalogError(caught)).toBe(true);
+    expect(isStaleWritingCatalogError(new AgentConfigSaveError("missing base", null, 428))).toBe(true);
+    expect(isStaleWritingCatalogError(new AgentConfigSaveError("validation", null, 400))).toBe(false);
+    expect(isStaleWritingCatalogError(new Error("other"))).toBe(false);
   });
 
   it("updates Thinking Effort when the selected model changes", () => {

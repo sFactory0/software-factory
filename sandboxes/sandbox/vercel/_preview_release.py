@@ -1,7 +1,7 @@
 """The Factory Backend's Vercel Preview release for Deploy Preview Factory (ADR 0212; issue #765).
 
-Only the process that holds the Vercel connection can use it (ADR 0200), so the Deployment Backend's staging job calls
-these operations through the authenticated host API. This service runs the existing Vercel modules there, in order:
+Only the process that holds the Vercel connection can use it (ADR 0200), so the Preview release runs inside the
+Factory Backend container on the Factory Host. This service runs the existing Vercel modules there, in order:
 the FACTORY_INSTANCE_ROLE and NEXT_PUBLIC_DASHBOARD_COMMIT writes to the preview target (before any upload), then
 `vercel deploy --environment=preview` of the source archive the caller uploaded for that commit (issue #782), then
 `vercel alias set` to the Preview alias (sf-factory-preview.vercel.app). Reads never write.

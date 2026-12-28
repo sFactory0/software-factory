@@ -19,17 +19,7 @@ from sandbox.apps import (
     set_coordinator_factory,
     set_launch_dispatcher,
 )
-from sandbox.sign_ins import SignIns
 from sandbox.web import app as web_app
-
-SIGN_IN_FILES = {
-    "codex": {"auth.json": b'{"tokens":{"access_token":"synthetic-codex"}}'},
-    "claude": {
-        ".credentials.json": b'{"claudeAiOauth":{"accessToken":"synthetic-claude"}}',
-        ".claude.json": b'{"oauthAccount":{"emailAddress":"synthetic"}}',
-    },
-    "opencode": {"key": b"sk-go-synthetic-key"},
-}
 
 
 class TestAppRoutes(unittest.TestCase):
@@ -68,19 +58,10 @@ class TestAppRoutes(unittest.TestCase):
         self.env_patcher.stop()
         self.tmpdir.cleanup()
 
-    def test_apps_and_models_require_authentication(self):
+    def test_apps_require_authentication_and_models_route_is_retired(self):
         self.assertEqual(self.unauth_client.get("/api/apps").status_code, 401)
-        self.assertEqual(self.unauth_client.get("/api/models").status_code, 401)
         self.assertEqual(self.unauth_client.post("/api/apps/app_x/open").status_code, 401)
-
-    def test_list_models_includes_gemini_helium_default(self):
-        res = self.client.get("/api/models")
-        self.assertEqual(res.status_code, 200)
-        models = res.json()
-        self.assertGreaterEqual(len(models), 1)
-        default_model = next(m for m in models if m["is_default"])
-        self.assertEqual(default_model["provider"], "antigravity")
-        self.assertEqual(default_model["model"], "gemini-helium")
+        self.assertEqual(self.client.get("/api/models").status_code, 404)
 
     def test_launch_status_and_app_list_follow_a_queued_launch(self):
         # Launches are created in-process by the Projects integration launcher; POST /api/apps is retired (ADR 0239).
@@ -110,36 +91,13 @@ class TestAppRoutes(unittest.TestCase):
 
         self.assertEqual(self.client.get("/api/launches/req_missing").status_code, 404)
 
-    def test_configured_claude_is_selectable_without_changing_builder_default(self):
-        signs = SignIns(self.store.database)
-        card = signs.create_account("claude", "Claude")
-        signs.set_credentials(card["sign_ins"][0]["id"], SIGN_IN_FILES["claude"], identity="claude@example.test")
-        models = self.client.get("/api/models").json()
-        claude = next(model for model in models if model["provider"] == "claudeAgent")
-        self.assertEqual(claude["label"], "Claude Code · Default")
-        self.assertFalse(claude["is_default"])
+    def test_explicit_provider_and_model_are_kept_on_a_created_app(self):
         app, _ = self.coordinator.create_and_dispatch(
-            CreateAppPayload(prompt="Build a notes app", provider=claude["provider"], model=claude["model"])
+            CreateAppPayload(prompt="Build a notes app", provider="claudeAgent", model="claude-opus-5-5")
         )
         app = self.store.get_app(app.app_id)
         self.assertEqual(app.provider, "claudeAgent")
-        self.assertEqual(app.model, claude["model"])
-
-    def test_other_builder_providers_are_listed_only_while_their_sign_in_is_eligible(self):
-        signs = SignIns(self.store.database)
-        sign_in_ids = {}
-        for provider, name in (("codex", "Codex"), ("claude", "Claude"), ("opencode", "OpenCode")):
-            card = signs.create_account(provider, name)
-            sign_in_ids[provider] = card["sign_ins"][0]["id"]
-            signs.set_credentials(sign_in_ids[provider], SIGN_IN_FILES[provider], identity=f"{provider}@example.test")
-
-        offered = {model["provider"] for model in self.client.get("/api/models").json()}
-        self.assertEqual(offered, {"antigravity", "codex", "claudeAgent", "opencode"})
-
-        for sign_in_id in sign_in_ids.values():
-            signs.mark_sign_in_required(sign_in_id)
-        offered = {model["provider"] for model in self.client.get("/api/models").json()}
-        self.assertEqual(offered, {"antigravity"})  # the default and manual-sign-in provider stays listed
+        self.assertEqual(app.model, "claude-opus-5-5")
 
     def test_open_stopped_and_relaunch_routes_and_retired_builder_writes(self):
         app_rec = FactoryAppRecord(
@@ -206,4 +164,4 @@ class TestAppRoutes(unittest.TestCase):
         # The Builder that used to live at the dashboard's / is retired (ADR 0239).
         self.assertIn('redirect("/sandboxes")', landing_tsx)
         self.assertIn("/api/launches/", launches_ts)
-        self.assertIn("/api/models", launches_ts)
+        self.assertNotIn("/api/models", launches_ts)

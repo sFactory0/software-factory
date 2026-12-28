@@ -1,8 +1,9 @@
 """The Factory Host's path and SHA-256 compare-and-swap store over one `factory.db` table (ADR 0180, ADR 0211).
 
-Every Factory record is a file path with content and a content hash. Each area of the factory (the Project Store,
-the Factory Config Store) is a `FactoryRecordStore` over its own roots, so the two areas share one implementation
-and one table, and each sees only its own paths. The table keeps its ADR 0180 name.
+Every Factory record is a file path with content and a content hash. Each area of the factory (repository environment
+records, the Factory Config Store) is a `FactoryRecordStore` over its own roots, so the two areas share one
+implementation and one table, and each sees only its own paths. The table keeps its ADR 0180 name; removed
+`projects/` rows remain untouched and unread (ADR 0246).
 """
 
 from __future__ import annotations

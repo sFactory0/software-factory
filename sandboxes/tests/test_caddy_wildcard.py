@@ -198,9 +198,10 @@ class TestCaddyWildcard(unittest.TestCase):
         self.assertEqual(up_req, DEFAULT_FACTORY_BACKEND_UPSTREAM)
         self.assertIn("factory-backend:8000", msg_req)
 
+    @patch("sandbox.caddy_deploy.cleanup_legacy_deployment_stack", return_value=False)
     @patch("sandbox.caddy_deploy.resolve_vps_ssh_config")
     @patch("sandbox.caddy_deploy.setup_reverse_proxy")
-    def test_cli_wildcard_flag_passes_base_domain_and_token(self, mock_setup, mock_cfg):
+    def test_cli_wildcard_flag_passes_base_domain_and_token(self, mock_setup, mock_cfg, mock_cleanup):
         mock_cfg.return_value = self.vps_config
         mock_setup.return_value = (True, "Wildcard configured")
         with patch.dict(

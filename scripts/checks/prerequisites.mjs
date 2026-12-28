@@ -39,7 +39,6 @@ export function defaultProbes(repoRoot) {
       missing: "the pnpm 12 shim did not report a version; it needs npx, and its first run downloads pnpm 12",
       timeout: 180_000,
     }),
-    "npm-11": versionProbe("npm", {exact: 11}),
     docker: () => {
       const result = spawnSync("docker", ["info", "--format", "{{.ServerVersion}}"], {encoding: "utf8", timeout: 15_000});
       return result.status === 0
@@ -58,7 +57,6 @@ export function defaultProbes(repoRoot) {
       return {ok, detail: ok ? ".venv/bin/zensical" : ".venv/bin/zensical is missing"};
     },
     "dashboard-dependencies": present("dashboard", "apps", "web", "node_modules", "next", "package.json"),
-    "dashboard-deployer-dependencies": present("dashboard-deployer", "node_modules", "next", "package.json"),
     "resource-plane-dependencies": present("resource-plane", "apps", "web", "node_modules", "next", "package.json"),
     "secrets-dashboard-dependencies": present("secrets-stack", "dashboard", "node_modules", "next", "package.json"),
   };

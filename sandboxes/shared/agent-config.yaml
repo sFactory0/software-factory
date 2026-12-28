@@ -28,22 +28,6 @@ t3:
     - {provider: antigravity, model: claude-sonnet-4-6, label: "Antigravity · Claude Sonnet 4.6", option_key: thought_level, options: [low, medium, high, xhigh], default_option: high}
     - {provider: opencode, model: opencode-go/deepseek-v4.1-flash, label: "OpenCode Go · DeepSeek V4.1 Flash 1214", option_key: variant, options: [low, high, max], default_option: high}
 models:
-  builder:
-    - provider: antigravity
-      model: gemini-helium
-      label: "Antigravity · Gemini Helium"
-      is_default: true
-      default_thought_level: xhigh
-      thought_levels: [{id: low, label: Low}, {id: medium, label: Medium}, {id: high, label: High}, {id: xhigh, label: Extra}]
-    - provider: antigravity
-      model: claude-sonnet-4-6
-      label: "Antigravity · Claude Sonnet 4.6"
-      is_default: false
-      default_thought_level: high
-      thought_levels: [{id: low, label: Low}, {id: medium, label: Medium}, {id: high, label: High}, {id: xhigh, label: Extra}]
-    - {provider: opencode, model: default, label: "OpenCode · Default"}
-    - {provider: codex, model: gpt-5.4, label: "Codex · Default"}
-    - {provider: claudeAgent, model: claude-opus-5-5, label: "Claude Code · Default"}
   writing:
     - id: antigravity-helium
       provider: antigravity

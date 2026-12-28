@@ -1,6 +1,6 @@
 # Factory Project Workflows Complete Through the Commit They Verified
 
-**Status**: Accepted; implemented 2026-12-12 (builds on [ADR 0135](0135-app-template-as-separately-versioned-factory-features.md), [ADR 0138](0138-connecting-an-existing-repository-to-the-factory.md), [ADR 0177](0177-hosted-apps-are-deployed-from-an-image-built-once-in-ci.md), [ADR 0196](0196-vercel-hosting-deploys-only-when-requested.md), and [ADR 0180](0180-factory-project-records-live-in-the-host-project-store.md)).
+**Status**: Accepted; implemented 2026-12-12 (builds on [ADR 0135](0135-app-template-as-separately-versioned-factory-features.md), [ADR 0138](0138-connecting-an-existing-repository-to-the-factory.md), [ADR 0177](0177-hosted-apps-are-deployed-from-an-image-built-once-in-ci.md), [ADR 0196](0196-vercel-hosting-deploys-only-when-requested.md), and [ADR 0180](0180-factory-project-records-live-in-the-host-project-store.md)). **Superseded by**: [ADR 0246](0246-remove-project-adoption-and-factory-feature-ownership.md) — Project Adoption, Implementation Comparison, Project Absorption and Factory Feature ownership are removed; existing rows remain untouched.
 
 ## Context
 

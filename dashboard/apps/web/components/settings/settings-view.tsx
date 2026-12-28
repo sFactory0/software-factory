@@ -13,21 +13,20 @@ import { useFactorySettings, useHostConfig } from "@/hooks/use-dashboard";
 import { formatDate } from "@/lib/format";
 import { BackupTransferSection } from "./backup-transfer-section";
 import { ConnectionsSection } from "./connections-section";
-import { DeploymentStackSection } from "./deployment-stack-section";
 import { DevicesSection } from "./devices-section";
 import { FactoryTestUserSection } from "./factory-test-user-section";
 import { GeneralSettingsSection } from "./general-section";
 import { HostDefaultsSection } from "./host-defaults-section";
+import { OpenCodeSection } from "./opencode-section";
 import { OrchestrationSection } from "./orchestration-section";
 import { PromptsSection } from "./prompts-section";
 import { ProvidersSection } from "./providers-section";
 import { QuotaRefresherSection } from "./quota-refresher-section";
 import {
+  canonicalSettingsAnchor,
   findSettingsEntry,
-  resolveSectionFromHash,
-  resolveSettingsSection,
+  resolveSettingsLocation,
   searchSettings,
-  settingsHashParams,
   settingsSectionHref,
   settingsSubTabParams,
   type SettingsPanelProps,
@@ -53,15 +52,15 @@ function ProvidersPanel() {
 
 const SECTION_PANELS: Record<SettingsSectionId, ComponentType<SettingsPanelProps>> = {
   general: GeneralSettingsSection,
-  orchestration: OrchestrationSection,
   prompts: PromptsSection,
+  orchestration: OrchestrationSection,
+  opencode: OpenCodeSection,
   "host-defaults": HostDefaultsSection,
   "factory-test-user": FactoryTestUserSection,
   connections: ConnectionsSection,
   devices: DevicesSection,
   providers: ProvidersPanel,
   "quota-refresher": QuotaRefresherSection,
-  deployment: DeploymentStackSection,
   "backup-transfer": BackupTransferSection,
 };
 
@@ -109,9 +108,10 @@ function SettingsContent({ initialSection }: { initialSection?: SettingsSectionI
   const subTabParams = useMemo(() => settingsSubTabParams(searchParams), [searchParams]);
 
   const sectionParam = searchParams.get("section");
-  const activeId = initialSection && !sectionParam
+  const schemaParam = searchParams.get("schema");
+  const activeId = initialSection && !sectionParam && schemaParam === null
     ? initialSection
-    : resolveSettingsSection(sectionParam, hash);
+    : resolveSettingsLocation({ section: sectionParam, schema: schemaParam, hash }).sectionId;
   const ActivePanel = SECTION_PANELS[activeId];
 
   useEffect(() => {
@@ -119,17 +119,32 @@ function SettingsContent({ initialSection }: { initialSection?: SettingsSectionI
       const rawHash = window.location.hash;
       if (!rawHash) return;
       setHash(rawHash);
-      const targetId = rawHash.slice(1);
-      const mapped = resolveSectionFromHash(rawHash);
-      if (!searchParams.get("section") && mapped) {
-        router.replace(settingsSectionHref(mapped, targetId, settingsHashParams(targetId)), { scroll: false });
-      }
+      const targetId = canonicalSettingsAnchor(rawHash);
       if (targetId) setPendingTargetId(targetId);
     }
     syncFromHash();
     window.addEventListener("hashchange", syncFromHash);
     return () => window.removeEventListener("hashchange", syncFromHash);
-  }, [router, searchParams]);
+  }, []);
+
+  // Rewrite legacy section/schema/schema-hash URLs to the current owner and real anchor without the obsolete `schema` parameter.
+  useEffect(() => {
+    const currentHash = window.location.hash || hash;
+    const location = resolveSettingsLocation({
+      section: searchParams.get("section"),
+      schema: searchParams.get("schema"),
+      hash: currentHash,
+    });
+    if (!location.rewrite) return;
+    const params = settingsSubTabParams(searchParams);
+    const nextHref = settingsSectionHref(
+      location.sectionId,
+      location.targetId ?? undefined,
+      Object.keys(params).length > 0 ? params : undefined,
+    );
+    const current = `${window.location.pathname}${window.location.search}${window.location.hash}`;
+    if (current !== nextHref) router.replace(nextHref, { scroll: false });
+  }, [hash, router, searchParams]);
 
   // Arrival: once the target is mounted, reveal it. A jump can land before its sub-tab renders, so retry for a few frames.
   useEffect(() => {
@@ -169,15 +184,15 @@ function SettingsContent({ initialSection }: { initialSection?: SettingsSectionI
   const lastSavedText = settings?.updated_at ? formatDate(settings.updated_at) : "not saved yet — using defaults";
   const dirtySections = drafts?.dirtySections ?? {
     general: false,
-    orchestration: false,
     prompts: false,
+    orchestration: false,
+    opencode: false,
     "host-defaults": false,
     "factory-test-user": false,
     connections: false,
     devices: false,
     providers: false,
     "quota-refresher": false,
-    deployment: false,
     "backup-transfer": false,
   };
 
@@ -207,7 +222,7 @@ function SettingsContent({ initialSection }: { initialSection?: SettingsSectionI
       document.getElementById(settingsSearchOptionId(outcome.index))?.scrollIntoView?.({ block: "nearest" });
     } else if (outcome.type === "jump") {
       const result = results[outcome.index];
-      if (result) openSetting(result.sectionId, result.entry?.id);
+      if (result) openSetting(result.sectionId, result.entry?.targetId ?? result.entry?.id);
     } else {
       setSearchQuery("");
       setHighlight(0);
@@ -243,7 +258,7 @@ function SettingsContent({ initialSection }: { initialSection?: SettingsSectionI
             activeIndex={activeIndex}
             onActivate={(index) => {
               const result = results[index];
-              if (result) openSetting(result.sectionId, result.entry?.id);
+              if (result) openSetting(result.sectionId, result.entry?.targetId ?? result.entry?.id);
             }}
             onHighlight={setHighlight}
             onClear={() => {

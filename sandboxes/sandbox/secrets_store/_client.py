@@ -1,7 +1,7 @@
 """HTTP client for the Secrets Store API on the Factory Host (ADR 0241).
 
 The Factory Backend holds the Store's bearer token and never a private key. It is enabled only when
-SECRETS_STORE_ENABLED is set, which is the cutover: until then the Project Store stays the source.
+SECRETS_STORE_ENABLED is set, which is the cutover: until then the repository environment record store stays the source.
 """
 
 from __future__ import annotations

@@ -7,7 +7,6 @@ import pytest
 from sandbox.factory_reservations import (
     ReservationConflict,
     ReservationLedger,
-    ReservationNotInstalled,
     ReservationRefused,
     ReservationUnavailable,
     held,
@@ -116,31 +115,6 @@ def test_a_session_reservation_id_without_its_token_is_refused(ledger):
     with pytest.raises(ReservationRefused, match=RESERVATION_TOKEN_ENV):
         with held(ledger, scope="live", purpose="deploy", environ={RESERVATION_ID_ENV: "abc"}):
             pass
-
-
-class NotInstalledLedger:
-    def acquire(self, **kwargs):
-        raise ReservationNotInstalled("The Factory Host has no reservation ledger because the Deployment Backend is not installed.")
-
-
-def test_the_backend_install_runs_with_a_warning_before_the_ledger_exists(capsys):
-    ran = []
-
-    with held(NotInstalledLedger(), scope="host", purpose="Deployment Backend bootstrap", environ={}, allow_not_installed=True) as record:
-        ran.append(record["state"])
-
-    assert ran == ["unrecorded"]
-    assert "Running without a Factory Reservation" in capsys.readouterr().err
-
-
-def test_other_guarded_commands_stop_until_the_backend_is_bootstrapped():
-    ran = []
-
-    with pytest.raises(ReservationNotInstalled, match="Bootstrap the Deployment Backend first"):
-        with held(NotInstalledLedger(), scope="live", purpose="Live Factory deploy", environ={}):
-            ran.append(True)
-
-    assert ran == []
 
 
 def test_an_unreachable_ledger_still_stops_the_command_before_it_changes_anything():

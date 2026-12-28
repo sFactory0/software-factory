@@ -115,10 +115,7 @@ class TestSandboxGitConfig(unittest.TestCase):
 
         with patch.dict(os.environ, {"GIT_AUTHOR_NAME": "Alice", "GIT_AUTHOR_EMAIL": "alice@example.com"}):
             ident = resolve_host_git_identity()
-            self.assertEqual(ident.get("GIT_AUTHOR_NAME"), "Alice")
-            self.assertEqual(ident.get("GIT_COMMITTER_NAME"), "Alice")
-            self.assertEqual(ident.get("GIT_AUTHOR_EMAIL"), "alice@example.com")
-            self.assertEqual(ident.get("GIT_COMMITTER_EMAIL"), "alice@example.com")
+            self.assertEqual(ident, {"DEFAULT_GIT_NAME": "Alice", "DEFAULT_GIT_EMAIL": "alice@example.com"})
 
 
 class TestSandboxImageStaging(unittest.TestCase):

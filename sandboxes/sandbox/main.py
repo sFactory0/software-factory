@@ -242,42 +242,38 @@ def run_sandbox_launch(
 def _build_infra_help_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(
         prog="modal-sandbox infra",
-        description="Manage Resource Plane, Factory Dashboard, Deployment Dashboard, Factory Host T3, and Host Ingress Proxy on the VPS.",
+        description="Manage Resource Plane, Factory Backend, the Vercel Factory Dashboard and Factory Docs, Factory Host T3, and Host Ingress Proxy.",
     )
     subparsers = parser.add_subparsers(dest="subcommand", metavar="<subcommand>")
     subparsers.add_parser("deploy", help="Deploy Resource Plane (PostgreSQL & S3) and Resources Dashboard to the VPS via SSH.")
     subparsers.add_parser("dashboard", help="Deploy Factory Backend and host API/CLI routes to the Factory Host.")
-    subparsers.add_parser("deployer", help="Retired: the Deployment Dashboard is hosted on Vercel at deploy.<APPS_BASE_DOMAIN>.")
-    subparsers.add_parser("dashboards", help="Submit or refresh the two Vercel-hosted dashboards at one pinned commit.")
+    subparsers.add_parser("dashboards", help="Submit, record, or refresh the Vercel Factory Dashboard at a pinned commit.")
+    subparsers.add_parser("docs", help="Build, publish, and verify Factory Docs for a pinned commit on Vercel.")
     subparsers.add_parser("caddy", help="Configure Host Ingress Proxy (/opt/caddy) and backup/restore config.")
-    subparsers.add_parser("deployment-backend", help="Bootstrap or upgrade the independent host Deployment Backend.")
     subparsers.add_parser("t3-host", help="Deploy the Factory Host's persistent T3 Code Server at t3.<APPS_BASE_DOMAIN>.")
     return parser
 
 
 def run_infra_cli(argv: list[str]) -> int:
-    """Dispatches `modal-sandbox infra <deploy|dashboard|deployer|caddy>` without implicit deploy."""
+    """Dispatches `modal-sandbox infra <deploy|dashboard|dashboards|docs|caddy|t3-host>` without implicit deploy."""
     if argv and argv[0] == "deploy":
         from sandbox.infra_deploy import main as infra_main
         return infra_main(argv[1:])
     if argv and argv[0] == "dashboard":
         from sandbox.dashboard_deploy import main as dashboard_main
         return dashboard_main(argv[1:])
-    if argv and argv[0] == "deployer":
-        from sandbox.dashboard_deploy import deployer_main
-        return deployer_main(argv[1:])
     if argv and argv[0] == "dashboards":
         from sandbox.dashboards_vercel_cli import main as dashboards_main
         return dashboards_main(argv[1:])
+    if argv and argv[0] == "docs":
+        from sandbox.docs_deploy import main as docs_main
+        return docs_main(argv[1:])
     if argv and argv[0] == "caddy":
         from sandbox.caddy_deploy import main as caddy_main
         return caddy_main(argv[1:])
     if argv and argv[0] == "t3-host":
         from sandbox.t3_host_deploy import main as t3_host_main
         return t3_host_main(argv[1:])
-    if argv and argv[0] == "deployment-backend":
-        from sandbox.deployment_cli._infra import main as deployment_main
-        return deployment_main(argv[1:])
 
     parser = _build_infra_help_parser()
     if not argv:
@@ -286,15 +282,11 @@ def run_infra_cli(argv: list[str]) -> int:
     if argv[0] in ("-h", "--help"):
         parser.print_help()
         return 0
-    parser.error(f"Unknown infra subcommand '{argv[0]}'. Choose from: deploy, dashboard, deployer, dashboards, caddy, deployment-backend, t3-host.")
+    parser.error(f"Unknown infra subcommand '{argv[0]}'. Choose from: deploy, dashboard, dashboards, docs, caddy, t3-host.")
     return 2
 
 
 def main():
-    if len(sys.argv) > 1 and sys.argv[1] == "projects":
-        from sandbox.projects._cli import main as projects_main
-        sys.exit(projects_main(sys.argv[2:]))
-
     if len(sys.argv) > 1 and sys.argv[1] == "create-app":
         from scripts.create_app import main as create_app_main
         sys.exit(create_app_main(sys.argv[2:]))
@@ -342,9 +334,9 @@ def main():
         from sandbox.agent_sessions._cli import main as agent_session_main
         sys.exit(agent_session_main(sys.argv[2:]))
 
-    if len(sys.argv) > 1 and sys.argv[1] == "deployment":
-        from sandbox.deployment_cli import main as deployment_main
-        sys.exit(deployment_main(sys.argv[2:]))
+    if len(sys.argv) > 1 and sys.argv[1] == "host-service":
+        from sandbox.host_service._cli import main as host_service_main
+        sys.exit(host_service_main(sys.argv[2:]))
 
     parser = create_parser()
     args = parser.parse_args()

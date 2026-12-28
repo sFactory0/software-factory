@@ -27,6 +27,7 @@ services:
       T3_HOST_PUBLIC_URL: ${T3_HOST_PUBLIC_URL-https://t3.${APPS_BASE_DOMAIN:?set APPS_BASE_DOMAIN}}
     volumes:
       - ${FACTORY_DATA_DIR:?set FACTORY_DATA_DIR to this stack's .data directory}:/app/.data
+      - ./.env:/app/.env:ro
       - ${T3_HOST_STATE_DIR:-/opt/t3-host/state}:/var/lib/t3-host
     networks:
       - dbhost-network
@@ -58,6 +59,7 @@ services:
       T3_HOST_PUBLIC_URL: ${T3_HOST_PUBLIC_URL:-}
     volumes:
       - ${FACTORY_DATA_DIR:?set FACTORY_DATA_DIR to this stack's .data directory}:/app/.data
+      - ./.env:/app/.env:ro
       - ${T3_HOST_STATE_DIR:-/opt/factory-staging/.t3-host}:/var/lib/t3-host
     networks:
       - dbhost-network

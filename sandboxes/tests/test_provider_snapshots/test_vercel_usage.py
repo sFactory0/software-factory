@@ -118,7 +118,7 @@ def test_usage_routes_read_saved_and_refresh_on_request(tmp_path):
             return {"available": True, "data": {"period_start": "2026-12-01T00:00:00Z"}}
 
     app = FastAPI()
-    app.include_router(create_router(lambda: object(), lambda: object(), usage=Usage()))
+    app.include_router(create_router(lambda: object(), usage=Usage()))
     client = TestClient(app)
     assert client.get("/api/vercel/usage").json()["available"] is False
     refreshed = client.post("/api/vercel/usage/refresh")

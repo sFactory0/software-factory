@@ -105,7 +105,7 @@ def test_cli_prefers_an_installed_vercel_binary(monkeypatch):
     assert cli_command() == ["vercel"]
 
 
-@pytest.mark.parametrize("dockerfile", ["sandboxes/Dockerfile", "deployment-backend/Dockerfile"])
+@pytest.mark.parametrize("dockerfile", ["sandboxes/Dockerfile"])
 def test_the_cli_fallback_pin_matches_the_images_that_install_the_cli(dockerfile):
     """The fallback and each image install one CLI version; a drift would change the Preview flags."""
     text = (REPOSITORY_ROOT / dockerfile).read_text(encoding="utf-8")
