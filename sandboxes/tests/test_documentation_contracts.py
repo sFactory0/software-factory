@@ -2,6 +2,7 @@
 
 from pathlib import Path
 import json
+import os
 import re
 import shlex
 import tomllib
@@ -23,6 +24,27 @@ CLI_REFERENCE = ROOT / "docs/guides/cli.md"
 CONTROL_PLANE_GUIDE = ROOT / "docs/guides/control-plane.md"
 RUN_PROJECT_SKILL = ROOT / "sandboxes/shared/skills/run-project/SKILL.md"
 REPORT_BUG_SKILL = ROOT / "sandboxes/shared/skills/report-bug/SKILL.md"
+# Ignored output that a build, an interpreter or a test run leaves behind. It is never source, so a retired path that holds only it
+# has no surviving module or route (ADR 0187 amendment 2026-12-28).
+GENERATED_DIRECTORIES = frozenset({".cache", ".next", ".pytest_cache", "__pycache__", "build", "dist", "node_modules"})
+
+
+def surviving_sources(retired: Path) -> list[str]:
+    """The files still under a retired path, leaving out ignored generated output. `Path.exists()` alone would count a stale
+    cache that outlived its source as a surviving module or route."""
+    if retired.is_file():
+        return [retired.name]
+    survivors = []
+    for directory, subdirectories, files in os.walk(retired):
+        subdirectories[:] = [name for name in subdirectories if name not in GENERATED_DIRECTORIES and not name.endswith(".egg-info")]
+        survivors.extend(str((Path(directory) / name).relative_to(retired)) for name in files if not name.endswith(".pyc"))
+    return sorted(survivors)
+
+
+def assert_retired(retired: Path) -> None:
+    """The retired path is gone: no source file, module or route remains under it."""
+    survivors = surviving_sources(retired)
+    assert not survivors, f"{retired} still holds source: {survivors}"
 
 
 @pytest.mark.parametrize(
@@ -192,7 +214,7 @@ def test_resource_plane_agent_docs_match_root_shared_templates():
             f"resource-plane/docs/agents/{name} drifted from docs/agents/{name}"
         )
     for name in ("downloads.md", "pending-work.md"):
-        assert not (local_agents / name).exists(), (
+        assert not surviving_sources(local_agents / name), (
             f"resource-plane/docs/agents/{name} duplicates a root-only agent template"
         )
 
@@ -234,7 +256,7 @@ def test_triage_labels_use_the_canonical_gate_vocabulary():
         text = (ROOT / relative).read_text()
         for label in ("blocked", "needs-operator-action", "waiting-on-issue"):
             assert f"`{label}`" in text, f"{relative} does not name `{label}`"
-    assert not (ROOT / ".agents/skills/next-issue").exists(), "next-issue was retired"
+    assert_retired(ROOT / ".agents/skills/next-issue")
     active_docs = [
         *(ROOT / ".agents/skills").rglob("*.md"),
         *(ROOT / "docs/agents").glob("*.md"),
@@ -344,18 +366,39 @@ def test_removed_shared_skills_and_routes_are_absent():
     contract = json.loads((ROOT / "sandboxes/shared/skills/contract.json").read_text())
     assert set(contract["skills"]) == skill_dirs, "contract.json and the skill folders disagree"
     assert not (removed & set(contract["skills"]))
-    assert not (ROOT / "docs/guides/connecting-projects.md").exists()
-    assert not (ROOT / ".github/ISSUE_TEMPLATE/absorption-proposal.md").exists()
-    assert not (ROOT / "sandboxes/sandbox/projects").exists()
-    assert not (ROOT / "dashboard/apps/web/app/projects").exists()
-    assert not (ROOT / "dashboard/apps/web/lib/projects.ts").exists()
-    assert not (ROOT / "app-template/features.json").exists()
-    assert not (ROOT / "app-template/VERSION").exists()
+    for retired in (
+        "docs/guides/connecting-projects.md",
+        ".github/ISSUE_TEMPLATE/absorption-proposal.md",
+        "sandboxes/sandbox/projects",
+        "dashboard/apps/web/app/projects",
+        "dashboard/apps/web/lib/projects.ts",
+        "app-template/features.json",
+        "app-template/VERSION",
+    ):
+        assert_retired(ROOT / retired)
     current_skills = [*(ROOT / "sandboxes/shared/skills").rglob("*.md")]
     for path in current_skills:
         text = path.read_text()
         for phrase in ("projects status", "projects sync", "projects verify", "projects provision", "Project Store", "Feature Version", "Factory Feature", "payload sync", "adopt-project", "maintain-project", "current-state"):
             assert phrase not in text, f"{path.relative_to(ROOT)} still names {phrase}"
+
+
+def test_retired_path_holding_only_ignored_cache_output_counts_as_absent(tmp_path):
+    # A checkout that synced a removal keeps the removed module's caches; the path then exists but holds no source.
+    retired = tmp_path / "sandboxes" / "sandbox" / "projects"
+    (retired / "__pycache__").mkdir(parents=True)
+    (retired / "__pycache__" / "__init__.cpython-312.pyc").write_bytes(b"\0")
+    (retired / "__pycache__" / "service.cpython-312.pyc").write_bytes(b"\0")
+    (retired / ".next" / "server").mkdir(parents=True)
+    (retired / ".next" / "server" / "page.js").write_text("export {};\n")
+    assert retired.exists(), "the stale caches keep the retired path on disk"
+    assert surviving_sources(retired) == []
+    assert_retired(retired)
+    # A source module left under the retired path still counts as surviving.
+    (retired / "legacy.py").write_text("VALUE = 1\n")
+    assert surviving_sources(retired) == ["legacy.py"]
+    with pytest.raises(AssertionError, match="legacy.py"):
+        assert_retired(retired)
 
 
 def test_current_skills_and_docs_include_the_retained_workflow_skills():
