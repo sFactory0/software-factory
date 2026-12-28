@@ -1,13 +1,13 @@
 // Runs declared developer checks and turns each outcome into one status (ADR 0187).
-//   passed      every step exited 0 and no test was skipped
-//   failed      a step exited non-zero or was ended by a signal (later steps of that check do not run)
-//   incomplete  a declared prerequisite is missing, a preparation could not run or was ended by a signal, or tests were skipped;
+//   passed      every step exited 0, no background descendant was cancelled, and no test was skipped
+//   failed      a step exited non-zero, was ended by a signal, or left a background descendant ended before completion (later steps of that check do not run)
+//   incomplete  a declared prerequisite is missing, a preparation could not run, was ended by a signal, or lost a background descendant, or tests were skipped;
 //               the evidence is missing, not passing
 //   covered     another selected check already runs these tests in this run, so they are not repeated
 // Checks run concurrently, up to `jobs` at a time. Checks that share a `group` never run at once. A check's `clear` paths are
 // removed before its preparations and steps run (ADR 0187 amendment 2026-12-28).
 import {spawn} from "node:child_process";
-import {appendFileSync, createWriteStream, existsSync, mkdirSync, rmSync, writeFileSync} from "node:fs";
+import {appendFileSync, createWriteStream, existsSync, mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync} from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import {checksFor, SUBSYSTEMS} from "./registry.mjs";
@@ -24,6 +24,15 @@ const TIMEOUT_EXIT = 124;
 const SIGNAL_EXIT = Object.freeze({SIGINT: 130, SIGTERM: 143});
 /** The exit status a shell reports for a child that one signal ended: 128 plus the signal number (1 when no signal ended it). */
 const signalExitStatus = (signal) => (signal ? 128 + (os.constants.signals[signal] ?? 0) : 1);
+/** The signal name a shell-style status 128 + n names, or null when it names no signal. */
+function signalForExitStatus(status) {
+  if (!Number.isInteger(status) || status <= 128) return null;
+  const number = status - 128;
+  for (const [name, value] of Object.entries(os.constants.signals)) {
+    if (value === number) return name;
+  }
+  return null;
+}
 
 const duration = (ms) => (ms >= 1000 ? `${Number((ms / 1000).toFixed(1))}s` : `${Math.round(ms)}ms`);
 
@@ -37,9 +46,35 @@ function signalProcessGroup(child, signal) {
   }
 }
 
-/** Whether any process remains in the group of one spawned step. */
+/** Whether any live process remains in the group of one spawned step; a zombie that its parent has not reaped is not alive. */
 function processGroupAlive(child) {
   if (!child.pid) return false;
+  if (process.platform === "linux") {
+    let entries;
+    try {
+      entries = readdirSync("/proc");
+    } catch {
+      entries = null;
+    }
+    if (entries) {
+      for (const entry of entries) {
+        if (!/^\d+$/.test(entry)) continue;
+        let raw;
+        try {
+          raw = readFileSync(`/proc/${entry}/stat`, "utf8");
+        } catch {
+          continue;
+        }
+        const close = raw.lastIndexOf(")");
+        if (close < 0) continue;
+        const fields = raw.slice(close + 1).trim().split(/\s+/);
+        const state = fields[0];
+        const pgrp = Number(fields[2]);
+        if (pgrp === child.pid && state !== "Z" && state !== "X") return true;
+      }
+      return false;
+    }
+  }
   try {
     process.kill(process.platform === "win32" ? child.pid : -child.pid, 0);
     return true;
@@ -110,8 +145,11 @@ export function stepEnvironment(inherited, overrides = {}) {
 
 /**
  * Default step runner: streams output into the check's log, keeps the tail for skip detection, and runs the command
- * in its own process group. A step that exceeds `timeoutMs` or whose `signal` aborts has its whole group terminated
- * and is reported as a failed step naming its command and exit status.
+ * in its own process group. A step whose direct process or wrapper exits because an outside signal ended it, or whose
+ * process group/background descendant ends before the step completes, is classified as a non-pass naming the signal
+ * when observable; a step that exceeds `timeoutMs` or whose `signal` aborts has its whole group terminated and is
+ * reported with exit 124 or the runner cancellation status. Classification uses the direct process's exit event and
+ * process-group liveness, not stdout close alone (ADR 0187 amendment 2026-12-28).
  */
 export function runStep({argv, cwd, env, logPath, timeoutMs = DEFAULT_STEP_TIMEOUT_MS, graceMs = DEFAULT_KILL_GRACE_MS, signal}) {
   return new Promise((resolve) => {
@@ -125,6 +163,9 @@ export function runStep({argv, cwd, env, logPath, timeoutMs = DEFAULT_STEP_TIMEO
     let groupTimer = null;
     let interruption = null;
     let closedResult = null;
+    let closed = false;
+    let outcome = null;
+    let backgroundObserved = false;
     const capture = (chunk) => {
       log.write(chunk);
       tail = (tail + chunk).slice(-200_000);
@@ -158,6 +199,31 @@ export function runStep({argv, cwd, env, logPath, timeoutMs = DEFAULT_STEP_TIMEO
       if (signal) signal.removeEventListener("abort", onAbort);
       log.end(() => resolve(result));
     };
+    const maybeFinish = () => {
+      if (settled || interruption || !outcome || !closed) return;
+      if (processGroupAlive(child)) return;
+      finish(resultFor({...outcome}));
+    };
+    const watchGroup = () => {
+      if (groupTimer || settled) return;
+      const poll = () => {
+        groupTimer = null;
+        if (settled) return;
+        if (processGroupAlive(child)) {
+          groupTimer = setTimeout(poll, 25);
+          return;
+        }
+        if (interruption) {
+          if (closed) finish(resultFor(closedResult ?? {status: 1}));
+          return;
+        }
+        if (backgroundObserved && !outcome) {
+          outcome = {status: 1, backgroundEnded: true, directStatus: 0};
+        }
+        maybeFinish();
+      };
+      groupTimer = setTimeout(poll, 25);
+    };
     const stopGroup = (kind, label) => {
       if (interruption) return;
       interruption = {kind, label};
@@ -174,6 +240,30 @@ export function runStep({argv, cwd, env, logPath, timeoutMs = DEFAULT_STEP_TIMEO
         }, 250);
       }, graceMs);
     };
+    const terminateRemainingGroup = () => {
+      signalProcessGroup(child, "SIGTERM");
+      killTimer = setTimeout(() => {
+        killTimer = null;
+        signalProcessGroup(child, "SIGKILL");
+        fallbackTimer = setTimeout(() => {
+          fallbackTimer = null;
+          if (settled) return;
+          child.stdout?.destroy();
+          child.stderr?.destroy();
+          if (outcome) finish(resultFor({...outcome}));
+        }, 250);
+      }, graceMs);
+    };
+    const scheduleCloseFallback = () => {
+      if (fallbackTimer) return;
+      fallbackTimer = setTimeout(() => {
+        fallbackTimer = null;
+        if (settled) return;
+        child.stdout?.destroy();
+        child.stderr?.destroy();
+        if (outcome && !processGroupAlive(child)) finish(resultFor({...outcome}));
+      }, 250);
+    };
     const onAbort = () => {
       if (signal?.aborted) stopGroup("cancelled", String(signal.reason ?? "signal"));
     };
@@ -188,19 +278,45 @@ export function runStep({argv, cwd, env, logPath, timeoutMs = DEFAULT_STEP_TIMEO
       capture(`${error.message}\n`);
       finish(resultFor({status: 127, error: error.message}));
     });
-    child.on("close", (code, closeSignal) => {
-      closedResult = {status: code ?? signalExitStatus(closeSignal), exitSignal: closeSignal};
-      if (!interruption) {
-        finish(resultFor(closedResult));
+    child.on("exit", (code, exitSignal) => {
+      if (settled || interruption) return;
+      const status = code ?? signalExitStatus(exitSignal);
+      const externalSignal = exitSignal ?? (typeof code === "number" ? signalForExitStatus(code) : null);
+      const directOutcome = externalSignal ? {status, exitSignal: externalSignal} : {status};
+      if (status === 0) {
+        if (processGroupAlive(child)) {
+          backgroundObserved = true;
+          watchGroup();
+          return;
+        }
+        outcome = directOutcome;
+        maybeFinish();
         return;
       }
-      // The child's stdout/stderr closed; wait for the rest of its group to exit or for the pending SIGKILL.
-      const pollGroup = () => {
-        if (settled) return;
+      outcome = directOutcome;
+      if (timer) {
+        clearTimeout(timer);
+        timer = null;
+      }
+      if (signal) signal.removeEventListener("abort", onAbort);
+      if (processGroupAlive(child)) {
+        terminateRemainingGroup();
+        watchGroup();
+      } else {
+        scheduleCloseFallback();
+      }
+    });
+    child.on("close", (code, closeSignal) => {
+      closed = true;
+      closedResult = {status: code ?? signalExitStatus(closeSignal), exitSignal: closeSignal};
+      if (settled) return;
+      if (interruption) {
+        // The child's stdout/stderr closed; wait for the rest of its group to exit or for the pending SIGKILL.
         if (!processGroupAlive(child)) finish(resultFor(closedResult));
-        else groupTimer = setTimeout(pollGroup, 25);
-      };
-      pollGroup();
+        else watchGroup();
+        return;
+      }
+      maybeFinish();
     });
   });
 }
@@ -223,7 +339,8 @@ export function clearGeneratedOutput(repoRoot, relative) {
 /**
  * Runs the preparations, then the steps, of one check that has its prerequisites and a free slot. Times the check from its first step.
  * `ran` is true once a step has started, so a check that never started is not counted as on-demand time. A step or preparation that
- * another process ended with a signal is reported with that signal, which is not the runner's own cancellation (ADR 0187).
+ * another process ended with a signal, or whose process group/background descendant ended before completion, is classified as
+ * non-pass; that is not the runner's own cancellation (ADR 0187).
  */
 async function runOne(check, {repoRoot, logPath, exec, log, stepTimeoutMs, prepareTimeoutMs, killGraceMs, signal}) {
   const started = Date.now();
@@ -278,7 +395,9 @@ async function runOne(check, {repoRoot, logPath, exec, log, stepTimeoutMs, prepa
         ? `timed out after ${duration(result.timeoutMs ?? step.timeoutMs ?? prepareTimeoutMs)}`
         : result.exitSignal
           ? `cancelled by an external ${result.exitSignal}`
-          : lastLine(result.output);
+          : result.backgroundEnded
+            ? `background descendant ended after the command exited ${result.directStatus ?? 0}; external signal not observable`
+            : lastLine(result.output);
       return {...base(), status: "incomplete", reason: `could not prepare: ${renderStep(step)} exited ${result.status}${detail ? `: ${detail}` : ""} (log: ${logPath})`};
     }
   }
@@ -300,7 +419,9 @@ async function runOne(check, {repoRoot, logPath, exec, log, stepTimeoutMs, prepa
         ? ` (timed out after ${duration(result.timeoutMs ?? step.timeoutMs ?? stepTimeoutMs)})`
         : result.exitSignal
           ? ` (cancelled by an external ${result.exitSignal})`
-          : "";
+          : result.backgroundEnded
+            ? ` (background descendant ended after the command exited ${result.directStatus ?? 0}; external signal not observable)`
+            : "";
       failure = `step ${index + 1} of ${check.steps.length} exited ${result.status}${detail}: ${renderStep(step)}`;
       break;
     }

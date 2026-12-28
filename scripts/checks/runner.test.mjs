@@ -302,6 +302,56 @@ function killPids(pids) {
   }
 }
 
+const delay = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
+
+/** Writes a Node fixture whose direct process starts one background child and exits 0, recording both pids. */
+function writeBackgroundExitFixture(directory, pidFile, {backgroundStdio = "inherit"} = {}) {
+  const script = path.join(directory, "background-exit.mjs");
+  const childProgram = 'setInterval(() => {}, 1000);';
+  fs.writeFileSync(script, [
+    'import {spawn} from "node:child_process";',
+    'import fs from "node:fs";',
+    'const pidFile = process.argv[2];',
+    `const child = spawn(process.execPath, ["-e", ${JSON.stringify(childProgram)}], {stdio: ${JSON.stringify(backgroundStdio)}});`,
+    'fs.writeFileSync(pidFile, JSON.stringify({parent: process.pid, child: child.pid}));',
+    'process.exit(0);',
+  ].join("\n"));
+  return script;
+}
+
+/** Writes a Node fixture whose direct process waits for an outside signal while a SIGTERM-ignoring descendant holds stdout. */
+function writeSignaledParentFixture(directory, pidFile) {
+  const script = path.join(directory, "signaled-parent.mjs");
+  const childProgram = 'process.on("SIGTERM", () => {}); process.on("SIGINT", () => {}); setInterval(() => {}, 1000);';
+  fs.writeFileSync(script, [
+    'import {spawn} from "node:child_process";',
+    'import fs from "node:fs";',
+    'const pidFile = process.argv[2];',
+    `const child = spawn(process.execPath, ["-e", ${JSON.stringify(childProgram)}], {stdio: "inherit"});`,
+    'fs.writeFileSync(pidFile, JSON.stringify({parent: process.pid, child: child.pid}));',
+    'setInterval(() => {}, 1000);',
+  ].join("\n"));
+  return script;
+}
+
+/** Writes a Node fixture that wraps one grandchild and exits 128 + signal when the grandchild is signaled. */
+function writeWrapperFixture(directory, pidFile) {
+  const script = path.join(directory, "wrapper.mjs");
+  const childProgram = 'setInterval(() => {}, 1000);';
+  fs.writeFileSync(script, [
+    'import {spawn} from "node:child_process";',
+    'import fs from "node:fs";',
+    'import os from "node:os";',
+    'const pidFile = process.argv[2];',
+    `const child = spawn(process.execPath, ["-e", ${JSON.stringify(childProgram)}], {stdio: "inherit"});`,
+    'fs.writeFileSync(pidFile, JSON.stringify({parent: process.pid, child: child.pid}));',
+    'child.on("exit", (code, signal) => {',
+    '  process.exit(signal ? 128 + (os.constants.signals[signal] ?? 0) : (code ?? 1));',
+    '});',
+  ].join("\n"));
+  return script;
+}
+
 test("a timed-out step kills its process group, names the command and exit status, and leaves no descendant", async () => {
   const root = fs.mkdtempSync(path.join(os.tmpdir(), "runner-timeout-"));
   const logDir = path.join(root, "logs");
@@ -470,6 +520,159 @@ test("a preparation that an outside signal ends makes its check incomplete rathe
     assert.equal(verdictFor(results).exitCode, EXIT.incomplete);
     assert.equal(fs.existsSync(marker), false, "an incomplete preparation runs no step");
   } finally {
+    fs.rmSync(root, {recursive: true, force: true});
+  }
+});
+
+test("a step fails when an outside signal ends a background child holding stdout after its direct process exits 0", async () => {
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), "runner-background-step-"));
+  const pidFile = path.join(root, "pids.json");
+  const marker = path.join(root, "later-step-ran");
+  const script = writeBackgroundExitFixture(root, pidFile);
+  let pids = null;
+  try {
+    const checks = [{id: "tool:background", subsystem: "tool", label: "background", requires: [], steps: [
+      {cwd: root, argv: [process.execPath, script, pidFile], timeoutMs: 10000},
+      {cwd: root, argv: [process.execPath, "-e", `require("node:fs").writeFileSync(${JSON.stringify(marker)}, "")`]},
+    ]}];
+    const running = runChecks({checks, mode: "complete", repoRoot: root, logDir: path.join(root, "logs"), probes: {}, jobs: 1, killGraceMs: 100});
+    await waitFor(() => {
+      pids = readPids(pidFile);
+      return pids !== null && !isAlive(pids.parent);
+    }, {message: "the direct process to exit and leave its background child"});
+    await delay(100);
+    process.kill(pids.child, "SIGTERM");
+    const results = await withTimeout(running, 5000, "background step result");
+    assert.equal(results[0].status, "failed");
+    assert.match(results[0].reason, /^step 1 of 2 exited 1 \(background descendant ended/);
+    assert.equal(verdictFor(results).exitCode, EXIT.failed);
+    assert.equal(fs.existsSync(marker), false, "a failed step stops the check's later steps");
+    await waitFor(() => !isAlive(pids.child), {message: "the background child to die"});
+  } finally {
+    killPids([pids?.parent, pids?.child]);
+    fs.rmSync(root, {recursive: true, force: true});
+  }
+});
+
+test("a preparation is incomplete when an outside signal ends a background child holding stdout after its direct process exits 0", async () => {
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), "runner-background-prepare-"));
+  const pidFile = path.join(root, "pids.json");
+  const marker = path.join(root, "step-ran");
+  const script = writeBackgroundExitFixture(root, pidFile);
+  let pids = null;
+  try {
+    const checks = [{
+      id: "tool:background-prepare",
+      subsystem: "tool",
+      label: "background preparation",
+      requires: [],
+      prepare: [{cwd: root, argv: [process.execPath, script, pidFile], timeoutMs: 10000}],
+      steps: [{cwd: root, argv: [process.execPath, "-e", `require("node:fs").writeFileSync(${JSON.stringify(marker)}, "")`]}],
+    }];
+    const running = runChecks({checks, mode: "complete", repoRoot: root, logDir: path.join(root, "logs"), probes: {}, jobs: 1, killGraceMs: 100});
+    await waitFor(() => {
+      pids = readPids(pidFile);
+      return pids !== null && !isAlive(pids.parent);
+    }, {message: "the direct preparation process to exit and leave its background child"});
+    await delay(100);
+    process.kill(pids.child, "SIGTERM");
+    const results = await withTimeout(running, 5000, "background preparation result");
+    assert.equal(results[0].status, "incomplete");
+    assert.match(results[0].reason, /^could not prepare: .* exited 1: background descendant ended/);
+    assert.equal(verdictFor(results).exitCode, EXIT.incomplete);
+    assert.equal(fs.existsSync(marker), false, "an incomplete preparation runs no step");
+    await waitFor(() => !isAlive(pids.child), {message: "the background child to die"});
+  } finally {
+    killPids([pids?.parent, pids?.child]);
+    fs.rmSync(root, {recursive: true, force: true});
+  }
+});
+
+test("a signaled direct process is not masked into a timeout while a descendant holds stdout", async () => {
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), "runner-signaled-parent-"));
+  const pidFile = path.join(root, "pids.json");
+  const marker = path.join(root, "later-step-ran");
+  const script = writeSignaledParentFixture(root, pidFile);
+  let pids = null;
+  try {
+    const checks = [{id: "tool:signaled", subsystem: "tool", label: "signaled", requires: [], steps: [
+      {cwd: root, argv: [process.execPath, script, pidFile], timeoutMs: 200},
+      {cwd: root, argv: [process.execPath, "-e", `require("node:fs").writeFileSync(${JSON.stringify(marker)}, "")`]},
+    ]}];
+    const running = runChecks({checks, mode: "complete", repoRoot: root, logDir: path.join(root, "logs"), probes: {}, jobs: 1, killGraceMs: 400});
+    await waitFor(() => {
+      pids = readPids(pidFile);
+      return pids !== null;
+    }, {message: "the signaled parent fixture to start"});
+    process.kill(pids.parent, "SIGTERM");
+    const results = await withTimeout(running, 5000, "signaled parent result");
+    assert.equal(results[0].status, "failed");
+    assert.match(results[0].reason, /^step 1 of 2 exited 143 \(cancelled by an external SIGTERM\): /);
+    assert.doesNotMatch(results[0].reason, /timed out|exited 124/);
+    assert.equal(verdictFor(results).exitCode, EXIT.failed);
+    assert.equal(fs.existsSync(marker), false, "a failed step stops the check's later steps");
+    await waitFor(() => !isAlive(pids.parent) && !isAlive(pids.child), {message: "the signaled process group to die"});
+  } finally {
+    killPids([pids?.parent, pids?.child]);
+    fs.rmSync(root, {recursive: true, force: true});
+  }
+});
+
+test("a wrapper that exits 143 after an outside signal ends its grandchild is reported as an external SIGTERM cancellation", async () => {
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), "runner-wrapper-signal-"));
+  const pidFile = path.join(root, "pids.json");
+  const marker = path.join(root, "later-step-ran");
+  const script = writeWrapperFixture(root, pidFile);
+  let pids = null;
+  try {
+    const checks = [{id: "tool:wrapper", subsystem: "tool", label: "wrapper", requires: [], steps: [
+      {cwd: root, argv: [process.execPath, script, pidFile], timeoutMs: 10000},
+      {cwd: root, argv: [process.execPath, "-e", `require("node:fs").writeFileSync(${JSON.stringify(marker)}, "")`]},
+    ]}];
+    const running = runChecks({checks, mode: "complete", repoRoot: root, logDir: path.join(root, "logs"), probes: {}, jobs: 1, killGraceMs: 100});
+    await waitFor(() => {
+      pids = readPids(pidFile);
+      return pids !== null;
+    }, {message: "the wrapper fixture to start its grandchild"});
+    process.kill(pids.child, "SIGTERM");
+    const results = await withTimeout(running, 5000, "wrapper signal result");
+    assert.equal(results[0].status, "failed");
+    assert.match(results[0].reason, /^step 1 of 2 exited 143 \(cancelled by an external SIGTERM\): /);
+    assert.equal(verdictFor(results).exitCode, EXIT.failed);
+    assert.equal(fs.existsSync(marker), false, "a failed step stops the check's later steps");
+    await waitFor(() => !isAlive(pids.parent) && !isAlive(pids.child), {message: "the wrapper process group to die"});
+  } finally {
+    killPids([pids?.parent, pids?.child]);
+    fs.rmSync(root, {recursive: true, force: true});
+  }
+});
+
+test("a background child with redirected stdout still fails the step when an outside signal ends it", async () => {
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), "runner-background-redirected-"));
+  const pidFile = path.join(root, "pids.json");
+  const marker = path.join(root, "later-step-ran");
+  const script = writeBackgroundExitFixture(root, pidFile, {backgroundStdio: "ignore"});
+  let pids = null;
+  try {
+    const checks = [{id: "tool:redirected", subsystem: "tool", label: "redirected", requires: [], steps: [
+      {cwd: root, argv: [process.execPath, script, pidFile], timeoutMs: 10000},
+      {cwd: root, argv: [process.execPath, "-e", `require("node:fs").writeFileSync(${JSON.stringify(marker)}, "")`]},
+    ]}];
+    const running = runChecks({checks, mode: "complete", repoRoot: root, logDir: path.join(root, "logs"), probes: {}, jobs: 1, killGraceMs: 100});
+    await waitFor(() => {
+      pids = readPids(pidFile);
+      return pids !== null && !isAlive(pids.parent);
+    }, {message: "the direct process to exit and leave its redirected child"});
+    await delay(100);
+    process.kill(pids.child, "SIGTERM");
+    const results = await withTimeout(running, 5000, "redirected background step result");
+    assert.equal(results[0].status, "failed");
+    assert.match(results[0].reason, /^step 1 of 2 exited 1 \(background descendant ended/);
+    assert.equal(verdictFor(results).exitCode, EXIT.failed);
+    assert.equal(fs.existsSync(marker), false, "a failed step stops the check's later steps");
+    await waitFor(() => !isAlive(pids.child), {message: "the redirected background child to die"});
+  } finally {
+    killPids([pids?.parent, pids?.child]);
     fs.rmSync(root, {recursive: true, force: true});
   }
 });
