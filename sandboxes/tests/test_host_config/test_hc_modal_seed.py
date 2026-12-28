@@ -115,9 +115,9 @@ def test_removing_the_last_profile_drops_only_the_variables_it_supplied(profiles
 
 @pytest.fixture
 def cached_clients():
-    profile_config._CLIENT_CACHE.clear()
+    profile_config.clear_client_cache()
     yield profile_config._CLIENT_CACHE
-    profile_config._CLIENT_CACHE.clear()
+    profile_config.clear_client_cache()
 
 
 @pytest.mark.parametrize("change", [
