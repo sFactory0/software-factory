@@ -5,7 +5,7 @@ keep their text AND their order for each combination of modal_tooling, react_nat
 layers are unconditional and therefore appear in every recording.
 `fixtures/sandbox_image/layers.json` was recorded from `build_sandbox_image` as it was before the layers were
 declared in the Launch Option registry. The recorder stands in for the base image and logs every call made on it. A pin bump changes that text, so the fixture
-is re-recorded with it (the Antigravity 1.5.29 bump is the latest)."""
+is re-recorded with it (the Node 24.24.0, Chrome 159.0.8154.112-1 and Android CMake/NDK pin bumps are the latest)."""
 
 from __future__ import annotations
 

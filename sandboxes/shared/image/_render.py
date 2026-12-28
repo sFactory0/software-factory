@@ -46,10 +46,7 @@ def render_step(step: InstallStep, context: Mapping[str, str | int]) -> tuple[st
     if isinstance(step, TemplateStep):
         return (_substitute(step.command, context),)
     if isinstance(step, NodeStep):
-        return (
-            f"curl -fsSL https://deb.nodesource.com/setup_{_value(context, step.major)}.x | bash -",
-            "apt-get install -y nodejs",
-        )
+        return _render_node(step, context)
     if isinstance(step, DownloadStep):
         return _render_download(step, context)
     if isinstance(step, NpmGlobalStep):
@@ -75,6 +72,27 @@ def render_skills_commands(skills: SkillsSpec) -> tuple[str, ...]:
     return (
         skills.prepare,
         *(f"ln -s {link.target} {link.link}" for link in skills.links),
+    )
+
+
+def _render_node(
+    step: NodeStep, context: Mapping[str, str | int]
+) -> tuple[str, ...]:
+    """Verifies the official Node.js release before extracting the /usr layout OpenShell's policy expects."""
+    major = _value(context, step.major)
+    version = _value(context, "node_version")
+    if not str(version).startswith(f"{major}."):
+        raise ValueError(f"node step major {major} does not match node_version {version}")
+    url = _value(context, "node_tar_url")
+    sha256 = _value(context, "node_sha256")
+    size = _value(context, "node_size_bytes")
+    return (
+        f"curl -fsSL {url} -o /tmp/node.tar.gz",
+        f"echo '{sha256}  /tmp/node.tar.gz' | sha256sum -c -",
+        f'test "$(stat -c %s /tmp/node.tar.gz)" -eq {size}',
+        "tar -xzf /tmp/node.tar.gz -C /usr --strip-components=1 --no-same-owner "
+        "--exclude='*/CHANGELOG.md' --exclude='*/LICENSE' --exclude='*/README.md'",
+        "rm -f /tmp/node.tar.gz",
     )
 
 

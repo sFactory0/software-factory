@@ -229,7 +229,11 @@ def test_the_image_pins_the_checksummed_official_gh_release_at_usr_bin_gh():
     verify = next(
         i for i, command in enumerate(commands) if GH_SHA256 in command and "sha256sum -c -" in command
     )
-    extract = next(i for i, command in enumerate(commands) if "tar -xzf" in command and GH_SHA256 not in command)
+    extract = next(
+        i
+        for i, command in enumerate(commands)
+        if command.startswith("tar -xzf") and "/tmp/gh_2.97.0_linux_amd64.tar.gz" in command
+    )
     install = next(i for i, command in enumerate(commands) if "/usr/bin/gh" in command)
     cleanup = next(
         i

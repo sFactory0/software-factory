@@ -33,7 +33,6 @@ network_policies:
     endpoints:
       - {host: registry.npmjs.org, port: 443, protocol: rest, enforcement: enforce, access: read-only, allow_encoded_slash: true}
       - {host: nodejs.org, port: 443, protocol: rest, enforcement: enforce, access: read-only}
-      - {host: deb.nodesource.com, port: 443, protocol: rest, enforcement: enforce, access: read-only}
       - {host: pypi.org, port: 443, protocol: rest, enforcement: enforce, access: read-only}
       - {host: files.pythonhosted.org, port: 443, protocol: rest, enforcement: enforce, access: read-only}
       - {host: astral.sh, port: 443, protocol: rest, enforcement: enforce, access: read-only}

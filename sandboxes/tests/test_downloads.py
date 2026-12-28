@@ -72,6 +72,57 @@ def test_the_sops_and_opencode_resources_agree_with_the_image_manifest_pins():
     assert {"sandbox-image", "factory-backend"} <= set(opencode.used_by)
 
 
+def test_the_node_chrome_and_android_resources_agree_with_the_image_manifest_pins():
+    from shared.image._versions import (
+        ANDROID_CMAKE_SHA1,
+        ANDROID_CMAKE_URL,
+        ANDROID_CMAKE_VERSION,
+        ANDROID_NDK_SHA1,
+        ANDROID_NDK_URL,
+        ANDROID_NDK_VERSION,
+        CHROME_DEB_URL,
+        CHROME_SHA256,
+        CHROME_VERSION,
+        NODE_SHA256,
+        NODE_SIZE_BYTES,
+        NODE_TAR_URL,
+        NODE_VERSION,
+    )
+
+    manifest = load(DEFAULT_MANIFEST)
+    assert "nodejs.org" in manifest.allowed_hosts
+    assert "deb.nodesource.com" not in manifest.allowed_hosts
+
+    assert NODE_VERSION == "24.24.0"
+    assert NODE_SHA256 == "dde10a3a9dc4b3a942ecd0aef322dd9ed3ad869eebe7988cfba8101efd6ea937"
+    assert NODE_SIZE_BYTES == 58_536_341
+    node = manifest.resource("nodejs-runtime")
+    assert (node.kind, node.url, node.sha256, node.size_bytes) == (
+        "archive", NODE_TAR_URL, NODE_SHA256, NODE_SIZE_BYTES
+    )
+    assert {"sandbox-image", "openshell-image", "playwright-image", "factory-backend"} <= set(node.used_by)
+
+    assert CHROME_VERSION == "159.0.8154.112-1"
+    assert CHROME_SHA256 == "41145cd1d7b45a1e6138cb5dd57af3ceadd500693c011638c9befc8be8cede84"
+    chrome = manifest.resource("chrome-deb")
+    assert (chrome.kind, chrome.url, chrome.sha256, chrome.size_bytes) == (
+        "archive", CHROME_DEB_URL, CHROME_SHA256, 151_773_312
+    )
+    assert set(chrome.used_by) == {"sandbox-image"}
+
+    assert ANDROID_CMAKE_VERSION == "3.22.1"
+    assert ANDROID_CMAKE_SHA1 == "fd0a48b4a758310df8c7aa51f59840ed48fe7ed8"
+    cmake = manifest.resource("android-cmake")
+    assert (cmake.kind, cmake.url, cmake.size_bytes) == ("archive", ANDROID_CMAKE_URL, 22_308_647)
+    assert cmake.sha256 == "9196644852a978012caf7a4067ba1898debf6cc204c3341562771e31080d6869"
+
+    assert ANDROID_NDK_VERSION == "26.1.10909125"
+    assert ANDROID_NDK_SHA1 == "fdf33d9f6c1b3f16e5459d53a82c7d2201edbcc4"
+    ndk = manifest.resource("android-ndk")
+    assert (ndk.kind, ndk.url, ndk.size_bytes) == ("archive", ANDROID_NDK_URL, 669_320_864)
+    assert ndk.sha256 == "ad73c0370f0b0a87d1671ed2fd5a9ac9acfd1eb5c43a7fbfbd330f85d19dd632"
+
+
 def test_a_forbidden_mirror_is_rejected(tmp_path):
     path = tmp_path / "downloads.yaml"
     path.write_text(

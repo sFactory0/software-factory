@@ -55,6 +55,13 @@ def test_an_unknown_version_reference_is_rejected():
         Manifest.model_validate(data)
 
 
+def test_a_node_version_mismatched_with_its_major_is_rejected():
+    data = _manifest_data()
+    data["versions"]["node_version"] = "25.0.0"
+    with pytest.raises(ValidationError, match="does not match node_major"):
+        Manifest.model_validate(data)
+
+
 def test_duplicate_layer_ids_are_rejected():
     data = _manifest_data()
     data["layers"][1]["id"] = data["layers"][0]["id"]
@@ -64,7 +71,8 @@ def test_duplicate_layer_ids_are_rejected():
 
 def _template_commands(value) -> list[str]:
     if isinstance(value, dict):
-        commands = [value["command"]] if value.get("kind") == "template" else []
+        field = {"template": "command", "download": "url"}.get(value.get("kind"))
+        commands = [value[field]] if field and isinstance(value.get(field), str) else []
         return commands + [
             text for child in value.values() for text in _template_commands(child)
         ]
