@@ -146,7 +146,7 @@ class TestOutcomesInterface(unittest.TestCase):
         self.assertEqual((response.sandbox_id, response.image_id, response.rootfs_bytes), ("sb-abc", "im-xyz", 2048))
         mock_capture.assert_called_once_with(
             sandbox_id="sb-abc", ttl_days=14, terminate=True, name="test-snap",
-            profile="prof-x", timeout=90, echo=False,
+            profile="prof-x", timeout=90, echo=False, refuse_owner_termination=True,
         )
 
     @patch(CAPTURE)
@@ -157,7 +157,7 @@ class TestOutcomesInterface(unittest.TestCase):
 
         mock_capture.assert_called_once_with(
             sandbox_id="sb-abc", ttl_days=30, terminate=False, name="", profile=None,
-            timeout=DEFAULT_SNAPSHOT_TIMEOUT, echo=False,
+            timeout=DEFAULT_SNAPSHOT_TIMEOUT, echo=False, refuse_owner_termination=True,
         )
 
     @patch(CAPTURE, side_effect=RuntimeError("boom"))
@@ -277,6 +277,7 @@ class TestLaunchSurfacesShareOutcomes(unittest.TestCase):
         mock_capture.assert_called_once_with(
             sandbox_id="sb-abc", ttl_days=14, terminate=False, name="test-snap",
             profile="prof-x", timeout=DEFAULT_SNAPSHOT_TIMEOUT, echo=False,
+            refuse_owner_termination=True,
         )
 
     @patch(CAPTURE)
@@ -289,7 +290,7 @@ class TestLaunchSurfacesShareOutcomes(unittest.TestCase):
         self.assertEqual(res.json()["image_id"], "im-xyz")
         mock_capture.assert_called_once_with(
             sandbox_id="sb-abc", ttl_days=15, terminate=True, name="", profile=None,
-            timeout=DEFAULT_SNAPSHOT_TIMEOUT, echo=False,
+            timeout=DEFAULT_SNAPSHOT_TIMEOUT, echo=False, refuse_owner_termination=True,
         )
 
     @patch(CAPTURE, side_effect=RuntimeError("boom"))

@@ -23,7 +23,10 @@ Environment:
   FACTORY_DATA_DIR         Data directory (default ~/.software-factory)
   WEB_UI_USERNAME / WEB_UI_PASSWORD   Override the generated login
   FACTORY_BACKEND_PORT     Backend port (default ${DEFAULT_BACKEND_PORT}, or the next free port)
-  FACTORY_DASHBOARD_PORT   Dashboard port (default ${DEFAULT_DASHBOARD_PORT}, or the next free port)`;
+  FACTORY_DASHBOARD_PORT   Dashboard port (default ${DEFAULT_DASHBOARD_PORT}, or the next free port)
+
+The runner sets FACTORY_INSTANCE_ROLE=live for both the backend and the dashboard;
+no .env or operator role setup is needed.`;
 
 const say = (message) => process.stdout.write(`${message}\n`);
 const log = (message) => say(`[dev] ${message}`);
