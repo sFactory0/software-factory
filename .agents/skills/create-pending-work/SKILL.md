@@ -84,7 +84,7 @@ What the helper claims and why the selection is then fixed: [Selection](../../..
 
 After the label changes, release every claim this run made:
 
-- `python3 sandboxes/scripts/pending_work_claims release-own --repo <owner/name> --issues <n,...> --prs <n,...>`, passing each claimed item and its `linked_issues` from the walk output.
+- `python3 sandboxes/scripts/pending_work_claims release-own --repo <owner/name> --issues <n,...> --prs <n,...>`, passing each claimed item's number under `--issues` or `--prs` by its `kind`, plus its `linked_issues` under `--issues` and its `linked_prs` under `--prs` from the walk output.
 - Report any item the helper keeps or fails to release. Ownership rules: [work claims](../../../docs/agents/pending-work.md#work-claims).
 
 **Report:**

@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from collections.abc import Callable
+from collections.abc import Callable, Iterable
 from dataclasses import dataclass
 from datetime import datetime, timezone
 import re
@@ -80,18 +80,51 @@ def claim_comment(thread_id: str, claimed_at: datetime) -> str:
     )
 
 
-def group_members(item: Item, lookup: Callable[[int], Item | None]) -> list[Item]:
-    """A PR travels with the open issues its title or body names as a whole #n (ADR 0237 linked pair).
+def referenced_numbers(item: Item) -> list[int]:
+    """The whole `#n` references in an item's title or body, excluding its own number."""
+    numbers = {int(match) for match in LINKED_ISSUE.findall(f"{item.title}\n{item.body}")}
+    return sorted(number for number in numbers if number != item.number)
 
-    A Live Verification Issue never travels with a PR (ADR 0242).
-    """
-    members = [item]
-    if item.kind != "pr":
-        return members
-    for number in sorted({int(n) for n in LINKED_ISSUE.findall(f"{item.title}\n{item.body}")}):
-        linked = lookup(number) if number != item.number else None
+
+def _linked_issues(item: Item, lookup: Callable[[int], Item | None]) -> list[Item]:
+    issues = []
+    for number in referenced_numbers(item):
+        linked = lookup(number)
         if linked is None or linked.kind != "issue" or linked.state != "open":
             continue
         if VERIFICATION_LABEL not in linked.labels:
-            members.append(linked)
-    return members
+            issues.append(linked)
+    return issues
+
+
+def _open_main_pr(item: Item) -> bool:
+    return item.kind == "pr" and item.state == "open" and not item.is_draft and item.base == "main"
+
+
+def group_members(
+    item: Item,
+    lookup: Callable[[int], Item | None],
+    linking_prs: Iterable[Item] = (),
+) -> list[Item]:
+    """The linked group that travels together (ADR 0237 linked pair).
+
+    A PR travels with the open non-Live-Verification issues its title or body names as a whole #n.
+    An open non-Live-Verification issue travels with the open non-draft main-targeting PRs that name
+    it, each together with its linked issues. A Live Verification Issue never travels (ADR 0242).
+    """
+    if item.kind == "pr":
+        return [item, *_linked_issues(item, lookup)]
+    if item.state != "open" or VERIFICATION_LABEL in item.labels:
+        return [item]
+    prs = sorted(
+        (pr for pr in linking_prs if _open_main_pr(pr) and item.number in referenced_numbers(pr)),
+        key=lambda pr: pr.number,
+    )
+    if not prs:
+        return [item]
+    members: dict[int, Item] = {item.number: item}
+    for pr in prs:
+        members.setdefault(pr.number, pr)
+        for linked in _linked_issues(pr, lookup):
+            members.setdefault(linked.number, linked)
+    return [item, *(members[number] for number in sorted(members) if number != item.number)]

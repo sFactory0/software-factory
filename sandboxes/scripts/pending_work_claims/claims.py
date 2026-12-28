@@ -22,6 +22,7 @@ from .model import (
     SELECTIONS,
     USAGE,
     VERIFICATION_LABEL,
+    ClaimError,
     GhError,
     Item,
     UsageError,
@@ -63,6 +64,7 @@ def walk(
     with lock:
         items = gh.open_items()
         by_number = {item.number: item for item in items}
+        open_prs = [item for item in items if item.kind == "pr"]
         eligible = sorted(
             (item for item in items if _eligible(item, select)),
             key=lambda row: row.created_at,
@@ -74,24 +76,28 @@ def walk(
         claimed: list[dict[str, Any]] = []
         failed: list[dict[str, Any]] = []
         taken: set[int] = set()
+        failed_members: set[int] = set()
         for item in eligible:
             if len(claimed) == count:
                 break
-            if item.has_claim() or item.number in taken:
+            if item.has_claim() or item.number in taken or item.number in failed_members:
                 continue
-            members = group_members(item, by_number.get)
-            if count is None:  # claiming every match: this run's own earlier claim of a shared issue holds nothing back
-                members = [member for member in members if member.number not in taken]
-            if any(member.has_claim() or member.number in taken for member in members):
-                held.append(item.number)
-                continue
-            if not dry_run:
-                try:
-                    claim_group(gh, members, thread_id, claimed_at)
-                except GhError as error:
-                    failed.append({"number": item.number, "error": str(error)})
+            members = [item]
+            try:
+                members = group_members(item, by_number.get, open_prs)
+                if count is None:  # claiming every match: this run's own earlier claim of a shared issue holds nothing back
+                    members = [member for member in members if member.number not in taken]
+                if any(member.has_claim() or member.number in taken for member in members):
+                    held.append(item.number)
                     continue
-            claimed.append(_summary(item, members[1:]))
+                summary = _summary(item, members[1:])
+                if not dry_run:
+                    claim_group(gh, members, thread_id, claimed_at)
+            except Exception as error:
+                failed.append({"number": item.number, "error": str(error)})
+                failed_members.update(member.number for member in members)
+                continue
+            claimed.append(summary)
             taken.update(member.number for member in members)
     return {
         "select": select,
@@ -121,43 +127,52 @@ def claim_named(
     check_named(gh, issues, prs)
     lines = []
     with exclusive_lock(lock_path, wait_seconds=wait_seconds, poll_seconds=poll_seconds):
+        try:
+            open_items = gh.open_items()
+        except Exception as error:
+            return [f"failed #{number}: {error}" for number in (*issues, *prs)]
+        by_number = {item.number: item for item in open_items}
+        open_prs = [item for item in open_items if item.kind == "pr"]
+        taken: set[int] = set()
         for number in (*issues, *prs):
-            current = gh.get_item(number)
-            if current is None:
-                lines.append(f"failed #{number}: not found")
-                continue
-            members = group_members(current, gh.get_item)
-            if any(member.has_claim() for member in members):
-                lines.append(f"held #{number}: already claimed")
-                continue
             try:
+                current = gh.get_item(number)
+                if current is None:
+                    lines.append(f"failed #{number}: not found")
+                    continue
+                members = group_members(current, by_number.get, open_prs)
+                if any(member.has_claim() or member.number in taken for member in members):
+                    lines.append(f"held #{number}: already claimed")
+                    continue
                 claim_group(gh, members, thread_id, claimed_at)
-            except GhError as error:
+            except Exception as error:
                 lines.append(f"failed #{number}: {error}")
                 continue
+            taken.update(member.number for member in members)
             lines.append(f"claimed #{number}")
     return lines
 
 
 def claim_group(gh: GhClient, members: list[Item], thread_id: str, claimed_at: datetime) -> None:
-    """Label, then comment, each member. A failed step undoes this group's writes before raising."""
+    """Label, then comment, each member. Any failure undoes this group's writes before raising."""
     written: list[list[int | None]] = []
     try:
         for member in members:
             gh.add_label(member.number, CLAIM_LABEL)
             written.append([member.number, None])
             written[-1][1] = gh.post_comment(member.number, claim_comment(thread_id, claimed_at))
-    except GhError as error:
+    except Exception as error:
         leftover = []
         for number, comment_id in reversed(written):
             try:
                 if comment_id is not None:
                     gh.delete_comment(comment_id)
                 gh.remove_label(number, CLAIM_LABEL)
-            except GhError:
+            except Exception:
                 leftover.append(number)
         note = f"; rollback incomplete, still labeled #{', #'.join(map(str, leftover))}" if leftover else ""
-        raise GhError(f"{error}{note}") from None
+        failure = GhError if isinstance(error, GhError) else ClaimError
+        raise failure(f"{error}{note}") from None
 
 
 def _eligible(item: Item, select: str) -> bool:
@@ -179,5 +194,6 @@ def _summary(item: Item, linked: list[Item]) -> dict[str, Any]:
         "number": item.number,
         "title": item.title,
         "url": item.url,
-        "linked_issues": [member.number for member in linked],
+        "linked_issues": [member.number for member in linked if member.kind == "issue"],
+        "linked_prs": [member.number for member in linked if member.kind == "pr"],
     }

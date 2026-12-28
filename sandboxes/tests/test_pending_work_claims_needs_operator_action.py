@@ -52,7 +52,10 @@ def test_claims_linked_groups_whole_and_skips_a_group_another_run_holds(tmp_path
 
     result = walk_needs_operator_action(gh, tmp_path)
 
-    assert {row["number"]: row["linked_issues"] for row in result["claimed"]} == {51: [20], 50: [21]}
+    assert {row["number"]: (row["linked_issues"], row["linked_prs"]) for row in result["claimed"]} == {
+        51: ([20], []),
+        50: ([21], []),
+    }
     assert result["held"] == [52]
     assert gh.claimed_numbers() == {20, 21, 30, 50, 51}
     assert [len(gh.comments_by_number[number]) for number in (20, 21, 50, 51)] == [1, 1, 1, 1]
