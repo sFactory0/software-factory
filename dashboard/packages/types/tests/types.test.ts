@@ -15,13 +15,9 @@ import {
   SandboxContextResponseSchema,
   SandboxT3LinksResponseSchema,
   ToolsReportSchema,
-  ScratchpadCatalogResponseSchema,
-  ScratchpadSectionSchema,
   FactorySettingsViewSchema,
   ApplyWritingModelResponseSchema,
   launchRepositoryName,
-  ScratchpadDeleteResponseSchema,
-  ScratchpadNoteDetailViewSchema,
   SnapshotSummarySchema,
   SandboxLaunchConfigSchema,
   isSnapshotRestorable,
@@ -84,7 +80,7 @@ describe("@dashboard/types Zod contracts", () => {
     expect(status.request.status).toBe("waiting_t3");
   });
 
-  it("parses RepositoryCatalogCache and Scratchpad ADR 0095 payloads", () => {
+  it("parses RepositoryCatalogCache", () => {
     const repos = RepositoryCatalogCacheSchema.parse({
       org: "sFactory0",
       refreshed_at: "2026-11-26T10:00:00Z",
@@ -93,37 +89,6 @@ describe("@dashboard/types Zod contracts", () => {
       ],
     });
     expect(repos.repos[0].default_branch).toBe("main");
-
-    const catalog = ScratchpadCatalogResponseSchema.parse({
-      raw_directory: "raw",
-      // Legacy Idea Notes (ADR 0115) are not part of the catalog any more.
-      ideas: [{ section: "ideas", filename: "my-idea.md", slug: "my-idea", path: "scratchpad/my-idea.md" }],
-      raw: [
-        {
-          section: "raw",
-          filename: "dump.md",
-          slug: "dump",
-          path: "raw/dump.md",
-          title: "Dump",
-          sha: "abc123",
-          size: 42,
-        },
-      ],
-    });
-    expect(catalog.raw[0].section).toBe("raw");
-    expect("ideas" in catalog).toBe(false);
-    expect(ScratchpadSectionSchema.safeParse("ideas").success).toBe(false);
-
-    const detail = ScratchpadNoteDetailViewSchema.parse({
-      section: "raw",
-      filename: "dump.md",
-      slug: "dump",
-      path: "raw/dump.md",
-      title: "dump",
-      content: "verbatim text",
-      sha: "def456",
-    });
-    expect(detail.section).toBe("raw");
   });
 
   it("parses SandboxSummary, SnapshotSummary, and SSE launch stream events", () => {
@@ -165,14 +130,6 @@ describe("@dashboard/types Zod contracts", () => {
     expect(legacyFreshPayload).not.toHaveProperty("browser");
     const legacySnapshotPayload = SnapshotLaunchPayloadSchema.parse({ t3: false });
     expect(legacySnapshotPayload).not.toHaveProperty("t3");
-
-    const deleted = ScratchpadDeleteResponseSchema.parse({
-      section: "raw",
-      filename: "dump.md",
-      path: "raw/dump.md",
-      deleted: true,
-    });
-    expect(deleted.deleted).toBe(true);
 
     const logEvt = FreshLaunchStreamEventSchema.parse({ type: "log", message: "Starting..." });
     const errEvt = FreshLaunchStreamEventSchema.parse({ type: "error", detail: "Boom" });
@@ -324,13 +281,15 @@ describe("@dashboard/types Zod contracts", () => {
       updated_at: null,
       options: [
         { id: "antigravity-hydrogen-low", provider: "antigravity", model: "gemini-4-hydrogen-low", label: "Antigravity" },
-        { id: "claude-haiku", provider: "claudeAgent", model: "claude-haiku-5-5", label: "Claude", issues_ready: false, issues_detail: "B signed out" },
+        { id: "claude-haiku", provider: "claudeAgent", model: "claude-haiku-5-5", label: "Claude", provider_ready: false, provider_detail: "B signed out" },
       ],
     });
-    expect(settings.issue_improvement_prompt).toBe("");
-    expect(settings.issue_improvement_default).toBe("");
-    expect(settings.options[0].issues_ready).toBe(true);
-    expect(settings.options[1].issues_detail).toBe("B signed out");
+    expect(settings.options[0].provider_ready).toBe(true);
+    expect(settings.options[0].provider_detail).toBe("");
+    expect(settings.options[1].provider_ready).toBe(false);
+    expect(settings.options[1].provider_detail).toBe("B signed out");
+    expect(settings).not.toHaveProperty("issue_improvement_prompt");
+    expect(settings).not.toHaveProperty("issue_improvement_default");
     expect(settings.updated_at).toBeNull();
 
     const applied = ApplyWritingModelResponseSchema.parse({

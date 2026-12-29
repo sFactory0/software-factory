@@ -6,13 +6,10 @@ const base = {
     writing_model: "codex-luna",
     writing_effort: "low",
     default_repository: "sFactory0/software-factory",
-    issue_improvement_prompt: "Prompt",
   },
   specWritingModel: null,
   specWritingEffort: null,
-  specPrompts: null,
   general: {},
-  prompts: {},
   orchestrationDirtySections: {},
   orchestrationYamlDirty: false,
 };
@@ -28,7 +25,7 @@ describe("settings draft dirty flags", () => {
 
     expect(draftSectionDirty({
       ...base,
-      orchestrationDirtySections: { writing_model: true, prompts: true, opencode: true },
+      orchestrationDirtySections: { writing_model: true, opencode: true },
     }).orchestration).toBe(false);
     expect(draftSectionDirty({
       ...base,
@@ -42,13 +39,11 @@ describe("settings draft dirty flags", () => {
       ...base,
       orchestrationDirtySections: { opencode: true },
     });
-    expect(flags).toEqual({ general: false, prompts: false, orchestration: false, opencode: true });
+    expect(flags).toEqual({ general: false, orchestration: false, opencode: true });
   });
 
-  it("keeps selection, Default Repository, and Prompt dirty behavior", () => {
+  it("keeps selection and Default Repository dirty behavior", () => {
     expect(draftSectionDirty({ ...base, general: { writingModel: "antigravity-helium" } }).general).toBe(true);
     expect(draftSectionDirty({ ...base, general: { defaultRepo: "" } }).general).toBe(true);
-    expect(draftSectionDirty({ ...base, prompts: { issueImprovement: "Edit" } }).prompts).toBe(true);
-    expect(draftSectionDirty({ ...base, prompts: { issueImprovement: "Prompt" } }).prompts).toBe(false);
   });
 });

@@ -13,15 +13,6 @@ export interface GeneralDraft {
   defaultRepo?: string;
 }
 
-export interface PromptsDraft {
-  issueImprovement?: string;
-}
-
-export interface PromptsSpecBaseline {
-  issueImprovementPrompt: string;
-  issueImprovementDefault: string;
-}
-
 export interface QuotaDraftState {
   saved: QuotaPolicy | null;
   draft: QuotaPolicy | null;
@@ -93,7 +84,6 @@ export interface SettingsDirtySource {
   writing_model?: string;
   writing_effort?: string | null;
   default_repository?: string | null;
-  issue_improvement_prompt?: string;
 }
 
 /** Dirty flags for the sections whose drafts live in the settings drafts store. */
@@ -101,21 +91,17 @@ export function draftSectionDirty({
   settings,
   specWritingModel,
   specWritingEffort,
-  specPrompts,
   general,
-  prompts,
   orchestrationDirtySections,
   orchestrationYamlDirty,
 }: {
   settings?: SettingsDirtySource | null;
   specWritingModel: string | null;
   specWritingEffort: string | null;
-  specPrompts: PromptsSpecBaseline | null;
   general: GeneralDraft;
-  prompts: PromptsDraft;
   orchestrationDirtySections: Record<string, boolean>;
   orchestrationYamlDirty: boolean;
-}): Record<"general" | "prompts" | "orchestration" | "opencode", boolean> {
+}): Record<"general" | "orchestration" | "opencode", boolean> {
   const baselineWritingModel = specWritingModel ?? settings?.writing_model ?? "";
   const baselineWritingEffort = specWritingEffort ?? settings?.writing_effort ?? "";
   // General owns the Writing Model catalog table, so its draft (stored on the spec document) counts as General dirty.
@@ -128,15 +114,8 @@ export function draftSectionDirty({
         general.defaultRepo !== (settings.default_repository ?? "")) ||
       Boolean(orchestrationDirtySections.models));
 
-  const baselineIssueImprovement = specPrompts?.issueImprovementPrompt ?? settings?.issue_improvement_prompt ?? "";
-  const promptsDirty =
-    (!!specPrompts || !!settings) &&
-    prompts.issueImprovement !== undefined &&
-    prompts.issueImprovement !== baselineIssueImprovement;
-
   return {
     general: generalDirty,
-    prompts: promptsDirty,
     // Orchestration now edits only T3 structured controls and the whole-spec raw YAML editor.
     orchestration: Boolean(orchestrationDirtySections.t3) || orchestrationYamlDirty,
     opencode: Boolean(orchestrationDirtySections.opencode),
@@ -186,16 +165,11 @@ export interface SettingsDraftsValue {
   setSpecWritingModel: (writingModel: string | null) => void;
   specWritingEffort: string | null;
   setSpecWritingEffort: (writingEffort: string | null) => void;
-  specPrompts: PromptsSpecBaseline | null;
-  setSpecPrompts: (baseline: PromptsSpecBaseline | null) => void;
   general: GeneralDraft;
   setGeneral: (patch: GeneralDraft) => void;
   clearGeneral: () => void;
   applyResults: AgentConfigApplyResult[] | null;
   setApplyResults: (results: AgentConfigApplyResult[] | null) => void;
-  prompts: PromptsDraft;
-  setPrompts: (patch: PromptsDraft) => void;
-  clearPrompts: () => void;
   hostValues: Record<string, string>;
   setHostValue: (key: string, value: string | null) => void;
   secretValues: Record<string, string>;
@@ -242,9 +216,7 @@ export function SettingsDraftsProvider({ children }: { children: ReactNode }) {
   });
   const [specWritingModel, setSpecWritingModel] = useState<string | null>(null);
   const [specWritingEffort, setSpecWritingEffort] = useState<string | null>(null);
-  const [specPrompts, setSpecPrompts] = useState<PromptsSpecBaseline | null>(null);
   const [applyResults, setApplyResults] = useState<AgentConfigApplyResult[] | null>(null);
-  const [prompts, setPromptsState] = useState<PromptsDraft>({});
   const [hostValues, setHostValues] = useState<Record<string, string>>({});
   const [secretValues, setSecretValues] = useState<Record<string, string>>({});
 
@@ -298,8 +270,6 @@ export function SettingsDraftsProvider({ children }: { children: ReactNode }) {
 
   const setGeneral = (patch: GeneralDraft) => setGeneralState((prev) => ({ ...prev, ...patch }));
   const clearGeneral = () => setGeneralState({});
-  const setPrompts = (patch: PromptsDraft) => setPromptsState((prev) => ({ ...prev, ...patch }));
-  const clearPrompts = () => setPromptsState({});
 
   const setHostValue = (key: string, value: string | null) =>
     setHostValues((prev) => {
@@ -352,9 +322,7 @@ export function SettingsDraftsProvider({ children }: { children: ReactNode }) {
     settings,
     specWritingModel,
     specWritingEffort,
-    specPrompts,
     general,
-    prompts,
     orchestrationDirtySections,
     orchestrationYamlDirty,
   });
@@ -376,16 +344,11 @@ export function SettingsDraftsProvider({ children }: { children: ReactNode }) {
     setSpecWritingModel,
     specWritingEffort,
     setSpecWritingEffort,
-    specPrompts,
-    setSpecPrompts,
     general,
     setGeneral,
     clearGeneral,
     applyResults,
     setApplyResults,
-    prompts,
-    setPrompts,
-    clearPrompts,
     hostValues,
     setHostValue,
     secretValues,
@@ -407,7 +370,6 @@ export function SettingsDraftsProvider({ children }: { children: ReactNode }) {
       general: sectionDirty.general,
       orchestration: sectionDirty.orchestration,
       opencode: sectionDirty.opencode,
-      prompts: sectionDirty.prompts,
       "host-defaults": hostDefaultsDirty,
       "factory-test-user": factoryTestUserDirty,
       connections: connectionsDirty,

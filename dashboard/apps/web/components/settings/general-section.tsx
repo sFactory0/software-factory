@@ -146,14 +146,6 @@ export function GeneralSettingsSection() {
     if (drafts) {
       drafts.syncOrchestrationServer(body.document, replaceSections, body.writing_base_hash ?? null);
       drafts.syncOrchestrationYamlServer(body.yaml, body.writing_base_hash ?? null);
-      const prompts = body.document.prompts;
-      const defaultPrompts = body.default_document.prompts;
-      if (prompts && defaultPrompts) {
-        drafts.setSpecPrompts({
-          issueImprovementPrompt: String(prompts.issue_improvement_prompt ?? ""),
-          issueImprovementDefault: String(defaultPrompts.issue_improvement_prompt ?? ""),
-        });
-      }
     }
   }
 
@@ -367,8 +359,8 @@ export function GeneralSettingsSection() {
             <div>
               <h4 className="text-base font-semibold text-ink">Writing Model</h4>
               <p className="text-xs sm:text-sm text-muted">
-                One model, no fallback. It drafts Scratchpad Issues and is selected in T3 Code for
-                source-control writing and text generation in newly launched sandboxes.
+                One model, no fallback. It is selected in T3 Code for source-control writing and
+                text generation in newly launched sandboxes.
               </p>
             </div>
             <ModelAndEffortPair
@@ -389,26 +381,27 @@ export function GeneralSettingsSection() {
                 this choice, or pick another model above.
               </p>
             )}
-            <ul className="space-y-1.5" aria-label="Provider readiness for Scratchpad Issues">
+            <ul className="space-y-1.5" aria-label="Provider readiness for the Writing Model">
               {options.map((o) => (
                 <li key={o.id} className="flex flex-wrap items-baseline gap-x-2 text-xs sm:text-sm">
                   <span
                     className={`inline-block px-2 py-0.5 rounded-full border text-[11px] ${
-                      o.issues_ready
+                      o.provider_ready
                         ? "bg-success/15 border-success/40 text-ink"
                         : "bg-error/10 border-error/30 text-error"
                     }`}
                   >
-                    {o.issues_ready ? "Ready" : "Needs attention"}
+                    {o.provider_ready ? "Ready" : "Needs attention"}
                   </span>
                   <span className="text-ink">{o.label}</span>
-                  <span className="text-muted break-words">{o.issues_detail}</span>
+                  <span className="text-muted break-words">{o.provider_detail}</span>
                 </li>
               ))}
             </ul>
-            {selected && !selected.issues_ready && (
+            {selected && !selected.provider_ready && (
               <p role="status" className="text-xs text-error">
-                Scratchpad Issues will fail with this model until its credentials are ready. Sandboxes
+                The Writing Model cannot use this model yet
+                {selected.provider_detail ? `: ${selected.provider_detail}` : ""}. Sandbox launches
                 can still use it where the provider is signed in.
               </p>
             )}
@@ -438,7 +431,7 @@ export function GeneralSettingsSection() {
             )}
 
             <p className="text-xs text-muted">
-              Saving affects Scratchpad Issues immediately and every sandbox launched afterwards,
+              Saving affects the Writing Model immediately and every sandbox launched afterwards,
               including snapshot resumes. Running sandboxes keep their current T3 settings until you
               apply it below.
             </p>
@@ -451,8 +444,8 @@ export function GeneralSettingsSection() {
             <div>
               <h4 className="text-base font-semibold text-ink">Default Repository</h4>
               <p className="text-xs sm:text-sm text-muted">
-                Preselected in the Launch Sandbox form and new Issue Drafts. Choose another repository
-                there at any time, or clear it here for no preselection.
+                Preselected in the Launch Sandbox form. Choose another repository there at any time,
+                or clear it here for no preselection.
               </p>
             </div>
             <div className="flex flex-col sm:flex-row gap-2">

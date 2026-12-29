@@ -5,7 +5,6 @@ import {
   Archive,
   Cloud,
   Code2,
-  FileText,
   Gauge,
   KeyRound,
   Link2,
@@ -26,7 +25,6 @@ import { SettingsSearchField, type SettingsSearchControls } from "./settings-sea
 
 const SECTION_ICONS: Record<SettingsSectionId, ComponentType<{ className?: string }>> = {
   general: SlidersHorizontal,
-  prompts: FileText,
   orchestration: Terminal,
   opencode: Code2,
   "host-defaults": Terminal,

@@ -35,7 +35,7 @@ export function DashboardHost({
   useEffect(() => {
     const hash = window.location.hash.replace(/^#/, "");
     const search = window.location.search;
-    if (hash === "sandboxes" || hash === "snapshots" || hash === "scratchpad") {
+    if (hash === "sandboxes" || hash === "snapshots") {
       router.replace(`/${hash}${search}`);
     } else if (hash === "builder") {
       // The Builder is retired (ADR 0239): its bookmark lands on Sandboxes, the page the landing route redirects to.

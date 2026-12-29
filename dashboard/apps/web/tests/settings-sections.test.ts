@@ -86,11 +86,10 @@ beforeEach(() => {
 });
 
 describe("Factory Settings section registry, routing, and search", () => {
-  it("defines the twelve sections under Workspace, Integrations, and Data", () => {
+  it("defines the eleven sections under Workspace, Integrations, and Data", () => {
     expect(SETTINGS_GROUPS.map((g) => g.label)).toEqual(["Workspace", "Integrations", "Data"]);
     expect(SETTINGS_SECTIONS.map((s) => [s.group, s.id, s.label])).toEqual([
       ["workspace", "general", "General"],
-      ["workspace", "prompts", "Prompts"],
       ["workspace", "orchestration", "Orchestration"],
       ["workspace", "opencode", "OpenCode"],
       ["workspace", "host-defaults", "Host Defaults"],
@@ -107,7 +106,7 @@ describe("Factory Settings section registry, routing, and search", () => {
   it("resolves ?section=, legacy ?schema=, and legacy #settings-* hashes to the owning section", () => {
     expect(resolveSettingsSection(null)).toBe("general");
     expect(resolveSettingsSection("unknown")).toBe("general");
-    expect(resolveSettingsSection("prompts")).toBe("prompts");
+    expect(resolveSettingsSection("prompts")).toBe("general");
     expect(resolveSettingsSection("opencode")).toBe("opencode");
     expect(resolveSettingsSection("providers")).toBe("providers");
     expect(resolveSettingsSection(null, "#settings-writing-model")).toBe("general");
@@ -128,18 +127,19 @@ describe("Factory Settings section registry, routing, and search", () => {
     expect(resolveSettingsSection(null, "#settings-quota-refresher")).toBe("quota-refresher");
     expect(resolveSettingsSection(null, "#settings-host-defaults")).toBe("host-defaults");
     expect(resolveSettingsSection(null, "#settings-host-ssh_public_key")).toBe("host-defaults");
-    expect(resolveSettingsSection(null, "#settings-issue-improvement")).toBe("prompts");
+    expect(resolveSettingsSection(null, "#settings-issue-improvement")).toBe("general");
+    expect(resolveSettingsSection(null, "#settings-prompts")).toBe("general");
     expect(resolveSettingsSection(null, "#settings-backup-transfer")).toBe("backup-transfer");
     expect(resolveSettingsSection(null, "#settings-orchestration-schema-models")).toBe("general");
     expect(resolveSettingsSection(null, "#settings-orchestration-schema-writing_model")).toBe("general");
-    expect(resolveSettingsSection(null, "#settings-orchestration-schema-prompts")).toBe("prompts");
+    expect(resolveSettingsSection(null, "#settings-orchestration-schema-prompts")).toBe("general");
     expect(resolveSettingsSection(null, "#settings-orchestration-schema-opencode")).toBe("opencode");
     expect(resolveSettingsSection(null, "#settings-orchestration-schema-t3")).toBe("orchestration");
     expect(resolveSettingsSection(null, "#settings-orchestration-apply")).toBe("general");
     expect(resolveSectionFromHash("#settings-credentials-transfer")).toBeNull();
     expect(resolveSectionFromHash("#unrecognized")).toBeNull();
-    expect(settingsSectionHref("prompts", "settings-issue-improvement")).toBe(
-      "/settings?section=prompts#settings-issue-improvement",
+    expect(settingsSectionHref("general", "settings-writing-catalog")).toBe(
+      "/settings?section=general#settings-writing-catalog",
     );
   });
 
@@ -149,7 +149,17 @@ describe("Factory Settings section registry, routing, and search", () => {
     expect(resolveSettingsLocation({ section: "orchestration", schema: "writing_model", hash: "#settings-orchestration-schema-writing_model" }))
       .toEqual({ sectionId: "general", targetId: "settings-writing-model", rewrite: true });
     expect(resolveSettingsLocation({ section: "orchestration", schema: "prompts", hash: "#settings-orchestration-schema-prompts" }))
-      .toEqual({ sectionId: "prompts", targetId: "settings-issue-improvement", rewrite: true });
+      .toEqual({ sectionId: "general", targetId: "settings-general", rewrite: true });
+    expect(resolveSettingsLocation({ section: "prompts" }))
+      .toEqual({ sectionId: "general", targetId: null, rewrite: true });
+    expect(resolveSettingsLocation({ section: "prompts", hash: "#settings-issue-improvement" }))
+      .toEqual({ sectionId: "general", targetId: "settings-general", rewrite: true });
+    expect(resolveSettingsLocation({ hash: "#settings-prompts" }))
+      .toEqual({ sectionId: "general", targetId: "settings-general", rewrite: true });
+    expect(resolveSettingsLocation({ hash: "#settings-issue-improvement" }))
+      .toEqual({ sectionId: "general", targetId: "settings-general", rewrite: true });
+    expect(resolveSettingsLocation({ schema: "prompts" }))
+      .toEqual({ sectionId: "general", targetId: null, rewrite: true });
     expect(resolveSettingsLocation({ section: "orchestration", schema: "opencode", hash: "#settings-orchestration-schema-opencode" }))
       .toEqual({ sectionId: "opencode", targetId: "settings-opencode-settings", rewrite: true });
     expect(resolveSettingsLocation({ section: "orchestration", schema: "t3", hash: "#settings-orchestration-schema-t3" }))
@@ -174,7 +184,7 @@ describe("Factory Settings section registry, routing, and search", () => {
   });
 
   it("filters sections and sub-entries by keywords", () => {
-    expect(filterSettingsSections("")).toHaveLength(12);
+    expect(filterSettingsSections("")).toHaveLength(11);
     const ssh = filterSettingsSections("ssh key");
     expect(ssh.map((r) => r.section.id)).toEqual(["host-defaults", "connections"]);
     expect(ssh[0].matchingEntries.map((e) => e.id)).toEqual(["settings-host-ssh_public_key"]);
@@ -197,6 +207,9 @@ describe("Factory Settings section registry, routing, and search", () => {
     expect(filterSettingsSections("fallback")).toEqual([]);
     // Credentials Transfer is retired (ADR 0245): no section, entry or hash still answers to it.
     expect(filterSettingsSections("credentials transfer")).toEqual([]);
+    // Prompts and Scratchpad are retired: nothing still answers to their names.
+    expect(filterSettingsSections("issue improvement")).toEqual([]);
+    expect(filterSettingsSections("scratchpad")).toEqual([]);
 
     const modalApps = filterSettingsSections("modal apps");
     expect(modalApps.map((r) => r.section.id)).toEqual(["modal"]);
@@ -228,14 +241,13 @@ describe("Factory Settings section registry, routing, and search", () => {
     const workspace = filterSettingsSections("workspace");
     expect(workspace.map((r) => r.section.id)).toEqual([
       "general",
-      "prompts",
       "orchestration",
       "opencode",
       "host-defaults",
       "factory-test-user",
       "modal",
     ]);
-    expect(workspace[6].matchingEntries.map((e) => e.id)).toEqual(["settings-modal-profiles"]);
+    expect(workspace[5].matchingEntries.map((e) => e.id)).toEqual(["settings-modal-profiles"]);
 
     const testUser = filterSettingsSections("test user");
     expect(testUser.map((r) => r.section.id)).toEqual(["factory-test-user"]);
@@ -258,7 +270,6 @@ describe("Factory Settings section registry, routing, and search", () => {
 describe("Factory Settings single-section layout", () => {
   const SECTION_MARKERS: Record<string, string> = {
     general: 'id="settings-general"',
-    prompts: 'id="settings-prompts"',
     orchestration: 'id="settings-orchestration-structured"',
     opencode: 'id="settings-opencode-settings"',
     "host-defaults": 'id="settings-host-defaults"',
@@ -279,6 +290,7 @@ describe("Factory Settings single-section layout", () => {
     for (const section of SETTINGS_SECTIONS) {
       expect(navHtml).toContain(`id="settings-nav-${section.id}"`);
     }
+    expect(navHtml).not.toContain('id="settings-nav-prompts"');
     expect(html).toContain('id="settings-search"');
     expect(html).toContain('id="settings-mobile-section"');
     expect(html).toMatch(/id="settings-nav-general"[^>]*aria-current="page"/);
@@ -298,6 +310,12 @@ describe("Factory Settings single-section layout", () => {
     for (const [otherId, otherMarker] of Object.entries(SECTION_MARKERS)) {
       if (otherId !== id) expect(html).not.toContain(otherMarker);
     }
+  });
+
+  it("routes legacy ?section=prompts to General and renders no Prompts section", () => {
+    const html = render(freshHost(), { section: "prompts" });
+    expect(html).toContain('id="settings-general"');
+    expect(html).not.toContain('id="settings-prompts"');
   });
 
   it("renders the OpenCode section and keeps ownership in the registry entries", () => {
@@ -323,8 +341,7 @@ describe("Factory Settings single-section layout", () => {
     ]);
     const opencode = SETTINGS_SECTIONS.find((section) => section.id === "opencode");
     expect(opencode?.entries.map((entry) => entry.id)).toEqual(["settings-opencode-settings"]);
-    const prompts = SETTINGS_SECTIONS.find((section) => section.id === "prompts");
-    expect(prompts?.entries.map((entry) => entry.id)).toEqual(["settings-issue-improvement"]);
+    expect(SETTINGS_SECTIONS.map((section) => String(section.id))).not.toContain("prompts");
   });
 
   it("shows unsaved indicators in sidebar and mobile picker, and handles search sub-entry jumps", () => {
@@ -332,8 +349,7 @@ describe("Factory Settings single-section layout", () => {
     const onSearchChange = vi.fn();
     const dirty = {
       general: false,
-      prompts: true,
-      orchestration: false,
+      orchestration: true,
       opencode: false,
       "host-defaults": false,
       "factory-test-user": false,
@@ -354,8 +370,8 @@ describe("Factory Settings single-section layout", () => {
         onSelect,
       }),
     );
-    expect(unfiltered).toContain('data-unsaved-section="prompts"');
-    expect(unfiltered).toContain("Workspace · Prompts (unsaved)");
+    expect(unfiltered).toContain('data-unsaved-section="orchestration"');
+    expect(unfiltered).toContain("Workspace · Orchestration (unsaved)");
 
     const filtered = renderToStaticMarkup(
       createElement(SettingsSidebar, {
@@ -368,7 +384,8 @@ describe("Factory Settings single-section layout", () => {
       }),
     );
     expect(filtered).toContain("Sandbox SSH public key");
-    expect(filtered).not.toContain('id="settings-nav-prompts"');
+    expect(filtered).not.toContain('id="settings-nav-orchestration"');
+    expect(filtered).not.toContain('data-unsaved-section="orchestration"');
     expect(filtered).toContain('id="settings-nav-connections"');
     expect(filtered).toContain("Factory Host");
     expect(filtered).toContain("Workspace · General");
@@ -379,7 +396,6 @@ describe("Factory Settings single-section layout", () => {
       lastSavedText: "Dec 3",
       dirtySections: {
         general: false,
-        prompts: false,
         orchestration: false,
         opencode: false,
         "host-defaults": false,
@@ -563,7 +579,6 @@ describe("Factory Settings search: deep links and index completeness", () => {
     // Section roots open their section; the page layout and read-only status panels are not search targets.
     const sectionRoots = new Set([
       "settings-general",
-      "settings-prompts",
       "settings-orchestration-structured",
       "settings-opencode-settings",
       "settings-host-defaults",

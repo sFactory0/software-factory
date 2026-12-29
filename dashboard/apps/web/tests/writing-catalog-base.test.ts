@@ -14,11 +14,11 @@ const catalog = (ids: string[]) => ids.map((id) => ({ id, provider: "codex", mod
 // The server's spec before and after a deploy that adds the built-in entry "codex-next".
 const BEFORE: Doc = {
   models: { writing: catalog(["antigravity-helium", "codex-luna"]) },
-  prompts: { issue_improvement_prompt: "Prompt" },
+  opencode: { settings: {} },
 };
 const AFTER: Doc = {
   models: { writing: catalog(["antigravity-helium", "codex-luna", "codex-next"]) },
-  prompts: { issue_improvement_prompt: "Prompt" },
+  opencode: { settings: {} },
 };
 const EDITED_MODELS = { writing: catalog(["antigravity-helium"]) };
 
@@ -57,10 +57,10 @@ describe("Orchestration drafts keep the built-in catalog base they were made aga
     expect(next.draft?.models).toEqual(AFTER.models);
   });
 
-  it("a dirty prompts draft leaves the models base alone", () => {
+  it("a dirty non-models draft leaves the models base alone", () => {
     const dirty: OrchestrationDraftState = {
       ...loaded("H0"),
-      draft: { ...structuredClone(BEFORE), prompts: { issue_improvement_prompt: "Edited" } },
+      draft: { ...structuredClone(BEFORE), opencode: { settings: { formatter: true } } },
     };
 
     const next = mergeOrchestrationServer(dirty, AFTER, [], "H1");
@@ -121,7 +121,7 @@ describe("Orchestration saves send the built-in catalog base", () => {
   it("a partial section save that names no catalog sends no base", async () => {
     const { calls } = capture();
 
-    await saveAgentConfigSections({ prompts: { issue_improvement_prompt: "Prompt" } });
+    await saveAgentConfigSections({ opencode: { settings: {} } });
 
     expect(calls[0]?.body).not.toHaveProperty("base_writing_hash");
   });

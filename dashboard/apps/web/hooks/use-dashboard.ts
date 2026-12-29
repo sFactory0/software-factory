@@ -44,20 +44,11 @@ export const useSettingsTransfer = () => useModule(useDashboardModules().setting
 /** The shared Google Drive connection, manual backup, and reviewed T3 usage restore. */
 export const useDriveBackup = () => useModule(useDashboardModules().driveBackup);
 
-/** Open GitHub issues listed in the Scratchpad and the operator's selection of them. */
-export const useOpenIssues = () => useModule(useDashboardModules().openIssues);
-
-/** Raw Notes in the Scratchpad: catalog, selection, draft and their actions. */
-export const useScratchpadNotes = () => useModule(useDashboardModules().scratchpadNotes);
-
 /** The selected Modal Profile and the profile list. */
 export const useModalProfile = () => useModule(useDashboardModules().modalProfile);
 
 /** Development Sandboxes, Filesystem Snapshots and costs. */
 export const useInventory = () => useModule(useDashboardModules().inventory);
-
-/** The Scratchpad Issue Draft editor (a module with its own snapshot/subscribe). */
-export const useIssueEditor = () => useDashboardModules().issueEditor;
 
 /** Every Provider Account card and Sign-in, with the actions that change them. */
 export const useSignInAccounts = () => useModule(useDashboardModules().signInAccounts);

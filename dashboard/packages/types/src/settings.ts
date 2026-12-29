@@ -1,14 +1,11 @@
 import { z } from "zod";
 import { ModelChoiceSchema } from "./apps";
 
-/** The longest Issue Improvement Prompt the Factory Backend accepts (ADR 0128). */
-export const ISSUE_IMPROVEMENT_PROMPT_MAX_LENGTH = 8000;
-
-/** A selectable Writing Model, with whether Scratchpad Issues can run it right now. */
+/** A selectable Writing Model, with whether its provider is ready to run it right now. */
 export const WritingModelOptionSchema = ModelChoiceSchema.extend({
   id: z.string(),
-  issues_ready: z.boolean().optional().default(true),
-  issues_detail: z.string().optional().default(""),
+  provider_ready: z.boolean().optional().default(true),
+  provider_detail: z.string().optional().default(""),
 });
 export type WritingModelOption = z.infer<typeof WritingModelOptionSchema>;
 
@@ -27,10 +24,6 @@ export const FactorySettingsViewSchema = z.object({
   writing_effort: z.string().nullable().optional(),
   default_repository: z.string().nullable().optional(),
   org: z.string().nullable().optional(),
-  /** The saved Issue Improvement Prompt, or the built-in default (ADR 0128). */
-  issue_improvement_prompt: z.string().optional().default(""),
-  /** The built-in Issue Improvement Prompt, for Reset to default. */
-  issue_improvement_default: z.string().optional().default(""),
   updated_at: z.string().nullable().optional(),
   options: z.array(WritingModelOptionSchema).optional().default([]),
 });

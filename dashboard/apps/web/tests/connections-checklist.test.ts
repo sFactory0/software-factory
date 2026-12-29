@@ -47,6 +47,7 @@ describe("Connections in the Setup Checklist", () => {
     const githubEntry = entries.find((e) => e.id === "github");
     expect(githubEntry?.action).toEqual({ label: "Open Connections", href: "/settings?section=connections" });
     expect(githubEntry?.message).toMatch(/Connections/);
+    expect(githubEntry?.blocks).toEqual([{ id: "repository-catalog", label: "The Repository Catalog and repository pickers" }]);
   });
 
   it("drops each item once its Connection exists", () => {
@@ -66,12 +67,12 @@ describe("Connections in the Setup Checklist", () => {
     expect(connectionIds(facts({ hostStatus: "unavailable", githubStatus: "unavailable", modal: { status: "unavailable" } }))).toEqual([]);
   });
 
-  it("explains each gated feature with the missing item's message", () => {
+  it("explains each gated feature with the missing item's message and no longer blocks Scratchpad Issues", () => {
     const entries = evaluateChecklist(facts({ github: "not_connected" }));
     expect(blockedReason(entries, "launch-sandbox")).toMatch(/Add a Modal Profile in the Modal section/);
     expect(blockedReason(entries, "repository-catalog")).toMatch(/GitHub Organization Connection in Connections/);
-    expect(blockedReason(entries, "scratchpad-issues")).toBe(blockedReason(entries, "repository-catalog"));
+    expect(blockedReason(entries, "scratchpad-issues")).toBeNull();
     const done = evaluateChecklist(facts({ github: "connected", modal: { profiles: [stored] } }));
-    for (const feature of ["launch-sandbox", "repository-catalog", "scratchpad-issues"]) expect(blockedReason(done, feature)).toBeNull();
+    for (const feature of ["launch-sandbox", "repository-catalog"]) expect(blockedReason(done, feature)).toBeNull();
   });
 });

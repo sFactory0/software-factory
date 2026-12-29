@@ -2,21 +2,14 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import type { BrowserPort } from "@/lib/dashboard/browser";
 import { MODAL_PROFILE_STORAGE_KEY } from "@/lib/dashboard/modal-profile";
 import { createDashboard } from "@/lib/dashboard";
-import { IssueEditor } from "@/lib/issue-editor";
 import { deferred } from "./support/render";
 
 function fakeBrowser(remembered: Record<string, string> = {}) {
   const data = new Map(Object.entries(remembered));
-  const guards: (() => boolean)[] = [];
-  const removed = vi.fn();
   const browser: BrowserPort = {
     storage: { get: (k) => data.get(k) ?? null, set: (k, v) => void data.set(k, v) },
-    guardUnload(shouldWarn) {
-      guards.push(shouldWarn);
-      return removed;
-    },
   };
-  return { browser, data, guards, removed };
+  return { browser, data };
 }
 
 function backend(overrides: Record<string, () => Response | Promise<Response>> = {}) {
@@ -31,7 +24,6 @@ function backend(overrides: Record<string, () => Response | Promise<Response>> =
     if (url === "/api/modal-apps") return Response.json({ groups: [] });
     if (url === "/api/settings") return Response.json({ writing_model: "m", default_repository: "sFactory0/software-factory", org: "sFactory0", updated_at: null, options: [] });
     if (url === "/api/github/repos") return Response.json({ org: "sFactory0", refreshed_at: null, repos: [{ full_name: "sFactory0/software-factory", name: "software-factory", owner: "sFactory0", private: false, default_branch: "develop" }] });
-    if (url === "/api/scratchpad/notes") return Response.json({ raw_directory: "raw", raw: [] });
     return Response.json([]);
   }));
   return calls;
@@ -60,7 +52,7 @@ describe("first load", () => {
     const dashboard = createDashboard({ path: "/", browser: fakeBrowser().browser });
     const stop = dashboard.start();
 
-    await vi.waitFor(() => expect(calls).toContain("/api/scratchpad/notes"));
+    await vi.waitFor(() => expect(calls).toContain("/api/settings"));
     await new Promise((resolve) => setTimeout(resolve, 20));
     expect(calls).not.toContain("/api/models");
     expect(inventoryCalls(calls)).toEqual([]);
@@ -129,21 +121,5 @@ describe("first load", () => {
     await new Promise((resolve) => setTimeout(resolve, 20));
     expect(calls.filter((u) => u === "/api/settings")).toHaveLength(1);
     stopSecond();
-  });
-});
-
-describe("leaving the page", () => {
-  it("warns before closing while an Issue Draft has unsaved edits, and stops warning when stopped", () => {
-    backend();
-    const { browser, guards, removed } = fakeBrowser();
-    const issueEditor = new IssueEditor(async () => []);
-    const dispose = vi.spyOn(issueEditor, "dispose");
-    const dashboard = createDashboard({ browser, issueEditor });
-    const stop = dashboard.start();
-    expect(guards).toHaveLength(1);
-    expect(guards[0]()).toBe(false);
-    stop();
-    expect(removed).toHaveBeenCalled();
-    expect(dispose).toHaveBeenCalled();
   });
 });

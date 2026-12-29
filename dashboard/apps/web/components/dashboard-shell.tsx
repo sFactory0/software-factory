@@ -15,7 +15,6 @@ import {
   Menu,
   PanelLeftClose,
   PanelLeftOpen,
-  PenLine,
   Plus,
   Search,
   Server,
@@ -29,7 +28,7 @@ import { useInstanceRole } from "@/components/instance-role";
 import { InstallAppButton } from "@/components/pwa/install-app-button";
 import { QuotaIndicator } from "@/components/quota-indicator";
 import { SearchQueryProvider, useSearchQuery } from "@/components/search-query";
-import { useInventory, useModalProfile, useScratchpadNotes } from "@/hooks/use-dashboard";
+import { useInventory, useModalProfile } from "@/hooks/use-dashboard";
 import { useDialogs } from "@/hooks/use-dialogs";
 import { useFactoryVersions } from "@/hooks/use-factory-versions";
 import { windowBrowser } from "@/lib/dashboard/browser";
@@ -87,7 +86,6 @@ function ShellFrame({ children, externalLinks = [] }: DashboardShellProps) {
   const isStaging = instanceRole === "staging";
   const visibleExternalLinks = externalLinks;
   const { searchQuery, setSearchQuery } = useSearchQuery();
-  const { catalog: scratchpadCatalog } = useScratchpadNotes();
   const { version, dashboardCommit } = useFactoryVersions();
   const { openFreshLaunch } = useDialogs();
   const { autoRefresh, setAutoRefresh, sandboxes, snapshots } = useInventory();
@@ -149,8 +147,6 @@ function ShellFrame({ children, externalLinks = [] }: DashboardShellProps) {
   const showServicesDrawer = visibleExternalLinks.length > 0 || hasBackendCommit || hasDashboardCommit;
 
   const runningCount = sandboxes.filter((s) => s.running).length;
-  const scratchpadCount =
-    scratchpadCatalog.raw?.length ?? 0;
 
   const navItems = [
     { href: "/quotas", label: "Quotas", count: null, Icon: Gauge, id: "nav-tab-quotas" },
@@ -168,13 +164,6 @@ function ShellFrame({ children, externalLinks = [] }: DashboardShellProps) {
       count: snapshots.length,
       Icon: ImageIcon,
       id: "nav-tab-snapshots",
-    },
-    {
-      href: "/scratchpad",
-      label: "Scratchpad",
-      count: scratchpadCount,
-      Icon: PenLine,
-      id: "nav-tab-scratchpad",
     },
     { href: "/database", label: "Database", count: null, Icon: Database, id: "nav-tab-database" },
     { href: "/settings", label: "Settings", count: null, Icon: Settings, id: "nav-tab-settings" },

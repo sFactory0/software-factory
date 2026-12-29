@@ -11,9 +11,6 @@ import { createSettingsTransfer, type DownloadPort, type SettingsTransfer, type 
 import { createDriveBackup, type DriveBackup, type DriveBackupState } from "./drive-backup";
 import { createFeedback, type Feedback, type FeedbackState } from "./feedback";
 import { createRoute, type Route } from "./route";
-import { IssueEditor } from "@/lib/issue-editor";
-import { createOpenIssues, type OpenIssues, type OpenIssuesRequest, type OpenIssuesState } from "./open-issues";
-import { createScratchpadNotes, type ScratchpadNotes, type ScratchpadNotesState } from "./scratchpad-notes";
 import { createT3Connect, type T3Connect, type T3ConnectState } from "./t3-connect";
 import { createSignInAccounts, type SignInAccounts, type SignInAccountsState } from "./sign-in-accounts";
 
@@ -28,7 +25,6 @@ export interface Dashboard {
   route: Route;
   modalProfile: ModalProfile;
   inventory: Inventory;
-  issueEditor: IssueEditor;
   t3Connect: T3Connect;
   factorySettings: FactorySettings;
   /** Host Configuration: git identity, timezone, tunnel domain, SSH public key; also feeds the Setup Checklist. */
@@ -45,8 +41,6 @@ export interface Dashboard {
   settingsTransfer: SettingsTransfer;
   /** One shared Google Drive connection, usage backups, and reviewed restore (ADR 0172). */
   driveBackup: DriveBackup;
-  scratchpadNotes: ScratchpadNotes;
-  openIssues: OpenIssues;
   signInAccounts: SignInAccounts;
   /** Begin route-scoped behaviour and first-load fetching. Returns a function that stops it. */
   start(): () => void;
@@ -56,10 +50,6 @@ export interface DashboardOptions {
   /** The route the page was opened on. */
   path?: string;
   browser?: BrowserPort;
-  /** The Scratchpad Issue Draft editor; tests pass one with a fake request. */
-  issueEditor?: IssueEditor;
-  /** Fetches a page of open issues; tests pass a fake. */
-  openIssuesRequest?: OpenIssuesRequest;
   /** The browser's IANA timezone, proposed until one is saved; tests pass a fake. */
   timezone?: () => string | null;
   /** Saves an exported file for the operator; tests pass a fake. */
@@ -78,8 +68,6 @@ export interface DashboardOptions {
     toolsReport?: Partial<ToolsReportState>;
     settingsTransfer?: Partial<SettingsTransferState>;
     driveBackup?: Partial<DriveBackupState>;
-    scratchpadNotes?: Partial<ScratchpadNotesState>;
-    openIssues?: Partial<OpenIssuesState>;
     signInAccounts?: Partial<SignInAccountsState>;
   };
 }
@@ -87,8 +75,6 @@ export interface DashboardOptions {
 export function createDashboard({
   path = "/",
   browser = windowBrowser,
-  issueEditor = new IssueEditor(),
-  openIssuesRequest,
   timezone,
   download,
   initial = {},
@@ -123,20 +109,15 @@ export function createDashboard({
     { notify: feedback.notify, confirm: feedback.confirm },
     initial.driveBackup,
   );
-  const scratchpadNotes = createScratchpadNotes(
-    { notify: feedback.notify, confirm: feedback.confirm },
-    initial.scratchpadNotes,
-  );
-  const openIssues = createOpenIssues({ request: openIssuesRequest }, initial.openIssues);
   const signInAccounts = createSignInAccounts({}, initial.signInAccounts);
 
   let bootstrapped = false;
 
   /**
    * First load, in this order: restore the remembered Modal Profile (before anything asks for
-   * profile-scoped data), load profiles, Factory Settings with the Repository Catalog and the
-   * Scratchpad catalog together, and finally Inventory. Host Configuration loads alongside, but
-   * nothing waits for it: the Setup Checklist it feeds never holds the dashboard back.
+   * profile-scoped data), load profiles and Factory Settings with the Repository Catalog together,
+   * and finally Inventory. Host Configuration loads alongside, but nothing waits for it: the Setup
+   * Checklist it feeds never holds the dashboard back.
    */
   async function bootstrap() {
     void hostConfig.load();
@@ -144,11 +125,7 @@ export function createDashboard({
     void connections.load();
     void toolsReport.load();
     void driveBackup.load();
-    await Promise.all([
-      modalProfile.load(),
-      factorySettings.load(),
-      scratchpadNotes.load(),
-    ]);
+    await Promise.all([modalProfile.load(), factorySettings.load()]);
     await Promise.all([inventory.reload(), inventory.loadFactoryCommitStatus()]);
   }
 
@@ -157,7 +134,6 @@ export function createDashboard({
     route,
     modalProfile,
     inventory,
-    issueEditor,
     t3Connect,
     factorySettings,
     hostConfig,
@@ -167,13 +143,10 @@ export function createDashboard({
     toolsReport,
     settingsTransfer,
     driveBackup,
-    scratchpadNotes,
-    openIssues,
     signInAccounts,
     start() {
       const stopInventory = inventory.start();
       const stopT3Connect = t3Connect.start();
-      const stopUnloadGuard = browser.guardUnload(() => issueEditor.dirty);
       if (!bootstrapped) {
         bootstrapped = true;
         void bootstrap();
@@ -181,8 +154,6 @@ export function createDashboard({
       return () => {
         stopInventory();
         stopT3Connect();
-        issueEditor.dispose();
-        stopUnloadGuard();
       };
     },
   };

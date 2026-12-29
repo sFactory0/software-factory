@@ -68,14 +68,6 @@ export function OrchestrationSection() {
       if (typeof writingSelected === "string") drafts.setSpecWritingModel(writingSelected);
       const writingEffort = body.document.writing_model?.effort;
       if (typeof writingEffort === "string") drafts.setSpecWritingEffort(writingEffort);
-      const prompts = body.document.prompts;
-      const defaultPrompts = body.default_document.prompts;
-      if (prompts && defaultPrompts) {
-        drafts.setSpecPrompts({
-          issueImprovementPrompt: String(prompts.issue_improvement_prompt ?? ""),
-          issueImprovementDefault: String(defaultPrompts.issue_improvement_prompt ?? ""),
-        });
-      }
     }
   }
 
