@@ -5,8 +5,6 @@ import { CredentialHealthCard } from "@/components/settings/credential-health-ca
 import { DockerConnectionCard } from "@/components/settings/docker-connection-card";
 import { FactoryHostCard } from "@/components/settings/factory-host-card";
 import { GitHubAccessCard } from "@/components/settings/github-access-card";
-import { ModalAppsCard } from "@/components/settings/modal-apps-card";
-import { ModalProfilesCard } from "@/components/settings/modal-profiles-card";
 import { OpenCodeConnectionsCard } from "@/components/settings/opencode-connections-card";
 import { ResourcePlaneCard } from "@/components/settings/resource-plane-card";
 import { StagingKeyCard } from "@/components/settings/staging-key-card";
@@ -15,10 +13,10 @@ import { CONNECTIONS_SECTION_ID, SettingsSection } from "@/components/settings/s
 import { PROVIDERS_SETTINGS_PATH } from "@/lib/provider-links";
 
 /**
- * Connections: saved credentials for external services (ADR 0130, decision 14). Modal Profiles, the GitHub Organization
- * Connection, the
- * Cloudflare tunnel, the configuration store, the Staging Key, the Resource Plane, and OpenCode (Go, Exa, Context7)
- * live here with the Docker account sign-in; the other Provider Sign-ins have their own Providers section beside this one.
+ * Connections: saved credentials for external services (ADR 0130, decision 14). The GitHub Organization
+ * Connection, the Cloudflare tunnel, the configuration store, the Staging Key, the Resource Plane, and
+ * OpenCode (Go, Exa, Context7) live here with the Docker account sign-in; Modal Profiles and Modal Apps have
+ * their own Modal section, and the other Provider Sign-ins have their own Providers section beside this one.
  */
 export function ConnectionsSection() {
   return (
@@ -26,15 +24,13 @@ export function ConnectionsSection() {
       id={CONNECTIONS_SECTION_ID}
       title="Connections"
       groupLabel="Integrations"
-      description="Credentials the factory uses for external services, such as Vercel deployments, Modal Profiles, Modal Apps cleanup, the GitHub Organization Connection, the Factory Host connection, the Cloudflare tunnel, the configuration store, the Staging Key, and the Resource Plane. They are never shown again after saving."
+      description="Credentials the factory uses for external services, such as Vercel deployments, the GitHub Organization Connection, the Factory Host connection, the Cloudflare tunnel, the configuration store, the Staging Key, and the Resource Plane. They are never shown again after saving."
     >
       <CredentialHealthCard />
       <VercelCard />
       <OpenCodeConnectionsCard />
       <DockerConnectionCard />
       <FactoryHostCard />
-      <ModalProfilesCard />
-      <ModalAppsCard />
       <GitHubAccessCard />
       <CloudflareTunnelCard />
       <ConfigStoreCard />

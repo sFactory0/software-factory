@@ -41,10 +41,12 @@ describe("Connections in the Setup Checklist", () => {
       "Add a Modal Profile",
       "Connect GitHub",
     ]);
-    for (const entry of entries.filter((e) => ["modal-profile", "github"].includes(e.id))) {
-      expect(entry.action).toEqual({ label: "Open Connections", href: "/settings?section=connections" });
-      expect(entry.message).toMatch(/Connections/);
-    }
+    const modalEntry = entries.find((e) => e.id === "modal-profile");
+    expect(modalEntry?.action).toEqual({ label: "Open Modal", href: "/settings?section=modal" });
+    expect(modalEntry?.message).toMatch(/Modal section/);
+    const githubEntry = entries.find((e) => e.id === "github");
+    expect(githubEntry?.action).toEqual({ label: "Open Connections", href: "/settings?section=connections" });
+    expect(githubEntry?.message).toMatch(/Connections/);
   });
 
   it("drops each item once its Connection exists", () => {
@@ -66,7 +68,7 @@ describe("Connections in the Setup Checklist", () => {
 
   it("explains each gated feature with the missing item's message", () => {
     const entries = evaluateChecklist(facts({ github: "not_connected" }));
-    expect(blockedReason(entries, "launch-sandbox")).toMatch(/Add a Modal Profile in Connections/);
+    expect(blockedReason(entries, "launch-sandbox")).toMatch(/Add a Modal Profile in the Modal section/);
     expect(blockedReason(entries, "repository-catalog")).toMatch(/GitHub Organization Connection in Connections/);
     expect(blockedReason(entries, "scratchpad-issues")).toBe(blockedReason(entries, "repository-catalog"));
     const done = evaluateChecklist(facts({ github: "connected", modal: { profiles: [stored] } }));

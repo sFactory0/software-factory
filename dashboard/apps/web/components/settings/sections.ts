@@ -8,6 +8,7 @@ export type SettingsSectionId =
   | "host-defaults"
   | "factory-test-user"
   | "connections"
+  | "modal"
   | "devices"
   | "providers"
   | "quota-refresher"
@@ -244,18 +245,6 @@ export const SETTINGS_SECTIONS: readonly SettingsSectionMeta[] = [
         keywords: ["factory host", "host", "ssh", "fingerprint", "address", "port", "private key", "activate", "probe"],
       },
       {
-        id: "settings-modal-profiles",
-        label: "Modal Profiles",
-        description: "Modal workspaces and tokens sandboxes run in.",
-        keywords: ["modal", "profile", "token", "workspace"],
-      },
-      {
-        id: "settings-modal-apps",
-        label: "Modal Apps",
-        description: "Live Modal Apps across Modal Profiles, with explicit Refresh and Stop cleanup.",
-        keywords: ["modal", "apps", "app", "stop", "cleanup", "live"],
-      },
-      {
         id: "settings-github-access",
         label: "GitHub Organization Connection",
         description: "One GitHub App and organization for the Repository Catalog, Issues, and runtime access.",
@@ -284,6 +273,26 @@ export const SETTINGS_SECTIONS: readonly SettingsSectionMeta[] = [
         label: "Resource Plane",
         description: "Admin token and optional domain override for databases and S3 storage.",
         keywords: ["resource", "plane", "database", "postgres", "s3", "storage"],
+      },
+    ],
+  },
+  {
+    id: "modal",
+    group: "integrations",
+    label: "Modal",
+    description: "Modal Profiles and live Modal Apps across them, with explicit Refresh and Stop cleanup.",
+    entries: [
+      {
+        id: "settings-modal-profiles",
+        label: "Modal Profiles",
+        description: "Modal workspaces and tokens sandboxes run in.",
+        keywords: ["modal", "profile", "token", "workspace"],
+      },
+      {
+        id: "settings-modal-apps",
+        label: "Modal Apps",
+        description: "Live Modal Apps across Modal Profiles, with explicit Refresh and Stop cleanup.",
+        keywords: ["modal", "apps", "app", "stop", "cleanup", "live"],
       },
     ],
   },
@@ -449,8 +458,9 @@ const HASH_TO_SECTION: Record<string, SettingsSectionId> = {
   "settings-exa": "connections",
   "settings-context7": "connections",
   "settings-docker": "connections",
-  "settings-modal-profiles": "connections",
-  "settings-modal-apps": "connections",
+  "settings-modal": "modal",
+  "settings-modal-profiles": "modal",
+  "settings-modal-apps": "modal",
   "settings-github-access": "connections",
   "settings-cloudflare-tunnel": "connections",
   "settings-config-store": "connections",
@@ -548,12 +558,14 @@ export function resolveSettingsLocation({
   const hashSection = resolveSectionFromHash(hash);
   const canonicalTarget = canonicalSettingsAnchor(hash);
   const movedAnchor = Boolean(cleanHash) && canonicalTarget !== cleanHash;
+  const legacyModalMoved = hashSection === "modal" && explicit === "connections";
 
   let sectionId: SettingsSectionId;
   if (explicit) {
     if (schemaSection && explicit === "orchestration") sectionId = schemaSection;
     else if (hashSection && explicit === "orchestration" && hashSection !== explicit) sectionId = hashSection;
     else if (hashSection && movedAnchor && explicit !== hashSection && explicit === "orchestration") sectionId = hashSection;
+    else if (legacyModalMoved) sectionId = hashSection;
     else sectionId = explicit;
   } else if (schemaSection) {
     sectionId = schemaSection;
@@ -567,7 +579,8 @@ export function resolveSettingsLocation({
     (schema !== null && schema !== undefined) ||
     Boolean(hashSection && !explicit) ||
     Boolean(hashSection && explicit === "orchestration" && hashSection !== explicit) ||
-    Boolean(movedAnchor && explicit && explicit === hashSection);
+    Boolean(movedAnchor && explicit && explicit === hashSection) ||
+    legacyModalMoved;
 
   return {
     sectionId,

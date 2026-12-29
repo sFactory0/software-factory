@@ -35,9 +35,9 @@ export interface Dashboard {
   hostConfig: HostConfig;
   /** The per-Factory GitHub Organization Connection (App Manifest flow, verification, runtime access). */
   githubConnection: GithubConnection;
-  /** Stored Modal Profiles (the Connections section); also feeds the Setup Checklist. */
+  /** Stored Modal Profiles (the Modal section); also feeds the Setup Checklist. */
   connections: Connections;
-  /** Saved live Modal Apps per Profile in Connections, with explicit refresh and stop cleanup. */
+  /** Live Modal Apps per Profile in Modal, with explicit refresh and stop cleanup. */
   modalApps: ModalApps;
   /** The Local Factory's startup tool report; feeds the Setup Checklist. */
   toolsReport: ToolsReport;
@@ -142,7 +142,6 @@ export function createDashboard({
     void hostConfig.load();
     void githubConnection.load();
     void connections.load();
-    void modalApps.load();
     void toolsReport.load();
     void driveBackup.load();
     await Promise.all([

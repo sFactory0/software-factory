@@ -37,7 +37,7 @@ export interface ModalCredentials {
 export type LoginMode = "add" | "replace";
 
 /**
- * The Modal Profiles of the Connections section (ADR 0130, decisions 14 and 15; ADR 0173). A browser sign-in
+ * The Modal Profiles of the Modal section (ADR 0130, decisions 14 and 15; ADR 0173). A browser sign-in
  * creates a Modal Token Flow and polls it here, so the attempt outlives a trip to another dashboard section.
  * The backend verifies credentials against Modal before storing, so a rejected save changes nothing here.
  * After every change the Modal Profile selector reloads, because it lists the same profiles.
