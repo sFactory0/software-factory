@@ -53,7 +53,7 @@ export const useScratchpadNotes = () => useModule(useDashboardModules().scratchp
 /** The selected Modal Profile and the profile list. */
 export const useModalProfile = () => useModule(useDashboardModules().modalProfile);
 
-/** Builder Workspaces, Prime Sandboxes, Development Sandboxes, Filesystem Snapshots and costs. */
+/** Development Sandboxes, Filesystem Snapshots and costs. */
 export const useInventory = () => useModule(useDashboardModules().inventory);
 
 /** The Scratchpad Issue Draft editor (a module with its own snapshot/subscribe). */
