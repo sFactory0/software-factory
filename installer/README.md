@@ -1,12 +1,14 @@
 # Local Factory installer
 
-`install.sh` installs and runs the Docker-based [Local Factory](../docs/adr/0209-installed-local-factory-on-linux.md) on Linux x86_64: the Factory Backend on `127.0.0.1:8000`, the Factory Dashboard on `127.0.0.1:3000`, and SQLite state under the data directory.
+`install.sh` installs and runs the [Local Factory](../docs/adr/0209-installed-local-factory-on-linux.md) on Linux x86_64. The Factory Dashboard runs in Docker on `127.0.0.1:3000`. The Factory Backend runs as the `software-factory-backend` systemd user unit from a locked Python virtualenv ([ADR 0248](../docs/adr/0248-factory-backend-host-service.md) section 7), bound only to the gateway `172.31.250.1` of its dedicated Docker network `software-factory-local` (172.31.250.0/24). SQLite state lives under the data directory.
 
 ## Requirements
 
 - Linux x86_64 with bash 4 or newer.
 - Docker Engine and the Compose v2 plugin (`docker compose version`), with a reachable daemon (`docker info`) and `curl`.
-- No root: the stack publishes only on loopback, and autostart uses a systemd **user** unit.
+- Python 3.11 or newer with the `venv` module (`python3 -m venv`; on Debian and Ubuntu, the `python3-venv` package) for the backend's locked virtualenv.
+- A user systemd manager (`systemctl --user`) for the backend unit. Over SSH, set `XDG_RUNTIME_DIR=/run/user/$(id -u)` first.
+- No root: the dashboard publishes only on loopback, and the backend and autostart use systemd **user** units.
 
 macOS, native Windows, WSL2, arm64, and the Factory Host deployment are out of scope for the installed path. The contributor checkout of ADR 0131 keeps its broader platforms.
 
@@ -24,39 +26,44 @@ Piped, which embeds the Compose file and needs no second download:
 curl -fsSL https://raw.githubusercontent.com/YoungMahesh/software-factory/main/installer/install.sh | bash
 ```
 
-The installer pulls `${FACTORY_VERSION:-latest}` images, waits up to 180 seconds for `GET /api/health`, then opens `http://127.0.0.1:3000/setup` when a graphical session exists. `--no-open` or `FACTORY_NO_OPEN=1` prints the URL instead. It installs itself at `$FACTORY_APP_DIR/install.sh` and links `software-factory` into `${XDG_BIN_HOME:-$HOME/.local/bin}`. When piped, it saves a copy of the published script (or `FACTORY_INSTALLER_URL`) so later commands keep working.
+The installer pulls the dashboard image and the Factory Backend image for `${FACTORY_VERSION:-latest}`. It takes the backend's source tree and its hash-locked `requirements-host.lock` from that backend image, and creates `backend/releases/<tag>-<image id>` with a `.venv` installed with `pip install --require-hashes`. It creates the `software-factory-local` network, starts the backend unit, waits for `GET /health` on the gateway, and then waits up to 180 seconds for `GET /api/health` on the dashboard. It opens `http://127.0.0.1:3000/setup` when a graphical session exists; `--no-open` or `FACTORY_NO_OPEN=1` prints the URL instead. It installs itself at `$FACTORY_APP_DIR/install.sh` and links `software-factory` into `${XDG_BIN_HOME:-$HOME/.local/bin}`. When piped, it saves a copy of the published script (or `FACTORY_INSTALLER_URL`) so later commands keep working.
 
-Install options: `--no-open`, `--skip-pull` (use locally built images without `docker compose pull`), `--start-at-login`, `--dry-run` (writes the environment and Compose files, runs no Docker command and touches no network), `--help`.
+Install options: `--no-open`, `--skip-pull` (use locally built images without pulling; the backend source comes from the local backend image), `--start-at-login`, `--dry-run` (writes the environment, Compose and backend unit files, runs no Docker command or systemd command and touches no network), `--help`.
 
 ## Commands
 
 | Command | Effect |
 | --- | --- |
 | `software-factory` / `install` | Install and start, generating the login once. |
-| `start`, `stop`, `restart` | Lifecycle of the core stack. `stop` keeps data. |
-| `status` | Paths, URLs, login, tunnel, and autostart state. |
+| `start`, `stop`, `restart` | Lifecycle of the dashboard containers and the backend unit. `stop` keeps data. |
+| `status` | Paths, URLs, login, backend unit state, tunnel, and autostart state. |
 | `open [--no-open]` | Open (or print) the setup page. |
-| `logs [service]` | Follow container logs. |
-| `upgrade [--version <tag>]` | Move to `latest` or one published tag, pull, restart, wait for health; restore the previous tag if health fails. |
-| `tunnel set\|clear\|status` | Cloudflare Tunnel configuration. |
-| `autostart enable\|disable` | systemd user unit, no root. |
-| `doctor` | Diagnose platform, Docker, permissions, Compose validity, and health. |
+| `logs [backend\|web\|tunnel]` | Follow the backend journal (`backend`) or the container logs (default). |
+| `upgrade [--version <tag>]` | Move to `latest` or one published tag: stage the backend release, pull, restart, wait for health. A failed step switches back to the previous backend release and tag. |
+| `tunnel set\|clear\|status` | Cloudflare Tunnel configuration; restarts the backend unit. |
+| `autostart enable\|disable` | systemd user unit for the dashboard containers, no root. |
+| `doctor` | Diagnose platform, Python, Docker, the backend unit and release, permissions, Compose validity, and health. |
 | `compose-config` | Write the Compose file and validate it with `docker compose config --quiet`. |
-| `uninstall [--purge --yes]` | Stop and remove the command; `--purge` also deletes app and data. |
+| `uninstall [--purge --yes]` | Stop and remove the command, the backend unit and the `software-factory-local` network; `--purge` also deletes app and data. |
 | `version`, `help` | Versions and usage. |
 
 ## Paths and data
 
 | Path | Contents |
 | --- | --- |
-| `${FACTORY_APP_DIR:-${XDG_DATA_HOME:-$HOME/.local/share}/software-factory}` | `install.sh`, `docker-compose.yml`, `.env` (0600). |
+| `${FACTORY_APP_DIR:-${XDG_DATA_HOME:-$HOME/.local/share}/software-factory}` | `install.sh`, `docker-compose.yml`, `software-factory-backend.service` (the rendered unit), `.env` and `backend.env` (both 0600). |
+| `$FACTORY_APP_DIR/backend/` | `releases/<tag>-<image id>` (the backend source and its `.venv`), with `current` and `previous` symlinks to the active and retained releases. |
+| `${XDG_CONFIG_HOME:-$HOME/.config}/systemd/user/software-factory-backend.service` | The installed backend unit. |
 | `${FACTORY_DATA_DIR:-$HOME/.software-factory}` | `login.env` (0600) and `data/factory.db` plus downloaded tools. |
 | `login.env` | `WEB_UI_USERNAME=operator` and the generated 24-character password, created once and reused. |
-| `.env` | Compose interpolation and container environment; mode 0600. |
+| `.env` | Compose interpolation and dashboard container environment; mode 0600. |
+| `backend.env` | The backend unit's environment: data directory, gateway bind address, Basic Auth login, and the public URL; mode 0600. |
 
-The password is printed only by `install` and `status`. `WEB_UI_USERNAME` and `WEB_UI_PASSWORD` in the environment override the saved login for an install without rewriting `login.env`. Directories are created with mode 0700. The compose project is always `software-factory`. A custom `FACTORY_APP_DIR`, `FACTORY_DATA_DIR`, or `XDG_BIN_HOME` must be exported for every later `software-factory` command as well; the launcher resolves them from its environment.
+The password is printed only by `install` and `status`. `WEB_UI_USERNAME` and `WEB_UI_PASSWORD` in the environment override the saved login for an install without rewriting `login.env`. Directories are created with mode 0700. The compose project is always `software-factory`. The app and data directories must use letters, digits and `. _ / @ + -` only, because systemd reads the unit file without shell quoting. A custom `FACTORY_APP_DIR`, `FACTORY_DATA_DIR`, or `XDG_BIN_HOME` must be exported for every later `software-factory` command as well; the launcher resolves them from its environment.
 
-Ports and image tag: `FACTORY_DASHBOARD_PORT` (3000), `FACTORY_BACKEND_PORT` (8000), `FACTORY_VERSION` (`latest`), and optional `FACTORY_BACKEND_IMAGE` and `DASHBOARD_WEB_IMAGE` overrides. A re-run keeps values already in `.env`, so an upgraded tag is not silently reset.
+Ports and image tag: `FACTORY_DASHBOARD_PORT` (3000, on loopback), `FACTORY_BACKEND_PORT` (8000, on the gateway `172.31.250.1`, never loopback, a wildcard address or the default bridge), `FACTORY_VERSION` (`latest`), and optional `FACTORY_BACKEND_IMAGE` and `DASHBOARD_WEB_IMAGE` overrides. A re-run keeps values already in `.env`, so an upgraded tag is not silently reset.
+
+Basic Auth stays on: the backend refuses routes without the login, and the dashboard reaches it with the same login.
 
 ## Tunnel
 
@@ -66,17 +73,33 @@ software-factory tunnel status
 software-factory tunnel clear
 ```
 
-`set` writes `CLOUDFLARE_TUNNEL_TOKEN` and `FACTORY_PUBLIC_URL`, starts the `tunnel` Compose profile, and recreates the backend and dashboard so the public origin takes effect. The public URL must use `https://`. Configure the tunnel's public hostname ingress to `http://factory-backend:8000` (the backend, not the dashboard). `clear` removes both variables, removes the tunnel container, and recreates backend and dashboard.
+`set` writes `CLOUDFLARE_TUNNEL_TOKEN` and `FACTORY_PUBLIC_URL`, starts the `tunnel` Compose profile, restarts the backend unit so it reads the public URL, and recreates the dashboard. The public URL must use `https://`. Configure the tunnel's public hostname ingress to `http://172.31.250.1:8000`, the backend on the Local Factory's network gateway, not the dashboard. `clear` removes the variables, removes the tunnel container, and restarts the backend and dashboard.
 
 ## Autostart
 
-`software-factory autostart enable` writes `~/.config/systemd/user/software-factory.service` (or under `$XDG_CONFIG_HOME`) with `docker compose up -d`/`down`, reloads units, enables the service, and tries `loginctl enable-linger "$USER"`, warning if that fails. It needs a running systemd user instance (`systemctl --user`); without one it fails and `software-factory start` remains the manual path. `disable` stops and disables the service and removes the unit.
+`software-factory autostart enable` writes `~/.config/systemd/user/software-factory.service` (or under `$XDG_CONFIG_HOME`) that runs `docker compose up -d`/`down` for the dashboard, reloads units, enables the service, and tries `loginctl enable-linger "$USER"`, warning if that fails. It needs a running systemd user instance (`systemctl --user`); without one it fails and `software-factory start` remains the manual path. `disable` stops and disables the service and removes the unit.
+
+The backend unit is not controlled by autostart. The install enables it, so it starts at login, and tries `loginctl enable-linger` so it keeps running after a reboot without a login, as the containers did. If lingering cannot be enabled, the install warns and the backend runs only while you are signed in.
 
 ## Upgrade and uninstall
 
-`upgrade` moves to `latest`; `upgrade --version <tag>` selects one published tag. Either records the old `FACTORY_VERSION`, pulls, recreates, and waits for the dashboard health check. If pulling, starting, or health fails, it restores the previous tag in `.env` and recreates the stack (best effort; the failure message names `software-factory logs`).
+`upgrade` moves to `latest`; `upgrade --version <tag>` selects one published tag. It rewrites the installed files for this installer version, pulls the dashboard image, stages the backend release for the new tag beside the current one, restarts the backend unit and recreates the dashboard, and waits for both health checks. The previous release stays as `backend/previous`. If a step fails, it switches back to the previous backend release, restores the previous tag in `.env`, and restarts the stack (best effort; the failure message names `software-factory logs`).
 
-`uninstall` stops the stack, disables autostart, and removes the `software-factory` link, keeping the app and data directories. `uninstall --purge --yes` also deletes the app and data directories; without `--yes` it refuses.
+`uninstall` stops the stack and the backend unit, disables autostart, removes the backend unit and the `software-factory-local` network, and removes the `software-factory` link, keeping the app and data directories. `uninstall --purge --yes` also deletes the app and data directories; without `--yes` it refuses.
+
+## Moving a Docker-era install to the host backend
+
+An installation from before the host backend runs the backend as a container that writes root-owned files. To move it:
+
+1. Run `software-factory stop` with the installed launcher.
+2. Run `sudo chown -R "$(id -u):$(id -g)" ~/.software-factory/data`, or the `FACTORY_DATA_DIR` you set, to make the state yours. `install` refuses to continue until every file under the state directory is yours.
+3. Re-run the installer. It removes the old backend container as an orphan, creates the network, and starts the backend unit.
+
+## Known gaps
+
+- The provider CLIs that the backend image carried (`codex`, `claude`, Vercel, SOPS, OpenCode, Antigravity, the T3 CLI and Node) are not installed on the host yet. The pinned host CLI installer of [ADR 0248](../docs/adr/0248-factory-backend-host-service.md) (S2.5, used by the Factory Host) is not yet wired into this installer. Features that run those tools need them on `PATH` until that slice lands. The image's `git`, `ssh` and `gpg` are likewise not supplied; the host's own copies are used.
+- The installer needs Python 3.11 or newer on the host. Ubuntu 22.04 ships Python 3.10, so install a newer Python first.
+- Docker's bridge must reach the backend on `172.31.250.1` (the dashboard container calls it through the gateway). A host firewall that blocks traffic from the `br-*` interface to the host will stop the dashboard from reaching the backend.
 
 ## Development
 
@@ -87,7 +110,7 @@ FACTORY_APP_DIR=/tmp/sf-app FACTORY_DATA_DIR=/tmp/sf-data bash installer/install
 node --test scripts/installer/installer.test.mjs
 ```
 
-The tests use temporary HOME/XDG trees and PATH shims; they need no Docker daemon, network, or root, and the `docker compose config` check is skipped when the Compose CLI is absent. `installer/docker-compose.local.yml` is the readable copy of the Compose file embedded in `install.sh`. Change both together: the test compares them byte for byte and validates the checked-in copy with `docker compose config`.
+The tests use temporary HOME/XDG trees and PATH shims for `docker`, `python3`, `systemctl`, `loginctl`, `journalctl` and `curl`; they need no Docker daemon, network, systemd or root. The backend source comes from a fixture tarball and the venv interpreter is a stub. The `docker compose config` checks are skipped when the Compose CLI is absent. `installer/docker-compose.local.yml` is the readable copy of the Compose file embedded in `install.sh`. Change both together: the test compares them byte for byte and validates the checked-in copy with `docker compose config`.
 
 To run the installed stack from images built in this checkout, set the image overrides and skip the registry pull:
 
@@ -118,4 +141,4 @@ gh workflow run images-release.yml --repo YoungMahesh/software-factory \
   -f commit=<full-commit-sha> -f version=v0.1.0 -f latest=true -f require_public=true
 ```
 
-Deliberately out of scope: macOS and native Windows, deploying a Factory Host, the Resources Dashboard, Hosted Apps, the VPS Caddy ingress, the external `dbhost-network`, and the T3 host.
+Deliberately out of scope: macOS and native Windows, deploying a Factory Host, the Resources Dashboard, Hosted Apps, the VPS Caddy ingress, the external `dbhost-network`, and the T3 host. The installer does not run a live install in tests; the systemd unit, the venv and the network are checked offline, and a real install on a Docker host is the operator's check.

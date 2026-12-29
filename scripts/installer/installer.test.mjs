@@ -31,6 +31,13 @@ function createSandbox() {
   dirs.data = path.join(dirs.home, ".software-factory");
   dirs.envFile = path.join(dirs.app, ".env");
   dirs.loginFile = path.join(dirs.data, "login.env");
+  dirs.stateDir = path.join(dirs.data, "data");
+  dirs.backendEnvFile = path.join(dirs.app, "backend.env");
+  dirs.unitSource = path.join(dirs.app, "software-factory-backend.service");
+  dirs.unitFile = path.join(dirs.xdgConfig, "systemd", "user", "software-factory-backend.service");
+  dirs.releases = path.join(dirs.app, "backend", "releases");
+  dirs.backendCurrent = path.join(dirs.app, "backend", "current");
+  dirs.backendPrevious = path.join(dirs.app, "backend", "previous");
   for (const dir of [dirs.home, dirs.xdgData, dirs.xdgConfig, dirs.xdgBin, dirs.shim, dirs.tmp]) {
     fs.mkdirSync(dir, { recursive: true });
   }
@@ -50,9 +57,14 @@ function shQuote(value) {
   return `'${value.replaceAll("'", "'\\''")}'`;
 }
 
-/** A Docker CLI double that records argv and can fail `compose version` or `info`. */
-function fakeDocker(dirs, { composeVersion = 0, info = 0 } = {}) {
+/**
+ * A Docker CLI double. It records argv, reports `compose version` and `info` as configured, answers the
+ * image, container and network calls the backend install makes, and fails `docker pull` for any reference
+ * containing `pullFailure`. `docker cp` streams `fixtureTar`, the image's /app tree.
+ */
+function fakeDocker(dirs, { composeVersion = 0, info = 0, pullFailure = "", fixtureTar = "" } = {}) {
   const log = path.join(dirs.root, "docker.log");
+  const network = path.join(dirs.root, "network.exists");
   writeShim(
     dirs,
     "docker",
@@ -64,10 +76,112 @@ function fakeDocker(dirs, { composeVersion = 0, info = 0 } = {}) {
       'if [ "$1" = "info" ]; then',
       `  exit ${info}`,
       "fi",
+      'if [ "$1" = "pull" ]; then',
+      ...(pullFailure ? [`  case "$2" in *${shQuote(pullFailure)}*) exit 1 ;; esac`] : []),
+      "  exit 0",
+      "fi",
+      'if [ "$1" = "image" ] && [ "$2" = "inspect" ]; then',
+      '  if [ "$3" = "-f" ]; then printf \'sha256:%s\\n\' "$(printf %s "$5" | sha256sum | cut -c1-64)"; fi',
+      "  exit 0",
+      "fi",
+      'if [ "$1" = "create" ]; then echo test-container; exit 0; fi',
+      `if [ "$1" = "cp" ]; then cat ${shQuote(fixtureTar)}; exit $?; fi`,
+      'if [ "$1" = "network" ] && [ "$2" = "inspect" ]; then',
+      `  [ -f ${shQuote(network)} ] || exit 1`,
+      "  echo '172.31.250.0/24 172.31.250.1 '",
+      "  exit 0",
+      "fi",
+      'if [ "$1" = "network" ] && [ "$2" = "create" ]; then',
+      `  : > ${shQuote(network)}`,
+      "  exit 0",
+      "fi",
       "exit 0",
     ].join("\n"),
   );
   return log;
+}
+
+/**
+ * Host tools for the backend install: python3 (version check, venv), systemctl --user, loginctl and curl.
+ * The venv interpreter records its arguments and never runs pip, which would need the network.
+ */
+function fakeHostTools(dirs, { systemdReady = true, pythonOk = true } = {}) {
+  const logs = {
+    python: path.join(dirs.root, "python.log"),
+    systemctl: path.join(dirs.root, "systemctl.log"),
+    loginctl: path.join(dirs.root, "loginctl.log"),
+    journal: path.join(dirs.root, "journalctl.log"),
+    curl: path.join(dirs.root, "curl.log"),
+  };
+  const stub = path.join(dirs.root, "venv-python");
+  fs.writeFileSync(stub, `#!/bin/sh\nprintf '%s\\n' "$*" >> ${shQuote(logs.python)}\nexit 0\n`);
+  fs.chmodSync(stub, 0o755);
+  writeShim(
+    dirs,
+    "python3",
+    [
+      'if [ "$1" = "-c" ]; then',
+      `  exit ${pythonOk ? 0 : 1}`,
+      "fi",
+      'if [ "$1" = "-m" ] && [ "$2" = "venv" ]; then',
+      `  mkdir -p "$3/bin" && cp ${shQuote(stub)} "$3/bin/python" && chmod 0755 "$3/bin/python"`,
+      "  exit $?",
+      "fi",
+      "exit 1",
+    ].join("\n"),
+  );
+  writeShim(
+    dirs,
+    "systemctl",
+    [
+      `printf '%s\\n' "$*" >> ${shQuote(logs.systemctl)}`,
+      'if [ "$1" = "--user" ] && [ "$2" = "show-environment" ]; then',
+      `  exit ${systemdReady ? 0 : 1}`,
+      "fi",
+      'if [ "$1" = "--user" ] && [ "$2" = "is-active" ]; then echo active; fi',
+      "exit 0",
+    ].join("\n"),
+  );
+  writeShim(dirs, "loginctl", `printf '%s\\n' "$*" >> ${shQuote(logs.loginctl)}\nexit 0`);
+  writeShim(dirs, "journalctl", `printf '%s\\n' "$*" >> ${shQuote(logs.journal)}\nexit 0`);
+  writeShim(dirs, "curl", `printf '%s\\n' "$*" >> ${shQuote(logs.curl)}\nexit 0`);
+  return logs;
+}
+
+/** The backend source tree that `docker cp <container>:/app -` streams, with its locked requirements. */
+function writeBackendFixture(dirs) {
+  const source = path.join(dirs.root, "fixture-source");
+  const files = {
+    "app/requirements-host.lock": "# fixture lock\n",
+    "app/sandboxes/sandbox/server.py": "app = None\n",
+    "app/pyproject.toml": '[project]\nname = "fixture"\n',
+  };
+  for (const [relative, body] of Object.entries(files)) {
+    fs.mkdirSync(path.dirname(path.join(source, relative)), { recursive: true });
+    fs.writeFileSync(path.join(source, relative), body);
+  }
+  const tarball = path.join(dirs.root, "backend-app.tar");
+  const result = spawnSync("tar", ["-C", source, "-cf", tarball, "app"], { encoding: "utf8" });
+  assert.equal(result.status, 0, result.stderr);
+  return tarball;
+}
+
+/** KEY=VALUE lines of an env file, comments skipped. */
+function envValues(text) {
+  const values = {};
+  for (const line of text.split("\n")) {
+    if (!line || line.startsWith("#")) continue;
+    const at = line.indexOf("=");
+    values[line.slice(0, at)] = line.slice(at + 1);
+  }
+  return values;
+}
+
+/** A top-level constant of install.sh, such as BACKEND_GATEWAY="172.31.250.1". */
+function installerConstant(source, name) {
+  const match = source.match(new RegExp(`^${name}="([^"]+)"$`, "m"));
+  assert.ok(match, `expected ${name} in install.sh`);
+  return match[1];
 }
 
 function baseEnv(dirs, extra = {}) {
@@ -157,18 +271,22 @@ test("the embedded Compose file matches the checked-in copy", () => {
   assert.equal(embeddedCompose(source), fs.readFileSync(COMPOSE, "utf8"));
 });
 
-test("the Local Factory Compose services declare an explicit live instance role", () => {
-  const composeCopies = {
-    "checked-in": fs.readFileSync(COMPOSE, "utf8"),
-    embedded: embeddedCompose(fs.readFileSync(INSTALLER, "utf8")),
-  };
-  for (const [label, compose] of Object.entries(composeCopies)) {
-    const backendRole = serviceEnvironment(compose, "factory-backend").FACTORY_INSTANCE_ROLE;
-    const webRole = serviceEnvironment(compose, "web").FACTORY_INSTANCE_ROLE;
-    assert.equal(backendRole, "live", `${label} factory-backend role`);
-    assert.equal(webRole, "live", `${label} web role`);
-    assert.equal(webRole, backendRole, `${label} web role must match factory-backend`);
-  }
+test("the Local Factory declares an explicit live instance role for the backend and the dashboard", LINUX_ONLY, () => {
+  withSandbox((dirs) => {
+    fakeDocker(dirs, { composeVersion: 1, info: 1 });
+    assert.equal(run(dirs, ["install", "--dry-run"]).status, 0);
+    const backendRole = envValues(fs.readFileSync(dirs.backendEnvFile, "utf8")).FACTORY_INSTANCE_ROLE;
+    assert.equal(backendRole, "live", "the backend environment role");
+    const composeCopies = {
+      "checked-in": fs.readFileSync(COMPOSE, "utf8"),
+      embedded: embeddedCompose(fs.readFileSync(INSTALLER, "utf8")),
+    };
+    for (const [label, compose] of Object.entries(composeCopies)) {
+      const webRole = serviceEnvironment(compose, "web").FACTORY_INSTANCE_ROLE;
+      assert.equal(webRole, "live", `${label} web role`);
+      assert.equal(webRole, backendRole, `${label} web role must match the backend`);
+    }
+  });
 });
 
 test("help and version work without Docker", LINUX_ONLY, () => {
@@ -216,10 +334,10 @@ test("install --dry-run writes 0600 files, 0700 directories, and reuses the pass
   });
 });
 
-test("install --skip-pull runs compose up without pulling, and the default still pulls", LINUX_ONLY, () => {
+test("install --skip-pull stages the backend from the local image, and the default still pulls", LINUX_ONLY, () => {
   withSandbox((dirs) => {
-    const log = fakeDocker(dirs);
-    writeShim(dirs, "curl", "exit 0");
+    const log = fakeDocker(dirs, { fixtureTar: writeBackendFixture(dirs) });
+    const host = fakeHostTools(dirs);
     const localImages = {
       FACTORY_VERSION: "test",
       FACTORY_BACKEND_IMAGE: "sf-local-backend:test",
@@ -232,20 +350,38 @@ test("install --skip-pull runs compose up without pulling, and the default still
     assert.equal(skipped.status, 0, combined(skipped));
     assert.match(skipped.stdout, /Skipping image pull/);
     let dockerCalls = fs.readFileSync(log, "utf8");
-    assert.ok(!dockerCalls.includes(" pull"), "install --skip-pull must not call compose pull");
-    assert.match(dockerCalls, / up -d/);
+    assert.ok(!dockerCalls.includes(" pull"), "install --skip-pull must not pull any image");
+    assert.match(dockerCalls, / up -d --remove-orphans/);
+    assert.ok(dockerCalls.includes("create sf-local-backend:test"), "the backend source comes from the local image");
+    assert.ok(
+      dockerCalls.includes("network create --driver bridge --subnet 172.31.250.0/24 --gateway 172.31.250.1 software-factory-local"),
+      "the dedicated network is created with its gateway",
+    );
     assert.ok(fs.readFileSync(dirs.envFile, "utf8").includes("FACTORY_BACKEND_IMAGE=sf-local-backend:test"));
+    assert.ok(fs.readFileSync(host.curl, "utf8").includes("http://172.31.250.1:8100/health"), "backend health is checked at the gateway");
+
+    const release = fs.readlinkSync(dirs.backendCurrent);
+    assert.equal(path.dirname(release), dirs.releases, "current points at a staged release");
+    assert.ok(fs.existsSync(path.join(release, ".complete")), "the release is marked complete after pip succeeds");
+    assert.match(fs.readFileSync(host.python, "utf8"), /-m pip install --disable-pip-version-check --no-cache-dir --require-hashes -r .*requirements-host\.lock/);
+    assert.equal(fs.readFileSync(dirs.unitFile, "utf8"), fs.readFileSync(dirs.unitSource, "utf8"), "the installed unit is the rendered one");
+    const systemctl = fs.readFileSync(host.systemctl, "utf8");
+    assert.match(systemctl, /--user daemon-reload/);
+    assert.match(systemctl, /--user enable -- software-factory-backend\.service/);
+    assert.match(systemctl, /--user restart -- software-factory-backend\.service/);
 
     const normal = run(dirs, ["install", "--no-open"], localImages);
     assert.equal(normal.status, 0, combined(normal));
     dockerCalls = fs.readFileSync(log, "utf8");
-    assert.ok(dockerCalls.includes(" pull"), "a normal install still pulls");
+    assert.ok(dockerCalls.includes(" pull"), "a normal install still pulls the dashboard image");
+    assert.ok(dockerCalls.includes("pull sf-local-backend:test"), "a normal install pulls the backend image for its source");
+    assert.equal(fs.readdirSync(dirs.releases).length, 1, "a re-run of the same image reuses its completed release");
 
     fs.rmSync(log, { force: true });
     const skippedByEnv = run(dirs, ["install", "--no-open"], { ...localImages, FACTORY_SKIP_PULL: "1" });
     assert.equal(skippedByEnv.status, 0, combined(skippedByEnv));
     assert.match(skippedByEnv.stdout, /Skipping image pull/);
-    assert.ok(!fs.readFileSync(log, "utf8").includes(" pull"), "FACTORY_SKIP_PULL=1 must not call compose pull");
+    assert.ok(!fs.readFileSync(log, "utf8").includes(" pull"), "FACTORY_SKIP_PULL=1 must not pull any image");
   });
 });
 
@@ -302,9 +438,10 @@ test("compose-config writes and validates the Local Factory Compose file", LINUX
     const result = run(dirs, ["compose-config"]);
     assert.equal(result.status, 0, combined(result));
     const output = combined(result);
-    for (const expected of ["name: software-factory", "127.0.0.1:", "factory-backend", 'profiles: ["tunnel"]']) {
+    for (const expected of ["name: software-factory", "127.0.0.1:", "software-factory-local", 'profiles: ["tunnel"]']) {
       assert.ok(output.includes(expected), `compose-config output should contain ${expected}`);
     }
+    assert.ok(!/^  factory-backend:/m.test(output), "the backend is a host service, not a Compose service");
     assert.ok(!output.includes("dbhost-network"), "the Local Factory has no external dbhost network");
     assert.ok(fs.existsSync(path.join(dirs.app, "docker-compose.yml")));
     assert.match(fs.readFileSync(log, "utf8"), /config --quiet/);
@@ -355,10 +492,16 @@ test(
   },
 );
 
-test("tunnel set stores an https public URL and starts the tunnel profile", LINUX_ONLY, () => {
+test("tunnel set stores an https public URL in both environments and restarts the backend", LINUX_ONLY, () => {
   withSandbox((dirs) => {
-    const log = fakeDocker(dirs);
-    assert.equal(run(dirs, ["install", "--dry-run"]).status, 0);
+    const log = fakeDocker(dirs, { fixtureTar: writeBackendFixture(dirs) });
+    const host = fakeHostTools(dirs);
+    const installed = run(dirs, ["install", "--skip-pull", "--no-open"], {
+      FACTORY_VERSION: "test",
+      FACTORY_BACKEND_IMAGE: "sf-local-backend:test",
+      DASHBOARD_WEB_IMAGE: "sf-local-dashboard:test",
+    });
+    assert.equal(installed.status, 0, combined(installed));
     const password = passwordFrom(dirs.loginFile);
     const result = run(dirs, [
       "tunnel",
@@ -372,17 +515,203 @@ test("tunnel set stores an https public URL and starts the tunnel profile", LINU
     const envText = fs.readFileSync(dirs.envFile, "utf8");
     assert.ok(envText.includes("CLOUDFLARE_TUNNEL_TOKEN=test-token-123"));
     assert.ok(envText.includes("FACTORY_PUBLIC_URL=https://factory.example.com"));
+    assert.equal(
+      envValues(fs.readFileSync(dirs.backendEnvFile, "utf8")).FACTORY_PUBLIC_URL,
+      "https://factory.example.com",
+      "the backend unit reads the public URL from its environment file",
+    );
     assert.ok(!combined(result).includes("test-token-123"), "the tunnel token is never printed");
     assert.ok(!combined(result).includes(password), "the dashboard password is never printed");
     const dockerCalls = fs.readFileSync(log, "utf8");
     assert.match(dockerCalls, /--profile tunnel up -d --force-recreate tunnel/);
-    assert.match(dockerCalls, /up -d --force-recreate --no-deps factory-backend web/);
+    assert.match(dockerCalls, /up -d --force-recreate --no-deps web/);
+    assert.ok(!dockerCalls.includes("--no-deps factory-backend"), "no backend container is recreated");
+    assert.match(fs.readFileSync(host.systemctl, "utf8"), /--user restart -- software-factory-backend\.service/);
 
     const cleared = run(dirs, ["tunnel", "clear"]);
     assert.equal(cleared.status, 0, combined(cleared));
     const clearedEnv = fs.readFileSync(dirs.envFile, "utf8");
     assert.ok(!clearedEnv.includes("CLOUDFLARE_TUNNEL_TOKEN="));
     assert.ok(!clearedEnv.includes("FACTORY_PUBLIC_URL="));
+    assert.ok(!fs.readFileSync(dirs.backendEnvFile, "utf8").includes("FACTORY_PUBLIC_URL="), "clear removes the backend URL");
+  });
+});
+
+test("the rendered backend unit, backend environment and Compose file agree on gateway, port and login", LINUX_ONLY, () => {
+  withSandbox((dirs) => {
+    fakeDocker(dirs, { composeVersion: 1, info: 1 });
+    assert.equal(run(dirs, ["install", "--dry-run"]).status, 0);
+    const source = fs.readFileSync(INSTALLER, "utf8");
+    const gateway = installerConstant(source, "BACKEND_GATEWAY");
+    const network = installerConstant(source, "BACKEND_NETWORK");
+    assert.equal(gateway, "172.31.250.1");
+
+    const unit = fs.readFileSync(dirs.unitSource, "utf8");
+    const execStart = unit.split("\n").find((line) => line.startsWith("ExecStart="));
+    assert.ok(execStart, "the unit has an ExecStart");
+    assert.ok(execStart.includes(`--host ${gateway} --port 8000 --workers 1`), "the unit binds the network gateway");
+    for (const forbidden of ["127.0.0.1", "0.0.0.0", "--host ::", "docker"]) {
+      assert.ok(!unit.includes(forbidden), `the unit must not mention ${forbidden}`);
+    }
+    assert.ok(unit.includes(`EnvironmentFile=${dirs.backendEnvFile}`), "the unit reads the backend environment file");
+
+    const backendEnv = envValues(fs.readFileSync(dirs.backendEnvFile, "utf8"));
+    assert.equal(backendEnv.FACTORY_BACKEND_HOST, gateway, "the backend environment binds the gateway");
+    assert.equal(backendEnv.FACTORY_BACKEND_PORT, "8000");
+    assert.equal(backendEnv.FACTORY_DATA_DIR, dirs.stateDir, "the backend uses the host state directory");
+    assert.equal(backendEnv.FACTORY_STATE_DB_PATH, path.join(dirs.stateDir, "factory.db"));
+    const login = envValues(fs.readFileSync(dirs.loginFile, "utf8"));
+    assert.equal(backendEnv.WEB_UI_USERNAME, login.WEB_UI_USERNAME, "Basic Auth user stays on for the backend");
+    assert.equal(backendEnv.WEB_UI_PASSWORD, login.WEB_UI_PASSWORD, "Basic Auth password stays on for the backend");
+
+    const composeCopies = {
+      "checked-in": fs.readFileSync(COMPOSE, "utf8"),
+      embedded: embeddedCompose(source),
+    };
+    for (const [label, compose] of Object.entries(composeCopies)) {
+      assert.ok(compose.includes(`SANDBOX_CONTROL_PLANE_URL: http://${gateway}:\${FACTORY_BACKEND_PORT:-8000}`), `${label} dashboard reaches the gateway`);
+      assert.ok(compose.includes(`name: ${network}`), `${label} declares the dedicated network`);
+      assert.ok(!/^  factory-backend:/m.test(compose), `${label} runs no backend container`);
+      assert.ok(!compose.includes("8000:8000"), `${label} publishes no backend port`);
+      assert.ok(!compose.includes("0.0.0.0:"), `${label} publishes nothing on every interface`);
+    }
+  });
+});
+
+test("a custom backend port reaches the unit, the backend environment and the dashboard URL", LINUX_ONLY, () => {
+  withSandbox((dirs) => {
+    fakeDocker(dirs, { composeVersion: 0, info: 1 });
+    assert.equal(run(dirs, ["install", "--dry-run"], { FACTORY_BACKEND_PORT: "8100" }).status, 0);
+    assert.ok(fs.readFileSync(dirs.unitSource, "utf8").includes("--host 172.31.250.1 --port 8100"));
+    assert.equal(envValues(fs.readFileSync(dirs.backendEnvFile, "utf8")).FACTORY_BACKEND_PORT, "8100");
+    assert.ok(fs.readFileSync(dirs.envFile, "utf8").includes("FACTORY_BACKEND_PORT=8100"));
+    if (hasDockerCompose) {
+      const resolved = spawnSync(
+        "docker",
+        ["compose", "--project-name", "software-factory", "--env-file", dirs.envFile, "-f", path.join(dirs.app, "docker-compose.yml"), "config"],
+        { encoding: "utf8", timeout: 30_000 },
+      );
+      assert.equal(resolved.status, 0, resolved.stderr);
+      assert.ok(resolved.stdout.includes("SANDBOX_CONTROL_PLANE_URL: http://172.31.250.1:8100"), resolved.stdout);
+    }
+  });
+});
+
+test("install refuses before changing anything without Python 3.11 or a user systemd manager", LINUX_ONLY, () => {
+  withSandbox((dirs) => {
+    fakeDocker(dirs, { fixtureTar: writeBackendFixture(dirs) });
+    fakeHostTools(dirs, { pythonOk: false });
+    const noPython = run(dirs, ["install", "--no-open"]);
+    assert.notEqual(noPython.status, 0);
+    assert.match(combined(noPython), /Python 3\.11 or newer/);
+    assert.equal(fs.existsSync(dirs.envFile), false, "a refused install writes no env file");
+  });
+  withSandbox((dirs) => {
+    fakeDocker(dirs, { fixtureTar: writeBackendFixture(dirs) });
+    fakeHostTools(dirs, { systemdReady: false });
+    const noSystemd = run(dirs, ["install", "--no-open"]);
+    assert.notEqual(noSystemd.status, 0);
+    assert.match(combined(noSystemd), /systemctl --user/);
+    assert.equal(fs.existsSync(dirs.envFile), false, "a refused install writes no env file");
+  });
+});
+
+test("install refuses an app directory that systemd cannot read", LINUX_ONLY, () => {
+  withSandbox((dirs) => {
+    fakeDocker(dirs);
+    const appDir = path.join(dirs.root, "my apps", "software-factory");
+    const result = run(dirs, ["install", "--dry-run"], { FACTORY_APP_DIR: appDir });
+    assert.notEqual(result.status, 0);
+    assert.match(combined(result), /letters, digits and \. _ \/ @ \+ - only/);
+    assert.equal(fs.existsSync(path.join(dirs.root, "my apps")), false, "nothing is written");
+  });
+});
+
+test("upgrade keeps the previous backend release, and a failed backend pull restores it", LINUX_ONLY, () => {
+  withSandbox((dirs) => {
+    fakeDocker(dirs, { fixtureTar: writeBackendFixture(dirs) });
+    fakeHostTools(dirs);
+    assert.equal(run(dirs, ["install", "--no-open"], { FACTORY_VERSION: "v1" }).status, 0);
+    const v1Release = fs.readlinkSync(dirs.backendCurrent);
+
+    const upgraded = run(dirs, ["upgrade", "--version", "v2"]);
+    assert.equal(upgraded.status, 0, combined(upgraded));
+    const v2Release = fs.readlinkSync(dirs.backendCurrent);
+    assert.notEqual(v2Release, v1Release, "the upgrade switches the backend release");
+    assert.equal(fs.readlinkSync(dirs.backendPrevious), v1Release, "the previous release is kept for rollback");
+    assert.ok(fs.existsSync(v1Release), "the previous release directory still exists");
+    assert.match(fs.readFileSync(dirs.envFile, "utf8"), /^FACTORY_VERSION=v2$/m);
+
+    fakeDocker(dirs, { fixtureTar: writeBackendFixture(dirs), pullFailure: ":v3" });
+    const failed = run(dirs, ["upgrade", "--version", "v3"]);
+    assert.notEqual(failed.status, 0);
+    assert.match(combined(failed), /Could not install the Factory Backend for version v3/);
+    assert.match(combined(failed), /Restored version v2/);
+    assert.equal(fs.readlinkSync(dirs.backendCurrent), v2Release, "the failed upgrade leaves v2 current");
+    assert.match(fs.readFileSync(dirs.envFile, "utf8"), /^FACTORY_VERSION=v2$/m);
+  });
+});
+
+/** Installs once with local images through the doubles, for the lifecycle tests below. */
+function installForLifecycle(dirs) {
+  const dockerLog = fakeDocker(dirs, { fixtureTar: writeBackendFixture(dirs) });
+  const host = fakeHostTools(dirs);
+  const installed = run(dirs, ["install", "--skip-pull", "--no-open"], {
+    FACTORY_VERSION: "test",
+    FACTORY_BACKEND_IMAGE: "sf-local-backend:test",
+    DASHBOARD_WEB_IMAGE: "sf-local-dashboard:test",
+  });
+  assert.equal(installed.status, 0, combined(installed));
+  return { dockerLog, host };
+}
+
+test("stop, start and status drive the backend unit alongside the containers", LINUX_ONLY, () => {
+  withSandbox((dirs) => {
+    const { dockerLog, host } = installForLifecycle(dirs);
+    const stopped = run(dirs, ["stop"]);
+    assert.equal(stopped.status, 0, combined(stopped));
+    assert.match(fs.readFileSync(host.systemctl, "utf8"), /--user stop -- software-factory-backend\.service/);
+
+    const started = run(dirs, ["start"]);
+    assert.equal(started.status, 0, combined(started));
+    assert.match(fs.readFileSync(host.systemctl, "utf8"), /--user restart -- software-factory-backend\.service/);
+    assert.match(fs.readFileSync(dockerLog, "utf8"), /up -d --remove-orphans/);
+
+    const status = run(dirs, ["status"]);
+    assert.equal(status.status, 0, combined(status));
+    assert.match(status.stdout, /Backend +http:\/\/172\.31\.250\.1:8000 +\(host service active, Docker network only\)/);
+  });
+});
+
+test("doctor reports the backend release, unit, Python and health", LINUX_ONLY, () => {
+  withSandbox((dirs) => {
+    installForLifecycle(dirs);
+    const result = run(dirs, ["doctor"]);
+    assert.match(result.stdout, /python3: 3\.11 or newer/);
+    assert.match(result.stdout, /backend release: /);
+    assert.match(result.stdout, /backend unit: active \(software-factory-backend\.service\)/);
+    assert.match(result.stdout, /backend health: http:\/\/172\.31\.250\.1:8000\/health/);
+  });
+});
+
+test("logs backend follows the backend journal", LINUX_ONLY, () => {
+  withSandbox((dirs) => {
+    const { host } = installForLifecycle(dirs);
+    const result = run(dirs, ["logs", "backend"]);
+    assert.equal(result.status, 0, combined(result));
+    assert.match(fs.readFileSync(host.journal, "utf8"), /--user -u software-factory-backend\.service --follow --lines=200/);
+  });
+});
+
+test("uninstall removes the backend unit and network, and keeps the data", LINUX_ONLY, () => {
+  withSandbox((dirs) => {
+    const { dockerLog, host } = installForLifecycle(dirs);
+    const result = run(dirs, ["uninstall"]);
+    assert.equal(result.status, 0, combined(result));
+    assert.equal(fs.existsSync(dirs.unitFile), false, "the backend unit file is removed");
+    assert.match(fs.readFileSync(host.systemctl, "utf8"), /--user disable --now -- software-factory-backend\.service/);
+    assert.match(fs.readFileSync(dockerLog, "utf8"), /network rm software-factory-local/);
+    assert.ok(fs.existsSync(dirs.stateDir), "the state directory is kept without --purge");
   });
 });
 

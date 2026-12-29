@@ -10,8 +10,8 @@ This guide covers the installed distribution for a Linux x64 computer. The other
 | :--- | :--- | :--- |
 | Use it when | You want the dashboard and sandboxes | You are changing the factory |
 | Install | One `curl` command | Clone, then `pnpm install` and `pnpm run dev` |
-| Needs | Linux x64, Docker Engine with Compose v2, `curl`, internet | Python 3.11+, Node.js 20+, pnpm 10.31.0, Git |
-| Runs | Published Factory Host images in Compose, bound to `127.0.0.1` | `uvicorn` and `next dev` from the checkout |
+| Needs | Linux x64, Docker Engine with Compose v2, Python 3.11+ with `venv`, a user systemd session, `curl`, internet | Python 3.11+, Node.js 20+, pnpm 10.31.0, Git |
+| Runs | Dashboard image in Compose on `127.0.0.1`; backend as a systemd user unit on the Docker network gateway | `uvicorn` and `next dev` from the checkout |
 | Guide | This page | [Local development](https://github.com/YoungMahesh/software-factory/blob/main/readme.md#local-development) |
 
 The installed distribution is the path for someone who just wants to use the dashboard. Neither path needs a root `.env`.
@@ -20,9 +20,11 @@ The installed distribution is the path for someone who just wants to use the das
 
 - Linux x64 on Ubuntu/Debian, Fedora, or Arch. macOS, native Windows, WSL2, and arm64 are not supported for the installed path.
 - Docker Engine with the Compose v2 plugin and a running daemon your user can reach. `docker info` should succeed without `sudo`.
+- Python 3.11 or newer with the `venv` module (on Debian and Ubuntu, the `python3-venv` package). The Factory Backend runs from a virtualenv the installer creates from a hash-locked requirements file.
+- A user systemd manager (`systemctl --user`). Over SSH, set `XDG_RUNTIME_DIR=/run/user/$(id -u)` first.
 - Internet access to fetch the installer and pull the images.
 
-You do not need Node, Python, Git, or a repository checkout.
+You do not need Node, Git, or a repository checkout.
 
 ## Install
 
@@ -36,7 +38,8 @@ The installer refuses any platform other than Linux x64, and a Docker installati
 - writes Compose assets to `${XDG_DATA_HOME:-~/.local/share}/software-factory`;
 - creates the state directory `~/.software-factory` (mode `0700`) and its generated login;
 - writes the Compose environment file at `$FACTORY_APP_DIR/.env` (mode `0600`);
-- starts the stack on `127.0.0.1`, waits for the dashboard health check, and opens `http://127.0.0.1:3000/setup`.
+- creates a Python 3.11+ virtualenv for the backend from the hash-locked requirements in the backend image, and installs the `software-factory-backend` systemd user unit;
+- creates the `software-factory-local` Docker network (172.31.250.0/24) and starts the backend on its gateway, `172.31.250.1`, with the dashboard in Docker on `127.0.0.1`; it waits for both health checks and opens `http://127.0.0.1:3000/setup`.
 
 Set `FACTORY_VERSION` before running the command to install a published tag instead of the default `latest`. The [installer README](https://github.com/YoungMahesh/software-factory/blob/main/installer/README.md) documents its files and operation; the [landing page guide](landing-page.md) describes what the landing page publishes.
 
@@ -61,7 +64,7 @@ If the browser asks for the dashboard login, `software-factory status` prints it
 | `software-factory restart` | Restart both services. |
 | `software-factory status` | Show paths, URLs, the login, and the tunnel and autostart state. |
 | `software-factory open` | Open the dashboard setup page, or print its URL. |
-| `software-factory logs` | Follow container logs, all services or one named service. |
+| `software-factory logs [backend\|web\|tunnel]` | Follow the backend's systemd journal (`backend`) or the container logs (default). |
 | `software-factory upgrade [--version <tag>]` | Move to `latest` or one published tag, restoring the previous tag if the new stack fails its health check. |
 | `software-factory tunnel` | Configure, clear, or report the optional Cloudflare Tunnel (`set`, `clear`, `status`). |
 | `software-factory autostart` | `enable` installs a systemd user unit for login startup; `disable` removes it. |
@@ -115,7 +118,7 @@ software-factory tunnel set --token <cloudflare-tunnel-token> \
   --public-url https://factory.example.com
 ```
 
-In the Cloudflare tunnel configuration, point the public hostname's service at `http://factory-backend:8000`, the backend service on the Local Factory's Compose network. The dashboard stays on loopback; only callback traffic uses the tunnel.
+In the Cloudflare tunnel configuration, point the public hostname's service at `http://172.31.250.1:8000`, the backend on the Local Factory's dedicated Docker network. The dashboard stays on loopback; only callback traffic uses the tunnel.
 
 `tunnel set` adds the tunnel sidecar and recreates the backend and dashboard so the backend picks up `FACTORY_PUBLIC_URL`. Run it again after changing the token or URL. `software-factory tunnel clear` removes the sidecar and the public URL.
 
@@ -154,6 +157,6 @@ software-factory uninstall --purge --yes
 
 ## Limits
 
-The installed distribution runs the Factory Dashboard and Factory Backend only. It installs no Resources Dashboard, T3 host, Caddy, or Hosted Apps, and it does not deploy a Factory Host; those stay on the Factory Host, which also remains the way to run the factory always-on. macOS, native Windows, WSL2, and arm64 are outside the installed path; the contributor checkout keeps its broader platforms. The Factory Backend host-service systemd packaging in [ADR 0248](../adr/0248-factory-backend-host-service.md) applies to the Factory Host only; migrating the installed Local Factory backend off its Compose image and Python/CLI installer (S3) remains deferred. The pinned host CLI installer slice (S2.5) is implemented for the Factory Backend host-service release environment on 2026-12-28 and provides a reusable helper for that migration.
+The installed distribution runs the Factory Dashboard and Factory Backend only. It installs no Resources Dashboard, T3 host, Caddy, or Hosted Apps, and it does not deploy a Factory Host; those stay on the Factory Host, which also remains the way to run the factory always-on. macOS, native Windows, WSL2, and arm64 are outside the installed path; the contributor checkout keeps its broader platforms. The installed Local Factory backend runs as the `software-factory-backend` systemd user unit from a locked Python virtualenv, on the gateway of its dedicated Docker network, with the dashboard in Docker ([ADR 0248](../adr/0248-factory-backend-host-service.md) section 7, #880 S3). The pinned provider CLIs that the host-service release installs ([ADR 0248](../adr/0248-factory-backend-host-service.md) S2.5) are not yet installed on the Local Factory; the [installer README](https://github.com/YoungMahesh/software-factory/blob/main/installer/README.md#known-gaps) lists the gaps.
 
 See [ADR 0209](../adr/0209-installed-local-factory-on-linux.md) and [environment variables](../reference/environment.md#installed-local-factory) for the variables the installer and launcher read.

@@ -1,40 +1,21 @@
 # Local Factory Compose file. installer/install.sh embeds this exact file, so keep the two copies
 # identical (scripts/installer/installer.test.mjs compares them). Run it from the app directory,
 # which holds the installer-managed .env (mode 0600).
+#
+# Only the dashboard and the optional tunnel are containers. The Factory Backend runs as the
+# software-factory-backend systemd user unit from a locked Python virtualenv (ADR 0209, ADR 0248
+# section 7). It binds only the gateway of the dedicated software-factory-local network, which
+# install.sh creates with subnet 172.31.250.0/24 and gateway 172.31.250.1. Basic Auth stays on.
 name: software-factory
 
-services:
-  factory-backend:
-    # ADR 0131: the Local Factory backend serves the dashboard on loopback only.
-    image: ${FACTORY_BACKEND_IMAGE:-ghcr.io/youngmahesh/software-factory-factory-backend:${FACTORY_VERSION:-latest}}
-    restart: unless-stopped
-    env_file:
-      - .env
-    environment:
-      FACTORY_BACKEND_LOCAL: "1"
-      FACTORY_LOCAL_FACTORY: "1"
-      FACTORY_INSTANCE_ROLE: live
-      FACTORY_MAINTENANCE_TRACKING: "1"
-      FACTORY_DATA_DIR: /app/.data
-      FACTORY_STATE_DIR: /app/.data
-      FACTORY_STATE_DB_PATH: /app/.data/factory.db
-      FACTORY_BACKEND_HOST: 0.0.0.0
-      FACTORY_BACKEND_PORT: "8000"
-      # Empty unless `tunnel set` saved a public origin; see the tunnel service below.
-      FACTORY_PUBLIC_URL: ${FACTORY_PUBLIC_URL:-}
-    ports:
-      - "127.0.0.1:${FACTORY_BACKEND_PORT:-8000}:8000"
-    volumes:
-      - "${FACTORY_DATA_DIR:?set FACTORY_DATA_DIR in .env}/data:/app/.data"
-    healthcheck:
-      test: ["CMD", "curl", "-fsS", "http://127.0.0.1:8000/health"]
-      interval: 10s
-      timeout: 5s
-      retries: 5
-      start_period: 15s
+networks:
+  local:
+    external: true
+    name: software-factory-local
 
+services:
   web:
-    # The dashboard BFF reaches the backend over the Compose network, never through a published port.
+    # The dashboard BFF reaches the host-run backend at the network gateway, never through a published port.
     image: ${DASHBOARD_WEB_IMAGE:-ghcr.io/youngmahesh/software-factory-dashboard-web:${FACTORY_VERSION:-latest}}
     restart: unless-stopped
     env_file:
@@ -44,12 +25,11 @@ services:
       PORT: "3000"
       HOSTNAME: 0.0.0.0
       FACTORY_INSTANCE_ROLE: live
-      SANDBOX_CONTROL_PLANE_URL: http://factory-backend:8000
+      SANDBOX_CONTROL_PLANE_URL: http://172.31.250.1:${FACTORY_BACKEND_PORT:-8000}
+    networks:
+      - local
     ports:
       - "127.0.0.1:${FACTORY_DASHBOARD_PORT:-3000}:3000"
-    depends_on:
-      factory-backend:
-        condition: service_healthy
     healthcheck:
       test: ["CMD", "curl", "-fsS", "http://127.0.0.1:3000/api/health"]
       interval: 10s
@@ -59,10 +39,12 @@ services:
 
   tunnel:
     # Optional Cloudflare Tunnel, started by `software-factory tunnel set`. The tunnel's public
-    # hostname ingress must point at http://factory-backend:8000, not at the dashboard: Trusted
-    # Devices fetch the Factory Host access bundle from the backend (ADR 0186, decision 8).
+    # hostname ingress must point at http://172.31.250.1:8000 (the backend), not at the dashboard:
+    # Trusted Devices fetch the Factory Host access bundle from the backend (ADR 0186, decision 8).
     image: cloudflare/cloudflared:latest
     profiles: ["tunnel"]
     restart: unless-stopped
+    networks:
+      - local
     command: tunnel --no-autoupdate run --token ${CLOUDFLARE_TUNNEL_TOKEN:-}
 
