@@ -2,7 +2,7 @@
 
 The persistence subsystem of Software Factory: a Next.js 16 / React 19 application providing the Resources Dashboard and Resources API over MCP for PostgreSQL 16 databases and SeaweedFS S3 buckets.
 
-Resource Plane Projects group application databases and object storage. They are separate from T3 Projects and Builder Workspaces. See the [factory glossary](../GLOSSARY.md) for shared terms.
+Resource Plane Projects group application databases and object storage. They are separate from T3 Projects and Factory Apps. See the [factory glossary](../GLOSSARY.md) for shared terms.
 
 The factory monorepo also contains Modal sandbox tooling in `sandboxes/` and an application blueprint in `app-template/`. See the [root README](../readme.md), [architecture](../docs/architecture/resource-plane.md), and [deployment guide](../docs/guides/resource-plane-deployment.md).
 

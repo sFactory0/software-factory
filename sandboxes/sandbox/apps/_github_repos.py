@@ -20,7 +20,7 @@ _GITHUB_URL_RE = re.compile(
 
 
 class CachedGitHubRepo(BaseModel):
-    """Cached metadata for a GitHub repository selectable in the Builder."""
+    """Cached metadata for a GitHub repository in the Repository Catalog Cache."""
 
     full_name: str
     name: str

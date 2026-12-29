@@ -11,8 +11,8 @@ import type { Core, InventoryDeps, InventoryState, Slice } from "./types";
 export type { InventoryDeps, InventoryState, SandboxProfileStatus, Slice } from "./types";
 
 /**
- * What exists in the factory for the selected Modal Profile: Builder Workspaces, Development
- * Sandboxes, Filesystem Snapshots and sandbox costs.
+ * What exists in the factory for the selected Modal Profile: Development Sandboxes, Filesystem
+ * Snapshots and sandbox costs.
  *
  * Callers read the snapshot and ask for intent. Everything about *how* it stays fresh is behind
  * the interface: one guard that drops anything belonging to a previous profile, one in-flight
@@ -21,7 +21,7 @@ export type { InventoryDeps, InventoryState, SandboxProfileStatus, Slice } from 
 export interface Inventory extends Observable<InventoryState>, Mutations {
   /** Read saved Factory commit status for both sections. Never contacts GitHub. */
   loadFactoryCommitStatus(): Promise<void>;
-  /** Refresh one list. Builder Workspaces also refresh costs. */
+  /** Refresh one list. */
   refresh(slice: Slice): Promise<void>;
   /** Compare one section's distinct Factory creation commits with one Latest Main Commit. */
   refreshFactoryCommitStatus(section: FactoryCommitSection): Promise<void>;
@@ -38,8 +38,6 @@ export interface Inventory extends Observable<InventoryState>, Mutations {
 
 export function createInventory(deps: InventoryDeps, initial: Partial<InventoryState> = {}): Inventory {
   const store = createStore<InventoryState>({
-    apps: [],
-    appsRefreshing: false,
     sandboxes: [],
     sandboxesRefreshing: false,
     sandboxProfiles: [],
@@ -60,7 +58,7 @@ export function createInventory(deps: InventoryDeps, initial: Partial<InventoryS
   const core: Core = { store, deps };
   const commitStatus = createCommitStatus(core);
   const costs = createCosts(core);
-  const slices = createSlices(core, costs);
+  const slices = createSlices(core);
   const reload = createReload(core, slices, costs);
   const poll = createPoll(core, slices, costs);
   const mutations = createMutations(core, reload.run);

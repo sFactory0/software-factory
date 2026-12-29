@@ -138,7 +138,7 @@ A relaunch (`POST /api/apps/{app_id}/relaunch`) keeps the Factory App identity a
 
 Factory Apps in one Development Sandbox share compute resources and sandbox lifetime. A Hosted App has its own deployment ownership and lifetime on the VPS, independent of Factory App tracking.
 
-Factory App records created before the retirement in [ADR 0239](../adr/0239-retire-builder-and-model-fallback-from-the-core-factory-stack.md) stay in `apps`, unmodified and inert. Nothing starts, relaunches or settles them automatically. Before the upgrade, the operator settles any running ones with `modal-sandbox state settle-builder-workspaces` on the Factory Host (see the [CLI reference](cli.md#settle-running-factory-apps-state-settle-builder-workspaces)).
+Factory App records created before the retirement in [ADR 0239](../adr/0239-retire-builder-and-model-fallback-from-the-core-factory-stack.md) stay in `apps`, unmodified and inert. Nothing starts, relaunches or settles them automatically. **Historical:** before the upgrade, any running ones were settled with `modal-sandbox state settle-builder-workspaces` on the Factory Host (see the [CLI reference](cli.md#settle-running-factory-apps-state-settle-builder-workspaces)).
 
 A Filesystem Snapshot covers the whole sandbox's root filesystem, including all workspaces sharing it. Resumption starts a new sandbox from the captured files; it does not restore separately stored Factory App tracking records or mounted volume data. See [snapshots](../architecture/snapshots.md) and the [glossary](../reference/glossary.md).
 

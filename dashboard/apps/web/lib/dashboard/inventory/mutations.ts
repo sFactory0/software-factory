@@ -1,12 +1,10 @@
-import type { FactoryAppView, SandboxSummary, SnapshotSummary } from "@dashboard/types";
+import type { SandboxSummary, SnapshotSummary } from "@dashboard/types";
 import { extractApiError } from "@/lib/format";
 import type { Core } from "./types";
 
 const message = (err: unknown) => (err instanceof Error ? err.message : String(err));
 
 export interface Mutations {
-  /** Open the workspace's T3 chat in a new tab, minting its pairing token only now. */
-  openFactoryApp(app: Pick<FactoryAppView, "app_id">): Promise<void>;
   terminateSandbox(sandbox: SandboxSummary): Promise<void>;
   deleteSnapshotRecord(snapshot: SnapshotSummary): Promise<void>;
   recordPairUrl(sandboxId: string, url: string): void;
@@ -21,33 +19,6 @@ export function createMutations(
   reload: (options: { silent: boolean }) => Promise<void>,
 ): Mutations {
   const { notify, confirm } = deps;
-
-  async function openFactoryApp(app: Pick<FactoryAppView, "app_id">) {
-    // Open the tab now, still inside the click, so the browser does not block it while the token is minted.
-    const tab = deps.openTab();
-    if (!tab) {
-      notify("Your browser blocked the new tab. Allow pop-ups for the dashboard, then press Open again.", "error");
-      return;
-    }
-    try {
-      const res = await fetch(`/api/apps/${encodeURIComponent(app.app_id)}/open`, { method: "POST" });
-      if (!res.ok) {
-        const err = await extractApiError(res);
-        if (res.status === 409 && err.code === "sandbox_stopped") {
-          tab.close();
-          notify("Sandbox stopped — use Relaunch or Resume Snapshot.", "error");
-          await reload({ silent: true });
-          return;
-        }
-        throw new Error(err.message);
-      }
-      const data = (await res.json()) as { handoff_url: string };
-      tab.navigate(data.handoff_url);
-    } catch (err) {
-      tab.close();
-      notify(`Could not open T3 chat: ${message(err)}`, "error");
-    }
-  }
 
   async function terminateSandbox(sandbox: SandboxSummary) {
     const accepted = await confirm({
@@ -95,7 +66,6 @@ export function createMutations(
   }
 
   return {
-    openFactoryApp,
     terminateSandbox,
     deleteSnapshotRecord,
     recordPairUrl: (sandboxId, url) =>

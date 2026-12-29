@@ -27,7 +27,7 @@ LEGACY_STATE_VOLUME_NAME = "factory-state-v1"
 PASSPHRASE_ENV = "FACTORY_BACKUP_PASSPHRASE"
 PLAIN_BACKUP_WARNING = (
     "Warning: this backup is not encrypted. It contains every credential in the Factory Backend store (Modal tokens, the "
-    "GitHub token, Sign-ins, Builder Workspace passwords). Keep it private, or write it with --encrypt."
+    "GitHub token, Sign-ins, Factory App passwords). Keep it private, or write it with --encrypt."
 )
 
 
@@ -135,11 +135,11 @@ def build_parser() -> argparse.ArgumentParser:
 
     settle = sub.add_parser(
         "settle-builder-workspaces",
-        help="Pause each Builder Workspace's automatic fallback and settle its T3 thread. Deletes nothing (ADR 0129).",
+        help="Pause each Factory App's automatic fallback and settle its T3 thread. Deletes nothing (ADR 0129).",
         description=(
-            "Run on the Factory Host before upgrading to the release that removes Model Fallback. For every Builder "
-            "Workspace whose sandbox is running, pauses its enrolled fallback worker, then settles its T3 thread "
-            "through the Builder removal path: its own processes stop and the conversation is kept. No Factory App record, "
+            "Run on the Factory Host before upgrading to the release that removes Model Fallback. For every Factory App "
+            "whose sandbox is running, pauses its enrolled fallback worker, then settles its T3 thread through the "
+            "removal path (ADR 0129): its own processes stop and the conversation is kept. No Factory App record, "
             "worktree, branch, repository or T3 project is deleted. Exits 1 while a workspace is unsettled; run again "
             "after fixing it, since a rerun changes nothing that is already done."
         ),
@@ -181,7 +181,7 @@ def main(argv: Sequence[str] | None = None) -> int:
 
 
 def _settle_builder_workspaces(store: FactoryStateStore) -> int:
-    """Prints one line per Builder Workspace and the totals. Exits 1 while any workspace is unsettled (ADR 0129)."""
+    """Prints one line per Factory App and the totals. Exits 1 while any workspace is unsettled (ADR 0129)."""
     # The coordinator attaches each sandbox with its profile's client, the same way the Factory Backend does.
     results = settle_builder_workspaces(store, LaunchCoordinator(store=store)._get_running_sandbox)
     for item in results:

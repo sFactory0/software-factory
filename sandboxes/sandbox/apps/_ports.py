@@ -1,4 +1,4 @@
-"""Ports already listening inside a sandbox, so Builder dev ports skip them (ADR 0121)."""
+"""Ports already listening inside a sandbox, so Factory App dev ports skip them (ADR 0121)."""
 
 from __future__ import annotations
 

@@ -22,7 +22,7 @@ from ._repositories import store_repositories
 
 
 def _builder_apps() -> list[dict[str, str]]:
-    """Read existing Builder records via SQLite read-only mode; do not initialize missing state."""
+    """Read existing Factory App records via SQLite read-only mode; do not initialize missing state."""
     from sandbox.apps._sqlite import resolve_state_paths
 
     _, path = resolve_state_paths()
@@ -42,7 +42,7 @@ def _builder_apps() -> list[dict[str, str]]:
                 })
         return result
     except Exception as exc:  # noqa: BLE001 - state errors can include arbitrary stored data
-        raise RuntimeError(f"Builder database records could not be inspected ({type(exc).__name__}).") from None
+        raise RuntimeError(f"Factory App database records could not be inspected ({type(exc).__name__}).") from None
 
 
 def _data_hosts(values: dict[str, str], configured_hosts: set[str]) -> set[str]:
@@ -122,8 +122,8 @@ def run_credential_locations(
         print(f"  {repo}  {name}  {key}")
     for row in app_rows:
         if row.get("database"):
-            print(f"  Builder app {row.get('app', '(unnamed app)')}  database {row['database']}")
+            print(f"  Factory App {row.get('app', '(unnamed app)')}  database {row['database']}")
     if not findings and not app_rows:
         print("  None found.")
-    print(f"{len(findings)} credential location(s), {len(app_rows)} Builder database(s) found.")
+    print(f"{len(findings)} credential location(s), {len(app_rows)} Factory App database(s) found.")
     return 1 if findings or app_rows else 0

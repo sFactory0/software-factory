@@ -112,7 +112,7 @@ def test_a_blocked_removal_is_a_conflict_that_names_the_user(client, probe):
     client.post(URL, json=body("play", OTHER_ID, OTHER_SECRET))
     client.profiles.store.save_app(workspace("a1", profile="play", title="Checkout"))
     response = client.delete(f"{URL}/play")
-    assert response.status_code == 409 and "Builder Workspace" in response.json()["detail"]
+    assert response.status_code == 409 and "Factory App" in response.json()["detail"]
     assert "play" in [p["name"] for p in client.get(URL).json()["profiles"]]
 
 
