@@ -336,7 +336,7 @@ def test_complete_pending_work_uses_optional_count_and_bounded_claim_rounds():
             "when `count` is omitted, each round takes every currently free item",
             "When `count` is omitted, each round selects every currently free eligible item instead.",
             "claim every free match when `--count` is omitted",
-            "claiming every currently free ready item each round and starting another round in the same invocation when a pass's updates or closures free new ready work",
+            "claiming every currently free ready item each round and starting another round in the same invocation only when the pass made durable progress (updates or closures created or freed new ready work, or a walk claimed at least one item) and free ready work exists",
         ),
         ".agents/skills/create-pending-work/SKILL.md": (
             "When `count` is omitted, it selects every currently free eligible work item.",
@@ -346,14 +346,14 @@ def test_complete_pending_work_uses_optional_count_and_bounded_claim_rounds():
         ),
         ".agents/skills/complete-pending-work/SKILL.md": (
             "`count` is an optional run-wide hard cap on total selected work items",
-            "When `count` is omitted, each claim round claims every currently free ready item and the run repeats its own procedure after final updates or closures directly unblock or free new ready work until no free ready item exists and a full pass frees no further ready work.",
-            "With `count` omitted, each round claims every currently free ready item and the run stops only when no free ready item exists and a full pass frees no further ready work.",
+            "When `count` is omitted, each claim round claims every currently free ready item and the run repeats its own procedure only when a pass made durable progress and free ready work exists; a full pass that makes no durable progress stops even if a failed walk left a free ready item, reporting failed and held items.",
+            "With `count` omitted, each round claims every currently free ready item and the run repeats only on durable progress; a full pass that makes no durable progress stops even if a failed walk left a free ready item.",
             "When `count` is omitted and a free ready item exists, start another claim round in step 1 with no `--count`",
             "Usage: complete-pending-work [count]",
         ),
         "readme.md": (
             "accepts an optional positive count as a run-wide hard cap",
-            "When count is omitted, each bounded claim round claims every currently free `ready-for-agent` PR and issue and repeats in the same run after updates or closures directly unblock or free new ready work",
+            "When count is omitted, each bounded claim round claims every currently free `ready-for-agent` PR and issue and repeats in the same run only when the pass made durable progress (updates or closures created or freed new ready work, or a walk claimed at least one item) and free ready work exists",
             "or every currently free one when count is omitted",
             "before refilling remaining count capacity when a count was given or before the next omitted-count round",
         ),

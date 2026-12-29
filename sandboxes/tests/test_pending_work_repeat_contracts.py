@@ -24,7 +24,8 @@ def test_repeat_rules_own_single_procedure_progress_and_singular_outcomes():
         "Never wait, sleep or poll for future work. A pass that makes no durable progress ends the run.",
         "One pass already claims every free eligible work item when `count` is omitted. It starts another pass only when the previous pass created or freed new free work this skill can make progress on now",
         "never re-asks an unanswered or declined operator decision and never re-handles an unchanged item",
-        "With `count` omitted, after final work-item updates or closures directly unblock or free new ready work, another claim round runs in the same invocation before the final report, feedback and claim release. The run stops when no free ready item exists and a full pass frees no further ready work.",
+        "With `count` omitted, another claim round runs in the same invocation before the final report, feedback and claim release only when the pass made durable progress — final work-item updates or closures directly unblocked, freed or created new ready work, or a walk claimed at least one item — and free ready work exists.",
+        "A full pass that makes no durable progress stops even if a failed walk left a free ready item; it never repeats merely because an unclaimable free ready item remains, and reports failed and held items.",
         "every operator invocation uses its no-count behavior and repeats its own procedure while another free item in its four claim sets can make progress now",
         "A failed check's `ready-for-agent` bug issue waits for a later `complete-pending-work` run, not the same invocation.",
     ):
@@ -107,3 +108,29 @@ def test_repeat_amendments_and_status_summaries_agree():
         "a failed check's ready bug issue waits for a later `complete-pending-work` run, not the same invocation",
     ):
         assert phrase in readme, f"readme lost repeat rule: {phrase}"
+
+
+def test_live_verification_flow_files_failures_before_updates():
+    flow = (SKILLS / "complete-live-verification/SKILL.md").read_text().split("```mermaid", 1)[1].split("```", 1)[0]
+    assert 'D -->|"Neither"| H["7. File failures, approvals and decisions"]' in flow
+    assert "H --> I" in flow
+    assert 'D -->|"Neither"| I' not in flow
+
+
+def test_complete_pending_work_repeat_requires_durable_progress():
+    skill = (SKILLS / "complete-pending-work/SKILL.md").read_text()
+    flow = skill.split("```mermaid", 1)[1].split("```", 1)[0]
+    assert 'G -->|"Omitted count, free ready work and durable progress"| B' in flow
+    assert "no durable progress (even if a failed walk left free ready work)" in flow
+    assert "if a free `ready-for-agent` item exists after this update pass" not in skill
+    for text, name in (
+        (skill, "complete-pending-work skill"),
+        (CONTRACT.read_text(), "pending-work contract"),
+        (ADR_0237.read_text(), "ADR 0237"),
+        (README.read_text(), "readme"),
+    ):
+        assert "makes no durable progress stops even if a failed walk left a free ready item" in text, (
+            f"{name} lost the no-durable-progress stop"
+        )
+        assert "failed and held items" in text, f"{name} stopped reporting failed and held items"
+        assert "full pass frees no further ready work" not in text

@@ -35,13 +35,13 @@ flowchart TD
     D -->|"Deployment bug"| R["Fix, merge, redeploy or retry"]
     R --> D
     D -->|"A task can run, or an approved action depends on the rollout"| E["5. Deploy, one rollout for the invocation"]
-    D -->|"Neither"| I["8. Update items and check for another pass"]
+    D -->|"Neither"| H["7. File failures, approvals and decisions"]
     E -->|"Deployment bug"| R2["Fix, merge, redeploy"]
     R2 --> E
     E --> E2["5. Run approved actions that depend on the rollout"]
     E2 --> F["6. Verify"]
-    F --> H["7. File failures, approvals and decisions"]
-    H --> I
+    F --> H
+    H --> I["8. Update items and check for another pass"]
     I -->|"Another free item in the four claim sets can make progress now"| B
     I -->|"Remaining items only wait; no progress"| J
 ```

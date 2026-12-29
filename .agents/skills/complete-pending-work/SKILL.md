@@ -6,7 +6,7 @@ disable-model-invocation: true
 
 # Complete Pending Work
 
-Implement free `ready-for-agent` work items (PRs and issues) in FIFO order in one repository through bounded claim rounds, including the decisions [`create-pending-work`](../create-pending-work/SKILL.md) recorded. `count` is an optional run-wide hard cap on total selected work items. When `count` is omitted, each claim round claims every currently free ready item, and when a pass's final updates or closures directly unblock or free new ready work another claim round runs in the same invocation before the final report, feedback and claim release; it stops when no free ready item exists and a full pass frees no further ready work ([repeat rules](../../../docs/agents/pending-work.md#repeat-rules)). It repeats only its own procedure and never starts another skill's procedure. It implements, checks and merges, and runs the post-merge checks it can run without a deployment or an operator action; it never deploys or runs an [operator action](../../../docs/agents/pending-work.md#operator-actions).
+Implement free `ready-for-agent` work items (PRs and issues) in FIFO order in one repository through bounded claim rounds, including the decisions [`create-pending-work`](../create-pending-work/SKILL.md) recorded. `count` is an optional run-wide hard cap on total selected work items. When `count` is omitted, each claim round claims every currently free ready item; another claim round runs in the same invocation before the final report, feedback and claim release only when the pass made durable progress — final updates or closures directly unblocked, freed or created new ready work, or a walk claimed at least one item — and free ready work exists. A full pass that makes no durable progress stops even if a failed walk left a free ready item, reporting failed and held items ([repeat rules](../../../docs/agents/pending-work.md#repeat-rules)). It repeats only its own procedure and never starts another skill's procedure. It implements, checks and merges, and runs the post-merge checks it can run without a deployment or an operator action; it never deploys or runs an [operator action](../../../docs/agents/pending-work.md#operator-actions).
 
 The shared [pending-work contract](../../../docs/agents/pending-work.md) holds the rules; this file holds the invocation, the steps and this skill's own limits.
 
@@ -21,13 +21,13 @@ The shared [pending-work contract](../../../docs/agents/pending-work.md) holds t
 - Settle routine engineering choices yourself under [decision authority](../../../docs/agents/pending-work.md#decision-authority) and implement them in this run.
 - Never ask the operator a question, in chat or with the AskUserQuestion tool or any other question tool; record new operator decisions and actions, in steps 7–8.
 - Run-level outcomes remain singular across all claim rounds (and repeat passes): one final report, at most one new pending decision issue batch, one Agent Feedback submission after the final merge, and one final claim release. Review and repair rounds per PR and the run's limits never reset across passes.
-- With `count` omitted it repeats only its own procedure under the shared [repeat rules](../../../docs/agents/pending-work.md#repeat-rules); it never starts another skill's procedure or waits, sleeps or polls for future work.
+- With `count` omitted it repeats only its own procedure under the shared [repeat rules](../../../docs/agents/pending-work.md#repeat-rules), only when the pass made durable progress and free ready work exists; a full pass that makes no durable progress stops even if a failed walk left a free ready item, reporting failed and held items. It never starts another skill's procedure or waits, sleeps or polls for future work.
 
 ## Invocation
 
-- `$complete-pending-work [count]` takes one optional positive integer. When `count` is omitted, each claim round claims every currently free ready item and the run repeats its own procedure after final updates or closures directly unblock or free new ready work until no free ready item exists and a full pass frees no further ready work. See [repeat rules](../../../docs/agents/pending-work.md#repeat-rules).
+- `$complete-pending-work [count]` takes one optional positive integer. When `count` is omitted, each claim round claims every currently free ready item and the run repeats its own procedure only when a pass made durable progress and free ready work exists; a full pass that makes no durable progress stops even if a failed walk left a free ready item, reporting failed and held items. See [repeat rules](../../../docs/agents/pending-work.md#repeat-rules).
 - On any other argument print `Usage: complete-pending-work [count]` and change nothing.
-- `count` is a hard cap on all selected work items claimed across the run's claim rounds. Each round claims at most the remaining capacity (`count` minus selected work items already claimed); an explicit `count` stops at the cap or when a walk claims nothing and starts no repeat pass beyond it. With `count` omitted, each round claims every currently free ready item and the run stops only when no free ready item exists and a full pass frees no further ready work. Rounds are finite and never wait, sleep or poll for future ready items. A repeat pass is part of the same invocation and never resets repair rounds, budgets, the final report, decision batch, feedback or claim release; selected claims stay held across passes and release once at the end.
+- `count` is a hard cap on all selected work items claimed across the run's claim rounds. Each round claims at most the remaining capacity (`count` minus selected work items already claimed); an explicit `count` stops at the cap or when a walk claims nothing and starts no repeat pass beyond it. With `count` omitted, each round claims every currently free ready item and the run repeats only on durable progress; a full pass that makes no durable progress stops even if a failed walk left a free ready item. Rounds are finite and never wait, sleep or poll for future ready items. A repeat pass is part of the same invocation and never resets repair rounds, budgets, the final report, decision batch, feedback or claim release; selected claims stay held across passes and release once at the end.
 - Runs may overlap in one sandbox: each claims its work items before doing anything else, so no two runs take the same item ([work claims](../../../docs/agents/pending-work.md#work-claims)).
 - Code changes only through writing-subagent worktrees.
 
@@ -49,8 +49,8 @@ flowchart TD
     G5 -->|"Round work complete"| H
     H -->|"More capacity (below count when given, or count omitted) and free ready items"| B
     H -->|"Count reached when given, or no free ready items"| G
-    G -->|"Omitted count and updates or closures free new ready work"| B
-    G -->|"Explicit count stopped, or omitted count with no further ready work"| I["8. Record run outcomes, report and release once"]
+    G -->|"Omitted count, free ready work and durable progress"| B
+    G -->|"Explicit count stopped, or no durable progress (even if a failed walk left free ready work)"| I["8. Record run outcomes, report and release once"]
     E --> H
 ```
 
@@ -60,7 +60,7 @@ flowchart TD
 2. Resolve the repository with `gh repo view --json nameWithOwner --jq .nameWithOwner`.
 3. Start a claim round with `python3 sandboxes/scripts/pending_work_claims walk --repo <owner/name> --select ready-for-agent --count <remaining> --order oldest` when `count` was given; with `count` omitted, omit `--count` and the walk claims every currently free ready item. On the first round `<remaining>` is `count`; later it is `count` minus the selected work items claimed in earlier rounds. It claims the oldest free ready work items first (FIFO) and prints JSON with `claimed`, `held`, `failed` and `count` (`null` when omitted).
 4. Fix the round's selection once claimed, before any inspection. Its selected items consume their count slots when `count` was given even if fixed, outdated, duplicate or newly blocked; never replace a selected item. Held or failed items take no count slot and are never inspected; report their numbers across all rounds.
-5. If the walk claims nothing, continue to step 7. Otherwise continue this round.
+5. If the walk returns no claimed items, continue to step 7; failed items are reported and do not count as progress. Otherwise continue this round.
 
 What the helper claims and why each round's selection is fixed: [Selection](../../../docs/agents/pending-work.md#selection) and [work claims](../../../docs/agents/pending-work.md#work-claims).
 
@@ -109,7 +109,7 @@ Apply the shared [bug-filing gate](../../../docs/agents/pending-work.md#bugs-fou
    - Claim each one first, leaving an item held by another run unchanged.
    - Clear `waiting-on-issue` when no dependency or routed-scope gate remains. Apply `ready-for-agent` only when nothing else gates the item; otherwise keep or apply `blocked` with the remaining cause labels. Record an evidence comment.
    - Release each claim made only to relabel the item after relabeling and before the next walk (or the final phase when no next walk starts), so this run can claim a newly ready item as work and other runs are not blocked. An item already claimed as selected work stays held across repeat passes until the single final release.
-4. If `count` was given and total claimed is below `count` and a free ready item exists, start another claim round in step 1 with `remaining = count - total claimed`. When `count` is omitted and a free ready item exists, start another claim round in step 1 with no `--count`. A walk that claims nothing ends the claim rounds for this pass and continues to step 7. A repeat pass is part of the same run: keep selected-item claims held, do not reset repair rounds, budgets, the final report, decision batch, feedback or claim release, and never wait, sleep or poll for future ready items. Each claiming round adds at least one claimed item, so rounds are finite. Do not start the run-level decision batch, feedback or final claim release until all passes are done.
+4. If `count` was given and total claimed is below `count` and a free ready item exists, start another claim round in step 1 with `remaining = count - total claimed`. When `count` is omitted and a free ready item exists, start another claim round in step 1 with no `--count`. A walk that claims nothing ends the claim rounds for this pass and continues to step 7, even if it returned free ready items in `failed`; report those failed items and do not repeat for them. A repeat pass is part of the same run: keep selected-item claims held, do not reset repair rounds, budgets, the final report, decision batch, feedback or claim release, and never wait, sleep or poll for future ready items. Each claiming round adds at least one claimed item, so rounds are finite. Do not start the run-level decision batch, feedback or final claim release until all passes are done.
 
 ## 7. Update work items
 
@@ -117,9 +117,9 @@ Apply this update pass when the claim rounds for a pass end, before deciding whe
 
 - **Work items.** For items handled in the run not yet updated, in one update pass per item across all rounds, comment completed work, close any satisfied work item not already closed or keep it open, and tick or annotate checklists, per [issue maintenance](../../../docs/agents/pending-work.md#issue-maintenance).
 - **Labels.** Label each handled work item from every round, and the issue or PR paired with it, per [Labels](../../../docs/agents/pending-work.md#labels-and-live-gates): `ready-for-agent` or `blocked`, never both, plus its cause labels (`needs-operator-decision`, `needs-operator-action`, `waiting-on-issue`, `waiting-for-deployment`). Apply `waiting-on-issue` when an open native blocker or remaining scope routed to an open origin issue gates any required part, naming the blocking issue(s) in the body, and clear it when no dependency or routed-scope gate remains. An item with nothing left that an agent can start becomes `blocked`.
-- **Unblocked items.** If this update pass's updates or closures directly unblock or free new ready work, apply step 6 direct-unblocked relabeling to the open items it unblocks and release any relabel-only claim before the next walk.
+- **Unblocked items.** If this update pass's updates or closures directly unblock, free or create new ready work, apply step 6 direct-unblocked relabeling to the open items it unblocks and release any relabel-only claim before the next walk.
 - **Actions.** Record each new [operator action](../../../docs/agents/pending-work.md#operator-actions) on its item. An approval it finds is an operator decision (`needs-operator-decision`), never an approved action; `create-pending-work` asks it. Hold new operator decisions from every pass for step 8's one batch.
-- **Repeat or finish.** When `count` was omitted, if a free `ready-for-agent` item exists after this update pass or its updates or closures directly unblocked or freed one, start another claim round in the same invocation at step 1; earlier selected-item claims stay held. Stop and continue to step 8 when no free ready item exists and a full pass frees no further ready work. With an explicit `count`, never start another round after this update pass: stop at the cap or when a walk claims nothing and continue to step 8. Never wait, sleep or poll for future work.
+- **Repeat or finish.** When `count` was omitted, start another claim round in the same invocation at step 1 only when this pass made durable progress — its updates or closures directly unblocked, freed or created new ready work, or a walk claimed at least one item — and free ready work exists. Never repeat merely because a free `ready-for-agent` item remains after a walk failed to claim it: a full pass that makes no durable progress stops and continues to step 8 even if a failed walk left a free ready item, and reports failed and held items. Earlier selected-item claims stay held. With an explicit `count`, never start another round after this update pass: stop at the cap or when a walk claims nothing and continue to step 8. Never wait, sleep or poll for future work.
 
 ## 8. Record run outcomes, report and release (once after the final pass)
 
@@ -132,7 +132,7 @@ Apply this update pass when the claim rounds for a pass end, before deciding whe
 
 **Report:**
 
-- claimed work items and held or failed items across all rounds and passes;
+- claimed work items and held, failed or unclaimed items across all rounds and passes;
 - merged PRs, and open items with reasons;
 - updated items;
 - agent choices;
