@@ -2,8 +2,6 @@ import { createStaleGuard, fetchSlice, type StaleGuard } from "./guard";
 import type { Costs } from "./costs";
 import type { Core, InventoryState, Slice, SandboxProfileStatus } from "./types";
 
-export const SLICES: readonly Slice[] = ["apps", "sandboxes", "snapshots"];
-
 /**
  * The rows of a sandbox listing. The bare row list is the default answer; with `profile=all` and
  * `include_profile_status`, the answer is `{sandboxes, profiles}` and the rows are its `sandboxes`.

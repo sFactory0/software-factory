@@ -49,10 +49,10 @@ afterEach(() => {
 });
 
 describe.each([
-  ["apps", "/api/apps?"],
-  ["sandboxes", "/api/sandboxes?"],
-  ["snapshots", "/api/snapshots?"],
-] as const)("%s refresh and the Modal Profile switch", (slice, prefix) => {
+  ["apps", "/api/apps?", false],
+  ["sandboxes", "/api/sandboxes?", true],
+  ["snapshots", "/api/snapshots?", true],
+] as const)("%s refresh and the Modal Profile switch", (slice, prefix, switchRefreshes) => {
   it.each(["response", "body"] as const)("ignores a previous profile's late %s", async (phase) => {
     const oldData = [{ id: "previous-profile" }];
     const newData = [{ id: "current-profile" }];
@@ -83,7 +83,12 @@ describe.each([
     body.resolve(oldData);
     await pending;
 
-    await vi.waitFor(() => expect(inventory.snapshot()[slice]).toEqual(newData));
+    // A profile switch reloads sandboxes and snapshots only: nothing fetches apps any more (ADR 0239).
+    if (switchRefreshes) {
+      await vi.waitFor(() => expect(inventory.snapshot()[slice]).toEqual(newData));
+    } else {
+      expect(inventory.snapshot()[slice]).toEqual([]);
+    }
     expect(seen).not.toContainEqual(oldData);
     stop();
   });
@@ -172,7 +177,7 @@ describe("sandbox listing and the profile status", () => {
 });
 
 describe("reload", () => {
-  it("shows loading until the Builder route's four lists land", async () => {
+  it("shows loading until every list lands on a route that waits for all of them", async () => {
     const sandboxes = deferred<Response>();
     backend((url) => (url.startsWith("/api/sandboxes?") ? sandboxes.promise : undefined));
     const { inventory } = setup({ path: "/" });
@@ -185,15 +190,29 @@ describe("reload", () => {
   });
 
   it("waits only for sandboxes on /sandboxes and only for snapshots on /snapshots", async () => {
-    const slow = deferred<Response>();
-    backend((url) => (url.startsWith("/api/apps") ? slow.promise : undefined));
+    const slowSnapshots = deferred<Response>();
+    backend((url) => (url.startsWith("/api/snapshots") ? slowSnapshots.promise : undefined));
     const sandboxesRoute = setup({ path: "/sandboxes" });
     await sandboxesRoute.inventory.reload();
     expect(sandboxesRoute.inventory.snapshot().loading).toBe(false);
+    slowSnapshots.resolve(Response.json([]));
+
+    const slowSandboxes = deferred<Response>();
+    backend((url) => (url.startsWith("/api/sandboxes?") ? slowSandboxes.promise : undefined));
     const snapshotsRoute = setup({ path: "/snapshots" });
     await snapshotsRoute.inventory.reload();
     expect(snapshotsRoute.inventory.snapshot().loading).toBe(false);
-    slow.resolve(Response.json([]));
+    slowSandboxes.resolve(Response.json([]));
+  });
+
+  it("fetches only the Sandboxes and Snapshots lists, never Builder Workspaces (ADR 0239)", async () => {
+    const net = backend();
+    const { inventory, stop } = setup({ path: "/sandboxes" });
+    await inventory.reload();
+    stop();
+    expect(net.matching("/api/apps")).toHaveLength(0);
+    expect(net.matching("/api/sandboxes?")).toHaveLength(1);
+    expect(net.matching("/api/snapshots?")).toHaveLength(1);
   });
 
   it("skips a silent reload while another is running but never a full one", async () => {
@@ -292,8 +311,12 @@ describe("auto-refresh", () => {
 
     inventory.setAutoRefresh(true);
     await vi.advanceTimersByTimeAsync(5000);
-    expect(net.matching("/api/apps")).toHaveLength(1);
-    expect(net.matching("/api/sandboxes?")).toHaveLength(1); // the Builder offers running sandboxes
+    expect(net.calls).toHaveLength(0); // the landing route redirects to Sandboxes, so it polls nothing (ADR 0239)
+
+    route.set("/sandboxes");
+    await vi.advanceTimersByTimeAsync(5000);
+    expect(net.matching("/api/apps")).toHaveLength(0);
+    expect(net.matching("/api/sandboxes?")).toHaveLength(1);
     expect(net.matching("/api/primes")).toHaveLength(0);
 
     route.set("/snapshots");

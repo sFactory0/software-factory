@@ -23,7 +23,7 @@ export interface SandboxProfileStatus {
 }
 
 export interface InventoryState {
-  /** Builder Workspaces (the API still calls them Factory Apps). */
+  /** Builder Workspaces (the API still calls them Factory Apps). Retired (ADR 0239): no reload or poll fetches them. */
   apps: FactoryAppView[];
   appsRefreshing: boolean;
   /** Development Sandboxes, with the Sandbox Features the Builder filters on. */
