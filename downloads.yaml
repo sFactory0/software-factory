@@ -314,12 +314,12 @@ resources:
 
   - id: pnpm-tarball
     kind: archive
-    name: "pnpm 12.25.1 npm tarball"
-    url: https://registry.npmjs.org/pnpm/-/pnpm-12.25.1.tgz
-    sha512: a6c677d7034d3d79af136f33db33cd6d4133d73fa565a06bd64a8f096d2537dd87a08d68e18ff377771ff51c18e2ec31be03b44670eb19e241890eae3aed016a
-    size_bytes: 1268662
+    name: "pnpm 10.31.0 npm tarball"
+    url: https://registry.npmjs.org/pnpm/-/pnpm-10.31.0.tgz
+    sha512: e3927388bfaa8078ceb79b748ffc1e8274e84d75163e67bc22e06c0d3aed43dd153151cbf11d7f8301ff4acb98c68bdc5cadf6989532801ffafe3b3e4a63c268
+    size_bytes: 4533338
     used_by: [sandbox-image]
-    notes: npm registry dist.integrity (https://registry.npmjs.org/pnpm/12.25.1). Installed globally in place of corepack.
+    notes: npm registry dist.integrity (https://registry.npmjs.org/pnpm/10.31.0). Installed globally in place of corepack.
 
   - id: codex-tarball
     kind: archive
