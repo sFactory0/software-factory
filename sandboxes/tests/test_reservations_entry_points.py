@@ -98,3 +98,40 @@ def test_a_backup_reads_the_factory_database_and_takes_no_reservation(monkeypatc
 
 def test_a_ledger_that_is_the_factory_host_default_is_the_same_one_the_worker_uses(factory_reservation_ledger):
     assert ReservationLedger().path == factory_reservation_ledger.path
+
+
+def test_host_service_cutover_and_undo_are_refused_while_the_role_is_reserved(operator_holds):
+    from sandbox.host_service import _cli as host_service_cli
+
+    operator_holds("live")
+    calls = []
+
+    class Manager:
+        def cutover(self, **kwargs):
+            calls.append(kwargs)
+            return {"action": "cutover"}
+
+    with patch.object(host_service_cli, "_build_manager", return_value=Manager()):
+        cutover = host_service_cli.main(["cutover", "--role", "live", "--version", "v1.0.0"])
+        undo = host_service_cli.main(["cutover", "--role", "live", "--undo"])
+
+    assert cutover == 3 and undo == 3
+    assert calls == []
+
+
+def test_host_service_install_is_refused_while_the_role_is_reserved(operator_holds):
+    from sandbox.host_service import _cli as host_service_cli
+
+    operator_holds("staging")
+    calls = []
+
+    class Manager:
+        def install(self, **kwargs):
+            calls.append(kwargs)
+            return {"action": "install"}
+
+    with patch.object(host_service_cli, "_build_manager", return_value=Manager()):
+        status = host_service_cli.main(["install", "--role", "staging"])
+
+    assert status == 3
+    assert calls == []
