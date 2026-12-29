@@ -58,15 +58,22 @@ def _cleanup_script() -> str:
     root = shlex.quote(LEGACY_DEPLOYMENT_DIR)
     project = shlex.quote(LEGACY_PROJECT)
     image_pattern = shlex.quote(f"{IMAGE_FILTER}(-api|-worker)?:")
+    image_format = shlex.quote("{{.ID}} {{.Repository}}:{{.Tag}}")
+    list_image_ids = (
+        "list_image_ids() { "
+        f"rows=$(docker image ls --format {image_format}) || return 1; "
+        f"printf '%s\\n' \"$rows\" | grep -E {image_pattern} | awk '{{print $1}}' | sort -u || true; "
+        "}; "
+    )
     return (
         "set -euo pipefail; "
         f"root={root}; project={project}; "
+        + list_image_ids +
         "had_dir=0; if [ -e \"$root\" ]; then had_dir=1; fi; "
         "ids=$(docker ps -aq --filter \"label=com.docker.compose.project=$project\"); "
         "extra=$(docker ps -aq --filter \"name=^${project}-\"); "
         "had_containers=0; if [ -n \"$ids$extra\" ]; then had_containers=1; fi; "
-        "image_rows=$(docker image ls --format '{{.Repository}}:{{.Tag}}'); "
-        f"images=$(printf '%s\\n' \"$image_rows\" | grep -E {image_pattern} || true); "
+        "images=$(list_image_ids); "
         "had_images=0; if [ -n \"$images\" ]; then had_images=1; fi; "
         "if [ -f \"$root/compose.yml\" ]; then "
         "if [ -f \"$root/.env\" ]; then "
@@ -90,15 +97,13 @@ def _cleanup_script() -> str:
         "if [ -n \"$remain_ids$remain_extra\" ]; then "
         "echo \"deployment-backend containers remain\" >&2; exit 1; fi; "
         "fi; fi; "
-        "image_rows=$(docker image ls --format '{{.Repository}}:{{.Tag}}'); "
-        f"left_images=$(printf '%s\\n' \"$image_rows\" | grep -E {image_pattern} || true); "
+        "left_images=$(list_image_ids); "
         "if [ -n \"$left_images\" ]; then "
-        "printf '%s\\n' \"$left_images\" | while IFS= read -r image; do "
-        "[ -n \"$image\" ] || continue; "
-        "if ! docker image rm -f \"$image\" >/dev/null; then "
-        "image_rows=$(docker image ls --format '{{.Repository}}:{{.Tag}}'); "
-        "if printf '%s\\n' \"$image_rows\" | grep -Fxq \"$image\"; then "
-        "echo \"failed to remove deployment-backend image $image\" >&2; exit 1; fi; "
+        "for image_id in $left_images; do "
+        "if ! docker image rm -f \"$image_id\" >/dev/null; then "
+        "left_images=$(list_image_ids); "
+        "if printf '%s\\n' \"$left_images\" | grep -Fxq \"$image_id\"; then "
+        "echo \"failed to remove deployment-backend image $image_id\" >&2; exit 1; fi; "
         "fi; done; "
         "fi; "
         "networks=$(docker network ls --format '{{.Name}}'); "
@@ -113,8 +118,7 @@ def _cleanup_script() -> str:
         "left=$(docker ps -aq --filter \"label=com.docker.compose.project=$project\"); "
         "left_extra=$(docker ps -aq --filter \"name=^${project}-\"); "
         "if [ -n \"$left$left_extra\" ]; then echo \"deployment-backend containers remain\" >&2; exit 1; fi; "
-        "image_rows=$(docker image ls --format '{{.Repository}}:{{.Tag}}'); "
-        f"left_images=$(printf '%s\\n' \"$image_rows\" | grep -E {image_pattern} || true); "
+        "left_images=$(list_image_ids); "
         "if [ -n \"$left_images\" ]; then echo \"deployment-backend images remain\" >&2; exit 1; fi; "
         "networks=$(docker network ls --format '{{.Name}}'); "
         "if printf '%s\\n' \"$networks\" | grep -qx \"${project}-private\"; then "
