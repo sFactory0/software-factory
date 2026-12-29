@@ -16,8 +16,16 @@ DEPLOYMENT_LABEL = "waiting-for-deployment"  # an issue whose part waits on a de
 SELECTIONS = (READY_LABEL, "open", VERIFICATION_LABEL, OPERATOR_LABEL, DEPLOYMENT_LABEL, APPROVED_LABEL)
 CLAIM_ALL_SELECTIONS = (VERIFICATION_LABEL, OPERATOR_LABEL, DEPLOYMENT_LABEL, APPROVED_LABEL)  # claim every free match and refuse any --count, like omitted --count on queue selections
 ORDERINGS = ("newest", "oldest")
-THREAD_ID = re.compile(r"[A-Za-z0-9-]{1,100}")
-CLAIM_MARKER = re.compile(r"<!-- pending-work:claim thread=([A-Za-z0-9-]{1,100}) claimed_at=(\S+) -->")
+THREAD_ID_MAX_LENGTH = 512
+# T3 thread ids join encodeURIComponent-encoded non-empty parts with `:`. Unreserved characters
+# and percent escapes are the only characters those parts can contain.
+_THREAD_ID_CHAR = r"(?:[A-Za-z0-9._~!*'()-]|%[0-9A-Fa-f]{2})"
+_THREAD_ID_BODY = rf"{_THREAD_ID_CHAR}+(?::{_THREAD_ID_CHAR}+)*"
+THREAD_ID = re.compile(rf"(?=[^\n]{{1,{THREAD_ID_MAX_LENGTH}}}\Z){_THREAD_ID_BODY}")
+CLAIM_MARKER = re.compile(
+    rf"<!-- pending-work:claim thread=(?=[^\n]{{1,{THREAD_ID_MAX_LENGTH}}} claimed_at=)"
+    rf"({_THREAD_ID_BODY}) claimed_at=(\S+) -->"
+)
 LINKED_ISSUE = re.compile(r"(?<![\w/&])#(\d+)(?!\d)")
 ITEM_LIST = re.compile(r"[1-9]\d*(?:,[1-9]\d*)*")
 USAGE = "Usage: $release-claims all | issues:<n[,n...]> prs:<n[,n...]>   (example: issues:12,37 prs:40)"
