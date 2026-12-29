@@ -17,7 +17,7 @@ versions:
   node_version: "24.24.0"
   node_sha256: "dde10a3a9dc4b3a942ecd0aef322dd9ed3ad869eebe7988cfba8101efd6ea937"
   node_size_bytes: 58536341
-  pnpm: "12.25.1"
+  pnpm: "10.31.0"
   ruff: "0.17.6"
   sops: "v3.13.3"
   sops_sha256: "e5bec3346a873ae91d871550f3e698c1aad962aff462a080e40f25fde17fef6b"
@@ -60,7 +60,7 @@ versions:
   # Google Chrome stable .deb from Google's signed apt repository Packages index (ADR 0070, ADR 0039).
   chrome_version: "159.0.8154.112-1"
   chrome_sha256: "41145cd1d7b45a1e6138cb5dd57af3ceadd500693c011638c9befc8be8cede84"
-  pnpm_sha512: "a6c677d7034d3d79af136f33db33cd6d4133d73fa565a06bd64a8f096d2537dd87a08d68e18ff377771ff51c18e2ec31be03b44670eb19e241890eae3aed016a"  # npm registry integrity
+  pnpm_sha512: "e3927388bfaa8078ceb79b748ffc1e8274e84d75163e67bc22e06c0d3aed43dd153151cbf11d7f8301ff4acb98c68bdc5cadf6989532801ffafe3b3e4a63c268"  # npm registry integrity
   modal_wheel_sha256: "12e5827e87753722bae8bd8aa21f07ca1e39cadc07e06c37cf18baadf8ee2fc6"  # PyPI file digest
   ngrok_version: "4.1.3"  # the 4.1.x range ADR 0033 specifies
   ngrok_sha512: "004498691386206296c16994c90a145dc6ef6946639a979c0b96ee02b5f1628bbe4480fcd7717c4f46398d0d87518e3d999a587c98b2f68878552377ec682b5c"  # npm registry integrity

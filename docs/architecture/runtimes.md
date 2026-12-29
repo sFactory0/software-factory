@@ -37,7 +37,7 @@ The Shared Base Image and its optional layers are declared in [`sandboxes/shared
 | Tool | Version | Provided by |
 | :--- | :--- | :--- |
 | Node.js | `24.24.0` | Node.js release |
-| pnpm | `12.25.1` | npm tarball |
+| pnpm | `10.31.0` | npm tarball |
 | ruff | `0.17.6` | uv tool |
 | uv | `0.14.0` | GitHub release |
 | SOPS | `v3.13.3` | GitHub release |
