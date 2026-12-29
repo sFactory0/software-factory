@@ -70,7 +70,7 @@ export const SandboxSummarySchema = z.object({
   t3_pair_url: z.string().nullable().optional(),
   created_at: z.string().nullable().optional(),
   timeout_secs: z.number().nullable().optional(),
-  /** True for a sandbox the Builder is still booting; it has no Modal handle yet. */
+  /** True for a sandbox still booting; it has no Modal handle yet. */
   booting: z.boolean().optional(),
   /** Null for sandboxes launched where the Factory Backend did not record them. */
   features: SandboxFeaturesSchema.nullable().optional(),
