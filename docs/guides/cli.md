@@ -283,7 +283,7 @@ Backups are written with mode `0600`. When `t3-usage/` exists beside `factory.db
 
 ### Settle running Factory Apps (`state settle-builder-workspaces`)
 
-Run this on the Factory Host before the upgrade that implements [ADR 0239](../adr/0239-retire-builder-and-model-fallback-from-the-core-factory-stack.md):
+**Historical:** this was run on the Factory Host before the upgrade that implements [ADR 0239](../adr/0239-retire-builder-and-model-fallback-from-the-core-factory-stack.md), and is kept for reference:
 
 ```bash
 modal-sandbox state settle-builder-workspaces --db-path /opt/sandbox-dashboard/.data/factory.db
@@ -366,7 +366,7 @@ Lists each credential in the [Factory Host credentials map](../reference/credent
 modal-sandbox doctor credential-locations
 ```
 
-Reads the repository environment records and reports declared Resource Plane credential keys in any repository file outside `staging.env`, plus Builder apps that still have a database name. It decrypts files only in memory, compares values using the same Resource Plane host and `sslrootcert=ca.crt` rule as `push-repo-env`, and never prints values, connection strings or hostnames. The report writes and deletes nothing. Exit status is `1` when it finds a credential location or Builder database, `0` when it finds none, and `1` when the store or a file cannot be inspected safely.
+Reads the repository environment records and reports declared Resource Plane credential keys in any repository file outside `staging.env`, plus Factory Apps that still have a database name. It decrypts files only in memory, compares values using the same Resource Plane host and `sslrootcert=ca.crt` rule as `push-repo-env`, and never prints values, connection strings or hostnames. The report writes and deletes nothing. Exit status is `1` when it finds a credential location or Factory App database, `0` when it finds none, and `1` when the store or a file cannot be inspected safely.
 
 Example output on fake data:
 
@@ -374,8 +374,8 @@ Example output on fake data:
 Resource Plane credentials outside staging.env (names only):
   checkout  default.env  AWS_ENDPOINT_URL_S3
   checkout  dev.env  DATABASE_URL
-  Builder app Old scratch app  database checkout_db
-2 credential location(s), 1 Builder database(s) found.
+  Factory App Old scratch app  database checkout_db
+2 credential location(s), 1 Factory App database(s) found.
 ```
 
 ### `modal-sandbox host migrate-staging-key`
