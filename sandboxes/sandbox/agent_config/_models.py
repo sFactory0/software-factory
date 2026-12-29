@@ -83,10 +83,6 @@ class WritingModel(StrictModel):
     effort: str | None = Field(default=None, description="Thinking effort for the selected Writing Model.")
 
 
-class Prompts(StrictModel):
-    issue_improvement_prompt: str = Field(min_length=1, max_length=8000, description="Editorial prompt used to improve GitHub issues.")
-
-
 class OpenCode(StrictModel):
     settings: dict[str, Any] = Field(description="Non-secret OpenCode MCP and formatter settings.")
 
@@ -115,15 +111,13 @@ class Section:
 
 # Keys the Orchestration Spec retired (ADR 0239 decisions 4 and 6). A stored copy is removed once and idempotently;
 # no retired key is ever validated, and an import that carries one ignores it.
-RETIRED_SECTIONS = ("subagents", "fallback")
-RETIRED_PROMPT_KEYS = ("work_on_issues_template",)
+RETIRED_SECTIONS = ("subagents", "fallback", "prompts")
 RETIRED_MODEL_KEYS = ("builder",)
 
 SECTIONS = (
     Section("t3", T3, "T3", "T3 thread defaults and curated model choices."),
     Section("models", Models, "Models", "Writing Model catalog."),
     Section("writing_model", WritingModel, "Writing Model", "Selected Writing Model catalog entry."),
-    Section("prompts", Prompts, "Prompts", "Issue Improvement prompt."),
     Section("opencode", OpenCode, "OpenCode", "Non-secret OpenCode MCP and formatter settings."),
 )
 

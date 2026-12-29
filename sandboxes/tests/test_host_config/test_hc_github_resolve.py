@@ -8,7 +8,7 @@ from sandbox.apps import LaunchCoordinator
 from sandbox.apps._github_repos import CachedGitHubRepo
 from sandbox.config import default_org
 from sandbox.host_config import _github
-from sandbox.scratchpad import resolve_github_context
+from sandbox.github_context import resolve_github_context
 
 pytestmark = pytest.mark.slow_sandbox
 
@@ -122,7 +122,7 @@ def test_the_effective_environment_carries_the_organization_and_never_a_broad_to
     assert "GH_TOKEN" not in env and "GITHUB_TOKEN" not in env
 
 
-def test_scratchpad_and_issues_resolve_the_connection_and_explain_a_gap(host, monkeypatch):
+def test_agent_feedback_resolves_the_connection_and_explains_a_gap(host, monkeypatch):
     monkeypatch.setenv("GH_ORG_NAME", "stale")
     monkeypatch.setenv("GITHUB_TOKEN", OTHER)
     assert resolve_github_context() == ("acme", TOKEN)

@@ -12,7 +12,6 @@ from typing import Any
 SHARING = ("exclusive", "shared")
 CONSUMER_KINDS = (
     "modal_sandbox", "openshell_sandbox", "docker_sandbox", "automation_run", "quota_refresher", "host_refresh",
-    "writing_model",
 )
 # Consumer kind of a lease carried over from a pre-unification reservation; not accepted by new leases.
 LEGACY_CONSUMER_KIND = "legacy"

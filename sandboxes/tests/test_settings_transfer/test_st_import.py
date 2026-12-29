@@ -119,7 +119,7 @@ def test_a_section_that_fails_changes_nothing_and_does_not_stop_the_others(targe
 
 
 def test_default_repository_outside_the_catalog_is_skipped_telling_the_operator_what_to_do(target, make_transfer):
-    target.save_factory_settings("antigravity-helium", "acme/keep", None, None)
+    target.save_factory_settings("antigravity-helium", "acme/keep")
     catalog(target, "acme/keep")
     file = document(factory_settings={"writing_model": "codex-luna", "default_repository": "other/elsewhere"})
     plan = section(make_transfer(target).apply(file, [FACTORY, ORCHESTRATION]), FACTORY)
@@ -142,7 +142,7 @@ def test_an_empty_catalog_gives_the_same_guidance(target, make_transfer):
 
 
 def test_an_unsaved_default_repository_resets_the_target_to_never_configured(target, make_transfer):
-    target.save_factory_settings("antigravity-helium", None, None, None)
+    target.save_factory_settings("antigravity-helium", None)
     make_transfer(target).apply(document(factory_settings={"writing_model": "antigravity-helium"}), [FACTORY])
     assert target.get_factory_settings().default_repository_set is False
 
@@ -156,34 +156,30 @@ def test_writing_model_without_a_sign_in_is_applied_with_a_warning(target, make_
 
 
 def test_an_unknown_writing_model_is_skipped_and_the_current_one_stays(target, make_transfer):
-    target.save_factory_settings("codex-luna", None, None, None)
+    target.save_factory_settings("codex-luna", None)
     plan = section(make_transfer(target).apply(document(factory_settings={"writing_model": "retired-model"}), [ORCHESTRATION]), ORCHESTRATION)
     assert "Writing Model" in skipped(plan)
     assert target.get_agent_config()[0]["writing_model"]["selected"] == "codex-luna"
 
 
-@pytest.mark.parametrize("schema_version", [1, 3])
-def test_an_import_that_carries_the_retired_template_succeeds_and_ignores_it(target, make_transfer, schema_version):
+@pytest.mark.parametrize("schema_version", [1, 3, 5, 6])
+def test_an_import_that_carries_retired_prompt_values_succeeds_and_ignores_them(
+    target, make_transfer, schema_version
+):
     catalog(target, "acme/app")
     file = {**document(factory_settings={
-        "default_repository": "acme/app", "work_on_issues_template": "Retired {{issues}}",
+        "default_repository": "acme/app",
+        "work_on_issues_template": "Retired {{issues}}",
+        "issue_improvement_prompt": "Retired prompt",
     }), "schema_version": schema_version}
     plan = section(make_transfer(target).preview(file), FACTORY)
-    assert plan["skipped"] == [] and "work_on_issues_template" not in str(plan)
+    assert plan["skipped"] == [] and "Retired prompt" not in str(plan)
     result = section(make_transfer(target).apply(file, [FACTORY]), FACTORY)
     assert result["outcome"] == "applied" and result["skipped"] == []
     assert target.get_factory_settings().default_repository == "acme/app"
-    assert "work_on_issues_template" not in target.get_factory_settings().model_dump()
-    assert "work_on_issues_template" not in target.get_agent_config()[0]["prompts"]
-
-
-def test_prompts_keep_the_current_value_when_an_invalid_one_is_skipped(target, make_transfer):
-    target.save_factory_settings("codex-luna", None, "Custom prompt")
-    file = document(factory_settings={"writing_model": "codex-luna", "work_on_issues_template": "Retired {{issues}}", "issue_improvement_prompt": "  "})
-    plan = section(make_transfer(target).apply(file, [ORCHESTRATION]), ORCHESTRATION)
-    assert "Prompts" in skipped(plan)
-    assert "improvement_prompt" in skipped(plan)["Prompts"]
-    assert target.get_agent_config()[0]["prompts"] == {"issue_improvement_prompt": "Custom prompt"}
+    stored = target.get_factory_settings().model_dump()
+    assert "work_on_issues_template" not in stored and "issue_improvement_prompt" not in stored
+    assert "prompts" not in target.get_agent_config()[0]
 
 
 def test_factory_section_statuses(target, make_transfer):
@@ -381,7 +377,7 @@ def test_selecting_nothing_or_an_absent_section_is_refused(target, make_transfer
 
 def test_a_newer_schema_version_is_refused_with_a_clear_message(target, make_transfer):
     file = {**document(), "schema_version": 99}
-    with pytest.raises(InvalidFile, match="schema version 99.*up to version 5.*Update this Factory"):
+    with pytest.raises(InvalidFile, match="schema version 99.*up to version 6.*Update this Factory"):
         make_transfer(target).preview(file)
     with pytest.raises(InvalidFile):
         make_transfer(target).apply(file, [HOST])
@@ -421,7 +417,7 @@ def test_a_section_that_is_not_an_object_is_refused_and_unknown_sections_are_ign
 def test_export_from_one_host_imports_cleanly_on_another(store, target, make_transfer):
     config = HostConfig(store)
     config.save("git_name", "Ada")
-    store.save_factory_settings("codex-luna", None, "Tighten the wording.")
+    store.save_factory_settings("codex-luna", None)
     make_transfer(store).apply(document(quota_refresher=POLICY), [QUOTA])
     exported = make_transfer(store).export()
     result = make_transfer(target).apply(exported, ["host_settings", "factory_settings", "orchestration_spec", "quota_refresher"])

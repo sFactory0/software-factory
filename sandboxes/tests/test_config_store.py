@@ -122,11 +122,11 @@ def test_stale_update_and_delete_fail_without_retry_or_overwriting_newer_data():
 def test_create_only_write_never_overwrites_an_existing_note():
     remote = GitHubMemory()
     store = CentralConfigStore("owner", "token", request=remote)
-    store.write("scratchpad/idea.md", b"first", "create")
+    store.write("caddy/prod/conf/Caddyfile", b"first", "create")
     with pytest.raises(ConfigStoreHTTPError) as error:
-        store.write("scratchpad/idea.md", b"second", "create")
+        store.write("caddy/prod/conf/Caddyfile", b"second", "create")
     assert error.value.creation_collision
-    assert store.read("scratchpad/idea.md").content == b"first"
+    assert store.read("caddy/prod/conf/Caddyfile").content == b"first"
     assert not ConfigStoreHTTPError(
         422, {"message": "Validation failed"}, "x"
     ).creation_collision
@@ -160,7 +160,7 @@ def test_unreadable_or_truncated_catalog_cannot_be_used_to_infer_deletions():
     with pytest.raises(ConfigStoreHTTPError) as error:
         CentralConfigStore(
             "owner", "token", request=lambda *a, **k: (403, {"message": "Forbidden"})
-        ).list_directory("scratchpad")
+        ).list_directory("caddy")
     assert error.value.status == 403
     for body in [{"tree": [], "truncated": True}, {"tree": "wrong"}]:
         with pytest.raises(ConfigStoreError):
@@ -205,7 +205,7 @@ def test_malformed_json_and_http_error_details_are_consistent():
 
 
 def test_caddy_backup_uses_the_config_store_http_seam():
-    """Raw Notes and the pinned key left GitHub (ADR 0211); the Caddy backup still uses this transport."""
+    """The pinned host key left GitHub (ADR 0211); the Caddy backup still uses this transport."""
     from sandbox.caddy_store import commit_caddy_store_file, fetch_caddy_store_bundle
 
     remote = GitHubMemory()

@@ -121,9 +121,9 @@ def test_read_only_routes_bypass_maintenance_tracking_while_writes_stay_gated(tr
     def sign_in_status():
         return {"active": len(tracked.admission_status()["active"])}
 
-    @app.get("/api/scratchpad/notes/{filename}")
-    def scratchpad_note(filename: str):
-        return {"filename": filename, "active": len(tracked.admission_status()["active"])}
+    @app.get("/api/config-records/{path:path}")
+    def config_record(path: str):
+        return {"path": path, "active": len(tracked.admission_status()["active"])}
 
     @app.get("/api/sandboxes/{sandbox_id}/context")
     def sandbox_context(sandbox_id: str):
@@ -139,8 +139,8 @@ def test_read_only_routes_bypass_maintenance_tracking_while_writes_stay_gated(tr
     assert client.get("/api/launches/req-1").json()["active"] == 0
     assert client.get("/api/sign-ins/sandbox/status").json()["active"] == 0
     assert client.get("/api/sandboxes/sb-1/context").json()["active"] == 0
-    # Lazy note fetch caches on miss, so it remains tracked by admission.
-    assert client.get("/api/scratchpad/notes/idea.md").json()["active"] == 1
+    # A GET outside the read-only allowlist remains tracked by admission.
+    assert client.get("/api/config-records/factory-host/known_hosts").json()["active"] == 1
 
     tracked.close_admission("release")
     assert client.get("/api/sandboxes").status_code == 200
@@ -148,7 +148,7 @@ def test_read_only_routes_bypass_maintenance_tracking_while_writes_stay_gated(tr
     assert client.get("/api/launches/req-1").status_code == 200
     assert client.get("/api/sign-ins/sandbox/status").status_code == 200
     assert client.get("/api/sandboxes/sb-1/context").status_code == 200
-    assert client.get("/api/scratchpad/notes/idea.md").status_code == 503
+    assert client.get("/api/config-records/factory-host/known_hosts").status_code == 503
     assert client.post("/api/apps").status_code == 503
 
 

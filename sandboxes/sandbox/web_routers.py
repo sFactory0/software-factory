@@ -28,7 +28,6 @@ def include_routers(router) -> None:
     from sandbox.sign_ins import create_router as create_sign_ins_router
     from sandbox.sign_in_volumes import create_router as create_sign_in_volumes_router
     from sandbox.sign_in_volumes import reconcile_on_read
-    from sandbox.issues import issue_router
     from sandbox.launch_options import launch_options_router
     from sandbox.factory_database import factory_database_router
     from sandbox.factory_records import config_records_router
@@ -39,7 +38,6 @@ def include_routers(router) -> None:
     from sandbox.providers import router as providers_router
     from sandbox.quotas import quota_router
     from sandbox.sandbox_credentials import router as sandbox_credentials_router
-    from sandbox.scratchpad import scratchpad_router
     from sandbox.settings_transfer import router as settings_transfer_router
     from sandbox.t3_connect import create_router as create_t3_connect_router
     from sandbox.t3_pairing import host_t3_router, t3_pairing_router
@@ -124,8 +122,6 @@ def include_routers(router) -> None:
         factory_test_user_router,
         create_host_api_router(),
         settings_transfer_router,
-        scratchpad_router,
-        issue_router,
         t3_pairing_router,
         host_t3_router,
         installed_context_router,

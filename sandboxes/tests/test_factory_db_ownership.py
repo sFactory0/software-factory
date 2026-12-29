@@ -66,6 +66,84 @@ def test_startup_retires_removed_feature_tables_and_host_state(tmp_path):
     assert FactoryStateStore(db_path=path).get_app("app-1").slug == "one"
 
 
+def test_startup_retirement_deletes_scratchpad_rows_and_keeps_unrelated_state(tmp_path):
+    path = tmp_path / "factory.db"
+    store = FactoryStateStore(db_path=path)
+    with sqlite3.connect(path) as connection:
+        connection.execute('CREATE TABLE "issue_drafts" (id TEXT)')
+        connection.execute("INSERT INTO issue_drafts VALUES ('draft-1')")
+        connection.execute(
+            "INSERT INTO singletons (name, updated_at, data_json) VALUES "
+            "('scratchpad_catalog', '2026-01-01T00:00:00+00:00', '{}'), "
+            "('factory_settings', '2026-01-01T00:00:00+00:00', '{}')"
+        )
+        connection.execute(
+            "CREATE TABLE factory_project_records (path TEXT PRIMARY KEY, content BLOB NOT NULL, sha TEXT NOT NULL, updated_at TEXT NOT NULL)"
+        )
+        connection.executemany(
+            "INSERT INTO factory_project_records (path, content, sha, updated_at) VALUES (?, ?, ?, ?)",
+            [
+                ("raw/note.md", b"retired", "sha-raw", "2026-01-01"),
+                ("raw/sub/deep.md", b"retired", "sha-raw-sub", "2026-01-01"),
+                ("env/my-app/default.env", b"env", "sha-env", "2026-01-01"),
+                ("projects/my-app/features.yml", b"kept", "sha-project", "2026-01-01"),
+                ("factory-host/known_hosts", b"pin", "sha-pin", "2026-01-01"),
+            ],
+        )
+        connection.execute(
+            "CREATE TABLE provider_snapshots (dataset TEXT NOT NULL, scope TEXT NOT NULL, payload TEXT, refreshed_at TEXT, attempted_at TEXT, error TEXT, PRIMARY KEY (dataset, scope))"
+        )
+        connection.executemany(
+            "INSERT INTO provider_snapshots (dataset, scope, payload) VALUES (?, ?, ?)",
+            [
+                ("github-open-issues", "acme/app|first", "{}"),
+                ("github-open-issues", "acme/other|first", "{}"),
+                ("vercel_usage", "team-1", "{}"),
+            ],
+        )
+
+    FactoryStateStore(db_path=path)
+    assert "issue_drafts" not in _tables(path)
+    with sqlite3.connect(path) as connection:
+        singletons = {row[0] for row in connection.execute("SELECT name FROM singletons")}
+        paths = {row[0] for row in connection.execute("SELECT path FROM factory_project_records")}
+        datasets = {row[0] for row in connection.execute("SELECT dataset FROM provider_snapshots")}
+    assert "scratchpad_catalog" not in singletons and "factory_settings" in singletons
+    assert paths == {"env/my-app/default.env", "projects/my-app/features.yml", "factory-host/known_hosts"}
+    assert datasets == {"vercel_usage"}
+
+    rows_before = (
+        sorted(singletons),
+        sorted(paths),
+        sorted(datasets),
+    )
+    FactoryStateStore(db_path=path)
+    FactoryStateStore(db_path=path)
+    with sqlite3.connect(path) as connection:
+        rows_after = (
+            sorted(row[0] for row in connection.execute("SELECT name FROM singletons")),
+            sorted(row[0] for row in connection.execute("SELECT path FROM factory_project_records")),
+            sorted(row[0] for row in connection.execute("SELECT dataset FROM provider_snapshots")),
+        )
+    assert rows_after == rows_before
+
+
+def test_a_fresh_database_creates_no_retired_scratchpad_storage(tmp_path):
+    from sandbox.factory_records import ConfigRecordStore
+    from sandbox.provider_snapshots import ProviderSnapshotStore
+
+    path = tmp_path / "fresh.db"
+    store = FactoryStateStore(db_path=path)
+    ConfigRecordStore(store.database)
+    ProviderSnapshotStore(store.database)
+
+    assert "issue_drafts" not in _tables(path)
+    with sqlite3.connect(path) as connection:
+        assert connection.execute("SELECT COUNT(*) FROM singletons WHERE name = 'scratchpad_catalog'").fetchone()[0] == 0
+        assert connection.execute("SELECT COUNT(*) FROM factory_project_records").fetchone()[0] == 0
+        assert connection.execute("SELECT COUNT(*) FROM provider_snapshots").fetchone()[0] == 0
+
+
 def test_every_store_keeps_the_database_file_private(tmp_path):
     path = tmp_path / "factory.db"
     path.write_bytes(b"")

@@ -9,8 +9,8 @@ LABEL = "Default Repository"
 
 _FIELDS = (("default_repository", "Default Repository"),)
 _KNOWN = {name for name, _ in _FIELDS}
-# Retired by ADR 0239 decision 5: an older file may still carry these keys, and they are ignored, not skipped.
-_RETIRED = {"work_on_issues_template"}
+# Retired by ADR 0239 decision 5 and the Prompts retirement: an older file may still carry these keys, and they are ignored, not skipped.
+_RETIRED = {"work_on_issues_template", "issue_improvement_prompt"}
 NOT_IN_CATALOG = (
     "This repository is not in this Factory's Repository Catalog. "
     "Connect GitHub and refresh the Repository Catalog, then import again."
@@ -71,7 +71,7 @@ def plan(store, incoming: dict) -> SectionPlan:
         held = {name: getattr(base, name) for name in keep}
         if "default_repository" in keep:
             held["default_repository_set"] = base.default_repository_set
-        moved = {name: getattr(base, name) for name in ("writing_model", "issue_improvement_prompt")}
+        moved = {"writing_model": base.writing_model}
         return FactorySettings(**(moved | values | held))
 
     target = build(current)

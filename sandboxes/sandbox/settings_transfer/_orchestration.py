@@ -1,7 +1,8 @@
-"""Portable, secret-free transfer of customized and default-following spec sections (schema version 5).
+"""Portable, secret-free transfer of customized and default-following spec sections (schema version 6).
 
-Version 5 carries ``models.writing`` only as its stored per-entry delta (ADR 0235 decision 7); the retired
-``models.builder`` catalog and the ``models`` section bookkeeping are gone. A version 4 file is converted by the format migration.
+Version 6 drops the retired Prompts section. Version 5 carries ``models.writing`` only as its stored per-entry delta
+(ADR 0235 decision 7); the retired ``models.builder`` catalog and the ``models`` section bookkeeping are gone. A
+version 5 or older file is converted by the format migration.
 """
 
 from sandbox.agent_config._core import (
@@ -92,10 +93,6 @@ def plan(store, incoming: dict) -> SectionPlan:
             parsed = SECTION_MODELS[name].model_validate(custom[name]).model_dump(mode="json")
             if name == "writing_model":
                 parsed = normalize_legacy_writing_model(parsed, defaults["models"]["writing"])
-            if name == "prompts":
-                for field, value in parsed.items():
-                    if not value.strip():
-                        raise ValueError(f"{field}: The text cannot be empty.")
             target[name] = parsed
         except Exception as exc:
             skipped.append(Skipped(_LABELS[name], _reason(exc)))
@@ -178,4 +175,4 @@ def _writing_model_warning(store, entry_id: str) -> str | None:
     option = next((item for item in writing_model_options(os.environ, store, entry_id) if item.id == entry_id), None)
     if option is None:
         return "This Writing Model is not offered on this Factory until its provider is configured."
-    return None if option.issues_ready else f"{option.label}: {option.issues_detail}."
+    return None if option.provider_ready else f"{option.label}: {option.provider_detail}."

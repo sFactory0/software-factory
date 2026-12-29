@@ -68,17 +68,6 @@ CREATE TABLE IF NOT EXISTS sandbox_features (
 );
 CREATE INDEX IF NOT EXISTS idx_sandbox_features_created_at ON sandbox_features(created_at);
 
-CREATE TABLE IF NOT EXISTS issue_drafts (
-    id TEXT PRIMARY KEY,
-    status TEXT NOT NULL,
-    version INTEGER NOT NULL,
-    attempt_id TEXT,
-    updated_at TEXT NOT NULL,
-    data_json TEXT NOT NULL
-);
-CREATE INDEX IF NOT EXISTS idx_issue_drafts_status ON issue_drafts(status);
-CREATE INDEX IF NOT EXISTS idx_issue_drafts_updated_at ON issue_drafts(updated_at);
-
 CREATE TABLE IF NOT EXISTS singletons (
     name TEXT PRIMARY KEY,
     updated_at TEXT NOT NULL,

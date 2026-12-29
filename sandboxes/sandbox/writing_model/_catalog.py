@@ -10,9 +10,36 @@ from __future__ import annotations
 from typing import Mapping
 
 from sandbox.apps._models import ModelChoice, ModelOption
+from sandbox.providers import titles
 from sandbox.sign_ins import SignIns
 
-from ._leases import STORE_PROVIDER, TITLES, reason_of, unavailable_text
+# The Writing Model's provider names, mapped to the Sign-in store's Provider ids.
+STORE_PROVIDER = {"antigravity": "antigravity", "codex": "codex", "claudeAgent": "claude", "opencode": "opencode"}
+TITLES = titles()
+# The store's own order for an automatic lease: the most useful reason first.
+_PRIORITY = ("all_in_use", "login_in_progress", "unknown_held", "not_ready", "removal_pending")
+_MESSAGES = {
+    "none_configured": "no {title} sign-in is configured; add one under Settings → Providers",
+    "all_in_use": "every {title} sign-in is in use by another run; retry later",
+    "login_in_progress": "a {title} sign-in is being signed in; retry when it finishes",
+    "unknown_held": "a {title} sign-in is held after an unconfirmed stop; recover it under Settings → Providers",
+    "not_ready": "no {title} sign-in is ready; sign in again under Settings → Providers",
+    "removal_pending": "{title} sign-ins are being removed; add one under Settings → Providers",
+}
+
+
+def unavailable_text(provider: str, reason: str) -> str:
+    """Why no Sign-in can serve a call, as a lower-case clause that follows "is unavailable:"."""
+    return _MESSAGES.get(reason, _MESSAGES["not_ready"]).format(title=TITLES[provider])
+
+
+def reason_of(rows: list[dict]) -> str:
+    """The reason to report when eligibility allows nothing: the most useful one present, as the store orders them."""
+    if not rows:
+        return "none_configured"
+    present = {row["reason"] for row in rows}
+    return next((reason for reason in _PRIORITY if reason in present), "not_ready")
+
 
 _EFFORT_LABELS = {
     "low": "Low",
@@ -25,11 +52,11 @@ _EFFORT_LABELS = {
 
 
 class WritingModelOption(ModelChoice):
-    """A selectable Writing Model plus whether Scratchpad Issues can run it right now."""
+    """A selectable Writing Model plus whether its Provider can run it right now."""
 
     id: str
-    issues_ready: bool = True
-    issues_detail: str = ""
+    provider_ready: bool = True
+    provider_detail: str = ""
 
 
 def _rows(store, provider: str) -> list[dict]:
@@ -77,6 +104,6 @@ def writing_model_options(env: Mapping[str, str], store, selected: str | None = 
             is_default=entry_id == document["writing_model"]["selected"],
             thought_levels=thought_levels,
             default_thought_level=entry.get("default_effort"),
-            issues_ready=ready, issues_detail=detail,
+            provider_ready=ready, provider_detail=detail,
         ))
     return options

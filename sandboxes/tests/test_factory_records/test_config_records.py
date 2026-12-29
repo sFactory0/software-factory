@@ -1,4 +1,4 @@
-"""The Factory Config Store on the Factory Host: roots, compare-and-swap, one-time import, operator-only API (ADR 0211)."""
+"""The Factory Config Store on the Factory Host: root, compare-and-swap, one-time import, operator-only API (ADR 0211)."""
 
 from __future__ import annotations
 
@@ -9,7 +9,7 @@ from fastapi.testclient import TestClient
 
 from sandbox.config_store import ConfigStoreHTTPError, StoredFile
 from sandbox.factory_db import FactoryDatabase
-from sandbox.factory_records import KNOWN_HOSTS_PATH, ConfigRecordStore
+from sandbox.factory_records import CONFIG_ROOTS, KNOWN_HOSTS_PATH, ConfigRecordStore
 from sandbox.environment_records._record_store import ProjectRecordStore
 from sandbox.web import app
 
@@ -40,38 +40,42 @@ def config(database) -> ConfigRecordStore:
     return ConfigRecordStore(database)
 
 
-def test_each_area_sees_only_its_own_roots(database, config):
+def test_the_factory_config_store_is_limited_to_the_pinned_host_key(database, config):
     records = ProjectRecordStore(database)
-    config.write("raw/note.md", b"raw", "add")
     config.write(KNOWN_HOSTS_PATH, b"pin", "add")
     records.write("env/app/default.env", b"ciphertext", "create")
 
-    assert sorted(entry["path"] for entry in config.list_tree()) == ["factory-host/known_hosts", "raw/note.md"]
+    assert CONFIG_ROOTS == ("factory-host",)
+    assert config.roots == ("factory-host",)
+    assert [entry["path"] for entry in config.list_tree()] == [KNOWN_HOSTS_PATH]
     assert [entry["path"] for entry in records.list_tree()] == ["env/app/default.env"]
-    assert config.list_directory("raw") == [{"name": "note.md", "type": "file"}]
+    assert config.list_directory("factory-host") == [{"name": "known_hosts", "type": "file"}]
     assert records.list_directory("env") == [{"name": "app", "type": "dir"}]
 
 
-@pytest.mark.parametrize("path", ["projects/app/features.yml", "env/app/default.env", "../raw/x.md", "raw/../x.md", "/raw/x.md", "raw"])
+@pytest.mark.parametrize("path", [
+    "raw/note.md", "projects/app/features.yml", "env/app/default.env", "../factory-host/x",
+    "factory-host/../x", "/factory-host/x", "factory-host",
+])
 def test_paths_outside_the_config_roots_are_refused(config, path):
     with pytest.raises(ValueError):
         config.write(path, b"x", "add")
 
 
 def test_compare_and_swap_refuses_a_second_create_a_stale_write_and_a_stale_delete(config):
-    first = config.write("raw/note.md", b"one", "add")
+    first = config.write(KNOWN_HOSTS_PATH, b"one", "add")
     with pytest.raises(ConfigStoreHTTPError) as exists:
-        config.write("raw/note.md", b"two", "add")
+        config.write(KNOWN_HOSTS_PATH, b"two", "add")
     assert exists.value.status == 409
     with pytest.raises(ConfigStoreHTTPError):
-        config.write("raw/note.md", b"two", "update", expected_sha="not-the-sha")
-    config.write("raw/note.md", b"two", "update", expected_sha=first.sha)
+        config.write(KNOWN_HOSTS_PATH, b"two", "update", expected_sha="not-the-sha")
+    config.write(KNOWN_HOSTS_PATH, b"two", "update", expected_sha=first.sha)
     with pytest.raises(ConfigStoreHTTPError):
-        config.delete("raw/note.md", first.sha, "delete")
-    assert config.read("raw/note.md").content == b"two"
+        config.delete(KNOWN_HOSTS_PATH, first.sha, "delete")
+    assert config.read(KNOWN_HOSTS_PATH).content == b"two"
 
 
-def test_one_time_import_copies_raw_notes_and_the_pin_then_reports_conflicts(config):
+def test_one_time_import_copies_only_the_pin_then_reports_conflicts(config):
     github = FakeConfigRepository(
         files={
             "raw/a.md": b"alpha",
@@ -81,17 +85,18 @@ def test_one_time_import_copies_raw_notes_and_the_pin_then_reports_conflicts(con
         listings={"raw": [{"name": "a.md", "type": "file"}, {"name": "b.md", "type": "file"}]},
     )
     first = config.import_from(github)
-    assert (first.imported, first.skipped, first.conflicts) == (3, 0, ())
-    assert config.read("raw/a.md").content == b"alpha"
+    assert (first.imported, first.skipped, first.conflicts) == (1, 0, ())
+    assert config.read(KNOWN_HOSTS_PATH).content == b"host line\n"
+    assert [entry["path"] for entry in config.list_tree()] == [KNOWN_HOSTS_PATH]
 
     again = config.import_from(github)
-    assert (again.imported, again.skipped, again.conflicts) == (0, 3, ())
+    assert (again.imported, again.skipped, again.conflicts) == (0, 1, ())
 
-    config.write("raw/b.md", b"edited on the host", "edit", expected_sha=config.read("raw/b.md").sha)
-    github.files["raw/b.md"] = b"changed in GitHub"
+    config.write(KNOWN_HOSTS_PATH, b"edited on the host", "edit", expected_sha=config.read(KNOWN_HOSTS_PATH).sha)
+    github.files[KNOWN_HOSTS_PATH] = b"changed in GitHub"
     conflicted = config.import_from(github)
-    assert conflicted.conflicts == ("raw/b.md",)
-    assert config.read("raw/b.md").content == b"edited on the host"
+    assert conflicted.conflicts == (KNOWN_HOSTS_PATH,)
+    assert config.read(KNOWN_HOSTS_PATH).content == b"edited on the host"
 
 
 @pytest.fixture
@@ -123,11 +128,14 @@ def test_the_config_api_refuses_paths_outside_its_roots(operator):
     content = base64.b64encode(b"x").decode("ascii")
     response = operator.put("/api/config-records/projects/app/features.yml", json={"content": content})
     assert response.status_code == 400
+    response = operator.put("/api/config-records/raw/note.md", json={"content": content})
+    assert response.status_code == 400
     assert operator.get("/api/config-records", params={"directory": "env"}).status_code == 400
+    assert operator.get("/api/config-records", params={"directory": "raw"}).status_code == 400
 
 
 def test_the_config_api_needs_operator_credentials(monkeypatch):
     monkeypatch.setenv("WEB_UI_USERNAME", "operator")
     monkeypatch.setenv("WEB_UI_PASSWORD", "private-password")
     anonymous = TestClient(app)
-    assert anonymous.get("/api/config-records", params={"directory": "raw"}).status_code == 401
+    assert anonymous.get("/api/config-records", params={"directory": "factory-host"}).status_code == 401

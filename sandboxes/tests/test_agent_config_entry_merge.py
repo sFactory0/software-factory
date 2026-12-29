@@ -352,7 +352,7 @@ def test_a_models_save_clears_the_reappeared_list_and_other_saves_keep_it(tmp_pa
     shown = store.get_agent_config()[0]["models"]["writing"]
     assert store.get_models_reappeared() == REAPPEARED
 
-    store.save_agent_config({"prompts": {"issue_improvement_prompt": "Operator prompt"}})
+    store.save_agent_config({"writing_model": {"selected": "codex-luna"}})
     assert store.get_models_reappeared() == REAPPEARED
 
     # A refused models save changes nothing, so the notice stays.
@@ -387,7 +387,7 @@ def test_hiding_a_reappeared_entry_removes_it_from_the_list_and_it_stays_hidden(
     assert "codex-luna" not in store.get_models_reappeared()
     assert _stored(store).writing_delta.hidden == ["codex-luna"]
     # A later save of another section, and a later catalog save, keep the hide.
-    store.save_agent_config({"prompts": {"issue_improvement_prompt": "Another prompt"}})
+    store.save_agent_config({"writing_model": {"selected": "antigravity-helium"}})
     effective, _ = store.save_agent_config(_models_save(store.get_agent_config()[0]["models"]["writing"]))
     assert "codex-luna" not in [row["id"] for row in effective["models"]["writing"]]
     assert store.get_models_reappeared() == []
@@ -448,7 +448,7 @@ def test_a_replace_that_omits_models_keeps_the_stored_override_addition_and_hide
     assert [row["id"] for row in before["additions"]] == ["custom"]
     assert before["hidden"] == ["codex-luna", "opencode-go-deepseek"]
 
-    store.save_agent_config({"prompts": {"issue_improvement_prompt": "Operator prompt"}}, replace=True)
+    store.save_agent_config({"writing_model": {"selected": "antigravity-helium"}}, replace=True)
 
     assert store.get_writing_delta() == before
     effective = store.get_agent_config()[0]["models"]["writing"]
@@ -477,7 +477,7 @@ def test_a_replace_that_omits_models_keeps_the_reappeared_notice(tmp_path):
     store.get_agent_config()
     assert store.get_models_reappeared() == REAPPEARED
 
-    store.save_agent_config({"prompts": {"issue_improvement_prompt": "Operator prompt"}}, replace=True)
+    store.save_agent_config({"writing_model": {"selected": "antigravity-helium"}}, replace=True)
 
     assert store.get_models_reappeared() == REAPPEARED
 

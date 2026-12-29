@@ -10,7 +10,7 @@ from sandbox.quotas import _runner
 from sandbox.quotas._models import ProfileResult
 from sandbox.quotas._policy import PingSettings
 from sandbox.sign_in_volumes import _layout
-from sandbox.writing_model import _leases
+from sandbox.writing_model import _catalog
 
 
 def test_ping_settings_fields_are_exactly_the_providers_with_a_quota():
@@ -38,7 +38,7 @@ def test_profile_and_layout_titles_match_the_provider_registry(module):
 
 
 def test_writing_model_titles_match_the_provider_registry():
-    assert _leases.TITLES == titles()
+    assert _catalog.TITLES == titles()
 
 
 def test_exclusive_and_shared_provider_sets_match_the_provider_registry():

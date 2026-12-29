@@ -2,7 +2,8 @@
 
 The removed features owned SQLite tables in ``factory.db``, singleton rows in its ``singletons`` table and host
 state directories beside it. Starting the backend against an existing database drops those tables, deletes those
-singleton rows and paths once; unrelated Factory state is untouched and the operation is idempotent.
+singleton rows, retired records and snapshot datasets and paths once; unrelated Factory state is untouched and the
+operation is idempotent.
 """
 
 from __future__ import annotations
@@ -30,10 +31,11 @@ RETIRED_TABLES = (
     "issue_verification_action_receipts",
     "test_runs",
     "test_worker_presence",
+    "issue_drafts",
 )
 
 # Singleton rows of removed features. No code reads the Model Fallback row any more (ADR 0239 decision 6).
-RETIRED_SINGLETONS = ("model_fallback",)
+RETIRED_SINGLETONS = ("model_fallback", "scratchpad_catalog")
 
 RETIRED_STATE_PATHS = (
     "automations",
@@ -45,7 +47,7 @@ RETIRED_STATE_PATHS = (
 
 
 def retire_removed_features(database: FactoryDatabase, root_dir: Path) -> None:
-    """Drop retired SQLite tables, delete retired singleton rows, and delete their host state directories and files."""
+    """Drop retired SQLite tables, delete retired rows, and delete their host state directories and files."""
     with database.transaction() as conn:
         existing = {
             str(row[0])
@@ -57,6 +59,10 @@ def retire_removed_features(database: FactoryDatabase, root_dir: Path) -> None:
         if "singletons" in existing:
             for name in RETIRED_SINGLETONS:
                 conn.execute("DELETE FROM singletons WHERE name = ?", (name,))
+        if "factory_project_records" in existing:
+            conn.execute("DELETE FROM factory_project_records WHERE substr(path, 1, 4) = 'raw/'")
+        if "provider_snapshots" in existing:
+            conn.execute("DELETE FROM provider_snapshots WHERE dataset = ?", ("github-open-issues",))
     root = Path(root_dir)
     for relative in RETIRED_STATE_PATHS:
         target = root / relative

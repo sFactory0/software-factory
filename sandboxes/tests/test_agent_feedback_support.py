@@ -8,7 +8,7 @@ import pytest
 from fastapi.testclient import TestClient
 
 from sandbox.agent_feedback import AgentFeedbackFiler
-from sandbox.issues._github import GitHubFailure
+from sandbox.agent_feedback._issue_filing import GitHubFailure
 from sandbox.web import create_app
 
 OPERATOR_PASSWORD = "private-password"
