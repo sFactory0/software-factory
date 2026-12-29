@@ -64,11 +64,16 @@ export function evaluateChecklist(
     }));
 }
 
+/** The checklist entries that block a feature, in rule order, each carrying where to fix it. */
+export function blockedEntries(entries: readonly ChecklistEntry[], featureId: string): ChecklistEntry[] {
+  return entries.filter((entry) => entry.blocks.some((feature) => feature.id === featureId));
+}
+
 /**
  * Why a feature is limited right now, as an actionable message, or null when nothing blocks it.
  * A disabled control or warning uses this instead of writing its own text.
  */
 export function blockedReason(entries: readonly ChecklistEntry[], featureId: string): string | null {
-  const blockers = entries.filter((entry) => entry.blocks.some((feature) => feature.id === featureId));
+  const blockers = blockedEntries(entries, featureId);
   return blockers.length ? blockers.map((entry) => entry.message).join(" ") : null;
 }

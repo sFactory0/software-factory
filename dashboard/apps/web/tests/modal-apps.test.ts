@@ -46,40 +46,21 @@ const sent = (fetchMock: ReturnType<typeof stubFetch>) =>
 
 afterEach(() => vi.unstubAllGlobals());
 
-describe("loading saved Modal Apps", () => {
-  it("reads saved snapshots with GET only and becomes ready", async () => {
-    const fetchMock = stubFetch(() =>
-      Response.json(view([group("alpha", { apps: [app("ap-1"), app("ap-2")] }), group("beta")])),
-    );
+describe("Modal Apps without a page-load read", () => {
+  it("starts unrefreshed and exposes no saved-snapshot GET", () => {
+    const fetchMock = stubFetch(() => Response.json(view([])));
     const { modalApps } = setup();
-    expect(modalApps.snapshot().status).toBe("idle");
-
-    await modalApps.load();
-
-    expect(fetchMock).toHaveBeenCalledWith("/api/modal-apps", { cache: "no-store" });
-    expect(fetchMock).toHaveBeenCalledTimes(1);
-    expect(modalApps.snapshot()).toMatchObject({ status: "ready", refreshing: false, stopping: null });
-    expect(modalApps.snapshot().groups.map((item) => item.profile)).toEqual(["alpha", "beta"]);
+    expect("load" in modalApps).toBe(false);
+    expect(modalApps.snapshot()).toEqual({ groups: [], status: "idle", refreshing: false, stopping: null });
+    expect(fetchMock).not.toHaveBeenCalled();
   });
 
-  it.each([
-    ["an error status", () => Response.json({ detail: "nope" }, { status: 503 })],
-    ["a malformed body", () => Response.json({ groups: "x" })],
-    ["a thrown fetch", () => { throw new TypeError("fetch failed"); }],
-  ])("marks itself unavailable on %s without throwing", async (_name, respond) => {
-    vi.spyOn(console, "error").mockImplementation(() => undefined);
-    stubFetch(respond);
-    const { modalApps } = setup();
-    await expect(modalApps.load()).resolves.toBeUndefined();
-    expect(modalApps.snapshot().status).toBe("unavailable");
-  });
-
-  it("never sets polling timers", async () => {
+  it("never sets polling timers on refresh", async () => {
     const interval = vi.fn();
     vi.stubGlobal("setInterval", interval);
     stubFetch(() => Response.json(view([])));
     const { modalApps } = setup();
-    await modalApps.load();
+    await modalApps.refresh();
     expect(interval).not.toHaveBeenCalled();
   });
 });
@@ -88,15 +69,25 @@ describe("explicit Refresh Modal Apps", () => {
   it("POSTs refresh, adopts the updated view, and notifies success", async () => {
     const next = view([group("alpha", { apps: [app("ap-new")] })]);
     const fetchMock = stubFetch(() => Response.json(next));
-    const { modalApps, notify } = setup({ status: "ready", groups: [group("old")] });
+    const { modalApps, notify } = setup();
+    expect(modalApps.snapshot().status).toBe("idle");
 
     const outcome = await modalApps.refresh();
 
     expect(outcome).toEqual({ ok: true });
     expect(sent(fetchMock)).toEqual([["POST", "/api/modal-apps/refresh", undefined]]);
-    expect(modalApps.snapshot().groups).toEqual(next.groups);
-    expect(modalApps.snapshot().refreshing).toBe(false);
+    expect(modalApps.snapshot()).toMatchObject({ status: "ready", groups: next.groups, refreshing: false });
     expect(notify).toHaveBeenCalledWith("Modal Apps refreshed.", "success");
+  });
+
+  it("stays unrefreshed when the first refresh fails", async () => {
+    stubFetch(() => Response.json({ detail: "Modal Profiles could not be read, so Modal Apps are unavailable." }, { status: 503 }));
+    const { modalApps } = setup();
+
+    const outcome = await modalApps.refresh();
+
+    expect(outcome).toEqual({ ok: false, error: "Modal Profiles could not be read, so Modal Apps are unavailable." });
+    expect(modalApps.snapshot()).toEqual({ groups: [], status: "idle", refreshing: false, stopping: null });
   });
 
   it("reports a group error but still adopts the returned view", async () => {

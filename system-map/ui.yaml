@@ -19,7 +19,7 @@ entries:
   - id: ui-factory-setup-page
     name: Setup page
     kind: page-family
-    summary: "The Factory Dashboard's `/setup` route, the first-run page the Factory Installer opens; it reuses the Connections, Providers and Setup Checklist components so a new user connects accounts before opening Sandboxes."
+    summary: "The Factory Dashboard's `/setup` route, the first-run page the Factory Installer opens; it reuses the Modal Profiles, Connections, Providers and Setup Checklist components so a new user connects accounts before opening Sandboxes."
     code:
       - "dashboard/apps/web/app/setup/page.tsx"
       - "dashboard/apps/web/components/setup/setup-page.tsx"
@@ -144,7 +144,7 @@ entries:
   - id: ui-factory-settings-page
     name: Factory Settings
     kind: page-family
-    summary: "The Factory Dashboard's `/settings` route, a single-section Factory Settings workspace with a sidebar that switches between its sections."
+    summary: "The Factory Dashboard's `/settings` route, a single-section Factory Settings workspace with a sidebar that switches between its sections, including the Integrations Modal section for Modal Profiles and live Modal Apps."
     code:
       - "dashboard/apps/web/app/settings/page.tsx"
       - "dashboard/apps/web/lib/dashboard/factory-settings.ts"
@@ -375,7 +375,7 @@ entries:
   - id: ui-settings-section-components
     name: Factory Settings section panels
     kind: component-family
-    summary: "The Factory Settings panels for general settings (Writing Model selection and catalog, Default Repository, Apply), prompts, OpenCode settings, host defaults, orchestration (T3 defaults and whole-spec Raw YAML), quota refresher, providers, devices, backup and transfer, and connections."
+    summary: "The Factory Settings panels for general settings (Writing Model selection and catalog, Default Repository, Apply), prompts, OpenCode settings, host defaults, orchestration (T3 defaults and whole-spec Raw YAML), quota refresher, providers, devices, backup and transfer, connections, and modal (Modal Profiles and live Modal Apps)."
     code:
       - "dashboard/apps/web/components/settings/general-section.tsx"
       - "dashboard/apps/web/components/settings/prompts-section.tsx"
@@ -391,19 +391,20 @@ entries:
       - "dashboard/apps/web/components/settings/devices-section.tsx"
       - "dashboard/apps/web/components/settings/backup-transfer-section.tsx"
       - "dashboard/apps/web/components/settings/connections-section.tsx"
+      - "dashboard/apps/web/components/settings/modal-section.tsx"
+      - "dashboard/apps/web/components/settings/modal-profiles-card.tsx"
+      - "dashboard/apps/web/components/settings/modal-apps-card.tsx"
     docs:
       - "dashboard/README.md"
     adrs: ["0111", "0112", "0115", "0123", "0127", "0128", "0131", "0145", "0146", "0155", "0156", "0169", "0185", "0199", "0200", "0203", "0211", "0215", "0218", "0220", "0221", "0225", "0226", "0233", "0235", "0239", "0240", "0241", "0242", "0244", "0246", "0247", "0248", "0249"]
-    terms: ["Writing Model", "Default Repository", "Orchestration Spec", "Issue Improvement Prompt", "Quota Refresher", "Providers", "GitHub Organization Connection"]
+    terms: ["Writing Model", "Default Repository", "Orchestration Spec", "Issue Improvement Prompt", "Quota Refresher", "Providers", "GitHub Organization Connection", "Modal Profile"]
     related: ["ui-factory-settings-page", "ui-provider-sign-in-components", "ui-quota-usage-components"]
 
   - id: ui-settings-connection-components
     name: Factory Settings connection cards
     kind: component-family
-    summary: "Connection cards in Factory Settings for Modal Profiles, Modal Apps, the GitHub Organization Connection, Docker, the Factory Host, Cloudflare, Resource Plane, Vercel, Tailscale, OpenCode, Staging Keys, Credential health, and Drive backup and restore."
+    summary: "Connection cards in Factory Settings for the GitHub Organization Connection, Docker, the Factory Host, Cloudflare, Resource Plane, Vercel, Tailscale, OpenCode, Staging Keys, Credential health, and Drive backup and restore."
     code:
-      - "dashboard/apps/web/components/settings/modal-profiles-card.tsx"
-      - "dashboard/apps/web/components/settings/modal-apps-card.tsx"
       - "dashboard/apps/web/components/settings/github-access-card.tsx"
       - "dashboard/apps/web/components/settings/factory-host-card.tsx"
       - "dashboard/apps/web/components/settings/config-store-card.tsx"
@@ -426,7 +427,7 @@ entries:
     docs:
       - "dashboard/README.md"
     adrs: ["0111", "0112", "0130", "0131", "0132", "0145", "0156", "0169", "0172", "0173", "0185", "0199", "0200", "0203", "0205", "0210", "0211", "0215", "0218", "0219", "0220", "0221", "0225", "0226", "0227", "0233", "0235", "0239", "0241", "0242", "0244", "0245", "0246", "0247", "0248", "0249"]
-    terms: ["Connection", "Modal Profile", "Docker Connection", "Factory Host Connection", "Central Config Store", "Cloudflare Tunnel", "Staging Key", "Vercel Connection", "Tailscale Connection", "GitHub Organization Connection"]
+    terms: ["Connection", "Docker Connection", "Factory Host Connection", "Central Config Store", "Cloudflare Tunnel", "Staging Key", "Vercel Connection", "Tailscale Connection", "GitHub Organization Connection"]
     related: ["ui-factory-settings-page", "ui-t3-connect-components"]
 
   - id: ui-scratchpad-components

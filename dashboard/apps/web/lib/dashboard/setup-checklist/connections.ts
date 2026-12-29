@@ -2,6 +2,7 @@ import type { HostConfigItem } from "@dashboard/types";
 import type { ChecklistFacts, ChecklistRule } from "./index";
 
 const action = { label: "Open Connections", href: "/settings?section=connections" };
+const modalAction = { label: "Open Modal", href: "/settings?section=modal" };
 
 /** The registered item for `key` in `list`, or undefined while Host Configuration has not loaded (so nothing is "missing"). */
 function loaded(facts: ChecklistFacts, list: "settings" | "credentials", key: string): HostConfigItem | undefined {
@@ -22,8 +23,9 @@ export const connectionRules: readonly ChecklistRule[] = [
     id: "modal-profile",
     title: "Add a Modal Profile",
     blocks: [{ id: "launch-sandbox", label: "Launching sandboxes" }],
-    message: "Add a Modal Profile in Connections before launching sandboxes: Modal runs them, and none is saved yet.",
-    action,
+    message:
+      "Add a Modal Profile in the Modal section of Factory Settings before launching sandboxes: Modal runs them, and none is saved yet.",
+    action: modalAction,
     missing: (facts: ChecklistFacts) => facts.modalProfiles.status === "ready" && facts.modalProfiles.profiles.length === 0,
   },
   {

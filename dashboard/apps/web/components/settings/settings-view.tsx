@@ -17,6 +17,7 @@ import { DevicesSection } from "./devices-section";
 import { FactoryTestUserSection } from "./factory-test-user-section";
 import { GeneralSettingsSection } from "./general-section";
 import { HostDefaultsSection } from "./host-defaults-section";
+import { ModalSection } from "./modal-section";
 import { OpenCodeSection } from "./opencode-section";
 import { OrchestrationSection } from "./orchestration-section";
 import { PromptsSection } from "./prompts-section";
@@ -58,6 +59,7 @@ const SECTION_PANELS: Record<SettingsSectionId, ComponentType<SettingsPanelProps
   "host-defaults": HostDefaultsSection,
   "factory-test-user": FactoryTestUserSection,
   connections: ConnectionsSection,
+  modal: ModalSection,
   devices: DevicesSection,
   providers: ProvidersPanel,
   "quota-refresher": QuotaRefresherSection,
@@ -190,6 +192,7 @@ function SettingsContent({ initialSection }: { initialSection?: SettingsSectionI
     "host-defaults": false,
     "factory-test-user": false,
     connections: false,
+    modal: false,
     devices: false,
     providers: false,
     "quota-refresher": false,

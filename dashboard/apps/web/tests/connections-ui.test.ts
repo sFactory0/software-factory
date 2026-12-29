@@ -1,8 +1,9 @@
 import { createElement } from "react";
 import { describe, expect, it, vi } from "vitest";
 
+const nav = vi.hoisted(() => ({ search: "section=connections" }));
 vi.mock("next/navigation", () => ({
-  useSearchParams: () => new URLSearchParams("section=connections"),
+  useSearchParams: () => new URLSearchParams(nav.search),
   useRouter: () => ({ replace: vi.fn(), push: vi.fn() }),
 }));
 import type { GitHubConnectionView, HostConfigItem, ModalLoginAttempt, StoredModalProfile } from "@dashboard/types";
@@ -92,10 +93,18 @@ const login = (patch: Partial<ModalLoginAttempt> = {}): ModalLoginAttempt => ({
   ...patch,
 });
 
-const render = (page: () => unknown, hostConfig: HostConfigState, connections: ModalProfilesState, github: Partial<GithubConnectionState> = githubState()) =>
-  renderWithDashboard(createElement(page as never), createDashboard({ initial: {
+const render = (
+  page: () => unknown,
+  hostConfig: HostConfigState,
+  connections: ModalProfilesState,
+  github: Partial<GithubConnectionState> = githubState(),
+  section = "connections",
+) => {
+  nav.search = page === SettingsPage ? `section=${section}` : "";
+  return renderWithDashboard(createElement(page as never), createDashboard({ initial: {
     hostConfig, connections, githubConnection: github,
   } }));
+};
 const control = (html: string, id: string) =>
   html.match(new RegExp(`<(?:input|textarea|button|select|summary|a)[^>]*id="${id}"[^>]*>`))?.[0] ?? "";
 
@@ -105,13 +114,17 @@ describe("Connections section", () => {
     expect(html).toContain("Factory Dashboard and Factory Docs releases");
   });
 
-  it("with nothing configured loads, offers to add a profile and a GitHub Organization Connection, and shows no secret", () => {
+  it("with nothing configured, Modal offers to add a profile and Connections offers GitHub Organization Connection, with no secret", () => {
+    const modalHtml = render(SettingsPage, empty(), modal(), githubState(), "modal");
+    expect(modalHtml).toContain("No Modal Profile yet");
+    expect(control(modalHtml, "modal-profile-connect")).toContain('disabled=""');
+    expect(modalHtml).toContain("Advanced: paste a token instead");
+    expect(control(modalHtml, "modal-profile-new-save")).toContain('disabled=""');
+    expect(control(modalHtml, "modal-profile-new-token-secret")).toContain('type="password"');
+    expect(modalHtml).not.toContain("GitHub Organization Connection");
+
     const html = render(SettingsPage, empty(), modal());
-    expect(html).toContain("No Modal Profile yet");
-    expect(control(html, "modal-profile-connect")).toContain('disabled=""');
-    expect(html).toContain("Advanced: paste a token instead");
-    expect(control(html, "modal-profile-new-save")).toContain('disabled=""');
-    expect(control(html, "modal-profile-new-token-secret")).toContain('type="password"');
+    expect(html).not.toContain("No Modal Profile yet");
     expect(html).toContain("GitHub Organization Connection");
     expect(html).toContain('data-github-connection-state="not_connected"');
     expect(control(html, "github-connection-account-type")).not.toBe("");
@@ -123,7 +136,13 @@ describe("Connections section", () => {
   });
 
   it("lists stored profiles with the default marked, masked hints, and per-profile actions", () => {
-    const html = render(SettingsPage, connected(), modal({ defaultName: "work", profiles: [profile("work", { default: true }), profile("play", { source: "imported" })] }));
+    const html = render(
+      SettingsPage,
+      connected(),
+      modal({ defaultName: "work", profiles: [profile("work", { default: true }), profile("play", { source: "imported" })] }),
+      githubState(),
+      "modal",
+    );
     expect(html).toContain('data-modal-profile="work"');
     expect(html).toContain("…a1b2");
     expect(html).toContain("…c3d4");
@@ -140,6 +159,8 @@ describe("Connections section", () => {
       SettingsPage,
       connected(),
       modal({ login: login(), defaultName: "work", profiles: [profile("work", { default: true })] }),
+      githubState(),
+      "modal",
     );
     expect(html).toContain('data-modal-login="waiting"');
     expect(control(html, "modal-login-url")).toContain('href="https://modal.com/token-flow/tf-test"');
@@ -153,6 +174,8 @@ describe("Connections section", () => {
       SettingsPage,
       connected(),
       modal({ login: login({ user_code: "ABCD-1234" }), defaultName: "work", profiles: [profile("work", { default: true })] }),
+      githubState(),
+      "modal",
     );
     expect(html).toContain("Enter this code on modal.com:");
     expect(html).toMatch(/<code[^>]*id="modal-login-code"[^>]*>ABCD-1234<\/code>/);
@@ -166,6 +189,8 @@ describe("Connections section", () => {
       SettingsPage,
       connected(),
       modal({ login: login({ user_code: null }), defaultName: "work", profiles: [profile("work", { default: true })] }),
+      githubState(),
+      "modal",
     );
     expect(html).not.toContain("Enter this code");
     expect(html).not.toContain('id="modal-login-code"');
@@ -177,6 +202,8 @@ describe("Connections section", () => {
       SettingsPage,
       connected(),
       modal({ login: login({ status: "error", url: null, error: "Modal rejected this token ID and secret." }), defaultName: "work", profiles: [profile("work", { default: true })] }),
+      githubState(),
+      "modal",
     );
     expect(html).toContain('data-modal-login="error"');
     expect(html).toContain("Modal rejected this token ID and secret.");
@@ -216,7 +243,7 @@ describe("Connections section", () => {
   });
 
   it("says so, and offers a retry, when Modal Profiles cannot be loaded", () => {
-    const html = render(SettingsPage, empty(), modal({ status: "unavailable" }));
+    const html = render(SettingsPage, empty(), modal({ status: "unavailable" }), githubState(), "modal");
     expect(html).toContain("Modal Profiles could not be loaded");
     expect(html).toContain("Try again");
   });
@@ -229,6 +256,7 @@ describe("gated features with nothing configured", () => {
     expect(html).toContain('data-checklist-item="github"');
     expect(html).toContain("Add a Modal Profile");
     expect(html).toContain("Connect GitHub");
+    expect(html).toContain('href="/settings?section=modal"');
     expect(html).toContain('href="/settings?section=connections"');
   });
 

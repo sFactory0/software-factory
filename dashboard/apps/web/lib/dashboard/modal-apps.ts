@@ -10,14 +10,13 @@ import { createStore, type Observable } from "./store";
 
 export const MODAL_APPS_API = "/api/modal-apps";
 
-const LOAD_FAILED = "Modal Apps could not be loaded from the Factory Backend.";
 const REFRESH_FAILED = "The refresh request failed.";
 const STOP_FAILED = "The stop request failed.";
 
 export interface ModalAppsState {
   groups: ModalAppsGroup[];
-  /** `idle` before the first saved read, `ready` once the backend answered, `unavailable` when it did not. */
-  status: "idle" | "ready" | "unavailable";
+  /** `idle` until the first explicit Refresh, `ready` once a refresh answered. */
+  status: "idle" | "ready";
   refreshing: boolean;
   /** The Profile whose Stop request is in flight, or null. */
   stopping: string | null;
@@ -29,8 +28,6 @@ export type ModalAppsStopOutcome =
   | { ok: false; error: string };
 
 export interface ModalApps extends Observable<ModalAppsState> {
-  /** Read the saved live-App snapshots. Never contacts Modal. */
-  load(): Promise<void>;
   /** Explicitly list every configured Profile's live Apps once. */
   refresh(): Promise<ModalAppsOutcome>;
   /** Ask first, then stop selected Apps in one Profile and adopt the updated saved view. */
@@ -94,8 +91,8 @@ function stopConfirmation(profile: string, apps: ModalAppsGroup["apps"], appIds:
 }
 
 /**
- * Modal Apps of Connections (ADR 0199 / ADR 0200). Loading reads saved snapshots only; Refresh and Stop are
- * explicit operator actions recorded by the backend. There is no polling, timer, or automatic refresh.
+ * Modal Apps of the Modal section (ADR 0199 / ADR 0200). There is no saved read on page load; Refresh and Stop
+ * are explicit operator actions recorded by the backend. There is no polling, timer, or automatic refresh.
  */
 export function createModalApps(
   { notify, confirm }: ModalAppsDeps,
@@ -108,17 +105,6 @@ export function createModalApps(
     stopping: null,
     ...initial,
   });
-
-  async function load() {
-    try {
-      const res = await fetch(MODAL_APPS_API, { cache: "no-store" });
-      const view = await readView(res, LOAD_FAILED);
-      store.set({ groups: view.groups, status: "ready" });
-    } catch (err) {
-      console.error("Failed loading Modal Apps:", err);
-      store.set({ status: "unavailable" });
-    }
-  }
 
   async function refresh(): Promise<ModalAppsOutcome> {
     if (store.snapshot().refreshing) return { ok: false, error: "A refresh is already in progress." };
@@ -178,5 +164,5 @@ export function createModalApps(
     }
   }
 
-  return { snapshot: store.snapshot, subscribe: store.subscribe, load, refresh, stop };
+  return { snapshot: store.snapshot, subscribe: store.subscribe, refresh, stop };
 }
