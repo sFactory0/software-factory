@@ -8,7 +8,7 @@ Issues and specs for this repo live as GitHub issues. Use the `gh` CLI for all o
   - bug issue → `Bug`;
   - ordinary request, idea, or new functionality → `Feature`;
   - specific implementation, cleanup, or refactor work or decision issue → `Task`.
-  For an ordinary design/work issue, the caller supplies `Feature` or `Task`.
+  For an ordinary design/work issue, the agent chooses `Feature` or `Task` from the issue's content using this mapping; the caller does not choose it.
 - **Create an issue**: set `title`, the exact multiline `body`, explicit `labels`, and `type` in one REST request so GitHub validates the type during creation. Assemble a JSON payload from the body file and send it with `gh api --method POST repos/<owner>/<repo>/issues --input -`:
 
   ```bash
