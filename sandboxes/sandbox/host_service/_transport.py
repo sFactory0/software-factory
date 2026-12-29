@@ -233,6 +233,83 @@ class SshHost:
                 f"Stop {unit_name} failed (exit {code}) while the unit remained active. {detail}".rstrip()
             )
 
+    def service_active(self, unit_name: str) -> bool:
+        if not _UNIT_RE.fullmatch(unit_name):
+            raise HostServiceError(f"Invalid host-service unit name: {unit_name!r}")
+        code, _, _ = self._run(
+            f"systemctl is-active --quiet -- {shlex.quote(unit_name)}",
+            action=f"Check whether {unit_name} is active",
+        )
+        return code == 0
+
+    @staticmethod
+    def _container_name(container_name: str) -> str:
+        clean = str(container_name or "").strip()
+        if not re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9_.-]*", clean):
+            raise HostServiceError(f"Invalid container name: {container_name!r}")
+        return clean
+
+    def container_running(self, container_name: str) -> bool:
+        name = self._container_name(container_name)
+        script = f"docker inspect -f '{{{{.State.Running}}}}' {shlex.quote(name)} 2>/dev/null || true"
+        code, stdout, _ = self._run(script, action=f"Inspect container {name}")
+        return code == 0 and stdout.strip() == "true"
+
+    def container_exists(self, container_name: str) -> bool:
+        name = self._container_name(container_name)
+        code, _, _ = self._run(
+            f"docker inspect {shlex.quote(name)} >/dev/null 2>&1", action=f"Inspect container {name}"
+        )
+        return code == 0
+
+    def stop_container(self, container_name: str) -> None:
+        name = self._container_name(container_name)
+        self._must_run(f"docker stop -- {shlex.quote(name)}", action=f"Stop container {name}")
+        if self.container_running(name):
+            raise HostServiceError(f"Container {name} is still running after docker stop.")
+
+    def start_container(self, container_name: str) -> None:
+        name = self._container_name(container_name)
+        self._must_run(f"docker start -- {shlex.quote(name)}", action=f"Start container {name}")
+        if not self.container_running(name):
+            raise HostServiceError(f"Container {name} is not running after docker start.")
+
+    def directory_exists(self, path: str) -> bool:
+        target = _safe_absolute(path, label="host-service directory path")
+        code, _, _ = self._run(f"test -d {shlex.quote(target)}", action=f"Check directory {target}")
+        return code == 0
+
+    def remove_file(self, path: str) -> None:
+        target = _safe_absolute(path, label="host-service removal path")
+        self._must_run(f"rm -f -- {shlex.quote(target)}", action=f"Remove {target}")
+
+    def apply_ingress_configuration(
+        self,
+        files: Mapping[str, str],
+        *,
+        route: tuple[str, str] | None = None,
+        caddy_dir: str = "/opt/caddy",
+        container_name: str = "caddy",
+        network: str = "dbhost-network",
+        timeout: int = 360,
+    ):
+        from sandbox.host_ingress import apply_configuration
+
+        def command_runner(script: str, payload: bytes, run_timeout: int):
+            command = self._ssh_builder(self._config, f"bash -c {shlex.quote(script)}")
+            return self._runner(command, input=payload, capture_output=True, timeout=run_timeout, check=False)
+
+        return apply_configuration(
+            self._config,
+            dict(files),
+            route=route,
+            caddy_dir=caddy_dir,
+            container_name=container_name,
+            network=network,
+            timeout=timeout,
+            command_runner=command_runner,
+        )
+
     def install_environment(self, release_dir: str) -> None:
         release = _safe_absolute(release_dir, label="host-service release directory")
         script = (
@@ -255,19 +332,11 @@ class SshHost:
             timeout=1800,
         )
 
-    def verify_backend(self, bind: str, env_file: str) -> dict[str, Any]:
-        env_path = _safe_absolute(env_file, label="host-service environment file")
-        if not re.fullmatch(r"[0-9a-fA-F.:]+:[0-9]{1,5}", bind):
-            raise HostServiceError(f"Invalid host-service bind address: {bind!r}")
-        script = _verification_script(bind, env_path)
-        code, stdout, stderr = self._run(
-            script,
-            timeout=DEFAULT_VERIFY_TIMEOUT,
-            action="Host-service health and version verification",
-        )
+    def _run_verification(self, script: str, *, action: str) -> dict[str, Any]:
+        code, stdout, stderr = self._run(script, timeout=DEFAULT_VERIFY_TIMEOUT, action=action)
         if code != 0:
             detail = (stderr or stdout).strip()[-400:]
-            raise HostServiceError(f"Host-service verification command failed (exit {code}). {detail}".rstrip())
+            raise HostServiceError(f"{action} command failed (exit {code}). {detail}".rstrip())
         payload: dict[str, Any] | None = None
         for line in reversed(stdout.splitlines()):
             try:
@@ -278,9 +347,9 @@ class SshHost:
                 payload = parsed
                 break
         if payload is None:
-            raise HostServiceError("Host-service verification returned no JSON answer.")
+            raise HostServiceError(f"{action} returned no JSON answer.")
         if not payload.get("ok"):
-            raise HostServiceError(str(payload.get("error") or "Host-service verification failed."))
+            raise HostServiceError(str(payload.get("error") or f"{action} failed."))
         health = payload.get("health")
         version = payload.get("version")
         return {
@@ -288,10 +357,27 @@ class SshHost:
             "version": version if isinstance(version, dict) else {},
         }
 
+    def verify_backend(self, bind: str, env_file: str) -> dict[str, Any]:
+        env_path = _safe_absolute(env_file, label="host-service environment file")
+        if not re.fullmatch(r"[0-9a-fA-F.:]+:[0-9]{1,5}", bind):
+            raise HostServiceError(f"Invalid host-service bind address: {bind!r}")
+        return self._run_verification(
+            _verification_script(bind, env_path), action="Host-service verification"
+        )
 
-def _verification_script(bind: str, env_file: str) -> str:
+    def verify_origin(self, origin: str, env_file: str) -> dict[str, Any]:
+        clean = str(origin or "").strip().rstrip("/")
+        if not re.fullmatch(r"https?://[A-Za-z0-9.-]+(?::[0-9]{1,5})?", clean):
+            raise HostServiceError(f"Invalid host-service route origin: {origin!r}")
+        env_path = _safe_absolute(env_file, label="host-service environment file")
+        return self._run_verification(
+            _origin_verification_script(clean, env_path), action="Host-service routed verification"
+        )
+
+
+def _verification_script_for(base_setup: str, env_file: str) -> str:
     body = f'''import base64, json, urllib.request
-bind = {json.dumps(bind)}
+{base_setup}
 env_file = {json.dumps(env_file)}
 env = {{}}
 with open(env_file, encoding="utf-8") as handle:
@@ -322,13 +408,22 @@ def get(url, auth=False):
         return json.loads(response.read().decode("utf-8"))
 
 try:
-    health = get(f"http://{{bind}}/health")
-    version = get(f"http://{{bind}}/api/version", auth=True)
+    health = get(f"{{base_url}}/health")
+    version = get(f"{{base_url}}/api/version", auth=True)
     print(json.dumps({{"ok": True, "health": health, "version": version}}))
 except Exception as exc:
     print(json.dumps({{"ok": False, "error": f"{{type(exc).__name__}}: {{exc}}"}}))
 '''
     return "python3 - <<'HOST_SERVICE_VERIFY'\n" + body + "HOST_SERVICE_VERIFY"
+
+
+def _verification_script(bind: str, env_file: str) -> str:
+    setup = f'bind = {json.dumps(bind)}\nbase_url = "http://" + bind'
+    return _verification_script_for(setup, env_file)
+
+
+def _origin_verification_script(origin: str, env_file: str) -> str:
+    return _verification_script_for(f"base_url = {json.dumps(origin)}", env_file)
 
 
 __all__ = ["HostServiceError", "SshHost"]

@@ -8,7 +8,8 @@ from pathlib import PurePosixPath
 import shlex
 import subprocess
 import tarfile
-from typing import Sequence
+from collections.abc import Callable
+from typing import Any, Sequence
 
 from sandbox.infra_deploy import VpsSshConfig, build_ssh_cmd
 
@@ -51,6 +52,7 @@ def apply_configuration(
     container_name: str = "caddy",
     network: str = "dbhost-network",
     timeout: int = 360,
+    command_runner: Callable[[str, bytes, int], Any] | None = None,
 ) -> IngressResult:
     """Stage, compare, activate and recover a change before releasing the VPS lock.
 
@@ -91,11 +93,14 @@ def apply_configuration(
     for name, paths in (("wanted", sorted(files)), ("removed", delete), ("defaults", defaults)):
         header += f"\n{name}=({' '.join(shlex.quote(path) for path in paths)})"
     script = header + "\n" + _REMOTE_SCRIPT
-    command = build_ssh_cmd(vps_config, f"bash -c {shlex.quote(script)}")
     try:
-        result = subprocess.run(
-            command, input=payload.getvalue(), timeout=timeout, capture_output=True, check=False,
-        )
+        if command_runner is not None:
+            result = command_runner(script, payload.getvalue(), timeout)
+        else:
+            command = build_ssh_cmd(vps_config, f"bash -c {shlex.quote(script)}")
+            result = subprocess.run(
+                command, input=payload.getvalue(), timeout=timeout, capture_output=True, check=False,
+            )
     except subprocess.TimeoutExpired:
         return IngressResult(
             False, False,
