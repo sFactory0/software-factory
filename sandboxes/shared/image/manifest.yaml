@@ -79,6 +79,9 @@ base:
     UV_TOOL_DIR: /opt/uv-tools
     UV_TOOL_BIN_DIR: /usr/local/bin
     IS_SANDBOX: "1"
+    # pnpm 12's packageManager switch runs @pnpm/exe 10.31.0 with its own ~800 MB heap limit, which OOMs `pnpm install`;
+    # keep the pinned pnpm 12.25.1, as the pnpm12 shim and lockfile check already do.
+    npm_config_manage_package_manager_versions: "false"
 
   apt:
     - curl

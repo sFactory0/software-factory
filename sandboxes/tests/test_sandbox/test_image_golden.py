@@ -19,6 +19,7 @@ GOLDEN_BASE_IMAGE_ENV = {
     "UV_TOOL_DIR": "/opt/uv-tools",
     "UV_TOOL_BIN_DIR": "/usr/local/bin",
     "IS_SANDBOX": "1",
+    "npm_config_manage_package_manager_versions": "false",
 }
 
 GOLDEN_BASE_IMAGE_APT_PACKAGES = (
