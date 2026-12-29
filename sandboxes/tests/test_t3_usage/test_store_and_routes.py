@@ -18,6 +18,7 @@ from fastapi.testclient import TestClient
 import pytest
 
 from sandbox.apps._store import FactoryStateStore, set_default_store
+from sandbox.host_api import grant_secret, mint_grant
 from sandbox.state_cli import main as state_main
 from sandbox.t3_usage import (
     T3UsageStore,
@@ -237,6 +238,92 @@ def test_routes_enforce_bearer_auth_writer_isolation_slim_tables_and_mtime(host_
         os.utime(conv_path, (old, old))
         pruned = client.post("/api/t3-usage/prune", json={"days": 30}, headers=_basic_headers())
         assert pruned.status_code == 200 and pruned.json()["removed"] >= 1
+
+
+def test_bundle_accepts_host_grant_but_other_usage_routes_keep_writer_auth(host_env, monkeypatch):
+    monkeypatch.setenv("APPS_BASE_DOMAIN", "apps.example.com")
+    monkeypatch.delenv("FACTORY_INSTANCE_ROLE", raising=False)
+    monkeypatch.delenv("FACTORY_HOST_GRANT_SECRET", raising=False)
+
+    with TestClient(create_app()) as client:
+        token_res = client.post(
+            "/api/t3-usage/tokens",
+            json={"sandbox_name": "box-grant", "endpoint": "https://factory.example"},
+            headers=_basic_headers(),
+        )
+        assert token_res.status_code == 200
+        writer_hdr = {"Authorization": f"Bearer {token_res.json()['T3_USAGE_TOKEN']}"}
+
+        minted = client.post(
+            "/api/host-grants",
+            json={"method": "GET", "path": "/api/t3-usage/bundle"},
+            headers=_basic_headers(),
+        )
+        assert minted.status_code == 200, minted.text
+        grant = minted.json()["token"]
+
+        # A verified grant via query or Bearer and a writer token all reach the bundle route.
+        for response in (
+            client.get("/api/t3-usage/bundle", params={"grant": grant}),
+            client.get("/api/t3-usage/bundle", headers={"Authorization": f"Bearer {grant}"}),
+            client.get("/api/t3-usage/bundle", headers=writer_hdr),
+        ):
+            assert response.status_code == 200
+            assert response.headers["content-type"] == "application/gzip"
+            with tarfile.open(fileobj=io.BytesIO(response.content), mode="r:gz") as archive:
+                assert isinstance(archive.getnames(), list)
+
+        # Missing, Basic-only, tampered, expired, and wrong-path credentials stay rejected.
+        for headers in ({}, _basic_headers()):
+            denied = client.get("/api/t3-usage/bundle", headers=headers)
+            assert denied.status_code == 401
+            assert denied.json() == {"detail": "T3 usage bearer token required"}
+
+        tampered = client.get("/api/t3-usage/bundle", params={"grant": f"{grant}x"})
+        assert tampered.status_code == 401
+        assert tampered.json()["detail"] == "Invalid host grant."
+
+        secret = grant_secret({"WEB_UI_PASSWORD": "secret-pw"})
+        expired = mint_grant(
+            secret, "GET", "/api/t3-usage/bundle", ttl_seconds=1, now=time.time() - 10,
+        )[0]
+        expired_res = client.get("/api/t3-usage/bundle", params={"grant": expired})
+        assert expired_res.status_code == 401
+        assert "Host grant expired" in expired_res.json()["detail"]
+
+        wrong_path = client.post(
+            "/api/host-grants",
+            json={"method": "GET", "path": "/api/drive-backup/archives/a/download"},
+            headers=_basic_headers(),
+        )
+        assert wrong_path.status_code == 200, wrong_path.text
+        wrong_path_res = client.get(
+            "/api/t3-usage/bundle", params={"grant": wrong_path.json()["token"]},
+        )
+        assert wrong_path_res.status_code == 401
+        assert wrong_path_res.json()["detail"] == "Host grant does not cover this route."
+
+        # A bundle grant never reaches manifest, files, or PUT, which keep writer-token auth.
+        for target in (
+            "/api/t3-usage/manifest",
+            "/api/t3-usage/files/cache/usage-model-rates.json",
+        ):
+            assert client.get(
+                target, headers={"Authorization": f"Bearer {grant}"},
+            ).status_code == 401
+            assert client.get(target, params={"grant": grant}).status_code == 401
+        assert client.put(
+            "/api/t3-usage/files/cache/deltas/test.json",
+            content=b"{}",
+            headers={"Authorization": f"Bearer {grant}"},
+        ).status_code == 401
+
+        # Only GET bundle is a direct route, so minting another method stays forbidden.
+        assert client.post(
+            "/api/host-grants",
+            json={"method": "POST", "path": "/api/t3-usage/bundle"},
+            headers=_basic_headers(),
+        ).status_code == 403
 
 
 def test_maintenance_allows_read_sync_and_defers_writes_with_503(host_env):

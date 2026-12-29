@@ -1,4 +1,4 @@
-"""FastAPI router for Factory Host T3 Code usage storage (Bearer-scoped sandbox routes + Basic-auth admin routes)."""
+"""FastAPI router for Factory Host T3 Code usage storage (Bearer-scoped sandbox routes, host-grant bundle download, and Basic-auth admin routes)."""
 
 from __future__ import annotations
 
@@ -10,6 +10,7 @@ from urllib.parse import urlsplit
 from fastapi import APIRouter, Depends, Header, HTTPException, Query, Request, Response
 from pydantic import BaseModel, Field
 
+from sandbox._auth import verify_host_grant
 from sandbox.config import resolve_factory_endpoint
 
 from ._report import T3UsageReportService, T3UsageTimeZoneError, normalize_time_zone
@@ -106,6 +107,14 @@ def create_router(
         except ValueError as exc:
             raise HTTPException(401, str(exc)) from None
 
+    def require_bundle_reader(
+        request: Request,
+        authorization: str | None = Header(default=None),
+    ) -> str:
+        if verify_host_grant(request):
+            return "host-grant"
+        return require_writer(authorization)
+
     @router.get("/api/t3-usage/manifest")
     def get_manifest(_writer_id: str = Depends(require_writer)):
         return store().manifest()
@@ -113,7 +122,7 @@ def create_router(
     @router.get("/api/t3-usage/bundle")
     def get_bundle(
         paths: list[str] | None = Query(default=None),
-        _writer_id: str = Depends(require_writer),
+        _writer_id: str = Depends(require_bundle_reader),
     ):
         try:
             tar_bytes = store().build_bundle_tar_gz(paths or None)
