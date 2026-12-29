@@ -18,9 +18,3 @@ async function fetchLaunchStatus(requestId: string, signal: AbortSignal): Promis
 export function createLaunchFollower(deps: Omit<LaunchObserverDeps, "request">): LaunchObserver {
   return createLaunchObserver({ ...deps, request: fetchLaunchStatus });
 }
-
-/** POST the relaunch of an app; `resume` continues its thread. The caller decides what a failure means. */
-export function requestRelaunch(appId: string, { resume = false }: { resume?: boolean } = {}): Promise<Response> {
-  const suffix = resume ? "?resume=true" : "";
-  return fetch(`/api/apps/${encodeURIComponent(appId)}/relaunch${suffix}`, { method: "POST" });
-}

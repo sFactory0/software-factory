@@ -10,19 +10,16 @@ export interface Poll {
 }
 
 /**
- * The route-scoped 5-second refresh. The Builder (`/`) refreshes its Builder Workspaces and the
- * Development Sandboxes it can host them in, Sandboxes refreshes the sandbox list (and costs once the throttle allows), and
- * Snapshots refreshes snapshots. Overlap is prevented by each list's own in-flight guard.
+ * The route-scoped 5-second refresh. Sandboxes refreshes the sandbox list (and costs once the throttle allows), and
+ * Snapshots refreshes snapshots. The landing route `/` redirects to Sandboxes, so it polls nothing (ADR 0239).
+ * Overlap is prevented by each list's own in-flight guard.
  */
 export function createPoll({ deps }: Core, slices: Slices, costs: Costs): Poll {
   let timer: ReturnType<typeof setInterval> | null = null;
 
   function tick() {
     const path = deps.route.path() || "/";
-    if (path === "/") {
-      void slices.refresh("apps");
-      void slices.refresh("sandboxes");
-    } else if (path.startsWith("/sandboxes")) {
+    if (path.startsWith("/sandboxes")) {
       void slices.refresh("sandboxes");
       if (costs.isDue()) void costs.fetch({ force: false });
     } else if (path.startsWith("/snapshots")) {
