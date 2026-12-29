@@ -1,8 +1,8 @@
-"""One-time destructive retirement of removed Core Factory Stack features (ADR 0225, ADR 0226).
+"""One-time destructive retirement of removed Core Factory Stack features (ADR 0225, ADR 0226, ADR 0239).
 
-The removed features owned SQLite tables in ``factory.db`` and host state directories beside it.
-Starting the backend against an existing database drops those tables and deletes those paths once;
-unrelated Factory state is untouched and the operation is idempotent.
+The removed features owned SQLite tables in ``factory.db``, singleton rows in its ``singletons`` table and host
+state directories beside it. Starting the backend against an existing database drops those tables, deletes those
+singleton rows and paths once; unrelated Factory state is untouched and the operation is idempotent.
 """
 
 from __future__ import annotations
@@ -32,6 +32,9 @@ RETIRED_TABLES = (
     "test_worker_presence",
 )
 
+# Singleton rows of removed features. No code reads the Model Fallback row any more (ADR 0239 decision 6).
+RETIRED_SINGLETONS = ("model_fallback",)
+
 RETIRED_STATE_PATHS = (
     "automations",
     "testing-reports",
@@ -42,7 +45,7 @@ RETIRED_STATE_PATHS = (
 
 
 def retire_removed_features(database: FactoryDatabase, root_dir: Path) -> None:
-    """Drop retired SQLite tables and delete their host state directories and files."""
+    """Drop retired SQLite tables, delete retired singleton rows, and delete their host state directories and files."""
     with database.transaction() as conn:
         existing = {
             str(row[0])
@@ -51,6 +54,9 @@ def retire_removed_features(database: FactoryDatabase, root_dir: Path) -> None:
         for table in RETIRED_TABLES:
             if table in existing:
                 conn.execute(f'DROP TABLE "{table}"')
+        if "singletons" in existing:
+            for name in RETIRED_SINGLETONS:
+                conn.execute("DELETE FROM singletons WHERE name = ?", (name,))
     root = Path(root_dir)
     for relative in RETIRED_STATE_PATHS:
         target = root / relative
@@ -60,4 +66,4 @@ def retire_removed_features(database: FactoryDatabase, root_dir: Path) -> None:
             target.unlink()
 
 
-__all__ = ["RETIRED_STATE_PATHS", "RETIRED_TABLES", "retire_removed_features"]
+__all__ = ["RETIRED_SINGLETONS", "RETIRED_STATE_PATHS", "RETIRED_TABLES", "retire_removed_features"]
