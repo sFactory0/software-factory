@@ -34,13 +34,13 @@ The Core Secrets Stack (`secrets-stack/`) keeps each repository's env files, pro
 
 ## Install on your computer
 
-Install a **Local Factory** on a Linux x64 computer with one command. It needs **Docker Engine with Compose v2** and internet; you need no Node, Python, Git, or `.env`:
+Install a **Local Factory** on a Linux x64 computer with one command. It needs **Docker Engine with Compose v2**, **Python 3.11+** with `venv`, a user systemd session, and internet; you need no Node, Git, or `.env`:
 
 ```bash
 curl -fsSL https://raw.githubusercontent.com/YoungMahesh/software-factory/main/installer/install.sh | bash
 ```
 
-The installer starts the same Factory Backend and Factory Dashboard images the Factory Host runs, with both services bound to `127.0.0.1`, then opens `http://127.0.0.1:3000/setup`. Connect Modal, a GitHub Organization Connection (create or import a GitHub App), and Provider Sign-ins there; no GitHub token is needed. Credentials stay on your computer, and Development Sandboxes still run on Modal. The `software-factory` launcher starts, stops, upgrades, and diagnoses the stack; the [Local Factory guide](docs/guides/local-factory.md) covers the full lifecycle, data, backup, tunnel, and troubleshooting. The [installer README](installer/README.md) and [landing page guide](docs/guides/landing-page.md) describe the installer and what the landing page publishes.
+The installer runs the Factory Dashboard image in Docker on `127.0.0.1`, and runs the Factory Backend as a systemd user unit from a locked Python virtualenv, built from the backend image's source and bound only to a private Docker network gateway. It then opens `http://127.0.0.1:3000/setup`. Connect Modal, a GitHub Organization Connection (create or import a GitHub App), and Provider Sign-ins there; no GitHub token is needed. Credentials stay on your computer, and Development Sandboxes still run on Modal. The `software-factory` launcher starts, stops, upgrades, and diagnoses the stack; the [Local Factory guide](docs/guides/local-factory.md) covers the full lifecycle, data, backup, tunnel, and troubleshooting. The [installer README](installer/README.md) and [landing page guide](docs/guides/landing-page.md) describe the installer and what the landing page publishes.
 
 ## Install the contributor CLI
 

@@ -18,11 +18,11 @@ The one-command installer and the `software-factory` launcher read these variabl
 | :--- | :--- |
 | `FACTORY_VERSION` | Published image tag for the installed stack; default `latest`. `software-factory upgrade --version <tag>` changes the installed tag. |
 | `FACTORY_DATA_DIR` | State root, default `~/.software-factory` (mode `0700`). Holds `data/factory.db`, the data beside it, and `login.env`. |
-| `FACTORY_APP_DIR` | Directory for the Compose assets and the installed `.env`; default `${XDG_DATA_HOME:-~/.local/share}/software-factory`. |
-| `FACTORY_DASHBOARD_PORT`, `FACTORY_BACKEND_PORT` | Loopback ports for the dashboard and backend; defaults `3000` and `8000`. |
+| `FACTORY_APP_DIR` | Directory for the Compose assets, the installed `.env` and `backend.env`, the backend unit, and the backend releases; default `${XDG_DATA_HOME:-~/.local/share}/software-factory`. |
+| `FACTORY_DASHBOARD_PORT`, `FACTORY_BACKEND_PORT` | The dashboard's loopback port (default `3000`) and the backend's port on the Local Factory network gateway `172.31.250.1` (default `8000`; never loopback or every interface). |
 | `FACTORY_PUBLIC_URL` | Public HTTPS origin of the optional tunnel, written by `software-factory tunnel set`. The launcher recreates the backend and dashboard so the backend reads the new value. |
 | `CLOUDFLARE_TUNNEL_TOKEN` | Token for the optional named Cloudflare Tunnel, written by `software-factory tunnel set --token <token>`; the launcher starts the tunnel only when a token is set. |
-| `FACTORY_BACKEND_IMAGE`, `DASHBOARD_WEB_IMAGE` | Image URI overrides for the two services; with neither set, the launcher uses the published Factory Host images at `FACTORY_VERSION`. |
+| `FACTORY_BACKEND_IMAGE`, `DASHBOARD_WEB_IMAGE` | Image URI overrides. The backend image supplies the host backend's source and locked requirements, and the dashboard image runs in Docker; with neither set, the launcher uses the published images at `FACTORY_VERSION`. Set `FACTORY_BACKEND_IMAGE` to a `repo@sha256:…` digest reference to pin the backend source by digest. |
 
 The contributor `pnpm run dev` runner also reads `FACTORY_DATA_DIR`, `FACTORY_BACKEND_PORT`, and `FACTORY_DASHBOARD_PORT`; its login file is `login.json`, not `login.env`. It sets `FACTORY_INSTANCE_ROLE=live` for both processes, overriding any ambient value, so no `.env` or operator role setup is needed. See [Local Factory](../guides/local-factory.md) for install, lifecycle, backup, upgrade, and tunnel steps.
 
