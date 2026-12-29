@@ -58,7 +58,10 @@ def main(
             return run_with_merge_lock(command, lock_dir=locks)
         thread_id = env.get("T3CODE_THREAD_ID", "")
         if not THREAD_ID.fullmatch(thread_id):
-            raise UsageError("refused: T3CODE_THREAD_ID is missing or malformed; run this inside a T3 Code thread")
+            raise UsageError(
+                "refused: T3CODE_THREAD_ID is missing or malformed. It must be the calling thread's own id, "
+                "not another thread's or a guessed one; a caller with none stops and reports."
+            )
         gh = gh_factory(args.repo)
         claimed_at = datetime.now(timezone.utc)
         lock_path = locks / LOCK_FILES["claim"]

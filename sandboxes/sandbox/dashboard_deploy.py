@@ -6,7 +6,10 @@ import argparse
 import os
 from pathlib import Path
 import sys
+import time
 from typing import Callable
+
+import httpx
 
 from sandbox._dashboard_env import (
     DASHBOARD_TARGET,
@@ -14,6 +17,7 @@ from sandbox._dashboard_env import (
     build_dashboard_remote_env,
     build_factory_backend_remote_env,
     build_staging_remote_env,
+    emit_log,
 )
 from sandbox.backend_addresses import factory_backend_upstream
 from sandbox.caddy_deploy import setup_reverse_proxy
@@ -26,6 +30,7 @@ from sandbox.dashboard_stack_deploy import (
     find_dashboard_source_dir,
     sync_dashboard_to_vps,
 )
+from sandbox.deployments._usage_canary import UsageIngressError, verify_public_usage
 from sandbox.factory_reservations._remote import run_reserved
 from sandbox.infra_deploy import VpsSshConfig, resolve_vps_ssh_config
 from sandbox.staging_deploy import deploy_staging, teardown_staging, verify_preview_backend
@@ -57,6 +62,31 @@ def _secrets_store_upstream(root_env: dict[str, str]) -> str | None:
     return None
 
 
+USAGE_CANARY_DEADLINE_SECONDS = 120.0
+USAGE_CANARY_RETRY_SECONDS = 3.0
+
+
+def _verify_usage_canary(
+    origin: str,
+    auth: tuple[str, str],
+    *,
+    deadline_seconds: float,
+    sleep: Callable[[float], None] = time.sleep,
+) -> None:
+    """Retries the public usage canary 3 seconds apart until the deadline, as verify_preview_backend does."""
+    stop_at = time.monotonic() + deadline_seconds
+    last_error = "no response"
+    while True:
+        try:
+            verify_public_usage(origin, auth, timeout=15)
+            return
+        except (httpx.HTTPError, ValueError, RuntimeError, UsageIngressError) as exc:
+            last_error = str(exc)
+        if time.monotonic() >= stop_at:
+            raise RuntimeError(f"Public T3 usage routing did not verify at {origin}: {last_error}")
+        sleep(USAGE_CANARY_RETRY_SECONDS)
+
+
 def deploy_dashboard(
     vps_config: VpsSshConfig,
     *,
@@ -70,7 +100,7 @@ def deploy_dashboard(
     stream: bool = True,
     log_cb: Callable[[str], None] | None = None,
 ) -> int:
-    """Deploys the Factory Backend and host API/CLI routes to /opt/sandbox-dashboard without a host web fallback."""
+    """Deploys the Factory Backend and host API/CLI routes to /opt/sandbox-dashboard, then proves the public usage route."""
     def _wire_apex(
         target_cfg: VpsSshConfig,
         resolved_base: str,
@@ -102,6 +132,18 @@ def deploy_dashboard(
         )
         return (ok, msg if ok else f"Apex routing failed: {msg}")
 
+    def _verify_usage(resolved_base: str, creds: dict[str, str]) -> None:
+        """Proves /api/t3-usage/* reaches the Factory Backend on the Factory Host API origin sandboxes use (ADR 0215)."""
+        root = factory_root or resolve_factory_root()
+        env_map = dotenv if dotenv is not None else (parse_env_file(root / ".env") if (root / ".env").is_file() else {})
+        origin = resolve_host_api_origin(resolved_base, dotenv=env_map)
+        _verify_usage_canary(
+            origin,
+            (creds["WEB_UI_USERNAME"], creds["WEB_UI_PASSWORD"]),
+            deadline_seconds=USAGE_CANARY_DEADLINE_SECONDS,
+        )
+        emit_log(f"   ✓ Public T3 usage routing verified at {origin}", log_cb=log_cb)
+
     return deploy_vps_nextjs_stack(
         vps_config,
         DASHBOARD_TARGET,
@@ -116,6 +158,7 @@ def deploy_dashboard(
         local_build=local_build,
         ensure_images_fn=ensure_images_fn,
         services=services,
+        after_wire_fn=_verify_usage,
         stream=stream,
         log_cb=log_cb,
     )

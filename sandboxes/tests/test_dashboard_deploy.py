@@ -306,6 +306,7 @@ class TestDashboardDeploy(unittest.TestCase):
                 dashboard_main(bad)
             self.assertEqual(ctx.exception.code, 2)
 
+    @patch("sandbox.dashboard_deploy.verify_public_usage")
     @patch("sandbox.dashboard_stack_deploy.cleanup_legacy_staging_dashboard")
     @patch("sandbox.dashboard_stack_deploy.cleanup_legacy_deployment_stack", return_value=False)
     @patch("sandbox.dashboard_deploy.setup_reverse_proxy", return_value=(True, "Apex ok"))
@@ -316,7 +317,7 @@ class TestDashboardDeploy(unittest.TestCase):
     @patch("sandbox.dashboard_stack_deploy.check_ssh_connection", return_value=True)
     @patch("sandbox.dashboard_stack_deploy.caddy_preflight", return_value=None)
     def test_deploy_dashboard_apex(
-        self, _caddy, _ssh, _docker, _sync, mock_write, _exec, mock_proxy, _cleanup, mock_legacy,
+        self, _caddy, _ssh, _docker, _sync, mock_write, _exec, mock_proxy, _cleanup, mock_legacy, _canary,
     ):
         dotenv = {
             "APPS_BASE_DOMAIN": "apps.example.com", "CLOUDFLARE_DNS_API_TOKEN": "cf-tok",
