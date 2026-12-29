@@ -23,7 +23,7 @@ def build_parser() -> argparse.ArgumentParser:
     walk_parser = commands.add_parser("walk", help="claim free work items")
     walk_parser.add_argument("--repo", required=True)
     walk_parser.add_argument("--select", required=True, choices=SELECTIONS)
-    walk_parser.add_argument("--count", type=int, help="items to claim (default 1)")
+    walk_parser.add_argument("--count", type=int, help="items to claim; omit to claim every free match")
     walk_parser.add_argument("--order", choices=ORDERINGS, default="newest", help="selection order (default newest)")
     walk_parser.add_argument("--dry-run", action="store_true", help="report what would be claimed; write nothing")
     for name, help_text in (("claim", "claim named items"), ("release-own", "release this thread's claims")):

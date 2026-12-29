@@ -46,11 +46,11 @@ def walk(
     wait_seconds: float = LOCK_WAIT_SECONDS,
     poll_seconds: float = LOCK_POLL_SECONDS,
 ) -> dict[str, Any]:
-    """Claim the `order`-first `count` (default 1) free work items. Claimed items take no slot; held items are reported only.
+    """Claim the `order`-first `count` free work items, or every free match when `count` is omitted. Claimed items take no slot; held items are reported only.
 
     `order` is `newest` (default) or `oldest`. Selecting legacy Live Verification Issues, issues labeled
     `waiting-for-deployment`, the items labeled `needs-operator-action`, or the items labeled `approved-action-pending`
-    claims every free one, so it takes no `count`.
+    claims every free one, so it takes no `count`. An explicit `count` must be a positive integer.
     """
     if select not in SELECTIONS:
         raise UsageError(f"--select must be one of {', '.join(SELECTIONS)}")
@@ -59,10 +59,8 @@ def walk(
     if select in CLAIM_ALL_SELECTIONS:
         if count is not None:
             raise UsageError(f"--select {select} claims every free item; it takes no --count")
-    else:
-        count = 1 if count is None else count
-        if count < 1:
-            raise UsageError("--count must be a positive integer")
+    elif count is not None and count < 1:
+        raise UsageError("--count must be a positive integer")
     lock = nullcontext() if dry_run else exclusive_lock(lock_path, wait_seconds=wait_seconds, poll_seconds=poll_seconds)
     with lock:
         items = gh.open_items()
@@ -81,7 +79,7 @@ def walk(
         taken: set[int] = set()
         failed_members: set[int] = set()
         for item in eligible:
-            if len(claimed) == count:
+            if count is not None and len(claimed) >= count:
                 break
             if item.has_claim() or item.number in taken or item.number in failed_members:
                 continue

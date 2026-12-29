@@ -1,12 +1,12 @@
 ---
 name: complete-pending-work
-description: Implement, repair and merge ready-for-agent PRs and issues in bounded claim rounds under one count cap, handle bugs under the shared gate, run the post-merge checks it can and keep the rest on their issues, relabel directly unblocked items before refilling, and record new operator decisions and actions.
+description: Implement, repair and merge ready-for-agent PRs and issues in bounded claim rounds under an optional run-wide count cap, handle bugs under the shared gate, run the post-merge checks it can and keep the rest on their issues, relabel directly unblocked items before refilling, and record new operator decisions and actions.
 disable-model-invocation: true
 ---
 
 # Complete Pending Work
 
-Implement up to `count` free `ready-for-agent` work items (PRs and issues) in FIFO order in one repository through bounded claim rounds, including the decisions [`create-pending-work`](../create-pending-work/SKILL.md) recorded. `count` is a run-wide hard cap on total selected work items. It implements, checks and merges, and runs the post-merge checks it can run without a deployment or an operator action; it never deploys or runs an [operator action](../../../docs/agents/pending-work.md#operator-actions).
+Implement free `ready-for-agent` work items (PRs and issues) in FIFO order in one repository through bounded claim rounds, including the decisions [`create-pending-work`](../create-pending-work/SKILL.md) recorded. `count` is an optional run-wide hard cap on total selected work items; when omitted, each round claims every currently free ready item and rounds repeat until a walk claims nothing. It implements, checks and merges, and runs the post-merge checks it can run without a deployment or an operator action; it never deploys or runs an [operator action](../../../docs/agents/pending-work.md#operator-actions).
 
 The shared [pending-work contract](../../../docs/agents/pending-work.md) holds the rules; this file holds the invocation, the steps and this skill's own limits.
 
@@ -24,9 +24,9 @@ The shared [pending-work contract](../../../docs/agents/pending-work.md) holds t
 
 ## Invocation
 
-- `$complete-pending-work [count]` takes one optional positive integer, default `1`.
+- `$complete-pending-work [count]` takes one optional positive integer. When `count` is omitted, each claim round claims every currently free ready item and rounds repeat until a walk claims nothing.
 - On any other argument print `Usage: complete-pending-work [count]` and change nothing.
-- `count` is a hard cap on all selected work items claimed across the run's claim rounds. Each round claims at most the remaining capacity (`count` minus selected work items already claimed); a run stops at `count` or when a walk claims nothing. Rounds are finite and never wait, sleep or poll for future ready items.
+- `count` is a hard cap on all selected work items claimed across the run's claim rounds. Each round claims at most the remaining capacity (`count` minus selected work items already claimed); a run stops at `count` or when a walk claims nothing. With `count` omitted, each round claims every currently free ready item and a run stops when a walk claims nothing. Rounds are finite and never wait, sleep or poll for future ready items.
 - Runs may overlap in one sandbox: each claims its work items before doing anything else, so no two runs take the same item ([work claims](../../../docs/agents/pending-work.md#work-claims)).
 - Code changes only through writing-subagent worktrees.
 
@@ -35,7 +35,7 @@ The shared [pending-work contract](../../../docs/agents/pending-work.md) holds t
 ```mermaid
 flowchart TD
     A{"Valid argument?"} -->|No| U["Print usage, change nothing"]
-    A -->|Yes| B["1. Claim a round for remaining count"]
+    A -->|Yes| B["1. Claim a round"]
     B -->|"Walk claims nothing"| I["7. Update, record, report once"]
     B -->|"Claimed at least one"| C["2. Classify and check conflicts per round"]
     C -->|"Conflict needs the operator"| E["Own decision issue for the conflict"]
@@ -46,7 +46,7 @@ flowchart TD
     F --> G["5. Handle bugs"]
     G -->|"Settled in-scope defect: within repair budget"| D
     G -->|"Round work complete"| H
-    H -->|"Total claimed < count: refill"| B
+    H -->|"Below count (or count omitted) and free ready items exist"| B
     H -->|"Count reached or no free ready items"| I
     E --> H
 ```
@@ -55,8 +55,8 @@ flowchart TD
 
 1. Claim with the helper, never by listing items yourself.
 2. Resolve the repository with `gh repo view --json nameWithOwner --jq .nameWithOwner`.
-3. Start a claim round with `python3 sandboxes/scripts/pending_work_claims walk --repo <owner/name> --select ready-for-agent --count <remaining> --order oldest`. On the first round `<remaining>` is `count`; later it is `count` minus the selected work items claimed in earlier rounds. It claims the oldest free ready work items first (FIFO) and prints JSON with `claimed`, `held` and `failed`.
-4. Fix the round's selection once claimed, before any inspection. Its selected items consume their count slots even if fixed, outdated, duplicate or newly blocked; never replace a selected item. Held or failed items take no count slot and are never inspected; report their numbers across all rounds.
+3. Start a claim round with `python3 sandboxes/scripts/pending_work_claims walk --repo <owner/name> --select ready-for-agent --count <remaining> --order oldest` when `count` was given; with `count` omitted, omit `--count` and the walk claims every currently free ready item. On the first round `<remaining>` is `count`; later it is `count` minus the selected work items claimed in earlier rounds. It claims the oldest free ready work items first (FIFO) and prints JSON with `claimed`, `held`, `failed` and `count` (`null` when omitted).
+4. Fix the round's selection once claimed, before any inspection. Its selected items consume their count slots when `count` was given even if fixed, outdated, duplicate or newly blocked; never replace a selected item. Held or failed items take no count slot and are never inspected; report their numbers across all rounds.
 5. If the walk claims nothing, continue to step 7. Otherwise continue this round.
 
 What the helper claims and why each round's selection is fixed: [Selection](../../../docs/agents/pending-work.md#selection) and [work claims](../../../docs/agents/pending-work.md#work-claims).
@@ -106,7 +106,7 @@ Apply the shared [bug-filing gate](../../../docs/agents/pending-work.md#bugs-fou
    - Claim each one first, leaving an item held by another run unchanged.
    - Clear `waiting-on-issue` when no dependency or routed-scope gate remains. Apply `ready-for-agent` only when nothing else gates the item; otherwise keep or apply `blocked` with the remaining cause labels. Record an evidence comment.
    - Release each claim made only to relabel the item after relabeling and before the next walk (or the final phase when no next walk starts), so this run can claim a newly ready item as work and other runs are not blocked. An item already claimed as selected work stays held until the final release.
-4. If total claimed is below `count`, start another claim round in step 1 with `remaining = count - total claimed`; the walk claims nothing when no free ready item exists. Stop and continue to step 7 when total claimed reaches `count` or a walk claims nothing. Each claiming round adds at least one item; never wait, sleep or poll for future ready items. Do not start the final work-item update/report phase, run-level pending decision issue batch, feedback or final claim release until all rounds are done.
+4. If `count` was given and total claimed is below `count`, start another claim round in step 1 with `remaining = count - total claimed`; when `count` was omitted, start another claim round with no `--count` after each round while a walk claims at least one free ready item. The walk claims nothing when no free ready item exists. Stop and continue to step 7 when `count` was given and total claimed reaches `count`, or when a walk claims nothing. Each claiming round adds at least one item; never wait, sleep or poll for future ready items. Do not start the final work-item update/report phase, run-level pending decision issue batch, feedback or final claim release until all rounds are done.
 
 ## 7. Update, record, report (once after all rounds)
 
