@@ -264,18 +264,13 @@ def _stateful_fake_docker(
     fail_on: str | None = None,
 ) -> tuple[Path, Path]:
     state_path = tmp_path / "docker-state.json"
-    state = {
-        "containers": containers or [],
-        "images": images or [],
-        "networks": networks or [],
-    }
+    state = {"containers": containers or [], "images": images or [], "networks": networks or []}
     state_path.write_text(json.dumps(state), encoding="utf-8")
     bin_dir = tmp_path / "stateful-bin"
     bin_dir.mkdir()
     docker = bin_dir / "docker"
     script = """#!/usr/bin/env python3
-import json
-import sys
+import hashlib, json, sys
 
 STATE = __STATE__
 FAIL_ON = __FAIL_ON__
@@ -294,6 +289,9 @@ def fail(message):
     print(message, file=sys.stderr)
     sys.exit(1)
 
+def image_id(ref):
+    return hashlib.sha256(ref.encode()).hexdigest()[:12]
+
 if args[:2] == ["ps", "-aq"]:
     if "label=com.docker.compose.project=deployment-backend" in args:
         print("\\n".join(item["id"] for item in state["containers"]))
@@ -305,7 +303,10 @@ if args[:2] == ["ps", "-aq"]:
         fail("unexpected ps filter: " + repr(args))
 elif args[:2] == ["image", "ls"]:
     assert "--format" in args
-    print("\\n".join(state["images"]))
+    fmt = args[args.index("--format") + 1]
+    print("\\n".join(
+        (image_id(ref) + " " + ref) if ".ID" in fmt else ref for ref in state["images"]
+    ))
 elif args[:2] == ["network", "ls"]:
     assert "--format" in args
     print("\\n".join(state["networks"]))
@@ -313,7 +314,7 @@ elif args[:1] == ["compose"]:
     assert "down" in args and "--remove-orphans" in args and "--rmi" in args and "all" in args
     state["containers"] = []
     state["images"] = [
-        image for image in state["images"] if not image.startswith("software-factory-deployment-backend")
+        image for image in state["images"] if "software-factory-deployment-backend" not in image
     ]
     state["networks"] = [name for name in state["networks"] if name != "deployment-backend-private"]
     save()
@@ -324,10 +325,13 @@ elif args[:1] == ["rm"] and "-f" in args:
         state["containers"] = [item for item in state["containers"] if item["id"] != container_id]
     save()
 elif args[:2] == ["image", "rm"] and "-f" in args:
-    image = args[-1]
-    if image not in state["images"]:
-        fail("Error response from daemon: No such image: " + image)
-    state["images"] = [item for item in state["images"] if item != image]
+    target = args[-1]
+    if "<none>" in target:
+        fail("Error response from daemon: invalid reference format")
+    matches = [ref for ref in state["images"] if target in (ref, image_id(ref))]
+    if not matches:
+        fail("Error response from daemon: No such image: " + target)
+    state["images"].remove(matches[0])
     save()
 elif args[:2] == ["network", "rm"]:
     name = args[-1]
@@ -338,10 +342,8 @@ elif args[:2] == ["network", "rm"]:
 else:
     fail("unexpected docker args: " + repr(args))
 """
-    docker.write_text(
-        script.replace("__STATE__", repr(str(state_path))).replace("__FAIL_ON__", repr(fail_on)),
-        encoding="utf-8",
-    )
+    content = script.replace("__STATE__", repr(str(state_path))).replace("__FAIL_ON__", repr(fail_on))
+    docker.write_text(content, encoding="utf-8")
     docker.chmod(0o755)
     return bin_dir, state_path
 
@@ -449,17 +451,48 @@ def test_cleanup_script_completes_after_compose_down_removes_the_old_stack(tmp_p
     assert state == {"containers": [], "images": ["postgres:16"], "networks": ["dbhost-network"]}
 
 
+@pytest.mark.parametrize(
+    "images",
+    [
+        ["ghcr.io/sfactory0/software-factory-deployment-backend-worker:<none>", "postgres:16"],
+        [
+            "ghcr.io/sfactory0/software-factory-deployment-backend-api:sha-old",
+            "ghcr.io/sfactory0/software-factory-deployment-backend-worker:sha-old", "postgres:16",
+        ],
+    ],
+    ids=["none-tag-dangling", "tagged"],
+)
+def test_cleanup_script_removes_matching_images_by_id(tmp_path, monkeypatch, images):
+    root = tmp_path / "deployment-backend"
+    root.mkdir()
+    monkeypatch.setattr(host_cleanup, "LEGACY_DEPLOYMENT_DIR", str(root))
+    bin_dir, state_path = _stateful_fake_docker(tmp_path, images=images)
+
+    result = _run_shell(host_cleanup._cleanup_script(), bin_dir)
+
+    assert result.returncode == 0, result.stderr
+    assert "invalid reference format" not in result.stderr
+    assert "REMOVED_IMAGES=1" in result.stdout
+    assert not root.exists()
+    state = json.loads(state_path.read_text(encoding="utf-8"))
+    assert state["images"] == ["postgres:16"]
+
+
 def test_cleanup_script_fails_closed_when_image_removal_fails(tmp_path, monkeypatch):
     root = tmp_path / "deployment-backend"
     root.mkdir()
     monkeypatch.setattr(host_cleanup, "LEGACY_DEPLOYMENT_DIR", str(root))
-    bin_dir = _fake_docker(
-        tmp_path, fail_on="image rm",
-        images="software-factory-deployment-backend-api:sha-old",
+    bin_dir, state_path = _stateful_fake_docker(
+        tmp_path,
+        images=["ghcr.io/sfactory0/software-factory-deployment-backend-api:sha-old"],
+        fail_on="image rm",
     )
 
     result = _run_shell(host_cleanup._cleanup_script(), bin_dir)
 
     assert result.returncode != 0
+    assert "failed to remove deployment-backend image" in result.stderr
     assert "REMOVED_" not in result.stdout
     assert root.exists()
+    state = json.loads(state_path.read_text(encoding="utf-8"))
+    assert state["images"] == ["ghcr.io/sfactory0/software-factory-deployment-backend-api:sha-old"]
