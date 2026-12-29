@@ -86,13 +86,14 @@ function fakeDocker(dirs, { composeVersion = 0, info = 0, pullFailure = "", fixt
       "fi",
       'if [ "$1" = "create" ]; then echo test-container; exit 0; fi',
       `if [ "$1" = "cp" ]; then cat ${shQuote(fixtureTar)}; exit $?; fi`,
+      // The network file holds what `docker network inspect -f` would print for the IPAM config.
       'if [ "$1" = "network" ] && [ "$2" = "inspect" ]; then',
       `  [ -f ${shQuote(network)} ] || exit 1`,
-      "  echo '172.31.250.0/24 172.31.250.1 '",
+      `  cat ${shQuote(network)}`,
       "  exit 0",
       "fi",
       'if [ "$1" = "network" ] && [ "$2" = "create" ]; then',
-      `  : > ${shQuote(network)}`,
+      `  printf '%s\\n' '172.31.250.0/24 172.31.250.1 ' > ${shQuote(network)}`,
       "  exit 0",
       "fi",
       "exit 0",
@@ -642,13 +643,52 @@ test("upgrade keeps the previous backend release, and a failed backend pull rest
     assert.ok(fs.existsSync(v1Release), "the previous release directory still exists");
     assert.match(fs.readFileSync(dirs.envFile, "utf8"), /^FACTORY_VERSION=v2$/m);
 
-    fakeDocker(dirs, { fixtureTar: writeBackendFixture(dirs), pullFailure: ":v3" });
-    const failed = run(dirs, ["upgrade", "--version", "v3"]);
+    const upgradedAgain = run(dirs, ["upgrade", "--version", "v3"]);
+    assert.equal(upgradedAgain.status, 0, combined(upgradedAgain));
+    const v3Release = fs.readlinkSync(dirs.backendCurrent);
+    assert.equal(fs.readlinkSync(dirs.backendPrevious), v2Release, "v2 becomes the retained previous release");
+    assert.equal(fs.existsSync(v1Release), false, "a release older than current and previous is pruned");
+
+    fakeDocker(dirs, { fixtureTar: writeBackendFixture(dirs), pullFailure: ":v4" });
+    const failed = run(dirs, ["upgrade", "--version", "v4"]);
     assert.notEqual(failed.status, 0);
-    assert.match(combined(failed), /Could not install the Factory Backend for version v3/);
-    assert.match(combined(failed), /Restored version v2/);
-    assert.equal(fs.readlinkSync(dirs.backendCurrent), v2Release, "the failed upgrade leaves v2 current");
-    assert.match(fs.readFileSync(dirs.envFile, "utf8"), /^FACTORY_VERSION=v2$/m);
+    assert.match(combined(failed), /Could not install the Factory Backend for version v4/);
+    assert.match(combined(failed), /Restored version v3/);
+    assert.equal(fs.readlinkSync(dirs.backendCurrent), v3Release, "the failed upgrade leaves v3 current");
+    assert.match(fs.readFileSync(dirs.envFile, "utf8"), /^FACTORY_VERSION=v3$/m);
+  });
+});
+
+test("install refuses to run the host backend over state another user owns", LINUX_ONLY, (t) => {
+  if (typeof process.getuid !== "function" || process.getuid() !== 0) {
+    t.skip("changing file ownership needs root");
+    return;
+  }
+  withSandbox((dirs) => {
+    installForLifecycle(dirs);
+    const foreign = path.join(dirs.stateDir, "factory.db");
+    fs.writeFileSync(foreign, "");
+    fs.chownSync(foreign, 65534, 65534);
+    const before = fs.readFileSync(dirs.envFile, "utf8");
+    const result = run(dirs, ["install", "--no-open"], {
+      FACTORY_VERSION: "test",
+      FACTORY_BACKEND_IMAGE: "sf-local-backend:test",
+      DASHBOARD_WEB_IMAGE: "sf-local-dashboard:test",
+    });
+    assert.notEqual(result.status, 0);
+    assert.match(combined(result), /is not owned by you/);
+    assert.match(combined(result), /sudo chown -R/);
+    assert.equal(fs.readFileSync(dirs.envFile, "utf8"), before, "a refused install changes nothing");
+  });
+});
+
+test("start refuses a gateway network that does not match the Local Factory addresses", LINUX_ONLY, () => {
+  withSandbox((dirs) => {
+    installForLifecycle(dirs);
+    fs.writeFileSync(path.join(dirs.root, "network.exists"), "10.99.0.0/24 10.99.0.1 \n");
+    const result = run(dirs, ["start"]);
+    assert.notEqual(result.status, 0);
+    assert.match(combined(result), /exists with '10\.99\.0\.0\/24 10\.99\.0\.1'/);
   });
 });
 
