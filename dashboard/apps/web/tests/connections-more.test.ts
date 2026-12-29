@@ -214,6 +214,7 @@ describe("gating the new features", () => {
         createDashboard({ initial: { hostConfig: host, connections: modal } }),
       );
     expect(dialog(missing)).toContain('data-blocked-feature="central-config-store"');
+    expect(dialog(missing)).toMatch(/<a[^>]*href="\/settings\?section=connections"[^>]*>Open Connections<\/a>/);
     expect(dialog(hostConfig())).not.toContain("data-blocked-feature");
   });
 
@@ -253,6 +254,8 @@ describe("gating the new features", () => {
     const blocked = launch({ profiles: [], defaultName: null, status: "ready", login: null });
     expect(button(blocked)).toContain('disabled=""');
     expect(blocked).toContain('data-blocked-feature="launch-sandbox"');
+    expect(blocked).toMatch(/<a[^>]*href="\/settings\?section=modal"[^>]*>Open Modal<\/a>/);
+    expect(blocked).not.toContain('href="/settings?section=connections"');
     const open = launch(modal);
     expect(button(open)).not.toContain('disabled=""');
     expect(open).not.toContain("data-blocked-feature");

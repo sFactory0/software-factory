@@ -200,13 +200,18 @@ describe("Factory Settings section registry, routing, and search", () => {
 
     const modalApps = filterSettingsSections("modal apps");
     expect(modalApps.map((r) => r.section.id)).toEqual(["modal"]);
-    expect(modalApps[0].matchingEntries.map((e) => e.id)).toContain("settings-modal-apps");
-    expect(searchSettings("modal apps").map((result) => result.href)).toContain(
-      "/settings?section=modal#settings-modal-apps",
-    );
-    expect(searchSettings("modal profiles").map((result) => result.href)).toContain(
+    expect(modalApps[0].matchingEntries.map((e) => e.id)).toEqual([
+      "settings-modal-profiles",
+      "settings-modal-apps",
+    ]);
+    expect(searchSettings("modal apps").map((result) => result.href)).toEqual([
       "/settings?section=modal#settings-modal-profiles",
-    );
+      "/settings?section=modal#settings-modal-apps",
+    ]);
+    expect(searchSettings("modal profiles").map((result) => result.href)).toEqual([
+      "/settings?section=modal#settings-modal-profiles",
+      "/settings?section=modal#settings-modal-apps",
+    ]);
 
     const rawYaml = filterSettingsSections("raw yaml");
     expect(rawYaml.map((r) => r.section.id)).toEqual(["orchestration"]);
