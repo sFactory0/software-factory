@@ -45,6 +45,17 @@ BACKEND_NETWORK="software-factory-local"
 BACKEND_SUBNET="172.31.250.0/24"
 BACKEND_GATEWAY="172.31.250.1"
 
+# The backend's pinned host CLIs (ADR 0248 S2.5) live in the active release's tools directory, which comes
+# first on the backend PATH. HOST_TOOL_BASE_PATH must match DEFAULT_TOOL_PATH in
+# sandboxes/sandbox/host_service/_tools.py (scripts/installer/installer.test.mjs checks that it does).
+HOST_TOOL_BASE_PATH="/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin"
+# Run with the release's venv. It renders the same fail-closed CLI installer the Factory Host service uses, so
+# the pinned versions and digests live once, in shared/image/manifest.yaml. Imports write to stderr only.
+HOST_CLI_RENDERER='import contextlib, sys
+with contextlib.redirect_stdout(sys.stderr):
+    from sandbox.host_service._tools import render_install_script
+sys.stdout.write(render_install_script(sys.argv[1]))'
+
 DASHBOARD_PORT="${FACTORY_DASHBOARD_PORT:-3000}"
 BACKEND_PORT="${FACTORY_BACKEND_PORT:-8000}"
 VERSION="${FACTORY_VERSION:-latest}"
@@ -323,6 +334,13 @@ write_backend_env() {
 		printf 'WEB_UI_PASSWORD=%s\n' "$LOGIN_PASSWORD"
 		printf 'AGY_CLI_DISABLE_AUTO_UPDATE=1\n'
 		printf 'OPENCODE_DISABLE_AUTOUPDATE=1\n'
+		# PATH lives here, not in the unit: systemd applies EnvironmentFile= over Environment=. The pinned CLIs of
+		# the active release come first, through the current symlink, so an upgrade or rollback moves them too.
+		printf 'PATH=%s/current/tools/bin:%s/current/tools/node/bin:%s\n' "$BACKEND_DIR" "$BACKEND_DIR" "$HOST_TOOL_BASE_PATH"
+		# The same release markers as a Factory Host release .env (ADR 0248 S2.5): the Vercel CLI then uses the
+		# pinned binary and never the npx fallback.
+		printf 'FACTORY_HOST_SERVICE=1\n'
+		printf 'FACTORY_HOST_SERVICE_TOOLS_DIR=%s/current/tools\n' "$BACKEND_DIR"
 	} | write_file_atomic "$BACKEND_ENV_FILE" 0600
 }
 
@@ -342,6 +360,7 @@ render_backend_unit() {
 		'' \
 		'[Service]' \
 		'Type=simple' \
+		'# PATH, with the pinned host CLIs first, is in backend.env: EnvironmentFile= applies over Environment=.' \
 		"WorkingDirectory=${BACKEND_DIR}/current" \
 		"EnvironmentFile=${BACKEND_ENV_FILE}" \
 		"Environment=PYTHONPATH=${BACKEND_DIR}/current/sandboxes:${BACKEND_DIR}/current" \
@@ -564,8 +583,34 @@ switch_backend_release() {
 	ln -sfn -- "$target" "$BACKEND_DIR/current.tmp" && mv -fT -- "$BACKEND_DIR/current.tmp" "$BACKEND_DIR/current"
 }
 
-# Stages the backend release for the pinned image: its source tree and locked virtualenv live in one
-# release directory, which is complete only after pip succeeds. The current and previous release
+# Installs the pinned host CLIs (ADR 0248 S2.5) into the release's tools directory. The release's own renderer
+# writes a fail-closed script: every download is checked against its pinned digest, and nothing is installed
+# into tools/ unless every executable checks out. A release that already has tools/install.json is left alone.
+install_host_cli_tools() {
+	local release=$1 script="$1/.host-cli-install.sh"
+	if [[ -f $release/tools/install.json ]]; then
+		return 0
+	fi
+	if ! (cd -- "$release" && PYTHONPATH="$release/sandboxes:$release" "$release/.venv/bin/python" -c "$HOST_CLI_RENDERER" "$release" >"$script"); then
+		rm -f -- "$script"
+		warn "Could not render the pinned host CLI installer from ${release}."
+		return 1
+	fi
+	if ! bash -- "$script"; then
+		rm -f -- "$script"
+		warn "The pinned host CLI installer failed (see the messages above); no CLI was installed into ${release}/tools."
+		return 1
+	fi
+	rm -f -- "$script"
+	if [[ ! -f $release/tools/install.json ]]; then
+		warn "The pinned host CLI installer finished without writing ${release}/tools/install.json."
+		return 1
+	fi
+	info "Installed the pinned host CLIs into ${release}/tools."
+}
+
+# Stages the backend release for the pinned image: its source tree, locked virtualenv and pinned host CLIs live
+# in one release directory, which is complete only after all three succeed. The current and previous release
 # symlinks let an upgrade roll back without a new download.
 stage_backend_release() {
 	local skip_pull=$1 ref image_id tag release cid
@@ -614,7 +659,15 @@ stage_backend_release() {
 			warn "The locked Python dependencies could not be installed; the previous Factory Backend is still in place."
 			return 1
 		fi
+		if ! install_host_cli_tools "$release"; then
+			rm -rf -- "$release"
+			warn "The pinned host CLIs could not be installed; the previous Factory Backend is still in place."
+			return 1
+		fi
 		: >"$release/.complete"
+	elif ! install_host_cli_tools "$release"; then
+		warn "The pinned host CLIs of this release could not be installed; the previous Factory Backend is still in place."
+		return 1
 	fi
 	switch_backend_release "$release"
 }
@@ -654,7 +707,31 @@ enable_linger_best_effort() {
 	warn "Could not enable lingering for ${user}; the Factory Backend runs only while you are logged in. Run: sudo loginctl enable-linger ${user}"
 }
 
+# A Docker-era install ran the backend as the Compose service factory-backend on the same factory.db. Remove
+# that container before the host unit starts, so two backends never open one database (ADR 0248 section 7).
+# Compose labels find it even though the current Compose file no longer defines the service. A failure stops
+# the start, so the unit never runs beside the container.
+retire_legacy_backend_container() {
+	local listing
+	local -a legacy=()
+	if ! listing=$(docker ps -aq --filter "label=com.docker.compose.project=${COMPOSE_PROJECT}" \
+		--filter "label=com.docker.compose.service=factory-backend"); then
+		warn "Could not list Docker containers to check for the Docker-era backend; the backend unit was not started."
+		return 1
+	fi
+	if [[ -z $listing ]]; then
+		return 0
+	fi
+	mapfile -t legacy <<<"$listing"
+	if ! docker rm -f "${legacy[@]}" >/dev/null; then
+		warn "Could not remove the Docker-era backend container; the backend unit was not started. Remove it with 'docker rm -f' and re-run."
+		return 1
+	fi
+	info "Removed the Docker-era backend container, so the host backend is the only one on factory.db."
+}
+
 start_backend_unit() {
+	retire_legacy_backend_container || return 1
 	install_backend_unit || return 1
 	systemctl --user enable -- "$BACKEND_UNIT_NAME" >/dev/null 2>&1 ||
 		warn "systemd could not enable ${BACKEND_UNIT_NAME}; the backend will not start at login."
@@ -758,6 +835,7 @@ cmd_install() {
 	require_python
 	require_systemd_user
 	require_state_ownership
+	ensure_backend_network || die "The Local Factory network could not be prepared (see the message above). Nothing was changed."
 	prepare_files
 	install_self
 	link_command
@@ -979,6 +1057,7 @@ cmd_upgrade() {
 	require_systemd_user
 	require_backend_release
 	require_state_ownership
+	ensure_backend_network || die "The Local Factory network could not be prepared (see the message above); version ${previous} is still installed."
 
 	if [[ -n $BACKEND_IMAGE || -n $WEB_IMAGE ]]; then
 		warn "FACTORY_BACKEND_IMAGE or DASHBOARD_WEB_IMAGE is set in ${ENV_FILE}; only FACTORY_VERSION changes."
@@ -1232,6 +1311,7 @@ cmd_doctor() {
 	fi
 	if [[ -L $BACKEND_DIR/current ]]; then doctor_ok "backend release: $(readlink -- "$BACKEND_DIR/current")"; else doctor_fail "backend release: not installed (run install)"; fi
 	if [[ -f $BACKEND_UNIT_FILE ]]; then doctor_ok "backend unit: $(backend_state) (${BACKEND_UNIT_NAME})"; else doctor_fail "backend unit: not installed (run install)"; fi
+	if [[ -f $BACKEND_DIR/current/tools/install.json ]]; then doctor_ok "host CLIs: pinned set installed in the backend release"; else doctor_fail "host CLIs: not installed (run install)"; fi
 	if command -v curl >/dev/null 2>&1 && curl -fsS --max-time 5 -- "$(backend_url)/health" >/dev/null 2>&1; then
 		doctor_ok "backend health: $(backend_url)/health"
 	else

@@ -38,6 +38,8 @@ function createSandbox() {
   dirs.releases = path.join(dirs.app, "backend", "releases");
   dirs.backendCurrent = path.join(dirs.app, "backend", "current");
   dirs.backendPrevious = path.join(dirs.app, "backend", "previous");
+  // Every docker and systemctl call is appended here in the order it ran, for the ordering assertions.
+  dirs.order = path.join(root, "order.log");
   for (const dir of [dirs.home, dirs.xdgData, dirs.xdgConfig, dirs.xdgBin, dirs.shim, dirs.tmp]) {
     fs.mkdirSync(dir, { recursive: true });
   }
@@ -60,9 +62,13 @@ function shQuote(value) {
 /**
  * A Docker CLI double. It records argv, reports `compose version` and `info` as configured, answers the
  * image, container and network calls the backend install makes, and fails `docker pull` for any reference
- * containing `pullFailure`. `docker cp` streams `fixtureTar`, the image's /app tree.
+ * containing `pullFailure`. `docker cp` streams `fixtureTar`, the image's /app tree. `docker ps` lists
+ * `legacyContainers`, the Docker-era backend, and `docker rm` fails when `legacyRemoveFails` is set.
  */
-function fakeDocker(dirs, { composeVersion = 0, info = 0, pullFailure = "", fixtureTar = "" } = {}) {
+function fakeDocker(
+  dirs,
+  { composeVersion = 0, info = 0, pullFailure = "", fixtureTar = "", legacyContainers = [], legacyRemoveFails = false } = {},
+) {
   const log = path.join(dirs.root, "docker.log");
   const network = path.join(dirs.root, "network.exists");
   writeShim(
@@ -70,6 +76,7 @@ function fakeDocker(dirs, { composeVersion = 0, info = 0, pullFailure = "", fixt
     "docker",
     [
       `printf '%s\\n' "$*" >> ${shQuote(log)}`,
+      `printf 'docker %s\\n' "$*" >> ${shQuote(dirs.order)}`,
       'if [ "$1" = "compose" ] && [ "$2" = "version" ]; then',
       `  exit ${composeVersion}`,
       "fi",
@@ -86,6 +93,14 @@ function fakeDocker(dirs, { composeVersion = 0, info = 0, pullFailure = "", fixt
       "fi",
       'if [ "$1" = "create" ]; then echo test-container; exit 0; fi',
       `if [ "$1" = "cp" ]; then cat ${shQuote(fixtureTar)}; exit $?; fi`,
+      // One container ID per line, as `docker ps -aq` prints them.
+      'if [ "$1" = "ps" ]; then',
+      `  printf '%s\\n' ${legacyContainers.map(shQuote).join(" ")}`,
+      "  exit 0",
+      "fi",
+      'if [ "$1" = "rm" ]; then',
+      `  exit ${legacyRemoveFails ? 1 : 0}`,
+      "fi",
       // The network file holds what `docker network inspect -f` would print for the IPAM config.
       'if [ "$1" = "network" ] && [ "$2" = "inspect" ]; then',
       `  [ -f ${shQuote(network)} ] || exit 1`,
@@ -114,8 +129,40 @@ function fakeHostTools(dirs, { systemdReady = true, pythonOk = true } = {}) {
     journal: path.join(dirs.root, "journalctl.log"),
     curl: path.join(dirs.root, "curl.log"),
   };
+  // The installer the renderer returns: it fails when FAKE_CLI_INSTALL_FAILS is set, and otherwise writes the
+  // tools tree and install.json that the real installer writes. __RELEASE__ is the release directory.
+  const renderedInstaller = path.join(dirs.root, "rendered-cli-installer.sh");
+  fs.writeFileSync(
+    renderedInstaller,
+    [
+      "set -euo pipefail",
+      'if [ -n "${FAKE_CLI_INSTALL_FAILS:-}" ]; then',
+      "  printf '%s\\n' 'pinned host CLI download failed' >&2",
+      "  exit 1",
+      "fi",
+      'tools="__RELEASE__/tools"',
+      'mkdir -p "$tools/bin" "$tools/node/bin"',
+      `printf '%s\\n' '{"schema_version": 1}' > "$tools/install.json"`,
+      `printf '%s\\n' "Installed pinned host CLIs into $tools"`,
+      "",
+    ].join("\n"),
+  );
+  // The venv interpreter records its arguments and never runs pip, which would need the network. For the
+  // renderer call (its code names render_install_script, and the release directory is the last argument) it
+  // prints the installer for that release.
   const stub = path.join(dirs.root, "venv-python");
-  fs.writeFileSync(stub, `#!/bin/sh\nprintf '%s\\n' "$*" >> ${shQuote(logs.python)}\nexit 0\n`);
+  fs.writeFileSync(
+    stub,
+    [
+      "#!/bin/sh",
+      `printf '%s\\n' "$*" >> ${shQuote(logs.python)}`,
+      'case "$2" in',
+      `  *render_install_script*) sed "s|__RELEASE__|$3|g" ${shQuote(renderedInstaller)} ;;`,
+      "esac",
+      "exit 0",
+      "",
+    ].join("\n"),
+  );
   fs.chmodSync(stub, 0o755);
   writeShim(
     dirs,
@@ -136,6 +183,7 @@ function fakeHostTools(dirs, { systemdReady = true, pythonOk = true } = {}) {
     "systemctl",
     [
       `printf '%s\\n' "$*" >> ${shQuote(logs.systemctl)}`,
+      `printf 'systemctl %s\\n' "$*" >> ${shQuote(dirs.order)}`,
       'if [ "$1" = "--user" ] && [ "$2" = "show-environment" ]; then',
       `  exit ${systemdReady ? 0 : 1}`,
       "fi",
@@ -555,6 +603,8 @@ test("the rendered backend unit, backend environment and Compose file agree on g
       assert.ok(!unit.includes(forbidden), `the unit must not mention ${forbidden}`);
     }
     assert.ok(unit.includes(`EnvironmentFile=${dirs.backendEnvFile}`), "the unit reads the backend environment file");
+    assert.ok(unit.includes("Restart=on-failure"), "the unit restarts after a failure");
+    assert.equal(fs.statSync(dirs.backendEnvFile).mode & 0o777, 0o600, "the backend environment file is mode 0600");
 
     const backendEnv = envValues(fs.readFileSync(dirs.backendEnvFile, "utf8"));
     assert.equal(backendEnv.FACTORY_BACKEND_HOST, gateway, "the backend environment binds the gateway");
@@ -641,6 +691,7 @@ test("upgrade keeps the previous backend release, and a failed backend pull rest
     assert.notEqual(v2Release, v1Release, "the upgrade switches the backend release");
     assert.equal(fs.readlinkSync(dirs.backendPrevious), v1Release, "the previous release is kept for rollback");
     assert.ok(fs.existsSync(v1Release), "the previous release directory still exists");
+    assert.ok(fs.existsSync(path.join(v2Release, "tools", "install.json")), "each release owns its pinned host CLIs");
     assert.match(fs.readFileSync(dirs.envFile, "utf8"), /^FACTORY_VERSION=v2$/m);
 
     const upgradedAgain = run(dirs, ["upgrade", "--version", "v3"]);
@@ -730,6 +781,7 @@ test("doctor reports the backend release, unit, Python and health", LINUX_ONLY, 
     assert.match(result.stdout, /python3: 3\.11 or newer/);
     assert.match(result.stdout, /backend release: /);
     assert.match(result.stdout, /backend unit: active \(software-factory-backend\.service\)/);
+    assert.match(result.stdout, /host CLIs: pinned set installed/);
     assert.match(result.stdout, /backend health: http:\/\/172\.31\.250\.1:8000\/health/);
   });
 });
@@ -784,5 +836,146 @@ test("uninstall --purge refuses without --yes and deletes nothing", LINUX_ONLY, 
     assert.match(combined(result), /--yes/);
     assert.ok(fs.existsSync(dirs.envFile));
     assert.ok(fs.existsSync(dirs.loginFile));
+  });
+});
+
+// The Local Factory provisions the Factory Host service's pinned CLIs through the same renderer (ADR 0248 S2.5),
+// so the versions and digests live once, in shared/image/manifest.yaml. The renderer's output is doubled here.
+const LOCAL_IMAGE_ENV = {
+  FACTORY_VERSION: "test",
+  FACTORY_BACKEND_IMAGE: "sf-local-backend:test",
+  DASHBOARD_WEB_IMAGE: "sf-local-dashboard:test",
+};
+
+test("install provisions the pinned host CLIs into the release and puts them first on the backend PATH", LINUX_ONLY, () => {
+  withSandbox((dirs) => {
+    fakeDocker(dirs, { fixtureTar: writeBackendFixture(dirs) });
+    const host = fakeHostTools(dirs);
+    const installed = run(dirs, ["install", "--skip-pull", "--no-open"], LOCAL_IMAGE_ENV);
+    assert.equal(installed.status, 0, combined(installed));
+    assert.match(combined(installed), /Installed the pinned host CLIs into /);
+
+    const pythonLog = fs.readFileSync(host.python, "utf8");
+    assert.match(pythonLog, /from sandbox\.host_service\._tools import render_install_script/, "the host-service renderer is used");
+    assert.equal(pythonLog.split("sandbox.host_service._tools import render_install_script").length - 1, 1, "the release renders its CLIs once");
+
+    const release = fs.readlinkSync(dirs.backendCurrent);
+    assert.ok(fs.existsSync(path.join(release, "tools", "install.json")), "the release owns its pinned CLIs");
+    assert.ok(!fs.existsSync(path.join(release, ".host-cli-install.sh")), "the rendered installer is removed after it runs");
+
+    const basePath = installerConstant(fs.readFileSync(INSTALLER, "utf8"), "HOST_TOOL_BASE_PATH");
+    const backendEnv = envValues(fs.readFileSync(dirs.backendEnvFile, "utf8"));
+    assert.equal(
+      backendEnv.PATH,
+      `${dirs.backendCurrent}/tools/bin:${dirs.backendCurrent}/tools/node/bin:${basePath}`,
+      "the backend PATH puts the active release's pinned CLIs before the standard directories",
+    );
+    assert.equal(backendEnv.FACTORY_HOST_SERVICE, "1");
+    assert.equal(backendEnv.FACTORY_HOST_SERVICE_TOOLS_DIR, `${dirs.backendCurrent}/tools`);
+    const unit = fs.readFileSync(dirs.unitSource, "utf8");
+    assert.ok(!/^Environment="?PATH=/m.test(unit), "PATH is set once, in the environment file that systemd applies over Environment=");
+  });
+});
+
+test("the backend PATH base matches the Factory Host service renderer", () => {
+  const tools = fs.readFileSync(path.join(REPO_ROOT, "sandboxes", "sandbox", "host_service", "_tools.py"), "utf8");
+  const match = tools.match(/^DEFAULT_TOOL_PATH = "([^"]+)"$/m);
+  assert.ok(match, "expected DEFAULT_TOOL_PATH in the host-service renderer");
+  assert.equal(installerConstant(fs.readFileSync(INSTALLER, "utf8"), "HOST_TOOL_BASE_PATH"), match[1]);
+});
+
+test("a failed pinned CLI install stops the install before the backend unit starts", LINUX_ONLY, () => {
+  withSandbox((dirs) => {
+    fakeDocker(dirs, { fixtureTar: writeBackendFixture(dirs) });
+    const host = fakeHostTools(dirs);
+    const failed = run(dirs, ["install", "--skip-pull", "--no-open"], { ...LOCAL_IMAGE_ENV, FAKE_CLI_INSTALL_FAILS: "1" });
+    assert.notEqual(failed.status, 0);
+    assert.match(combined(failed), /pinned host CLI download failed/);
+    assert.match(combined(failed), /The Factory Backend could not be installed/);
+    assert.equal(fs.existsSync(dirs.backendCurrent), false, "no release becomes current");
+    assert.deepEqual(fs.readdirSync(dirs.releases), [], "the incomplete release is removed");
+    const systemctl = fs.existsSync(host.systemctl) ? fs.readFileSync(host.systemctl, "utf8") : "";
+    assert.ok(!systemctl.includes("restart"), "the backend unit does not start");
+  });
+});
+
+test("re-running install reuses the completed release and its pinned CLIs without rendering again", LINUX_ONLY, () => {
+  withSandbox((dirs) => {
+    fakeDocker(dirs, { fixtureTar: writeBackendFixture(dirs) });
+    const host = fakeHostTools(dirs);
+    assert.equal(run(dirs, ["install", "--skip-pull", "--no-open"], LOCAL_IMAGE_ENV).status, 0);
+    const renders = () => fs.readFileSync(host.python, "utf8").split("sandbox.host_service._tools import render_install_script").length - 1;
+    assert.equal(renders(), 1);
+    const again = run(dirs, ["install", "--skip-pull", "--no-open"], LOCAL_IMAGE_ENV);
+    assert.equal(again.status, 0, combined(again));
+    assert.equal(renders(), 1, "a completed release is not rendered again");
+    assert.equal(fs.readdirSync(dirs.releases).length, 1, "the re-run keeps one release");
+    assert.ok(fs.existsSync(path.join(fs.readlinkSync(dirs.backendCurrent), "tools", "install.json")));
+  });
+});
+
+test("install retires the Docker-era backend container before the backend unit starts", LINUX_ONLY, () => {
+  withSandbox((dirs) => {
+    fakeDocker(dirs, { fixtureTar: writeBackendFixture(dirs), legacyContainers: ["legacy-backend-1"] });
+    fakeHostTools(dirs);
+    const installed = run(dirs, ["install", "--skip-pull", "--no-open"], LOCAL_IMAGE_ENV);
+    assert.equal(installed.status, 0, combined(installed));
+    assert.match(combined(installed), /Removed the Docker-era backend container/);
+    const order = fs.readFileSync(dirs.order, "utf8").split("\n");
+    const listed = order.findIndex((line) => line.startsWith("docker ps -aq") && line.includes("label=com.docker.compose.service=factory-backend"));
+    const removed = order.indexOf("docker rm -f legacy-backend-1");
+    const restarted = order.indexOf("systemctl --user restart -- software-factory-backend.service");
+    assert.ok(listed !== -1 && removed !== -1 && restarted !== -1, `expected a listing, a removal and a restart in ${dirs.order}`);
+    assert.ok(listed < removed && removed < restarted, "the legacy container is removed before the backend unit restarts");
+  });
+});
+
+test("a Docker-era container that cannot be removed stops the install before the backend unit starts", LINUX_ONLY, () => {
+  withSandbox((dirs) => {
+    fakeDocker(dirs, { fixtureTar: writeBackendFixture(dirs), legacyContainers: ["legacy-backend-1"], legacyRemoveFails: true });
+    const host = fakeHostTools(dirs);
+    const result = run(dirs, ["install", "--skip-pull", "--no-open"], LOCAL_IMAGE_ENV);
+    assert.notEqual(result.status, 0);
+    assert.match(combined(result), /Could not remove the Docker-era backend container; the backend unit was not started/);
+    const systemctl = fs.existsSync(host.systemctl) ? fs.readFileSync(host.systemctl, "utf8") : "";
+    assert.ok(!systemctl.includes("restart"), "the backend unit does not start beside the container");
+  });
+});
+
+test("install refuses a gateway network that does not match before changing any file", LINUX_ONLY, () => {
+  withSandbox((dirs) => {
+    fakeDocker(dirs, { fixtureTar: writeBackendFixture(dirs) });
+    fakeHostTools(dirs);
+    fs.writeFileSync(path.join(dirs.root, "network.exists"), "10.99.0.0/24 10.99.0.1 \n");
+    const result = run(dirs, ["install", "--skip-pull", "--no-open"], LOCAL_IMAGE_ENV);
+    assert.notEqual(result.status, 0);
+    assert.match(combined(result), /exists with '10\.99\.0\.0\/24 10\.99\.0\.1'/);
+    assert.match(combined(result), /Nothing was changed/);
+    assert.equal(fs.existsSync(dirs.app), false, "no app directory is created");
+    assert.equal(fs.existsSync(dirs.backendCurrent), false, "no backend release becomes current");
+  });
+});
+
+test("upgrade refuses a gateway network that does not match, and keeps the installed release", LINUX_ONLY, () => {
+  withSandbox((dirs) => {
+    installForLifecycle(dirs);
+    const installedRelease = fs.readlinkSync(dirs.backendCurrent);
+    fs.writeFileSync(path.join(dirs.root, "network.exists"), "10.99.0.0/24 10.99.0.1 \n");
+    const result = run(dirs, ["upgrade", "--version", "v2"]);
+    assert.notEqual(result.status, 0);
+    assert.match(combined(result), /version test is still installed/);
+    assert.equal(fs.readlinkSync(dirs.backendCurrent), installedRelease, "the installed release is unchanged");
+  });
+});
+
+test("a digest-pinned backend image reference is pulled by digest and used as the backend source", LINUX_ONLY, () => {
+  withSandbox((dirs) => {
+    const digest = `ghcr.io/youngmahesh/software-factory-factory-backend@sha256:${"a".repeat(64)}`;
+    const log = fakeDocker(dirs, { fixtureTar: writeBackendFixture(dirs) });
+    fakeHostTools(dirs);
+    const result = run(dirs, ["install", "--no-open"], { ...LOCAL_IMAGE_ENV, FACTORY_BACKEND_IMAGE: digest });
+    assert.equal(result.status, 0, combined(result));
+    assert.ok(fs.readFileSync(log, "utf8").includes(`pull ${digest}`), "the digest reference is pulled");
+    assert.ok(fs.readFileSync(dirs.envFile, "utf8").includes(`FACTORY_BACKEND_IMAGE=${digest}`), "the digest is recorded in .env");
   });
 });
