@@ -112,6 +112,7 @@ describe("Drive backup module", () => {
     const [, init] = fetchMock.mock.calls[0];
     expect(init?.method).toBe("POST");
     expect((init?.headers as Record<string, string>)["X-Backup-Passphrase"]).toBe("passphrase-123");
+    expect((init?.headers as Record<string, string>)["X-Backup-Filename"]).toBe("backup.tar.gz.age");
     expect(drive.snapshot().restore.phase).toBe("previewed");
     expect((await drive.confirmRestore()).ok).toBe(true);
     expect(drive.snapshot().restore.phase).toBe("restored");
