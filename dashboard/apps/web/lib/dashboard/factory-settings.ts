@@ -22,7 +22,7 @@ export type ApplyOutcome =
   | { ok: true; results: ApplyWritingModelResult[] }
   | { ok: false; error: string };
 
-/** The Builder's starting selection: the Default Repository and its branch. */
+/** The Default Repository and its branch under the preselection rule (ADR 0115), where a new launch or Issue Draft starts. */
 export interface RepositorySelection {
   repo: string;
   branch: string;

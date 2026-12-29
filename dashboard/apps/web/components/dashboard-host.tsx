@@ -38,6 +38,7 @@ export function DashboardHost({
     if (hash === "sandboxes" || hash === "snapshots" || hash === "scratchpad") {
       router.replace(`/${hash}${search}`);
     } else if (hash === "builder") {
+      // The Builder is retired (ADR 0239): its bookmark lands on Sandboxes, the page the landing route redirects to.
       router.replace(`/sandboxes${search}`);
     }
   }, [router]);
