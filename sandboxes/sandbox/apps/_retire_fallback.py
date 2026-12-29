@@ -1,6 +1,6 @@
 """The two sandbox calls the settle command needs for an enrolled Model Fallback worker (ADR 0239 decision 7).
 
-Removable after the upgrade. Once every Builder Workspace is settled, nothing reads the enrollment files that
+Removable after the upgrade. Once every Factory App is settled, nothing reads the enrollment files that
 earlier Development Sandboxes hold, nor the T3 snapshot read here, so delete this module with the settle command.
 The worker module these scripts run lives inside each sandbox, not in this repository; the scripts only name it.
 """

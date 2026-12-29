@@ -31,7 +31,7 @@ class ModalProbe:
 
 
 def workspace_blockers(store: Any, name: str, default_name: str | None) -> list[str]:
-    """Builder Workspaces (Factory Apps) on the profile; a workspace with no profile runs on the default one."""
+    """Factory Apps on the profile; a Factory App with no profile runs on the default one."""
     titles = [
         app.title for app in store.list_apps()
         if app.status != "failed" and (app.profile or default_name) == name
@@ -39,7 +39,7 @@ def workspace_blockers(store: Any, name: str, default_name: str | None) -> list[
     if not titles:
         return []
     shown = ", ".join(f"“{title}”" for title in titles[:3]) + (f" and {len(titles) - 3} more" if len(titles) > 3 else "")
-    return [f"{len(titles)} Builder Workspace{'s' if len(titles) > 1 else ''} ({shown})"]
+    return [f"{len(titles)} Factory App{'s' if len(titles) > 1 else ''} ({shown})"]
 
 
 def remote_blockers(store: Any, name: str, probe: Probe) -> list[str]:

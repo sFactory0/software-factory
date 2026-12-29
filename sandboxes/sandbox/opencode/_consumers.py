@@ -1,4 +1,4 @@
-"""Host-side use of the OpenCode Shared Sign-in: the Writing Model and the Builder gate.
+"""Host-side use of the OpenCode Shared Sign-in: the Writing Model and the availability check.
 
 Each use reads the key under a shared lease and releases it, so no consumer blocks another. The environment is not a
 Sign-in source: a Factory Host seeds its store from the environment once (ADR 0204).

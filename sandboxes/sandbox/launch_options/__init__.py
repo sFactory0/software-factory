@@ -1,7 +1,6 @@
 """Launch Options: everything a Development Sandbox can be launched with, declared once (ADR 0150).
 
-``LAUNCH_OPTIONS`` is a table of ``LaunchOption`` entries. The command line, the launcher, the Builder's
-Sandbox Features and the CLI reference are derived from it; ``LaunchRequest`` and the feature models stay
+``LAUNCH_OPTIONS`` is a table of ``LaunchOption`` entries. The command line, the launcher, the Sandbox Features and the CLI reference are derived from it; ``LaunchRequest`` and the feature models stay
 explicit classes pinned to it by agreement tests. Each option also names the startup stage scripts it owns
 (``shared/startup.d``, run by ``startup.sh``) and the optional image layers it adds (``shared.image``).
 """

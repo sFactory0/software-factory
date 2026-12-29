@@ -1,4 +1,4 @@
-"""Sandbox Features: what a Development Sandbox was launched with, and the Builder's matching rule (ADR 0121)."""
+"""Sandbox Features: what a Development Sandbox was launched with, and the matching rule for a Factory App (ADR 0121)."""
 
 from __future__ import annotations
 
@@ -68,7 +68,7 @@ class SandboxFeatures(BaseModel):
 
 
 class FeatureRequirements(BaseModel):
-    """What the Builder currently has selected; sandboxes must cover it to be offered."""
+    """What a Factory App currently requires; a sandbox must cover it to host that app."""
 
     profile: str | None = None
     testing: bool = False
@@ -97,7 +97,7 @@ class FeatureRequirements(BaseModel):
 
 
 def unmet(required: FeatureRequirements, features: SandboxFeatures) -> list[str]:
-    """Names what a sandbox's recorded features lack for the Builder's requirements."""
+    """Names what a sandbox's recorded features lack for a Factory App's requirements."""
     missing = [] if features.t3 else ["t3"]
     if (features.profile or None) != (required.profile or None):
         missing.append("profile")
@@ -107,7 +107,7 @@ def unmet(required: FeatureRequirements, features: SandboxFeatures) -> list[str]
 
 
 def features_for_app(app: Any) -> SandboxFeatures:
-    """The features a new Builder sandbox will have, published while it boots."""
+    """The features a new sandbox for a Factory App will have, published while it boots."""
     required = FeatureRequirements.for_app(app)
     return SandboxFeatures(
         sandbox_id="pending", app_name=BUILDER_APP_NAME, profile=required.profile, testing=required.testing,

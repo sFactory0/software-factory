@@ -41,7 +41,7 @@ def decode(ciphertext):
     return ciphertext
 
 
-def test_report_finds_declared_credentials_using_staging_hosts_and_lists_builder_db(capsys):
+def test_report_finds_declared_credentials_using_staging_hosts_and_lists_factory_app_db(capsys):
     store = FakeStore([
         file("checkout", "staging.env", f"DATABASE_URL={DATABASE_URL}\nAWS_ENDPOINT_URL_S3={S3_ENDPOINT}\n"),
         file("checkout", "default.env", f"AWS_SECRET_ACCESS_KEY={AWS_SECRET}\nAWS_ENDPOINT_URL_S3={S3_ENDPOINT}\n"),
@@ -50,13 +50,13 @@ def test_report_finds_declared_credentials_using_staging_hosts_and_lists_builder
     ])
     code = _doctor.main(
         ["credential-locations"], store=store, decrypt=decode,
-        apps=[{"app": "Old scratch app", "database": "builder_db"}],
+        apps=[{"app": "Old scratch app", "database": "scratch_db"}],
     )
     out, err = capsys.readouterr()
     assert code == 1
     assert "checkout" in out and "default.env" in out and "dev.env" in out
     assert "AWS_ENDPOINT_URL_S3" in out and "DATABASE_URL" in out
-    assert "Old scratch app" in out and "builder_db" in out
+    assert "Factory App Old scratch app  database scratch_db" in out and "1 Factory App database(s) found." in out
     assert "other  default.env" not in out and "checkout  staging.env" not in out
     assert DATABASE_URL not in out and AWS_SECRET not in out and S3_ENDPOINT not in out
     assert "data.example.test" not in out and "s3-data.example.test" not in out

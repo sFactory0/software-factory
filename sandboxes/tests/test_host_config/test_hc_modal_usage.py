@@ -1,4 +1,4 @@
-"""Removal is blocked while a Builder Workspace, running sandbox, or working copy uses the profile, and says which."""
+"""Removal is blocked while a Factory App, running sandbox, or working copy uses the profile, and says which."""
 
 
 from unittest.mock import MagicMock
@@ -24,9 +24,9 @@ def test_a_profile_nothing_uses_is_removed(two):
     assert [p["name"] for p in two.remove("play")["profiles"]] == ["work"]
 
 
-def test_a_builder_workspace_blocks_removal_and_is_named(two):
+def test_a_factory_app_blocks_removal_and_is_named(two):
     two.store.save_app(workspace("a1", profile="play", title="Checkout"))
-    with pytest.raises(Conflict, match=r"1 Builder Workspace \(“Checkout”\)"):
+    with pytest.raises(Conflict, match=r"1 Factory App \(“Checkout”\)"):
         two.remove("play")
     assert "play" in {e.name for e in two.entries()}
 
@@ -34,7 +34,7 @@ def test_a_builder_workspace_blocks_removal_and_is_named(two):
 def test_a_workspace_with_no_profile_counts_against_the_default_profile(two):
     two.store.save_app(workspace("a1", profile=None, title="Unscoped"))
     two.remove("play")  # not the default: the unscoped workspace runs on "work"
-    with pytest.raises(Conflict, match="Builder Workspace"):
+    with pytest.raises(Conflict, match="Factory App"):
         two.remove("work")
 
 
@@ -63,7 +63,7 @@ def test_every_blocker_is_listed_together(two, probe):
     with pytest.raises(Conflict) as raised:
         two.remove("play")
     message = str(raised.value)
-    assert "Builder Workspace" in message and "1 running sandbox" in message and "Sign-in working copy: Claude Sign-in C" in message
+    assert "Factory App" in message and "1 running sandbox" in message and "Sign-in working copy: Claude Sign-in C" in message
 
 
 def test_an_unreadable_modal_blocks_removal_without_leaking_the_error(two, probe):
@@ -86,7 +86,7 @@ def test_a_workspace_created_while_modal_was_read_still_blocks_removal(two, prob
             return []
 
     racer = LaunchRacesRemoval()
-    with pytest.raises(Conflict, match="Builder Workspace"):
+    with pytest.raises(Conflict, match="Factory App"):
         ModalProfiles(two.store, verifier=two._verifier, probe=racer, environ={}).remove("play")
     assert "play" in {e.name for e in two.entries()}
 

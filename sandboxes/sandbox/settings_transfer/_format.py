@@ -71,7 +71,7 @@ def _migrate_v3(document: dict[str, Any]) -> dict[str, Any]:
     """Turn a full ``models.writing`` copy into the per-entry delta (ADR 0235 decisions 4 and 7).
 
     The copy is converted once by migrate_writing_entries, which never hides a built-in ID the copy lacks, so
-    that entry follows the new Built-in Default. Retired Builder catalog content is dropped.
+    that entry follows the new Built-in Default. Retired ``models.builder`` catalog content is dropped.
     """
     from pydantic import ValidationError
 
@@ -104,7 +104,7 @@ def _migrate_v3(document: dict[str, Any]) -> dict[str, Any]:
 
 
 def _migrate_v4(document: dict[str, Any]) -> dict[str, Any]:
-    """Drop the retired Builder catalog and ``models`` section bookkeeping for schema version 5 (ADR 0239 decision 4)."""
+    """Drop the retired ``models.builder`` catalog and ``models`` section bookkeeping for schema version 5 (ADR 0239 decision 4)."""
     sections = dict(document["sections"])
     spec = sections.get("orchestration_spec")
     if isinstance(spec, dict):
