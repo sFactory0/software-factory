@@ -131,7 +131,10 @@ export function buildFreshOptionPayload(
   return out;
 }
 
-/** Sandbox Features the Builder matches on, in the backend's match order (ADR 0121, ADR 0150). */
+/**
+ * The Sandbox Features an app's requirements are matched against, in the backend's match order.
+ * A chosen sandbox must provide each one the app requires (ADR 0121, ADR 0150).
+ */
 export const FEATURE_FLAGS = [...LAUNCH_OPTIONS]
   .filter((option) => option.matched)
   .sort((a, b) => (a.feature_rank ?? 0) - (b.feature_rank ?? 0))
