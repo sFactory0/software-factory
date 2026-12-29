@@ -7,6 +7,7 @@ Shared handoff, decision, labeling, acceptance, and merge policy for `align-desi
 
 **Contents**
 
+- [Repeat rules](#repeat-rules)
 - [Skill handoffs](#skill-handoffs)
     - [Issue handoff content](#issue-handoff-content)
     - [Progress report](#progress-report)
@@ -34,14 +35,15 @@ The three backlog skills:
 
 - **`create-pending-work` records decisions.**
     - It takes the newest `count` PRs and issues, `blocked`, unlabeled or `ready-for-agent`, or every currently free eligible one when `count` is omitted.
+    - With `count` omitted it repeats only its own procedure when a pass created or freed new free work it can make progress on now ([repeat rules](#repeat-rules)); it never re-asks an unanswered or declined question or re-handles an unchanged item within the same invocation. An explicit `count` is one bounded pass.
     - It resolves [conflicts](#conflict-check) among them, settles routine engineering choices, asks every answerable operator decision, including each approval of an action an agent can perform, records clear answers, records each [operator action](#operator-actions) and its approval, and labels each item by whether [an agent can start any part of it](#labels-and-live-gates).
     - It writes issues, and only labels and one evidence comment on PRs; it changes no repository files or branches and never merges.
 - **`complete-pending-work` coordinates delivery.**
     - It claims up to `count` oldest `ready-for-agent` PRs and issues (FIFO) through bounded claim rounds, each claiming the oldest free ready items up to the remaining capacity when `count` is given or every currently free ready item when `count` is omitted, and checks each round's newly claimed items for [conflicts](#conflict-check) with every open ready item.
     - It uses `implement-work` for implementation and repair through merging, handles bugs under [Bugs found during the run](#bugs-found-during-the-run), keeps every post-merge live check on its origin issue in its `## Live checks` section and runs each [post-merge check](#post-merge-checks) it can, and records newly discovered operator decisions in one pending decision issue per run.
-    - After each round's merges and closures it labels directly [unblocked items](#selection) and releases relabel-only claims before another round claims remaining capacity, or before the next omitted-count round. Run-level outcomes stay singular across all rounds: one final work-item update/report phase, at most one new pending decision issue batch, one Agent Feedback submission after the final merge, and one final claim release. It never deploys or asks the operator questions.
+    - After each round's merges and closures it labels directly [unblocked items](#selection) and releases relabel-only claims before another round claims remaining capacity, or before the next omitted-count round. With `count` omitted, another claim round runs in the same invocation before the final report, feedback and claim release only when the pass made durable progress — final work-item updates or closures directly unblocked, freed or created new ready work, or a walk claimed at least one item — and free ready work exists; a full pass that makes no durable progress stops even if a failed walk left a free ready item, reporting failed and held items. An explicit `count` stops at its cap ([repeat rules](#repeat-rules)). Run-level outcomes stay singular across all rounds: one final report, at most one new pending decision issue batch, one Agent Feedback submission after the final merge, and one final claim release. It never deploys or asks the operator questions.
 - **`complete-live-verification` runs only when the operator invokes it.**
-    - It claims every free legacy Live Verification Issue, every free issue labeled `waiting-for-deployment`, and every other free item labeled `needs-operator-action` or `approved-action-pending`. It asks nothing, because `create-pending-work` records every approval. It runs the approved [operator actions](#operator-actions), deploys pinned `main` when a check or action needs it, runs the pending checks, and files an individual ready-for-agent bug issue for each failed check.
+    - Every invocation is argument-free and claims every free legacy Live Verification Issue, every free issue labeled `waiting-for-deployment`, and every other free item labeled `needs-operator-action` or `approved-action-pending`. It repeats only its own procedure while another free item in those four claim sets can make progress now, within one coordinated rollout and its declared budgets; a pass whose remaining items only wait on operator steps, open bug fixes, missing prerequisites or exhausted budgets stops and reports them ([repeat rules](#repeat-rules)). It asks nothing, because `create-pending-work` records every approval. It runs the approved [operator actions](#operator-actions), deploys pinned `main` when a check or action needs it, runs the pending checks, and files an individual ready-for-agent bug issue for each failed check; each failed-check bug issue waits for a later `complete-pending-work` run, not the same invocation.
     - The only fix it writes is for a [deployment bug](#approvals-and-action-execution).
 
 Target repository and overlap:
@@ -49,6 +51,17 @@ Target repository and overlap:
 - Resolve the target GitHub repository from the checkout with `git remote`/`gh repo view` as described in [`issue-tracker.md`](issue-tracker.md).
 - Each invocation touches only that repository.
 - Invocations may overlap in one sandbox, because each claims its work items before doing anything else ([work claims](#work-claims)).
+
+## Repeat rules
+
+When `count` is omitted (`create-pending-work` and `complete-pending-work` with no `count`, and every `complete-live-verification` invocation, which takes no arguments), each skill repeats only its own procedure until no GitHub work item it can make progress on remains. Repeat passes have no cross-skill handoff: no skill starts another skill's procedure or reads and follows another skill's procedure as a repeat pass; a later run is a separate invocation. A repeat pass belongs to the same invocation and never resets run-level limits or budgets.
+
+- **One run, repeated passes.** A repeat pass is part of the same run. It never resets run-level limits or budgets or repeats a run-level outcome: the at most two consolidated repair and focused re-review rounds per PR, the single coordinated rollout and its declared deadline, request and retry budgets, one final report, at most one pending-decision issue batch, one Agent Feedback submission after the final merge, and one final claim release stay singular across passes.
+- **Claims stay held.** Selected-item and conflict-check claims stay held across repeat passes and release once at the final claim release. A claim made only to relabel a directly unblocked item still releases after relabeling and before the next walk.
+- **No waiting.** Never wait, sleep or poll for future work. A pass that makes no durable progress ends the run.
+- **`create-pending-work`.** One pass already claims every free eligible work item when `count` is omitted. It starts another pass only when the previous pass created or freed new free work this skill can make progress on now, such as by recording an answer or resolution, settling a routine choice or conflict, or closing an issue. Within one invocation it never re-asks an unanswered or declined operator decision and never re-handles an unchanged item; remaining unanswered or declined operator decisions, operator steps and blockers end that item and are reported. A pass with no new progress ends the run. An explicit `count` is one bounded pass capped at `count`.
+- **`complete-pending-work`.** Existing bounded claim rounds stay. With `count` omitted, another claim round runs in the same invocation before the final report, feedback and claim release only when the pass made durable progress — final work-item updates or closures directly unblocked, freed or created new ready work, or a walk claimed at least one item — and free ready work exists. A full pass that makes no durable progress stops even if a failed walk left a free ready item; it never repeats merely because an unclaimable free ready item remains, and reports failed and held items. An explicit `count` keeps its bounded claim rounds under the run-wide hard cap and starts no repeat pass beyond the cap or after a walk claims nothing.
+- **`complete-live-verification`.** The skill takes no arguments, so every operator invocation uses its no-count behavior and repeats its own procedure while another free item in its four claim sets can make progress now. A pass whose remaining items only wait on operator steps, open bug fixes, missing prerequisites or exhausted budgets stops and reports them. It asks nothing, fixes only deployment bugs, and its one coordinated rollout and declared deadline, request and retry budgets cover the whole invocation across repeat passes. A failed check's `ready-for-agent` bug issue waits for a later `complete-pending-work` run, not the same invocation.
 
 ## Skill handoffs
 
@@ -91,7 +104,7 @@ Each procedure has one owner; callers supply scope and authority rather than cop
 - Return branch, issue/PR URLs and head/merge commits, check verdicts and on-demand timing, review findings, routine choices with rationale, classified defect findings, operator decisions, external blockers, and remaining acceptance work. Complete Pending Work also returns its [progress report](#progress-report).
 - Distinguish merged implementation from satisfied live checks.
 - Stop dependent work on a failed gate or missing decision/prerequisite, and continue independently safe settled work within the original limits.
-- Helpers return decisions to the caller: Align Design resumes discussion for a design decision; Complete Pending Work and Complete Live Verification record pending decisions without asking in chat. Complete Live Verification asks only for [operator action approvals](#approvals-and-action-execution).
+- Helpers return decisions to the caller: Align Design resumes discussion for a design decision; Complete Pending Work and Complete Live Verification record pending decisions without asking in chat. Complete Live Verification asks nothing; approvals are asked by `create-pending-work` ([operator actions](#operator-actions)).
 - Report missing prerequisites as blockers, not design questions.
 - Issue publication still needs the caller's authority.
 
@@ -100,7 +113,7 @@ Each procedure has one owner; callers supply scope and authority rather than cop
 - Reuse a matching issue or canonical decision block, preserve actual answers and evidence, and repair an existing PR on its own branch; never open a replacement PR.
 - If a request may already have published an artifact, reconcile it before retrying.
 - Deduplication is a targeted lookup of the same finding or work, not permission to classify or relabel unrelated backlog items.
-- A rerun never implies another rollout or clears a required live check from merge evidence.
+- A repeat pass belongs to the same invocation under [repeat rules](#repeat-rules); a rerun is a separate invocation and never implies another rollout or clears a required live check from merge evidence.
 
 **Supporting skills.**
 
@@ -126,7 +139,7 @@ Publication by `create-issue`:
 
 ### Progress report
 
-`complete-pending-work`'s final report covers all claimed items and claim rounds and also states:
+`complete-pending-work`'s final report covers all claimed items, claim rounds and repeat passes and also states:
 
 - pre-existing work items closed by the run;
 - follow-up issues filed by the run by kind: bug, decision;
@@ -201,11 +214,11 @@ Record each action in the body of the item it gates. Label the item `needs-opera
 - `Action state` is `pending`, `done` or `obsolete`. Action numbers never change.
 - A run adds `Result:` with the date and evidence: approved, declined, unanswered, skipped, failed or done. A declined, unanswered, skipped or failed action stays `pending`.
 - Find exact targets and commands from the code and environment before recording them; say what is still unknown, never guess. A record lives in an issue or PR body, so it holds no secret value and no private project or operator detail ([VISION](https://github.com/YoungMahesh/software-factory/blob/main/VISION.md) principle 1); use a placeholder or configuration name instead.
-- [`complete-live-verification`](#approvals-and-action-execution) is the only skill that asks for approval and runs actions; the other skills record them.
+- `create-pending-work` asks for approval of an [operator action](#operator-actions) as an operator decision; `complete-live-verification` asks nothing and runs the approved actions.
 
 ## Selection
 
-When given, `count` is a hard limit on the selected work items (PRs and issues), never a count of qualifying work. When `count` is omitted, every currently free eligible work item is selected.
+When given, `count` is a hard limit on the selected work items (PRs and issues), never a count of qualifying work. When `count` is omitted, every currently free eligible work item is selected. With an explicit `count` no repeat pass runs beyond the cap; omitted-count repeats follow [repeat rules](#repeat-rules).
 
 1. Build one list of open non-draft PRs targeting `main` and open issues, leaving out [Live Verification Issues](#live-verification-issues).
 2. Order it per skill, with no group priority:
@@ -221,14 +234,14 @@ The selection is fixed per claim round:
 - Each round's selection is fixed once claimed, before any inspection; all rounds' selected items are the run's selection.
 - With an explicit `count`, every selected work item counts toward `count`, including one that turns out to be fixed, outdated, duplicate, already settled, or blocked by something found later, and no other item replaces it. A later round claims only remaining capacity; it never replaces an item selected in an earlier round. When `count` is omitted, each round selects every currently free eligible item instead.
 - Never search, reconcile labels for, classify, or update work items outside the selection, apart from the exceptions below.
-- After a round's merges, closures and unblocked-item relabeling, `complete-pending-work` starts another claim round when either total claimed is below `count` or `count` is omitted; the walk claims nothing when no free `ready-for-agent` item exists. It stops when total claimed reaches `count` or a walk claims nothing. It never waits, sleeps or polls for future ready items. Each claiming round adds at least one claimed item, so a run makes finitely many rounds. Held or failed items take no count slot and are never inspected; report them.
+- After a round's merges, closures and unblocked-item relabeling, `complete-pending-work` starts another claim round in the same pass while a free `ready-for-agent` item exists and either `count` is omitted or total claimed is below `count`; it uses the remaining capacity when `count` is given. A walk that returns no claimed items ends the claim rounds for the pass and is not durable progress, even if it lists free ready items in `failed`; the walk claims nothing when no free `ready-for-agent` item exists. When `count` is omitted, another claim round runs in the same invocation before the final report, feedback and claim release only when the pass made durable progress — final work-item updates or closures directly unblocked, freed or created new ready work, or a claim round claimed at least one item — and free ready work exists. A full pass that makes no durable progress stops even if a failed walk left a free ready item; report failed and held items. With an explicit `count`, the run stops at `count` total claimed or when a walk claims nothing and starts no repeat pass beyond the cap. It never waits, sleeps or polls for future ready items. Each claiming round adds at least one claimed item, so a run makes finitely many rounds. Held or failed items take no count slot and are never inspected; report them.
 
 Exceptions:
 
 - **Conflict check.** [The conflict check](#conflict-check) lets `complete-pending-work` read every open ready item and maintain the ones that conflict with a claimed item.
 - **Linked context.** Read a work item directly linked from a selected one (a decision issue, origin, or blocker) only as needed for context. Do not search from it, classify it, or update it.
 - **Answered origins.** `create-pending-work` may change only the labels, with an evidence comment, of the direct origin of a block it answers or resolves, even outside the selection ([Labels](#labels-and-live-gates)).
-- **Unblocked items.** After a round's merges and closures, `complete-pending-work` may change only the labels, with an evidence comment, of the open items those merges or closures directly unblocked: those whose recorded blocker (native `blocked_by`, `Blocked by: #<n>`, or a gate in the body) names a PR it merged or an item it closed in that round. It claims each one first and leaves one held by another run unchanged. It clears `waiting-on-issue` when no dependency or routed-scope gate remains, and applies `ready-for-agent` only when nothing else gates the item; otherwise it keeps or applies `blocked` with its remaining cause labels. It releases a claim made only to relabel the item after relabeling and before the next walk, so the same run can claim a newly ready item as work and other runs are not blocked; an item already claimed as selected work stays held until the run's final release.
+- **Unblocked items.** After a round's merges and closures, `complete-pending-work` may change only the labels, with an evidence comment, of the open items those merges or closures directly unblocked: those whose recorded blocker (native `blocked_by`, `Blocked by: #<n>`, or a gate in the body) names a PR it merged or an item it closed in that round. It claims each one first and leaves one held by another run unchanged. It clears `waiting-on-issue` when no dependency or routed-scope gate remains, and applies `ready-for-agent` only when nothing else gates the item; otherwise it keeps or applies `blocked` with its remaining cause labels. It releases a claim made only to relabel the item after relabeling and before the next walk, so the same run can claim a newly ready item as work and other runs are not blocked; an item already claimed as selected work stays held across repeat passes until the run's single final release.
 
 What counts as one work item:
 
@@ -300,7 +313,7 @@ Work items **conflict** when their requested outcomes cannot both hold, one dupl
 
 - Both backlog skills check after selection and before recording answers or implementing. `complete-pending-work` checks each claim round's newly claimed items after selection and before recording answers or implementing that round.
 - One read-only subagent compares titles and bodies, reading linked records and code only to confirm a suspected conflict.
-- Every run and every `complete-pending-work` claim round checks again; no "already checked" marker is kept.
+- Every run, every repeat pass and every `complete-pending-work` claim round checks again; no "already checked" marker is kept.
 
 **Scope:**
 
@@ -371,7 +384,7 @@ A triage report with settled work, recorded answers, agent resolutions, or non-d
 
 **Checklist reconciliation:**
 
-- Only the `complete-pending-work` coordinator, in its single final update pass (step 7) after all claim rounds, may reconcile an ordinary implementation checklist on a selected issue.
+- Only the `complete-pending-work` coordinator, in its work-item update pass (step 7) for the items it handled, may reconcile an ordinary implementation checklist on a selected issue. It reconciles each selected issue once, after the last claim round that handled it and before the run's final report.
 - It may tick a `- [ ]` item to `- [x]` or append a `(merged #<PR>, <sha>)` annotation only when `origin/main` verifies that item and it can cite the merged PR and delivering commit.
 - No merge ticks a live checklist item; a [post-merge check](#post-merge-checks) stays unticked until it passes.
 - These limited edits preserve all other author text and never treat a follow-up decision body or PR body as an issue checklist.
@@ -380,7 +393,7 @@ A triage report with settled work, recorded answers, agent resolutions, or non-d
 
 **Scope and reversions:**
 
-- Apply these rules only to the [selected work items](#selection) from every claim round, their linked decision issues and origins, items in a [conflict](#conflict-check), bug issues the run files or updates, items a live verification run claimed, and the labels of [unblocked items](#selection).
+- Apply these rules only to the [selected work items](#selection) from every claim round and repeat pass, their linked decision issues and origins, items in a [conflict](#conflict-check), bug issues the run files or updates, items a live verification run claimed, and the labels of [unblocked items](#selection).
 - Decision reconciliation permits only decision and label updates outside the usual implementation scope.
 - Leave every other issue untouched.
 - Already-merged work is never reverted automatically.
@@ -390,7 +403,7 @@ A triage report with settled work, recorded answers, agent resolutions, or non-d
 **Who asks:**
 
 - Of the two backlog skills, only `create-pending-work` asks the operator.
-- `complete-pending-work` never asks, and `complete-live-verification` asks only for [approvals](#approvals-and-action-execution), never decisions; both record unanswered decisions through pending decision issues and skip the affected work.
+- `complete-pending-work` and `complete-live-verification` never ask; `create-pending-work` asks each operator decision and [approval](#approvals-and-action-execution). Complete Pending Work and Complete Live Verification record unanswered decisions through pending decision issues and skip the affected work.
 - Align Design also uses the question helper for design decisions while retaining its own agreement and next-action flow.
 - Shared helpers and writing subagents return new decisions to their caller rather than starting a conversation.
 
@@ -410,7 +423,7 @@ A triage report with settled work, recorded answers, agent resolutions, or non-d
 **Collecting questions:**
 
 - When `complete-pending-work` or `complete-live-verification` encounters an unanswered operator decision and no open decision issue already has a pending block for it, it collects the question for the run ([conflicts](#conflict-check) get one issue each).
-- At the end of the run it creates **one pending decision issue** in the target repository containing all newly collected questions, or creates no issue when there are none.
+- At the end of the run, after all repeat passes, it creates **one pending decision issue** in the target repository containing all newly collected questions, or creates no issue when there are none.
 - Never duplicate a question already recorded in an open decision issue; report that block instead.
 
 **Publishing:**
@@ -506,6 +519,7 @@ The labels and live check rules come from [`triage-labels.md`](triage-labels.md)
 
 - `complete-pending-work` implements, checks and merges, then runs each post-merge check it can run without a deployment or an operator action.
 - `complete-live-verification` runs operator actions, deploys when a check needs it, and runs the checks that need the deployment, only when the operator invokes it.
+- Repeat passes of `complete-live-verification` stay within the invocation's one coordinated rollout and its declared deadline, request and retry budgets, ask nothing and never hand off to another skill's procedure ([repeat rules](#repeat-rules)).
 - No scheduler, Dashboard surface, automatic workflow or state store is added: issue bodies hold the tasks, results and retry conditions, and deployment evidence is recorded in the run report.
 
 ```mermaid
@@ -523,7 +537,7 @@ flowchart TD
     H -->|Passes| J[Record the pass; clear waiting-for-deployment and set the status]
     H -->|Fails| I[File ready bug issue and block the check on it]
     H -->|Deployment bug| K[Fix, merge and redeploy] --> H
-    I --> A
+    I -->|Later run| A
 ```
 
 ### Live Verification Issues
@@ -581,7 +595,7 @@ After each merge, for every check of the round's items:
 
 **Claim and classify:**
 
-- `complete-live-verification` claims every free open legacy Live Verification Issue, every free open issue labeled `waiting-for-deployment`, and every other free open item labeled `needs-operator-action` or `approved-action-pending`, ready or blocked, because blockers may have cleared. It stops without deploying only when the claimed items hold neither a check nor an action, and reports held items.
+- On each pass, `complete-live-verification` claims every free open legacy Live Verification Issue, every free open issue labeled `waiting-for-deployment`, and every other free open item labeled `needs-operator-action` or `approved-action-pending`, ready or blocked, because blockers may have cleared. Claims from earlier passes stay held. Each invocation repeats its own procedure while another free item in those four claim sets can make progress now; a pass whose remaining items only wait on operator steps, open bug fixes, missing prerequisites or exhausted budgets stops and reports them. It stops without deploying only when the claimed items hold neither a check nor an action, and reports held items.
 - Read-only subagents classify every check and every action before anything runs, reading the settled blocks of decision issues that originate from a claimed item. A check is runnable, blocked or deferred, with its required targets and prerequisites.
 - Deduplicate actions with the same target and commands or steps. Order operator steps first, then by how many items each action unblocks, most first; an action never runs before something it depends on, including the rollout.
 - One pending check, or one approved action that depends on the rollout, is enough to deploy.
@@ -595,7 +609,7 @@ After each merge, for every check of the round's items:
 
 - Once something can run, pin the latest remote `main` once and record its full SHA; later movement of `main` never changes it.
 - Declare a finite elapsed-time deadline and provider-request budget before execution.
-- Allow at most one coordinated rollout per invocation, including a rollout an approved action performs, through [`deploy-core-factory-stack`](https://github.com/YoungMahesh/software-factory/blob/main/.agents/skills/deploy-core-factory-stack/SKILL.md). The only later deployments are that skill's repair redeployments and transient-failure resubmissions, which belong to the same rollout ([ADR 0233](../adr/0233-core-factory-stack-acceptance-drives-redeployment-and-rollback.md), [ADR 0244](../adr/0244-operator-actions-are-approved-once-and-blocked-means-nothing-can-start.md)).
+- Allow at most one coordinated rollout per invocation, including a rollout an approved action performs, through [`deploy-core-factory-stack`](https://github.com/YoungMahesh/software-factory/blob/main/.agents/skills/deploy-core-factory-stack/SKILL.md). The only later deployments are that skill's repair redeployments and transient-failure resubmissions, which belong to the same rollout ([ADR 0233](../adr/0233-core-factory-stack-acceptance-drives-redeployment-and-rollback.md), [ADR 0244](../adr/0244-operator-actions-are-approved-once-and-blocked-means-nothing-can-start.md)). The single coordinated rollout and the declared deadline, request and retry budgets cover every repeat pass of the invocation and are never reset for another pass.
 - The rollout deploys the pin. An approved action's deployment instead passes the commit its approval showed, and is the run's one coordinated rollout. A repair redeployment pins latest `main` with the fix. A check the deployed revision cannot satisfy waits for the next run.
 - Deploy only the targets the runnable tasks and approved actions require, each stack action once per attempt in dependency order (the **Core Factory Stack** and any other required retained stack).
 - Reuse healthy matching deployments instead of redeploying; an incomplete or uncertain deployment outcome is a blocker to inspect, not permission to resubmit blindly.
@@ -623,7 +637,7 @@ After each merge, for every check of the round's items:
 
 **Failures.**
 
-- For a failed check that is not a [deployment bug](#approvals-and-action-execution), file one individual `ready-for-agent` [bug issue](#bugs-found-during-the-run), or reuse the matching one, and set the task `blocked` with `Blocker: #<bug>`, in the record rather than as a native dependency so other tasks stay runnable. `complete-pending-work` fixes it.
+- For a failed check that is not a [deployment bug](#approvals-and-action-execution), file one individual `ready-for-agent` [bug issue](#bugs-found-during-the-run), or reuse the matching one, and set the task `blocked` with `Blocker: #<bug>`, in the record rather than as a native dependency so other tasks stay runnable. That bug issue waits for a later `complete-pending-work` run; this invocation does not start that skill's procedure or wait for the fix.
 
 **Close or rewrite.**
 
@@ -631,6 +645,7 @@ After each merge, for every check of the round's items:
 - For each claimed issue labeled `waiting-for-deployment`, record each check's result. Remove the label once the rollout has run, or has failed with its blocker recorded, and set the status from what remains: `ready-for-agent` when an agent can start a part, else `blocked` with its cause labels. Close the issue only when every check is passed or obsolete.
 - Close another claimed item only when every requirement it records is satisfied, with evidence.
 - Otherwise rewrite it to the remaining tasks and actions, move finished ones with their evidence to a short `Completed / outdated` section, keep every other record, and relabel. The run implements none of the item's remaining work.
+- Each pass records its updates and then checks the [repeat rules](#repeat-rules); the run's final report, pending decision issue batch, feedback and claim release happen once after the final pass.
 - A task that an issue linking to this one ties to a merge outside the pinned revision stays pending.
 
 ### Approvals and action execution
@@ -640,14 +655,14 @@ After each merge, for every check of the round's items:
 - `create-pending-work` asks each approval on its item as an operator decision, one question per deduplicated action, in the [detailed-questions](https://github.com/YoungMahesh/software-factory/blob/main/.agents/skills/detailed-questions/SKILL.md) format. Each shows the target, exact commands, effect and how to undo it, and marks an irreversible action "Irreversible: cannot be undone". A question for a sandbox termination names that sandbox.
 - Only a clear yes approves, and only that target and effect. A yes adds `approved-action-pending`. A no or an unanswered question keeps `needs-operator-decision`, and a later run asks again; unaffected work continues. There is no second confirmation.
 - A question for an action that deploys shows the commit and says it may move forward to include deployment bug fixes.
-- `complete-live-verification` asks nothing. It runs the approved actions it claims, and verifies each operator step read-only once the operator reports it done.
-- When nothing needs approval, nothing is asked. A need found later in the run is recorded for the next run.
+- `complete-live-verification` asks nothing on every repeat pass. It runs the approved actions it claims, and verifies each operator step read-only once the operator reports it done.
+- When nothing needs approval, nothing is asked. A need found later in the run, including a later repeat pass, is recorded for the next run.
 
 This chat answer path is a stopgap until the Factory Dashboard can take approvals ([VISION](https://github.com/YoungMahesh/software-factory/blob/main/VISION.md) principle 11, [ADR 0244](../adr/0244-operator-actions-are-approved-once-and-blocked-means-nothing-can-start.md)).
 
 **Execution:**
 
-- Declare a finite retry limit and time budget before the first action.
+- Declare a finite retry limit and time budget before the first action. They cover every repeat pass of the invocation and are never reset.
 - Just before an irreversible action, recheck its target and preconditions read-only. On a mismatch with what was approved, skip it and report why. This is a safeguard, not a confirmation.
 - Retry a failed action without new approval only when the retry keeps the approved target and effect, within the declared budgets. A transient failure may be retried as is; any other retry needs the cause fixed first, by routine engineering ([ADR 0236](../adr/0236-routine-engineering-decisions-belong-to-agents.md)). A failed action stops the actions that depend on it. A deployment's retries follow the [deployment skill's caller contract](https://github.com/YoungMahesh/software-factory/blob/main/.agents/skills/deploy-core-factory-stack/SKILL.md#caller-contract).
 - **Deployment bugs are the only new code.** A deployment bug is a defect that makes an approved deployment (the run's rollout or one an action performs) or its acceptance checklist fail. Fix it through `implement-work` (checks, review, merge) and redeploy under the [deployment skill's caller contract](https://github.com/YoungMahesh/software-factory/blob/main/.agents/skills/deploy-core-factory-stack/SKILL.md#caller-contract).
@@ -658,17 +673,17 @@ This chat answer path is a stopgap until the Factory Dashboard can take approval
 
 `complete-pending-work` and `complete-live-verification` apply this bug-filing gate instead of filing every bug they notice:
 
-- **Settled in-scope defect.** A settled, small defect within a selected item's scope is fixed in the current PR or within the run's bounded repair budget (`complete-pending-work` only); open no new issue for it. The budget is the review cap of at most two consolidated repair and focused re-review rounds per PR in the same run; bug repairs use those rounds and never add extra ones. Repairs do not count toward `count` (when given) or authorize unrelated work.
+- **Settled in-scope defect.** A settled, small defect within a selected item's scope is fixed in the current PR or within the run's bounded repair budget (`complete-pending-work` only); open no new issue for it. The budget is the review cap of at most two consolidated repair and focused re-review rounds per PR in the same run; bug repairs use those rounds and never add extra ones. Repeat passes are part of the same run and never reset these rounds. Repairs do not count toward `count` (when given) or authorize unrelated work.
 - **Evidenced, actionable defect outside repair scope.** Publish one ordinary individual bug issue through `create-issue`, or update the matching one, even if nothing merged. Include origin or task links, expected and observed behavior, reproduction steps or evidence, fix status (remaining repair scope or blocker, with the fix PR and merged SHA when one exists), and the label: `ready-for-agent`, or `blocked` with its cause when something external prevents progress. Never batch bugs into one issue like a Live Verification Issue.
 - **Observations.** Incidental, unconfirmed, not-reproduced, one-off flake or cleanup observations create no issue; record them on the origin issue or PR comment or in the run report.
 - **Live verification failures.** Keep one individual `ready-for-agent` bug issue per failed check of `complete-pending-work` or `complete-live-verification`, or reuse the matching one, because the task records `Blocker: #<bug>`. A live bug includes the exact deployed SHA, component identity and pending retest. A deployment bug that was repaired and whose redeployment then passed needs no issue; the ledger and PR record it.
-- **Batching.** Decision issues keep their at-most-one-per-run batch rule; bugs are never batched; no new Live Verification Issues are created.
+- **Batching.** Decision issues keep their at-most-one-per-run batch rule across all repeat passes; bugs are never batched; no new Live Verification Issues are created.
 - **No duplicate feedback.** Do not duplicate published bugs through the [Agent Feedback API (ADR 0222)](../adr/0222-agent-feedback-api-files-github-issues.md); other Agent Feedback keeps its path.
 
 Per skill:
 
 - `complete-pending-work` covers defects found while classifying, implementing or testing. It fixes accepted in-scope defects in the current PR or within the run's bounded repair budget (at most two consolidated repair and focused re-review rounds per PR) through `implement-work` and the [merge gate](#merge-gate), and leaves accepted unfixed bugs as ordinary open issues. A selected bug issue whose fix merged and only needs a live retest keeps that retest as a check in its own `## Live checks` section ([post-merge checks](#post-merge-checks)); the bug issue closes only when that check passes.
-- `complete-live-verification` files its failed-check bug issues and any other accepted evidenced defect individually, and fixes only [deployment bugs](#approvals-and-action-execution).
+- `complete-live-verification` files its failed-check bug issues and any other accepted evidenced defect individually, and fixes only [deployment bugs](#approvals-and-action-execution). Each failed-check bug issue waits for a later `complete-pending-work` run; this invocation does not start that skill's procedure, and a repeat pass of this skill does not fix it.
 
 ## Work claims
 
@@ -682,12 +697,12 @@ Claims let parallel runs in one sandbox take disjoint work ([ADR 0237](../adr/02
     - `walk --select approved-action-pending` claims every free open non-draft PR and issue labeled `approved-action-pending`, also with no count.
     - `walk --select open` and `walk --select ready-for-agent` claim every free match when `--count` is omitted; an explicit `--count` must be a positive integer and caps the selection at the newest or oldest matches.
     - `walk --order newest|oldest` selects the order (default `newest`); `complete-pending-work` passes `oldest` ([Selection](#selection)).
-    - `complete-pending-work` runs bounded claim rounds. With an explicit `count`, it calls `walk --select ready-for-agent --count <remaining> --order oldest` once per round, where `remaining` is `count` minus the selected work items already claimed in earlier rounds. When `count` is omitted, it calls `walk --select ready-for-agent --order oldest` with no `--count`, claiming every currently free ready item each round until a walk claims nothing.
+    - `complete-pending-work` runs bounded claim rounds. With an explicit `count`, it calls `walk --select ready-for-agent --count <remaining> --order oldest` once per round, where `remaining` is `count` minus the selected work items already claimed in earlier rounds, and stops at the cap. When `count` is omitted, it calls `walk --select ready-for-agent --order oldest` with no `--count`, claiming every currently free ready item each round and starting another round in the same invocation only when the pass made durable progress (updates or closures created or freed new ready work, or a walk claimed at least one item) and free ready work exists; a full pass that makes no durable progress stops even if a failed walk left a free ready item, reporting failed and held items ([repeat rules](#repeat-rules)).
     - A run claims under the sandbox claim lock, an exclusive `flock` on an empty file in `~/.config/software-factory/`.
     - Selection reads labels only: a labeled item is held and is not inspected further.
     - A claim writes the label first and the comment second, and any failure undoes the group's own writes; if rollback fails, the error names the item still labeled.
     - A PR and the open non-Live-Verification issues its title or body names as a whole `#<n>` form one group, and so do an open non-Live-Verification issue and the open non-draft `main`-targeting PRs that name it with their linked issues. A group is claimed all or nothing, and the walk summary reports other group issues in `linked_issues` and other group PRs in `linked_prs`.
-- **Held claims across rounds.** Selected-item and conflict-check claims from earlier rounds stay held while the run continues. A claim made only to relabel a directly [unblocked item](#selection) is released after relabeling and before the next walk; the run's single final release covers every claim still held, including selected-item and conflict-check claims, complete or not.
+- **Held claims across rounds and passes.** Selected-item and conflict-check claims from earlier rounds and repeat passes stay held while the run continues. A claim made only to relabel a directly [unblocked item](#selection) is released after relabeling and before the next walk; the run's single final release covers every claim still held, including selected-item and conflict-check claims, complete or not.
 - **Release.**
     - A thread releases only claims whose comment names its own thread. It deletes the comment first and the label last, under the claim lock.
     - Nothing else releases a claim: no agent scans for, checks, or prunes another thread's claim.
