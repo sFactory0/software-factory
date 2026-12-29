@@ -10,7 +10,7 @@ Publish caller-supplied work or decision content under [skill handoffs](../../..
 **Inputs:**
 
 - target repository;
-- issue kind and, for an ordinary issue, its GitHub Issue type (`Feature` or `Task`);
+- issue kind;
 - agreed content/evidence;
 - origin and dependency links;
 - relevant deduplication scope;
@@ -91,7 +91,7 @@ No Live Verification Issue is created ([ADR 0249](../../../docs/adr/0249-post-me
 
 **Issue type:**
 
-- Derive the GitHub Issue type from the issue kind using the mapping in [`issue-tracker.md`](../../../docs/agents/issue-tracker.md#conventions). For an ordinary design/work issue, require the caller to supply `Feature` or `Task`; if it is missing, return the gap rather than guessing.
+- Choose the GitHub Issue type yourself from the issue kind and content using the mapping in [`issue-tracker.md`](../../../docs/agents/issue-tracker.md#conventions). Never ask the caller or operator to choose between `Feature` and `Task`; pick the best fit and report it with the created issue.
 
 **Publish:**
 

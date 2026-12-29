@@ -63,7 +63,13 @@ def create_app(
             CORSMiddleware,
             allow_origins=origins,
             allow_methods=["GET", "POST", "PUT", "DELETE", "OPTIONS"],
-            allow_headers=["Authorization", "Content-Type", "Accept"],
+            allow_headers=[
+                "Authorization",
+                "Content-Type",
+                "Accept",
+                "X-Backup-Filename",
+                "X-Backup-Passphrase",
+            ],
             expose_headers=["Content-Disposition", "Content-Type"],
             max_age=600,
         )

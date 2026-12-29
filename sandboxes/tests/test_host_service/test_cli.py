@@ -15,6 +15,18 @@ from sandbox.host_service._transport import HostServiceError
 pytestmark = pytest.mark.slow_sandbox
 
 
+@pytest.fixture
+def reserved(monkeypatch):
+    seen = []
+
+    def fake_run_reserved(scope, purpose, call, *, config=None):
+        seen.append((scope, purpose, config))
+        return call()
+
+    monkeypatch.setattr(host_service_cli, "run_reserved", fake_run_reserved)
+    return seen
+
+
 class FakeManager:
     def __init__(self):
         self.calls: list[tuple] = []
@@ -31,6 +43,10 @@ class FakeManager:
         self.calls.append(("rollback",))
         return {"action": "rollback", "role": "live"}
 
+    def cutover(self, *, version=None, commit=None, undo=False):
+        self.calls.append(("cutover", version, commit, undo))
+        return {"action": "cutover-undo" if undo else "cutover", "role": "live"}
+
     def status(self):
         self.calls.append(("status",))
         return {"role": "live", "installed": False}
@@ -41,9 +57,9 @@ def test_help_lists_all_subcommands_and_role_choices(capsys):
         host_service_cli.main(["--help"])
     assert caught.value.code == 0
     text = capsys.readouterr().out
-    for marker in ("install", "update", "rollback", "status"):
+    for marker in ("install", "update", "rollback", "status", "cutover"):
         assert marker in text
-    for command in ("install", "update", "rollback", "status"):
+    for command in ("install", "update", "rollback", "status", "cutover"):
         with pytest.raises(SystemExit) as sub:
             host_service_cli.main([command, "--help"])
         assert sub.value.code == 0
@@ -51,12 +67,15 @@ def test_help_lists_all_subcommands_and_role_choices(capsys):
         assert "--role" in sub_help and "live" in sub_help and "staging" in sub_help
 
 
-def test_install_help_lists_version_and_commit_options(capsys):
-    with pytest.raises(SystemExit) as caught:
-        host_service_cli.main(["install", "--help"])
-    assert caught.value.code == 0
-    text = capsys.readouterr().out
-    assert "--role" in text and "--version" in text and "--commit" in text
+def test_install_and_cutover_help_list_release_options(capsys):
+    for command in ("install", "cutover"):
+        with pytest.raises(SystemExit) as caught:
+            host_service_cli.main([command, "--help"])
+        assert caught.value.code == 0
+        text = capsys.readouterr().out
+        assert "--role" in text and "--version" in text and "--commit" in text
+        if command == "cutover":
+            assert "--undo" in text
 
 
 @pytest.mark.parametrize(
@@ -66,6 +85,8 @@ def test_install_help_lists_version_and_commit_options(capsys):
         ["install", "--role", "production"],
         ["install", "--role", "live", "--version", "v1.0.0", "--commit", "a" * 40],
         ["status", "--version", "v1.0.0"],
+        ["cutover", "--role", "live", "--undo", "--version", "v1.0.0"],
+        ["cutover", "--role", "live", "--version", "v1.0.0", "--commit", "a" * 40],
         ["unknown"],
     ],
 )
@@ -75,7 +96,7 @@ def test_invalid_cli_usage_exits_2(argv):
     assert caught.value.code == 2
 
 
-def test_cli_dispatches_install_update_rollback_status_and_prints_json(monkeypatch, capsys):
+def test_cli_dispatches_install_update_rollback_cutover_status_and_prints_json(monkeypatch, capsys, reserved):
     manager = FakeManager()
     monkeypatch.setattr(host_service_cli, "_build_manager", lambda _args: manager)
 
@@ -85,17 +106,30 @@ def test_cli_dispatches_install_update_rollback_status_and_prints_json(monkeypat
     assert json.loads(capsys.readouterr().out)["action"] == "update"
     assert host_service_cli.main(["rollback", "--role", "live"]) == 0
     assert json.loads(capsys.readouterr().out)["action"] == "rollback"
+    assert host_service_cli.main(["cutover", "--role", "staging", "--version", "v2.0.0"]) == 0
+    assert json.loads(capsys.readouterr().out)["action"] == "cutover"
+    assert host_service_cli.main(["cutover", "--role", "staging", "--undo"]) == 0
+    assert json.loads(capsys.readouterr().out)["action"] == "cutover-undo"
     assert host_service_cli.main(["status", "--role", "staging"]) == 0
     assert json.loads(capsys.readouterr().out)["installed"] is False
     assert manager.calls == [
         ("install", "v1.0.0", None),
         ("update", None, "b" * 40),
         ("rollback",),
+        ("cutover", "v2.0.0", None, False),
+        ("cutover", None, None, True),
         ("status",),
+    ]
+    assert [item[:2] for item in reserved] == [
+        ("live", "Factory Backend host-service install"),
+        ("live", "Factory Backend host-service update"),
+        ("live", "Factory Backend host-service rollback"),
+        ("staging", "Factory Backend host-service cutover"),
+        ("staging", "Factory Backend host-service undo"),
     ]
 
 
-def test_cli_reports_failures_as_exit_1_without_traceback(monkeypatch, capsys):
+def test_cli_reports_failures_as_exit_1_without_traceback(monkeypatch, capsys, reserved):
     class Failing:
         def install(self, **_kwargs):
             raise HostServiceError("release verification failed")
@@ -150,4 +184,4 @@ def test_top_level_modal_sandbox_help_mentions_host_service():
     from sandbox.cli import create_parser
 
     text = create_parser().format_help()
-    assert "modal-sandbox host-service <install|update|rollback|status>" in text
+    assert "modal-sandbox host-service <install|update|rollback|status|cutover>" in text

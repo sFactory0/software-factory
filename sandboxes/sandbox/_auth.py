@@ -51,6 +51,36 @@ def _agent_session_scope(token: str):
         return None
 
 
+def verify_host_grant(request: Request) -> bool:
+    """Validate a presented host grant for this exact method and path.
+
+    Returns True and records ``request.state.host_grant`` when a grant token was
+    accepted. Returns False when no grant token was presented so the caller can
+    continue with its own authentication. Raises HTTPException 401 when a
+    presented grant is malformed, expired, or does not cover this route.
+    """
+    auth_header = request.headers.get("Authorization")
+    query_grant = request.query_params.get("grant")
+    grant_token = ""
+    if auth_header and auth_header.startswith("Bearer "):
+        grant_token = auth_header[7:].strip()
+    elif query_grant:
+        grant_token = query_grant.strip()
+    if not grant_token.startswith("fhg1."):
+        return False
+    from sandbox.host_api._grants import HostGrantError, grant_secret, verify_grant
+
+    try:
+        verify_grant(grant_secret(os.environ), grant_token, request.method, request.url.path)
+    except HostGrantError as exc:
+        raise HTTPException(
+            status_code=status.HTTP_401_UNAUTHORIZED,
+            detail=str(exc),
+        ) from None
+    request.state.host_grant = True
+    return True
+
+
 def check_authentication(request: Request) -> None:
     """Enforce Dashboard Basic authentication, an Agent Session, or a repository-scoped sandbox credential on its narrow paths.
 
@@ -75,26 +105,10 @@ def check_authentication(request: Request) -> None:
         request.state.agent_session_token = token
         return
 
-    auth_header = request.headers.get("Authorization")
-    query_grant = request.query_params.get("grant")
-    grant_token = ""
-    if auth_header and auth_header.startswith("Bearer "):
-        grant_token = auth_header[7:].strip()
-    elif query_grant:
-        grant_token = query_grant.strip()
-    if grant_token.startswith("fhg1."):
-        from sandbox.host_api._grants import HostGrantError, grant_secret, verify_grant
-
-        try:
-            verify_grant(grant_secret(os.environ), grant_token, request.method, request.url.path)
-        except HostGrantError as exc:
-            raise HTTPException(
-                status_code=status.HTTP_401_UNAUTHORIZED,
-                detail=str(exc),
-            ) from None
-        request.state.host_grant = True
+    if verify_host_grant(request):
         return
 
+    auth_header = request.headers.get("Authorization")
     if auth_header and auth_header.startswith("Bearer "):
         scope = _sandbox_scope(auth_header[7:].strip())
         if scope is None:
