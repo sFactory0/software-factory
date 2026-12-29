@@ -51,5 +51,4 @@ def test_the_store_exports_its_sharing_modes_and_consumer_kinds():
     assert SHARING == ("exclusive", "shared")
     assert set(CONSUMER_KINDS) == {
         "modal_sandbox", "openshell_sandbox", "docker_sandbox", "automation_run", "quota_refresher", "host_refresh",
-        "writing_model",
     }

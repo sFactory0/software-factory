@@ -12,7 +12,7 @@ import yaml
 from pydantic import ValidationError
 from shared.yaml_loader import load_yaml_file, load_yaml_text
 
-from ._models import REGISTRY, RETIRED_MODEL_KEYS, RETIRED_PROMPT_KEYS, RETIRED_SECTIONS, SECTION_MODELS, WritingDelta
+from ._models import REGISTRY, RETIRED_MODEL_KEYS, RETIRED_SECTIONS, SECTION_MODELS, WritingDelta
 
 DEFAULT_PATH = Path(__file__).resolve().parents[2] / "shared" / "agent-config.yaml"
 _EFFORT_OPTION_IDS = ("reasoningEffort", "effort", "thought_level", "variant")
@@ -89,11 +89,8 @@ def _validate_secret_refs(value: Any, path: str = "opencode") -> None:
 
 
 def without_retired(data: dict[str, Any]) -> dict[str, Any]:
-    """Drop retired sections, prompt keys, and models.builder (ADR 0239 decisions 4 and 6). A save or import ignores them; it never fails."""
+    """Drop retired sections and models.builder (ADR 0239 decisions 4 and 6). A save or import ignores them; it never fails."""
     kept = {name: value for name, value in data.items() if name not in RETIRED_SECTIONS}
-    prompts = kept.get("prompts")
-    if isinstance(prompts, dict) and any(key in prompts for key in RETIRED_PROMPT_KEYS):
-        kept["prompts"] = {key: value for key, value in prompts.items() if key not in RETIRED_PROMPT_KEYS}
     models = kept.get("models")
     if isinstance(models, dict) and any(key in models for key in RETIRED_MODEL_KEYS):
         kept["models"] = {key: value for key, value in models.items() if key not in RETIRED_MODEL_KEYS}

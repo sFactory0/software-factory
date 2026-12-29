@@ -66,7 +66,7 @@ def test_an_older_file_without_the_moved_sections_gains_no_spec_or_factory_secti
 
 # --- Version 4: the stored models.writing delta travels as a delta (ADR 0235 decision 7) -----------------------
 
-ALL_SECTIONS = ("t3", "writing_model", "prompts", "opencode")
+ALL_SECTIONS = ("t3", "writing_model", "opencode")
 
 
 def _delta_writing() -> list:
@@ -76,18 +76,18 @@ def _delta_writing() -> list:
     return [*writing, {**writing[0], "id": "custom", "model": "custom-model"}]
 
 
-def test_a_version_5_export_carries_only_the_delta_and_round_trips_exactly(store, target, make_transfer):
+def test_a_version_6_export_carries_only_the_delta_and_round_trips_exactly(store, target, make_transfer):
     store.save_agent_config({"models": {"writing": _delta_writing()}})
 
     exported = make_transfer(store).export()
     spec = exported["sections"][ORCHESTRATION]
 
-    assert exported["schema_version"] == 5
+    assert exported["schema_version"] == 6
     assert spec["writing_delta"]["hidden"] == ["opencode-go-deepseek"]
     assert [row["id"] for row in spec["writing_delta"]["overrides"]] == ["claude-haiku"]
     assert [row["id"] for row in spec["writing_delta"]["additions"]] == ["custom"]
     assert "models" not in spec["customized"] and "models" not in spec["following"]
-    assert "builder" not in str(exported)
+    assert "builder" not in str(exported) and "prompts" not in str(exported)
 
     result = make_transfer(target).apply(exported, [ORCHESTRATION])
 
@@ -97,7 +97,7 @@ def test_a_version_5_export_carries_only_the_delta_and_round_trips_exactly(store
     assert _section(make_transfer(target).preview(exported), ORCHESTRATION)["status"] == "unchanged"
 
 
-def test_a_version_5_import_applies_the_delta_without_hiding_anything_else(store, target, make_transfer):
+def test_a_current_export_applies_the_delta_without_hiding_anything_else(store, target, make_transfer):
     store.save_agent_config({"models": {"writing": _delta_writing()}})
     exported = make_transfer(store).export()
 
@@ -225,12 +225,12 @@ def test_a_re_import_that_changes_another_section_keeps_the_saved_writing_model(
     _save_then_remove_selection(store)
     exported = make_transfer(store).export()
     spec = exported["sections"][ORCHESTRATION]
-    spec["customized"]["prompts"] = {**load_default()["prompts"], "issue_improvement_prompt": "Another prompt."}
-    spec["following"] = [name for name in spec["following"] if name != "prompts"]
+    spec["customized"]["t3"] = {**load_default()["t3"], "default_thread_env_mode": "local"}
+    spec["following"] = [name for name in spec["following"] if name != "t3"]
 
     result = make_transfer(store).apply(exported, [ORCHESTRATION])
 
     assert _section(result, ORCHESTRATION)["outcome"] == "applied"
-    assert store.get_agent_config()[0]["prompts"]["issue_improvement_prompt"] == "Another prompt."
+    assert store.get_agent_config()[0]["t3"]["default_thread_env_mode"] == "local"
     assert store.get_saved_writing_model() == {"selected": "codex-luna", "effort": "high"}
     assert store.get_agent_config()[1]["writing_model"]["fallback"]["removed"] == "codex-luna"

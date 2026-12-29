@@ -101,9 +101,9 @@ def test_gating_and_issue_readiness_come_from_the_eligible_sign_ins(client):
     options = {o["id"]: o for o in client.get("/api/settings").json()["options"]}
     assert set(options) == {"antigravity-helium", "codex-luna", "claude-haiku", "opencode-go-deepseek"}
     assert options["codex-luna"]["provider"] == "codex" and options["claude-haiku"]["provider"] == "claudeAgent"
-    assert options["codex-luna"]["issues_ready"] is True and options["codex-luna"]["issues_detail"] == "Codex sign-in is ready"
-    assert options["opencode-go-deepseek"]["issues_ready"] is True
-    assert options["opencode-go-deepseek"]["issues_detail"] == "OpenCode sign-in is ready"
+    assert options["codex-luna"]["provider_ready"] is True and options["codex-luna"]["provider_detail"] == "Codex sign-in is ready"
+    assert options["opencode-go-deepseek"]["provider_ready"] is True
+    assert options["opencode-go-deepseek"]["provider_detail"] == "OpenCode sign-in is ready"
     assert [l["id"] for l in options["opencode-go-deepseek"]["thought_levels"]] == ["low", "high", "max"]
     assert options["opencode-go-deepseek"]["default_thought_level"] == "high"
 
@@ -113,8 +113,8 @@ def test_gating_and_issue_readiness_come_from_the_eligible_sign_ins(client):
     assert "codex-luna" not in {o["id"] for o in client.get("/api/settings").json()["options"]}
     client.store.save_factory_settings("codex-luna", None)
     codex = {o["id"]: o for o in client.get("/api/settings").json()["options"]}["codex-luna"]
-    assert codex["issues_ready"] is False
-    assert codex["issues_detail"] == "No Codex sign-in is ready; sign in again under Settings → Providers"
+    assert codex["provider_ready"] is False
+    assert codex["provider_detail"] == "No Codex sign-in is ready; sign in again under Settings → Providers"
 
 
 def test_save_validates_persists_and_allows_clearing_the_default_repository(client):
@@ -139,7 +139,45 @@ def test_saved_model_that_is_no_longer_offered_stays_visible_but_unready(client)
     client.store.save_factory_settings("codex-luna", None)
     view = client.get("/api/settings").json()
     codex = next(o for o in view["options"] if o["id"] == "codex-luna")
-    assert view["writing_model"] == "codex-luna" and codex["issues_ready"] is False
+    assert view["writing_model"] == "codex-luna" and codex["provider_ready"] is False
+
+
+def test_settings_view_and_save_carry_no_retired_prompt_fields(client):
+    view = client.get("/api/settings").json()
+    for field in ("issue_improvement_prompt", "issue_improvement_default", "work_on_issues_template"):
+        assert field not in view
+    saved = client.put("/api/settings", json={
+        "writing_model": "antigravity-helium",
+        "default_repository": "owner/app",
+        "issue_improvement_prompt": "Retired prompt",
+        "work_on_issues_template": "Retired template",
+    })
+    assert saved.status_code == 200
+    body = saved.json()
+    for field in ("issue_improvement_prompt", "issue_improvement_default", "work_on_issues_template"):
+        assert field not in body
+    stored = client.store.get_factory_settings().model_dump()
+    assert "issue_improvement_prompt" not in stored and "work_on_issues_template" not in stored
+    assert "prompts" not in client.store.get_agent_config()[0]
+
+
+def test_a_stored_record_with_retired_prompt_fields_loads_ignored(client):
+    import json
+
+    raw = {
+        "writing_model": "codex-luna", "default_repository": "owner/app", "default_repository_set": True,
+        "issue_improvement_prompt": "Old prompt", "work_on_issues_template": "Old {{issues}}",
+    }
+    with client.store._tx() as conn:
+        conn.execute(
+            "INSERT OR REPLACE INTO singletons (name, updated_at, data_json) VALUES (?, ?, ?)",
+            ("factory_settings", "2026-12-01T00:00:00+00:00", json.dumps(raw)),
+        )
+    view = client.get("/api/settings")
+    assert view.status_code == 200
+    body = view.json()
+    assert body["writing_model"] == "codex-luna" and body["default_repository"] == "owner/app"
+    assert all(field not in body for field in ("issue_improvement_prompt", "issue_improvement_default", "work_on_issues_template"))
 
 
 def test_apply_endpoint_reports_each_running_sandbox(client):

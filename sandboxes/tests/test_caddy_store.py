@@ -168,7 +168,7 @@ networks:
                     {"type": "blob", "path": "caddy/staging/conf/Caddyfile", "sha": "sha3"},
                     {"type": "blob", "path": "caddy/default/docker-compose.yml", "sha": "sha4"},
                     {"type": "blob", "path": "env/default/conf/Caddyfile", "sha": "sha5"},
-                    {"type": "blob", "path": "scratchpad/default-note.md", "sha": "sha6"},
+                    {"type": "blob", "path": "raw/default-note.md", "sha": "sha6"},
                 ]
             },
         )

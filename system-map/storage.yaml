@@ -74,7 +74,7 @@ entries:
   - id: store-factory-config
     name: Factory Config Store
     kind: sqlite
-    summary: "The Factory Host's record of Raw Notes (raw/) and the Pinned Host Key (factory-host/known_hosts), held in factory.db with the repository environment records' compare-and-swap contract. Operator-only through /api/config-records (ADR 0211)."
+    summary: "The Factory Host's record of the Pinned Host Key (factory-host/known_hosts), held in factory.db with the repository environment records' compare-and-swap contract. Operator-only through /api/config-records (ADR 0211)."
     code:
       - "sandboxes/sandbox/factory_records/"
       - "sandboxes/sandbox/host_key/_store.py"
@@ -83,12 +83,12 @@ entries:
       - "docs/guides/cli.md"
     adrs: ["0180", "0181", "0182", "0185", "0194", "0208", "0211", "0216", "0219", "0220", "0226", "0241", "0246", "0247", "0248"]
     terms: ["Factory Config Store"]
-    related: ["store-factory-state-db", "store-repository-environment-records", "store-central-config", "store-scratchpad-raw-notes", "store-pinned-host-key-copy"]
+    related: ["store-factory-state-db", "store-repository-environment-records", "store-central-config", "store-pinned-host-key-copy"]
 
   - id: store-central-config
     name: Central Config Store
     kind: git-store
-    summary: "The private repository named config in the factory's GitHub organization. It keeps the Host Ingress Proxy backup (caddy/) and the pre-migration archive; Raw Notes and the Pinned Host Key moved to the Factory Config Store (ADR 0211)."
+    summary: "The private repository named config in the factory's GitHub organization. It keeps the Host Ingress Proxy backup (caddy/) and the pre-migration archive; the Pinned Host Key moved to the Factory Config Store (ADR 0211)."
     code:
       - "sandboxes/sandbox/config_store.py"
       - "sandboxes/sandbox/caddy_store/_github.py"
@@ -99,20 +99,6 @@ entries:
     adrs: ["0093", "0095", "0143", "0180", "0181", "0182", "0185", "0194", "0208", "0211", "0216", "0219", "0220", "0226", "0241", "0246", "0247", "0248"]
     terms: ["Central Config Store"]
     related: ["store-factory-config", "store-host-ingress-config", "store-pinned-host-key-copy", "store-repository-environment-records"]
-
-  - id: store-scratchpad-raw-notes
-    name: Raw Note
-    kind: sqlite
-    summary: "The raw/ records of the Factory Config Store on the Factory Host, where the Scratchpad keeps its Raw Notes. The Scratchpad lists and reads them directly, with no cached index and no GitHub request (ADR 0211)."
-    code:
-      - "sandboxes/sandbox/scratchpad/"
-      - "sandboxes/sandbox/factory_records/"
-    docs:
-      - "docs/guides/control-plane.md"
-      - "docs/architecture/overview.md"
-    adrs: ["0093", "0095", "0115", "0211", "0239", "0240"]
-    terms: ["Raw Note", "Scratchpad", "Factory Config Store"]
-    related: ["store-factory-config", "store-central-config", "store-factory-state-db"]
 
   - id: store-factory-reservations
     name: Factory Reservation ledger

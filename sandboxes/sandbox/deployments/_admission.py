@@ -159,7 +159,6 @@ _READ_ONLY_EXACT_PATHS = frozenset({
     "/api/apps",
     "/api/quotas",
     "/api/github/repos",
-    "/api/scratchpad/notes",
     "/api/sign-ins/sandbox/status",
     "/api/internal/maintenance/status",
     "/api/t3-usage/manifest",

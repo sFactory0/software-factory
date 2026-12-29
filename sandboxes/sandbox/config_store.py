@@ -281,7 +281,7 @@ class CentralConfigStore:
                 "name": self.repo,
                 "private": True,
                 "auto_init": True,
-                "description": "Private Central Config Store (env/, caddy/, scratchpad/, raw/, projects/) for Software Factory",
+                "description": "Private Central Config Store (caddy/) for Software Factory",
             },
             accepted=(200, 201),
         )

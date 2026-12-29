@@ -33,7 +33,7 @@ def unreadable_root(monkeypatch):
 def test_unreadable_root_env_is_absent_for_dotenv_and_factory_configuration(unreadable_root, monkeypatch, tmp_path):
     from sandbox import config
     from sandbox.apps import LaunchCoordinator
-    from sandbox.scratchpad import resolve_github_context
+    from sandbox.github_context import resolve_github_context
 
     monkeypatch.chdir(tmp_path)
     monkeypatch.setattr(config, "__file__", str(tmp_path / "checkout" / "sandboxes" / "sandbox" / "config.py"))
@@ -82,22 +82,14 @@ def test_unreadable_root_script_dirs_are_absent_for_image_path_resolution(unread
         Manifest.model_validate(data)
 
 
-def test_unreadable_root_login_and_opencode_files_are_absent(unreadable_root, monkeypatch):
+def test_unreadable_root_login_files_are_absent(unreadable_root):
     from shared import writing_model
-    from sandbox.writing_model import WritingModelUnavailable
-    from sandbox.writing_model import _opencode
 
     settings = {"providerInstances": {"codex": {"enabled": True}, "claudeAgent": {"enabled": True}}}
     codex = {"id": "codex-luna", "provider": "codex", "model": "gpt"}
     claude = {"id": "claude-haiku", "provider": "claudeAgent", "model": "claude"}
     assert writing_model.resolve_instance("codex-luna", codex, settings, {}) == (None, "Codex has no saved login")
     assert writing_model.resolve_instance("claude-haiku", claude, settings, {}) == (None, "Claude has no saved login")
-
-    monkeypatch.delenv("OPENCODE_BIN", raising=False)
-    monkeypatch.setenv("HOME", "/root")
-    monkeypatch.setattr(_opencode.shutil, "which", lambda name: None)
-    with pytest.raises(WritingModelUnavailable, match="not installed"):
-        _opencode.resolve_opencode_binary()
 
 
 def test_unreadable_root_key_and_profile_probes_are_absent(unreadable_root, monkeypatch):

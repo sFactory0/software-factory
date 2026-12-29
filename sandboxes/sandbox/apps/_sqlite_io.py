@@ -33,7 +33,6 @@ def import_json_directory(store: SqlStateMixin, src_dir: Path | str) -> dict[str
     Existing primary keys are never overwritten so re-running migration after live
     traffic cannot regress newer records.
     """
-    from sandbox.issues._models import IssueDraft
     from sandbox.quotas._models import QuotaState
 
     root = Path(src_dir)
@@ -43,7 +42,6 @@ def import_json_directory(store: SqlStateMixin, src_dir: Path | str) -> dict[str
     counts = {
         "apps": 0,
         "launches": 0,
-        "issue_drafts": 0,
         "singletons": 0,
     }
 
@@ -94,26 +92,6 @@ def import_json_directory(store: SqlStateMixin, src_dir: Path | str) -> dict[str
                 ),
             )
             counts["launches"] += cur.rowcount
-
-        drafts_dir = root / "issue-drafts"
-        for path in sorted(drafts_dir.glob("*.json")) if drafts_dir.is_dir() else []:
-            draft = _read_legacy_json(path, IssueDraft)
-            cur = conn.execute(
-                """
-                INSERT OR IGNORE INTO issue_drafts (
-                    id, status, version, attempt_id, updated_at, data_json
-                ) VALUES (?, ?, ?, ?, ?, ?)
-                """,
-                (
-                    draft.id,
-                    draft.status,
-                    draft.version,
-                    draft.attempt_id,
-                    draft.updated_at,
-                    draft.model_dump_json(),
-                ),
-            )
-            counts["issue_drafts"] += cur.rowcount
 
         singleton_specs = (
             ("github_repos", root / "github-repos.json", RepositoryCatalogCache, ""),

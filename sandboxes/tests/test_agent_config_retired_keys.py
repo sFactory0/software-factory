@@ -1,11 +1,12 @@
-"""Retired Orchestration Spec keys are dropped once, never fail a read or a save, and are not imported (ADR 0239 decision 6)."""
+"""Retired Orchestration Spec sections are dropped once, never fail a read or a save, and are not imported (ADR 0239 decision 6)."""
+import json
+
 import pytest
 from pydantic import BaseModel, ConfigDict
 
-from sandbox.agent_config._core import load_default, section_hash, validate_document
+from sandbox.agent_config._core import load_default, validate_document
 from sandbox.agent_config._models import AgentConfigRecord, CustomizedSection
 from sandbox.apps._store import FactoryStateStore
-from sandbox.writing_model._settings import FactorySettings
 
 pytestmark = pytest.mark.slow_sandbox
 
@@ -30,63 +31,46 @@ def _seed(store, record):
         store._db_put_singleton(conn, "agent_config", record)
 
 
-def test_stored_fallback_section_and_work_on_issues_template_are_dropped_once(tmp_path):
+def test_stored_fallback_and_prompts_sections_are_dropped_once(tmp_path):
     store = FactoryStateStore(db_path=tmp_path / "factory.db")
     default = load_default()
-    legacy_prompts = {**default["prompts"], "work_on_issues_template": "legacy template {{issues}}"}
     _seed(store, AgentConfigRecord(migrated=True, entry_deltas_migrated=True, sections={
         "fallback": CustomizedSection(content={"enabled": True, "rules": []}, default_hash="old", saved_at=STORED_AT),
         "prompts": CustomizedSection(
-            content=legacy_prompts, default_hash=section_hash(default["prompts"]), saved_at=STORED_AT,
+            content={"issue_improvement_prompt": "Retired prompt marker"},
+            default_hash="old", saved_at=STORED_AT,
         ),
     }))
 
     effective, states = store.get_agent_config()
     assert "fallback" not in effective and "fallback" not in states
-    assert effective["prompts"] == default["prompts"]
-    assert states["prompts"] == {"state": "following", "default_changed": False}
+    assert "prompts" not in effective and "prompts" not in states
+    assert effective == default
     assert _stored(store).sections == {}
+    assert "Retired prompt marker" not in _stored(store).model_dump_json()
 
     again, _ = store.get_agent_config()
     assert again == effective
     assert _stored(store).sections == {}
 
 
-def test_a_customized_prompt_keeps_its_recorded_hash_when_only_the_retired_key_is_dropped(tmp_path):
-    store = FactoryStateStore(db_path=tmp_path / "factory.db")
-    content = {**load_default()["prompts"], "issue_improvement_prompt": "custom prompt", "work_on_issues_template": "old"}
-    _seed(store, AgentConfigRecord(migrated=True, entry_deltas_migrated=True, sections={
-        "prompts": CustomizedSection(content=content, default_hash="recorded-hash", saved_at=STORED_AT),
-    }))
-
-    effective, states = store.get_agent_config()
-    assert effective["prompts"] == {"issue_improvement_prompt": "custom prompt"}
-    assert states["prompts"]["state"] == "customized"
-    record = _stored(store).sections["prompts"]
-    assert record.content == {"issue_improvement_prompt": "custom prompt"}
-    assert (record.default_hash, record.saved_at) == ("recorded-hash", STORED_AT)
-
-    store.get_agent_config()
-    assert _stored(store).sections["prompts"] == record
-
-
-def test_retired_sections_and_keys_are_ignored_on_save(tmp_path):
+def test_retired_sections_are_ignored_on_save(tmp_path):
     store = FactoryStateStore(db_path=tmp_path / "factory.db")
     store.save_agent_config({"fallback": {"enabled": True, "rules": []}})
-    store.save_agent_config({"prompts": {"issue_improvement_prompt": "x", "work_on_issues_template": "y"}})
-    store.save_agent_config({**load_default(), "fallback": {"enabled": False, "rules": []}}, replace=True)
+    store.save_agent_config({"prompts": {"issue_improvement_prompt": "Retired prompt"}})
+    store.save_agent_config({**load_default(), "fallback": {"enabled": False, "rules": []}, "prompts": {}}, replace=True)
     stored = _stored(store).sections
-    assert "fallback" not in stored
-    prompts = stored.get("prompts")
-    assert prompts is None or "work_on_issues_template" not in prompts.content
+    assert "fallback" not in stored and "prompts" not in stored
 
 
-def test_validate_document_ignores_retired_sections_and_keys():
+def test_validate_document_ignores_retired_sections():
     document = load_default()
-    prompts = {**document["prompts"], "work_on_issues_template": "retired"}
-    parsed = validate_document({**document, "fallback": {"enabled": False, "rules": []}, "prompts": prompts})
-    assert "fallback" not in parsed
-    assert "work_on_issues_template" not in parsed["prompts"]
+    parsed = validate_document({
+        **document,
+        "fallback": {"enabled": False, "rules": []},
+        "prompts": {"issue_improvement_prompt": "Retired prompt"},
+    })
+    assert "fallback" not in parsed and "prompts" not in parsed
 
 
 def test_validate_and_save_ignore_the_retired_models_builder_catalog(tmp_path):
@@ -106,13 +90,20 @@ def _singleton_rows(store):
         return [tuple(row) for row in conn.execute("SELECT name, updated_at, data_json FROM singletons ORDER BY name")]
 
 
-def test_the_first_import_ignores_the_retired_template_and_a_restart_removes_model_fallback_once(tmp_path):
+def test_first_import_ignores_legacy_prompt_values_and_a_restart_removes_model_fallback_once(tmp_path):
     path = tmp_path / "factory.db"
     store = FactoryStateStore(db_path=path)
     with store._tx() as conn:
-        store._db_put_singleton(conn, "factory_settings", FactorySettings(
-            issue_improvement_prompt="imported prompt", work_on_issues_template="legacy template {{issues}}",
-        ))
+        conn.execute(
+            "INSERT OR REPLACE INTO singletons (name, updated_at, data_json) VALUES (?, ?, ?)",
+            ("factory_settings", STORED_AT, json.dumps({
+                "writing_model": "codex-luna",
+                "default_repository": None,
+                "default_repository_set": True,
+                "issue_improvement_prompt": "imported prompt",
+                "work_on_issues_template": "legacy template {{issues}}",
+            })),
+        )
         store._db_put_singleton(conn, "model_fallback", LegacyModelFallbackRow(enabled=True))
 
     restarted = FactoryStateStore(db_path=path)  # a backend start removes the inert singleton (ADR 0239 decision 6)
@@ -120,9 +111,10 @@ def test_the_first_import_ignores_the_retired_template_and_a_restart_removes_mod
         assert restarted._db_get_singleton(conn, "model_fallback", LegacyModelFallbackRow) is None
 
     effective, _ = restarted.get_agent_config()
-    assert effective["prompts"] == {"issue_improvement_prompt": "imported prompt"}
-    assert "fallback" not in effective
-    assert set(_stored(restarted).sections) == {"prompts"}
+    assert effective["writing_model"]["selected"] == "codex-luna"
+    assert "prompts" not in effective and "fallback" not in effective
+    assert set(_stored(restarted).sections) == {"writing_model"}
+    assert "imported prompt" not in _stored(restarted).model_dump_json()
 
     rows = _singleton_rows(restarted)
     FactoryStateStore(db_path=path)  # the next start finds nothing to remove and changes nothing

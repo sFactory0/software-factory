@@ -1,4 +1,4 @@
-"""The GitHub organization and token that Issue Drafts publish with. Raw Notes no longer use GitHub (ADR 0211)."""
+"""The GitHub organization and token that runtime GitHub features file with (Agent Feedback)."""
 
 from __future__ import annotations
 

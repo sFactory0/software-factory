@@ -1,8 +1,8 @@
 """Web API routes and router for Factory Backend.
 
 Provides REST endpoints for inspecting and terminating sandboxes, capturing
-and listing filesystem snapshots, launching from snapshots, Factory Apps, and
-Scratchpad workflows across Modal workspace profiles. Hosted on the Factory Host
+and listing filesystem snapshots, launching from snapshots, Factory Apps,
+settings and agent feedback across Modal workspace profiles. Hosted on the Factory Host
 in `/opt/sandbox-dashboard` and consumed by the Next.js dashboard and CLI.
 """
 

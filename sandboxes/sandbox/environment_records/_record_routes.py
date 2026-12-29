@@ -348,7 +348,7 @@ def import_records(request: Request) -> dict:
     config = CentralConfigStore(owner, token)
     try:
         report = _store().import_from(config)
-        # The Factory Config Store's Raw Notes and pinned key come from the same GitHub repository (ADR 0211).
+        # The Factory Config Store's pinned host key comes from the same GitHub repository (ADR 0211).
         config_report = default_config_record_store().import_from(config)
         imported = report.imported + config_report.imported
         skipped = report.skipped + config_report.skipped

@@ -6,14 +6,14 @@ from typing import Any
 
 from ._plan import InvalidFile
 
-SCHEMA_VERSION = 5
+SCHEMA_VERSION = 6
 KIND = "software-factory-settings-export"
 MAX_DOCUMENT_BYTES = 1_000_000
 
 def _migrate_v1(document: dict[str, Any]) -> dict[str, Any]:
-    """Move legacy Writing Model and prompt values into the spec section.
+    """Move legacy Writing Model values into the spec section.
 
-    The retired Model Fallback section and Work on Issues Template are ignored (ADR 0239 decision 6).
+    The retired prompt values, Model Fallback section and Work on Issues Template are ignored (ADR 0239 decision 6).
     """
     from sandbox.agent_config._core import load_default
 
@@ -30,13 +30,6 @@ def _migrate_v1(document: dict[str, Any]) -> dict[str, Any]:
             moved["writing_model"] = normalize_legacy_writing_model(
                 {"selected": old_factory["writing_model"]}, defaults["models"]["writing"]
             )
-        prompt_values = {
-            name: defaults["prompts"][name] if old_factory[name] is None else old_factory[name]
-            for name in ("issue_improvement_prompt",)
-            if name in old_factory
-        }
-        if prompt_values:
-            moved["prompts"] = {**defaults["prompts"], **prompt_values}
         if "default_repository" in old_factory:
             sections["factory_settings"] = {"default_repository": old_factory["default_repository"]}
     elif had_factory:
@@ -122,9 +115,25 @@ def _migrate_v4(document: dict[str, Any]) -> dict[str, Any]:
     return {**document, "schema_version": 5, "sections": sections}
 
 
+def _migrate_v5(document: dict[str, Any]) -> dict[str, Any]:
+    """Drop the retired Prompts section from the Orchestration Spec for schema version 6."""
+    sections = dict(document["sections"])
+    spec = sections.get("orchestration_spec")
+    if isinstance(spec, dict):
+        updated = dict(spec)
+        customized = updated.get("customized")
+        following = updated.get("following")
+        if isinstance(customized, dict) and "prompts" in customized:
+            updated["customized"] = {name: value for name, value in customized.items() if name != "prompts"}
+        if isinstance(following, list) and "prompts" in following:
+            updated["following"] = [name for name in following if name != "prompts"]
+        sections["orchestration_spec"] = updated
+    return {**document, "schema_version": 6, "sections": sections}
+
+
 # MIGRATIONS[n] turns a version-n document into version n+1.
 MIGRATIONS: dict[int, Callable[[dict[str, Any]], dict[str, Any]]] = {
-    1: _migrate_v1, 2: _migrate_v2, 3: _migrate_v3, 4: _migrate_v4,
+    1: _migrate_v1, 2: _migrate_v2, 3: _migrate_v3, 4: _migrate_v4, 5: _migrate_v5,
 }
 
 

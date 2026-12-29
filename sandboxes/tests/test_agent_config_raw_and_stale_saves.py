@@ -14,9 +14,6 @@ from sandbox.apps._store import FactoryStateStore
 
 pytestmark = pytest.mark.slow_sandbox
 
-PROMPT = {"issue_improvement_prompt": "Operator prompt"}
-
-
 def _entry(entry_id: str, **changes):
     base = next(row for row in load_default()["models"]["writing"] if row["id"] == entry_id)
     return {**base, **changes}
@@ -216,7 +213,7 @@ def test_a_save_that_leaves_the_catalog_alone_is_not_refused_from_a_stale_view(t
     stale = _view(client)
     _deploy(monkeypatch, lambda changed: changed["models"]["writing"].append(_newcomer()))
 
-    saved = client.put("/api/agent-config", json={"sections": {"prompts": PROMPT}, "base_writing_hash": stale["base"]})
+    saved = client.put("/api/agent-config", json={"sections": {"writing_model": {"selected": "codex-luna"}}, "base_writing_hash": stale["base"]})
 
     assert saved.status_code == 200
     assert store.get_writing_delta()["hidden"] == []
@@ -392,7 +389,7 @@ def test_the_base_hash_covers_the_built_in_catalog_and_the_stored_delta_and_move
     assert before == section_hash({"built_in": load_default()["models"]["writing"], "delta": empty})
 
     # A save that leaves the catalog alone keeps the base, so a stale view can still save other sections.
-    store.save_agent_config({"prompts": PROMPT})
+    store.save_agent_config({"writing_model": {"selected": "codex-luna"}})
     assert client.get("/api/agent-config").json()["writing_base_hash"] == before
 
     _customized(store)
@@ -408,24 +405,26 @@ def test_the_base_hash_covers_the_built_in_catalog_and_the_stored_delta_and_move
 
 # --- A replace that omits models keeps the stored catalog (#919) -----------------------------------------------------
 
-def test_a_replace_that_omits_models_keeps_the_stored_catalog_and_applies_the_named_prompts(tmp_path, monkeypatch):
+def test_a_replace_that_omits_models_keeps_the_stored_catalog_and_applies_the_named_sections(tmp_path, monkeypatch):
     store = FactoryStateStore(db_path=tmp_path / "factory.db")
     _customized(store)
     client = _client(monkeypatch, store)
     before = client.get("/api/agent-config").json()
     delta = store.get_writing_delta()
 
-    saved = client.put("/api/agent-config", json={"sections": {"prompts": PROMPT}, "replace": True})
+    saved = client.put("/api/agent-config", json={
+        "sections": {"writing_model": {"selected": "claude-haiku"}}, "replace": True,
+    })
 
     assert saved.status_code == 200
     assert store.get_writing_delta() == delta
     assert saved.json()["document"]["models"] == before["document"]["models"]
-    assert saved.json()["document"]["prompts"] == PROMPT
+    assert saved.json()["document"]["writing_model"] == {"selected": "claude-haiku"}
 
 
 def test_a_replace_that_omits_models_still_resets_the_other_unnamed_sections(tmp_path, monkeypatch):
     store = FactoryStateStore(db_path=tmp_path / "factory.db")
-    store.save_agent_config({"prompts": {"issue_improvement_prompt": "Stored prompt"}})
+    store.save_agent_config({"t3": {**load_default()["t3"], "default_thread_env_mode": "local"}})
     _customized(store)
     client = _client(monkeypatch, store)
 
@@ -434,7 +433,7 @@ def test_a_replace_that_omits_models_still_resets_the_other_unnamed_sections(tmp
     })
 
     assert saved.status_code == 200
-    assert saved.json()["document"]["prompts"] == load_default()["prompts"]
+    assert saved.json()["document"]["t3"] == load_default()["t3"]
 
 
 def test_a_replace_that_omits_models_drops_the_retired_models_record(tmp_path):
@@ -449,7 +448,7 @@ def test_a_replace_that_omits_models_drops_the_retired_models_record(tmp_path):
             migrated=True, entry_deltas_migrated=True, sections={"models": record},
         ))
 
-    saved, _ = store.save_agent_config({"prompts": PROMPT}, replace=True)
+    saved, _ = store.save_agent_config({"writing_model": {"selected": "codex-luna"}}, replace=True)
 
     with store._tx(read_only=True) as conn:
         stored = store._db_get_singleton(conn, "agent_config", AgentConfigRecord)

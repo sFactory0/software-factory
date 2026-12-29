@@ -1,4 +1,4 @@
-"""SQLite-backed state persistence for Factory Apps, Launches, Sandbox Features, Quotas, Codex, and Issues."""
+"""SQLite-backed state persistence for Factory Apps, Launches, Sandbox Features, Quotas, and Settings."""
 
 from __future__ import annotations
 
@@ -12,7 +12,6 @@ from ._feature_state import SandboxFeatureStateMixin
 from ._github_repos import RepositoryCatalogCache
 from ._models import FactoryAppRecord, LaunchRequestRecord, derive_app_slug, utc_now_iso
 from ._sqlite import SqlStateMixin
-from sandbox.issues import IssueStateMixin
 from sandbox.quotas import QuotaStateMixin
 from sandbox.writing_model import FactorySettingsMixin
 from sandbox.agent_config import AgentConfigStateMixin
@@ -25,7 +24,6 @@ class FactoryStateStore(
     StateTransitions,
     SandboxFeatureStateMixin,
     QuotaStateMixin,
-    IssueStateMixin,
     FactorySettingsMixin,
     AgentConfigStateMixin,
 ):

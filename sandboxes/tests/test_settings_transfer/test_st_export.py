@@ -16,7 +16,7 @@ def fill_everything(store):
     config.save("git_name", "Ada Lovelace")
     config.save("timezone", "Europe/Berlin")
     config.save("test_token", CREDENTIAL)
-    store.save_factory_settings("codex-luna", None, None, None)
+    store.save_factory_settings("codex-luna", None)
     return config
 
 
@@ -35,7 +35,7 @@ def test_export_contains_no_credential_however_the_store_is_filled(store, make_t
 def test_export_lists_exactly_the_stored_non_secret_settings(store, make_transfer):
     fill_everything(store)
     exported = make_transfer(store).export()
-    assert exported["kind"] == "software-factory-settings-export" and exported["schema_version"] == 5
+    assert exported["kind"] == "software-factory-settings-export" and exported["schema_version"] == 6
     assert set(exported["sections"]) == {"host_settings", "factory_settings", "orchestration_spec", "quota_refresher"}
     assert exported["sections"]["host_settings"] == {"git_name": "Ada Lovelace", "timezone": "Europe/Berlin"}
     assert exported["sections"]["orchestration_spec"]["customized"] == {"writing_model": {"selected": "codex-luna"}}
@@ -51,8 +51,8 @@ def test_defaults_that_were_never_stored_are_not_exported(store, make_transfer):
 def test_spec_sections_never_saved_are_explicitly_marked_following(store, make_transfer):
     spec = make_transfer(store).export()["sections"]["orchestration_spec"]
     assert spec["customized"] == {}
-    # models.writing travels as its empty delta; the retired models bookkeeping is not listed.
-    assert spec["following"] == ["t3", "writing_model", "prompts", "opencode"]
+    # models.writing travels as its empty delta; the retired models and prompts bookkeeping are not listed.
+    assert spec["following"] == ["t3", "writing_model", "opencode"]
     assert spec["writing_delta"] == {"overrides": [], "additions": [], "hidden": []}
 
 

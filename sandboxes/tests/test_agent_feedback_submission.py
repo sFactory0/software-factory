@@ -190,7 +190,7 @@ def test_the_removed_inbox_routes_are_gone(clients):
 def test_the_default_filer_uses_the_factory_repository_and_connection(monkeypatch):
     from sandbox.agent_feedback import _github as feedback_github_module
 
-    monkeypatch.setattr("sandbox.scratchpad.resolve_github_context", lambda: ("factory-org", "runtime-token"))
+    monkeypatch.setattr("sandbox.github_context.resolve_github_context", lambda: ("factory-org", "runtime-token"))
     created = {}
 
     def fake_issue_github(token):

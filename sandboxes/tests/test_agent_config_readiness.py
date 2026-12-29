@@ -1,4 +1,4 @@
-"""Scratchpad Issue readiness for merged and fallback Writing Model entries (ADR 0235 acceptance criterion 6)."""
+"""Provider readiness for merged and fallback Writing Model entries (ADR 0235 acceptance criterion 6)."""
 
 import copy
 
@@ -47,7 +47,7 @@ def test_a_merged_override_is_ready_under_the_merged_label_when_its_provider_is_
 
     assert codex.label == "Codex · Mine"
     assert codex.provider == "codex"
-    assert (codex.issues_ready, codex.issues_detail) == (True, "Codex sign-in is ready")
+    assert (codex.provider_ready, codex.provider_detail) == (True, "Codex sign-in is ready")
 
 
 def test_an_operator_addition_is_offered_and_ready_only_when_its_provider_is_ready(tmp_path):
@@ -61,7 +61,7 @@ def test_an_operator_addition_is_offered_and_ready_only_when_its_provider_is_rea
     _ready_codex(store)
     custom = _options(store)["custom-codex"]
     assert custom.label == "Codex · Custom"
-    assert (custom.issues_ready, custom.issues_detail) == (True, "Codex sign-in is ready")
+    assert (custom.provider_ready, custom.provider_detail) == (True, "Codex sign-in is ready")
 
 
 def test_a_fallback_target_reports_its_own_readiness_and_the_removed_selection_is_not_offered(tmp_path, monkeypatch):
@@ -79,5 +79,5 @@ def test_a_fallback_target_reports_its_own_readiness_and_the_removed_selection_i
     fallback = options["antigravity-helium"]
     # The fallback target is the Built-in Default; it is ready only when its own sign-in is, never the removed entry's.
     assert fallback.is_default is True
-    assert fallback.issues_ready is False
-    assert fallback.issues_detail
+    assert fallback.provider_ready is False
+    assert fallback.provider_detail

@@ -157,10 +157,6 @@ The API retains its existing `/api/apps` routes and `app_id` fields for Factory 
 | `GET` | `/api/agent-session/validate` | Agent Session | Confirm the presented `X-Agent-Session` is active and return its expiry and workflow deadline; used by dashboard middleware |
 | `POST` | `/api/agent-session/refresh` | Agent Session | Extend the presented session by 30 minutes, never past its workflow deadline (at most eight hours) |
 | `GET` | `/` | Basic | Minimal authenticated HTML API status page on the Factory Backend origin (`factory-backend:8000`; Next.js UI lives in `dashboard/`) |
-| `GET` | `/api/scratchpad/notes` | Basic | List the Raw Notes (`raw/`) straight from the Factory Config Store in `factory.db`; no cache and no GitHub request |
-| `GET` | `/api/scratchpad/notes/{filename}` | Basic | Read a Raw Note (`?section=raw`) from the Factory Config Store |
-| `POST` | `/api/scratchpad/notes` | Basic | Commit a verbatim Raw Note (`raw/<slug>.md`) to the Factory Config Store |
-| `DELETE` | `/api/scratchpad/notes/{filename}` | Basic | Delete a Raw Note (`?section=raw`) from the Factory Config Store |
 | `GET` | `/api/factory-database` | Basic | Read-only overview of `factory.db` on the Factory Host: each table with its row count, and the page and preview limits (ADR 0229) |
 | `GET` | `/api/factory-database/tables/{table}` | Basic | One page of a table's rows, newest first (`offset`, `limit` up to 50), with credential columns masked; a response is capped at 256 KiB, and `next_offset` continues the list (ADR 0229) |
 | `GET` | `/api/factory-database/tables/{table}/rows/{rowid}/cells/{column}` | Basic | One value in full, with credentials masked; a large value is read in windows by `offset` (ADR 0229) |
@@ -177,17 +173,6 @@ The API retains its existing `/api/apps` routes and `app_id` fields for Factory 
 | `GET` | `/api/settings-transfer/export` | Basic | Download the Settings Export: a versioned JSON file (`schema_version`) of the non-secret Host Configuration values, the Factory Settings record, and the Quota Refresher policy; never a credential |
 | `POST` | `/api/settings-transfer/preview` | Basic | Body `{document}`. Return each section of an export as `new`, `changed`, or `unchanged` against this host, with the fields it would change, the fields it would skip (each with a reason), and warnings; a newer `schema_version` is refused with 422 |
 | `POST` | `/api/settings-transfer/apply` | Basic | Body `{document, sections}`. Replace each selected section atomically and return its outcome (`applied`, `unchanged`, or `failed`); the Quota Refresher section adds one "Imported settings" change-log entry |
-| `GET` | `/api/scratchpad/issues` | Basic | List cached active Issue Drafts without contacting GitHub |
-| `POST` | `/api/scratchpad/issues` | Basic | Create a shared draft for a Repository Catalog destination |
-| `GET` | `/api/scratchpad/issues/open` | Basic | Given `repo=<owner/name>` and an optional `cursor`, list five open issues (no pull requests) of a Repository Catalog repository, most recently updated first, live from GitHub; `next_cursor` continues the list and nothing is stored |
-| `GET` | `/api/scratchpad/issues/open/cached` | Basic | Read the last saved page for the exact repository and cursor; a cache miss makes no GitHub request (ADR 0199) |
-| `POST` | `/api/scratchpad/issues/open/refresh` | Basic | Explicit Refresh for one page; a failure keeps the previous page and reports the error |
-| `GET` | `/api/scratchpad/issues/{draft_id}` | Basic | Read a saved draft or publication receipt without contacting GitHub |
-| `POST` | `/api/scratchpad/issues/{draft_id}/save` | Basic | Auto-save editable fields with an expected version; reject stale edits |
-| `POST` | `/api/scratchpad/issues/{draft_id}/improve` | Basic | Refine the saved revision using the selected repository's template and the Writing Model (no fallback) |
-| `POST` | `/api/scratchpad/issues/{draft_id}/publish` | Basic | Reserve the reviewed revision and create a GitHub issue; repeated submissions reuse the receipt or pending attempt |
-| `POST` | `/api/scratchpad/issues/{draft_id}/reconcile` | Basic | Check issue bodies for the hidden draft identifier and recover an uncertain creation result |
-| `POST` | `/api/scratchpad/issues/{draft_id}/discard` | Basic | Remove an unpublished draft from the active list; reject reserved or uncertain publications |
 | `GET` | `/api/drive-backup/status` | Basic | Google Drive connection state, account, folder link, last success/failure, next attempt, retention, and whether a backup is running; never returns a token, secret, or passphrase |
 | `PUT` | `/api/drive-backup/client` | Basic | Save the Google Cloud OAuth client ID and (optional replacement) client secret used for the one shared Drive connection |
 | `POST` | `/api/drive-backup/connect` | Basic | Return the Google consent URL for the stored OAuth app; the request asks only for `drive.file` with offline access |

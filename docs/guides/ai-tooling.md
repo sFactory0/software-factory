@@ -120,7 +120,6 @@ Saving changes the defaults used by future launches. **Apply to running sandboxe
 | **Models** (`models`) | `writing.*.options.*.value` | Configured value value. |
 | **Writing Model** (`writing_model`) | `selected` | ID of the selected Writing Model catalog entry. |
 | **Writing Model** (`writing_model`) | `effort` | Thinking effort for the selected Writing Model. |
-| **Prompts** (`prompts`) | `issue_improvement_prompt` | Editorial prompt used to improve GitHub issues. |
 | **OpenCode** (`opencode`) | `settings` | Non-secret OpenCode MCP and formatter settings. |
 <!-- /generated:orchestration-sections -->
 

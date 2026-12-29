@@ -1,9 +1,9 @@
 """The Factory Host's file records: repository environment records and the Factory Config Store (ADR 0180, ADR 0211, ADR 0246).
 
 Both areas share one path and SHA-256 compare-and-swap implementation over `factory.db`. Each area keeps its own
-roots: repository environment records hold only `env/`, and the Factory Config Store holds `raw/` and
-`factory-host/`. Removed `projects/` rows stay in the table but no area reads or writes them. The GitHub `config`
-repository is not a runtime store for either.
+roots: repository environment records hold only `env/`, and the Factory Config Store holds only `factory-host/` for
+the pinned Factory Host key. Removed `projects/` rows stay in the table but no area reads or writes them. The GitHub
+`config` repository is not a runtime store for either.
 """
 
 from ._config import (

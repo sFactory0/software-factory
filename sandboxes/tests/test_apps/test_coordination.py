@@ -120,11 +120,16 @@ def test_a_sibling_attached_to_the_sandbox_protects_it_from_the_owners_failure(d
 
 
 def test_commit_failure_rolls_back_the_whole_transition(tmp_path):
+    from sandbox.writing_model import FactorySettings
+
     store = FactoryStateStore(root_dir=tmp_path)
+    store.get_agent_config()
     store._before_commit = lambda: (_ for _ in ()).throw(RuntimeError("sqlite commit failed"))
     with pytest.raises(RuntimeError, match="sqlite commit failed"):
-        store.create_issue_draft({"repo": "org/app", "raw_text": "hello"})
-    assert store.list_issue_drafts() == []
+        store.save_factory_settings("codex-luna", None)
+    with store._tx(read_only=True) as conn:
+        assert store._db_get_singleton(conn, "factory_settings", FactorySettings) is None
+    assert store.get_agent_config()[0]["writing_model"]["selected"] == "antigravity-helium"
 
 
 def test_full_launch_and_duplicate_delivery_is_inert(tmp_path):

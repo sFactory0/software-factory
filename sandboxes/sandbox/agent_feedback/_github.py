@@ -4,9 +4,9 @@ from __future__ import annotations
 
 from typing import Any
 
-from sandbox.issues._github import IssueGitHub
 from sandbox.secret_screen import SecretScreenError, assert_no_secrets
 
+from ._issue_filing import IssueGitHub
 from ._models import AgentFeedbackValidationError, FeedbackIssue, FeedbackProvenance, FeedbackReport
 
 KIND_TYPES = {"problem_report": "Bug", "improvement_proposal": "Feature"}
@@ -154,8 +154,8 @@ class AgentFeedbackFiler:
 
 def get_agent_feedback_filer() -> AgentFeedbackFiler:
     """Resolve the factory repository and runtime GitHub token lazily."""
+    from sandbox.github_context import resolve_github_context
     from sandbox.provenance import factory_repository_identity
-    from sandbox.scratchpad import resolve_github_context
 
     owner, token = resolve_github_context()
     repository = factory_repository_identity(owner)

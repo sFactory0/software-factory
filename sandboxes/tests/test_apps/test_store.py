@@ -93,7 +93,6 @@ class TestFactoryStateStore(unittest.TestCase):
                     "apps",
                     "launches",
                     "sandbox_features",
-                    "issue_drafts",
                     "singletons",
                 }
                 <= tables
@@ -170,9 +169,12 @@ class TestFactoryStateStore(unittest.TestCase):
             (legacy / "apps" / "app_mig.json").write_text(app.model_dump_json(), encoding="utf-8")
             (legacy / "launches" / "req_mig.json").write_text(launch.model_dump_json(), encoding="utf-8")
             (legacy / "github-repos.json").write_text(json.dumps({"org": "o", "repos": []}), encoding="utf-8")
+            # Retired Issue Draft files are not read or parsed by the legacy import.
+            (legacy / "issue-drafts" / "retired.json").write_text("{not json", encoding="utf-8")
 
             store = FactoryStateStore(db_path=root / "db" / "factory.db")
             first = store.import_json_directory(legacy)
+            self.assertEqual(set(first), {"apps", "launches", "singletons"})
             self.assertEqual(first["apps"], 1)
             self.assertEqual(first["launches"], 1)
             self.assertEqual(first["singletons"], 1)

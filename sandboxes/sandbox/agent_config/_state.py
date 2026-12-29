@@ -4,10 +4,10 @@ from __future__ import annotations
 from typing import Any
 
 from ._core import (
-    canonical, custom_record, load_default, migrate_writing_entries, normalize_legacy_writing_model,
+    custom_record, load_default, migrate_writing_entries, normalize_legacy_writing_model,
     refuse_writing_save, resolve, section_hash, validate_document, without_retired, writing_delta_from,
 )
-from ._models import RETIRED_PROMPT_KEYS, RETIRED_SECTIONS, AgentConfigRecord, WritingDelta
+from ._models import RETIRED_SECTIONS, AgentConfigRecord, WritingDelta
 
 _KEY = "agent_config"
 _RETIRED_STORED_SECTIONS = (*RETIRED_SECTIONS, "models")
@@ -43,29 +43,13 @@ def _migrate_entry_deltas(record: AgentConfigRecord, defaults: dict[str, Any]) -
 
 
 def _has_retired_keys(record: AgentConfigRecord) -> bool:
-    prompts = record.sections.get("prompts")
-    return any(name in record.sections for name in _RETIRED_STORED_SECTIONS) or bool(
-        prompts and any(key in prompts.content for key in RETIRED_PROMPT_KEYS)
-    )
+    return any(name in record.sections for name in _RETIRED_STORED_SECTIONS)
 
 
-def _drop_retired_keys(record: AgentConfigRecord, defaults: dict[str, Any]) -> None:
-    """Remove retired sections, models.builder record and prompt keys in place (ADR 0239 decisions 4 and 6).
-
-    A stored prompts copy that the removal leaves equal to the Built-in Default follows the default again.
-    Otherwise it keeps its recorded default hash, so this cleanup never resets a default-changed flag.
-    """
+def _drop_retired_keys(record: AgentConfigRecord) -> None:
+    """Remove retired section records in place (ADR 0239 decisions 4 and 6)."""
     for name in _RETIRED_STORED_SECTIONS:
         record.sections.pop(name, None)
-    prompts = record.sections.get("prompts")
-    if prompts is None or not any(key in prompts.content for key in RETIRED_PROMPT_KEYS):
-        return
-    kept = {key: value for key, value in prompts.content.items() if key not in RETIRED_PROMPT_KEYS}
-    content = {**defaults["prompts"], **kept}
-    if canonical(content) == canonical(defaults["prompts"]):
-        record.sections.pop("prompts")
-    else:
-        record.sections["prompts"] = prompts.model_copy(update={"content": content})
 
 
 class AgentConfigStateMixin:
@@ -78,7 +62,7 @@ class AgentConfigStateMixin:
                 current = _migrate_entry_deltas(current, defaults)
                 changed = True
             if _has_retired_keys(current):
-                _drop_retired_keys(current, defaults)
+                _drop_retired_keys(current)
                 changed = True
             if changed:
                 self._db_put_singleton(conn, _KEY, current)
@@ -87,7 +71,7 @@ class AgentConfigStateMixin:
         sections: dict[str, Any] = {}
         # Import the old operator values exactly once. The Default Repository and conversation
         # enrollments deliberately remain in their existing records. The retired Model Fallback
-        # policy and Work on Issues Template are not imported (ADR 0239 decision 6).
+        # policy, Work on Issues Template and Prompts are not imported (ADR 0239 decision 6).
         from sandbox.writing_model._settings import FactorySettings
 
         factory = self._db_get_singleton(conn, "factory_settings", FactorySettings) or FactorySettings()
@@ -98,9 +82,7 @@ class AgentConfigStateMixin:
             writing_candidate = defaults["writing_model"]
         elif writing_candidate["selected"] == defaults["writing_model"]["selected"] and "effort" not in writing_candidate:
             writing_candidate = defaults["writing_model"]
-        prompts = defaults["prompts"].copy()
-        prompts["issue_improvement_prompt"] = factory.issue_improvement_prompt or prompts["issue_improvement_prompt"]
-        candidates = {"writing_model": writing_candidate, "prompts": prompts}
+        candidates = {"writing_model": writing_candidate}
         for name, content in candidates.items():
             typed = validate_document({**defaults, name: content})[name]
             record = custom_record(typed, defaults[name])
