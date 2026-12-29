@@ -25,7 +25,7 @@ from sandbox.host_api._grants import direct_route_allowed
 from sandbox.host_api._origin import host_api_domain, validate_host_api_origin
 from sandbox.host_api._routes import create_router
 from sandbox.environment_records import _record_routes
-from sandbox.web_app import dashboard_origins
+from sandbox.web_app import create_app, dashboard_origins
 
 pytestmark = pytest.mark.slow_sandbox
 
@@ -82,6 +82,11 @@ def test_only_bulk_and_stream_routes_are_grantable():
     assert direct_route_allowed("GET", "/api/modal-launches/abc/events")
     assert direct_route_allowed("GET", "/api/modal-launches/abc/stream")
     assert direct_route_allowed("POST", "/api/sandboxes/stream")
+    assert direct_route_allowed("GET", "/api/t3-usage/bundle")
+    assert not direct_route_allowed("POST", "/api/t3-usage/bundle")
+    assert not direct_route_allowed("PUT", "/api/t3-usage/bundle")
+    assert not direct_route_allowed("GET", "/api/t3-usage/bundle/extra")
+    assert not direct_route_allowed("GET", "/api/t3-usage/manifest")
     assert not direct_route_allowed("GET", "/api/settings")
     assert not direct_route_allowed("POST", "/api/project-records/import")
     assert not direct_route_allowed("GET", "/api/drive-backup/archives/a/download/extra")
@@ -194,3 +199,61 @@ def test_dashboard_origins_are_exact_and_never_wildcarded(monkeypatch):
     monkeypatch.delenv("FACTORY_DASHBOARD_ORIGINS")
     monkeypatch.delenv("APPS_BASE_DOMAIN")
     assert dashboard_origins() == []
+
+
+def test_restore_upload_cors_preflight_allows_backup_headers(monkeypatch):
+    monkeypatch.setenv("FACTORY_DASHBOARD_ORIGINS", "https://dashboard.example")
+    monkeypatch.delenv("APPS_BASE_DOMAIN", raising=False)
+    client = TestClient(create_app())
+    origin = "https://dashboard.example"
+    preflight = client.options(
+        "/api/drive-backup/restore/upload",
+        headers={
+            "Origin": origin,
+            "Access-Control-Request-Method": "POST",
+            "Access-Control-Request-Headers": (
+                "authorization,content-type,x-backup-filename,x-backup-passphrase"
+            ),
+        },
+    )
+    assert preflight.status_code == 200
+    assert preflight.headers.get("access-control-allow-origin") == origin
+    assert "access-control-allow-credentials" not in preflight.headers
+    allowed = {
+        item.strip().lower()
+        for item in preflight.headers.get("access-control-allow-headers", "").split(",")
+    }
+    assert {"x-backup-filename", "x-backup-passphrase"} <= allowed
+
+
+def test_cors_preflight_refuses_a_disallowed_origin(monkeypatch):
+    monkeypatch.setenv("FACTORY_DASHBOARD_ORIGINS", "https://dashboard.example")
+    monkeypatch.delenv("APPS_BASE_DOMAIN", raising=False)
+    client = TestClient(create_app())
+    denied = client.options(
+        "/api/drive-backup/restore/upload",
+        headers={
+            "Origin": "https://evil.example",
+            "Access-Control-Request-Method": "POST",
+            "Access-Control-Request-Headers": "authorization,content-type",
+        },
+    )
+    assert "access-control-allow-origin" not in denied.headers
+
+
+def test_archive_download_cors_preflight_allows_authorization(monkeypatch):
+    monkeypatch.setenv("FACTORY_DASHBOARD_ORIGINS", "https://dashboard.example")
+    monkeypatch.delenv("APPS_BASE_DOMAIN", raising=False)
+    client = TestClient(create_app())
+    origin = "https://dashboard.example"
+    allowed = client.options(
+        "/api/drive-backup/archives/a/download",
+        headers={
+            "Origin": origin,
+            "Access-Control-Request-Method": "GET",
+            "Access-Control-Request-Headers": "authorization",
+        },
+    )
+    assert allowed.status_code == 200
+    assert allowed.headers.get("access-control-allow-origin") == origin
+    assert "authorization" in allowed.headers.get("access-control-allow-headers", "").lower()
