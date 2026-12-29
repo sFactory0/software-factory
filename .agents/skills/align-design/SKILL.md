@@ -24,9 +24,10 @@ flowchart TD
     C -->|No| E{"User confirms the latest design?"}
     E -->|"No, or later feedback"| B
     E -->|Yes| F["Agreed-design recap"]
-    F --> G{"Which action is authorized?"}
-    G -->|"Create GitHub issue"| H["create-issue"]
-    G -->|"Implement now"| I["implement-work"]
+    F --> O["Offer numbered action choice: 1 Create GitHub issue, 2 Implement now"]
+    O --> G{"Which action is authorized?"}
+    G -->|"1 or Create GitHub issue"| H["create-issue"]
+    G -->|"2 or Implement now"| I["implement-work"]
     G -->|None| J["Leave the recap and stop"]
     I -->|"New design operator decision"| B
 ```
@@ -144,7 +145,12 @@ Include the complete, current Mermaid diagram in **every round**, with a short e
 
 ## Choose the next action
 
-After confirmation, offer **Create GitHub issue** or **Implement now** unless the user already explicitly authorized one. A reply must identify the action unambiguously; a bare design confirmation or silence selects neither. If no action is selected, leave the agreed recap in the conversation and stop.
+After confirmation, offer the actions as a numbered choice, asking for `1` or `2`, unless the user already explicitly authorized one:
+
+1. **Create GitHub issue**
+2. **Implement now**
+
+A reply of `1` selects **Create GitHub issue**; a reply of `2` selects **Implement now**. Any other reply must identify the action unambiguously; a bare design confirmation or silence selects neither. If no action is selected, leave the agreed recap in the conversation and stop.
 
 - **Create GitHub issue:** use [create-issue](../create-issue/SKILL.md).
   - Pass the agreed outcome, scope, decisions, acceptance criteria, final diagram, relevant code/ADR links, deferred details, dependencies and publication authorization.
