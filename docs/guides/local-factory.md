@@ -24,7 +24,7 @@ The installed distribution is the path for someone who just wants to use the das
 - A user systemd manager (`systemctl --user`). Over SSH, set `XDG_RUNTIME_DIR=/run/user/$(id -u)` first.
 - Internet access to fetch the installer and pull the images.
 
-You do not need Node, Git, or a repository checkout.
+You do not need Node, Git, or a repository checkout. The installer downloads a pinned Node runtime and the pinned provider CLIs into the backend's release, and the backend uses those first.
 
 ## Install
 
@@ -39,6 +39,7 @@ The installer refuses any platform other than Linux x64, and a Docker installati
 - creates the state directory `~/.software-factory` (mode `0700`) and its generated login;
 - writes the Compose environment file at `$FACTORY_APP_DIR/.env` (mode `0600`);
 - creates a Python 3.11+ virtualenv for the backend from the hash-locked requirements in the backend image, and installs the `software-factory-backend` systemd user unit;
+- downloads the pinned host CLIs (Node and npm, SOPS, OpenCode, Codex, Claude Code, Vercel, Antigravity and T3) into the backend release, checking each download against its pinned digest;
 - creates the `software-factory-local` Docker network (172.31.250.0/24) and starts the backend on its gateway, `172.31.250.1`, with the dashboard in Docker on `127.0.0.1`; it waits for both health checks and opens `http://127.0.0.1:3000/setup`.
 
 Set `FACTORY_VERSION` before running the command to install a published tag instead of the default `latest`. The [installer README](https://github.com/YoungMahesh/software-factory/blob/main/installer/README.md) documents its files and operation; the [landing page guide](landing-page.md) describes what the landing page publishes.
@@ -71,7 +72,7 @@ If the browser asks for the dashboard login, `software-factory status` prints it
 | `software-factory doctor` | Diagnose the platform, Docker, permissions, file modes, and health. |
 | `software-factory uninstall` | Remove the stack; `--purge --yes` also deletes the app and data directories. |
 
-The stack runs with `restart: unless-stopped`, so closing the browser or the terminal that installed it does not stop it. It keeps running while the computer is awake and Docker is running.
+The dashboard container runs with `restart: unless-stopped`, and the backend is a systemd user unit that the install enables. Closing the browser or the terminal that installed them does not stop either one. They keep running while the computer is awake, Docker is running, and your systemd user session is active; the installer tries to enable lingering so the backend also survives logout.
 
 ## Where data lives
 
@@ -139,6 +140,7 @@ Maintainers release the installed path from a merged `main` commit. Run the **Co
 | Symptom | Check |
 | :--- | :--- |
 | The installer stops at Docker | Run `docker info`. A permission error means your user cannot reach the daemon: add the user to the `docker` group, sign in again, and re-run the installer. Start Docker if it is not running. |
+| The install stops while it downloads the host CLIs | The pinned CLIs come from their official release hosts. Check internet access and re-run `software-factory install`. A failed download leaves the previous backend release in place and the backend unit stopped. |
 | Port 3000 or 8000 is taken | Set `FACTORY_DASHBOARD_PORT` or `FACTORY_BACKEND_PORT` to a free port before installing or starting, then read the new URL from `software-factory status`. |
 | The dashboard does not open after install | The first start pulls images and waits for the dashboard health check, which can take minutes. Run `software-factory status`, then `software-factory logs` to see the wait or the failure. |
 | A connection or Sign-in fails | Run `software-factory doctor`, then check the same card under Factory Settings in the dashboard. |
@@ -157,6 +159,6 @@ software-factory uninstall --purge --yes
 
 ## Limits
 
-The installed distribution runs the Factory Dashboard and Factory Backend only. It installs no Resources Dashboard, T3 host, Caddy, or Hosted Apps, and it does not deploy a Factory Host; those stay on the Factory Host, which also remains the way to run the factory always-on. macOS, native Windows, WSL2, and arm64 are outside the installed path; the contributor checkout keeps its broader platforms. The installed Local Factory backend runs as the `software-factory-backend` systemd user unit from a locked Python virtualenv, on the gateway of its dedicated Docker network, with the dashboard in Docker ([ADR 0248](../adr/0248-factory-backend-host-service.md) section 7, #880 S3). The pinned provider CLIs that the host-service release installs ([ADR 0248](../adr/0248-factory-backend-host-service.md) S2.5) are not yet installed on the Local Factory; the [installer README](https://github.com/YoungMahesh/software-factory/blob/main/installer/README.md#known-gaps) lists the gaps.
+The installed distribution runs the Factory Dashboard and Factory Backend only. It installs no Resources Dashboard, T3 host, Caddy, or Hosted Apps, and it does not deploy a Factory Host; those stay on the Factory Host, which also remains the way to run the factory always-on. macOS, native Windows, WSL2, and arm64 are outside the installed path; the contributor checkout keeps its broader platforms. The installed Local Factory backend runs as the `software-factory-backend` systemd user unit from a locked Python virtualenv, on the gateway of its dedicated Docker network, with the dashboard in Docker ([ADR 0248](../adr/0248-factory-backend-host-service.md) section 7, #880 S3). The Local Factory uses the same pinned host CLIs as the Factory Host's host-service release ([ADR 0248](../adr/0248-factory-backend-host-service.md) S2.5). The [installer README](https://github.com/YoungMahesh/software-factory/blob/main/installer/README.md#known-gaps) lists the remaining gaps, including the backend image reference, which is not pinned by digest.
 
 See [ADR 0209](../adr/0209-installed-local-factory-on-linux.md) and [environment variables](../reference/environment.md#installed-local-factory) for the variables the installer and launcher read.

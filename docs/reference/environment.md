@@ -22,7 +22,7 @@ The one-command installer and the `software-factory` launcher read these variabl
 | `FACTORY_DASHBOARD_PORT`, `FACTORY_BACKEND_PORT` | The dashboard's loopback port (default `3000`) and the backend's port on the Local Factory network gateway `172.31.250.1` (default `8000`; never loopback or every interface). |
 | `FACTORY_PUBLIC_URL` | Public HTTPS origin of the optional tunnel, written by `software-factory tunnel set`. The launcher recreates the backend and dashboard so the backend reads the new value. |
 | `CLOUDFLARE_TUNNEL_TOKEN` | Token for the optional named Cloudflare Tunnel, written by `software-factory tunnel set --token <token>`; the launcher starts the tunnel only when a token is set. |
-| `FACTORY_BACKEND_IMAGE`, `DASHBOARD_WEB_IMAGE` | Image URI overrides. The backend image supplies the host backend's source and locked requirements, and the dashboard image runs in Docker; with neither set, the launcher uses the published images at `FACTORY_VERSION`. |
+| `FACTORY_BACKEND_IMAGE`, `DASHBOARD_WEB_IMAGE` | Image URI overrides. The backend image supplies the host backend's source and locked requirements, and the dashboard image runs in Docker; with neither set, the launcher uses the published images at `FACTORY_VERSION`. Set `FACTORY_BACKEND_IMAGE` to a `repo@sha256:…` digest reference to pin the backend source by digest. |
 
 The contributor `pnpm run dev` runner also reads `FACTORY_DATA_DIR`, `FACTORY_BACKEND_PORT`, and `FACTORY_DASHBOARD_PORT`; its login file is `login.json`, not `login.env`. It sets `FACTORY_INSTANCE_ROLE=live` for both processes, overriding any ambient value, so no `.env` or operator role setup is needed. See [Local Factory](../guides/local-factory.md) for install, lifecycle, backup, upgrade, and tunnel steps.
 
