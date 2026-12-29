@@ -27,6 +27,7 @@ function backend(overrides: Record<string, () => Response | Promise<Response>> =
     if (key) return overrides[key]();
     if (url === "/api/profiles") return Response.json([{ name: "alpha", active: true }, { name: "beta", active: false }]);
     if (url === "/api/host-config") return Response.json({ settings: [], credentials: [] });
+    if (url === "/api/host-config/modal-profiles") return Response.json({ profiles: [], default: null });
     if (url === "/api/modal-apps") return Response.json({ groups: [] });
     if (url === "/api/settings") return Response.json({ writing_model: "m", default_repository: "sFactory0/software-factory", org: "sFactory0", updated_at: null, options: [] });
     if (url === "/api/github/repos") return Response.json({ org: "sFactory0", refreshed_at: null, repos: [{ full_name: "sFactory0/software-factory", name: "software-factory", owner: "sFactory0", private: false, default_branch: "develop" }] });
@@ -85,16 +86,37 @@ describe("first load", () => {
     stop();
   });
 
-  it("loads saved Modal Apps once on startup and never posts refresh or stop", async () => {
+  it("loads Modal Profiles on startup but never reads Modal Apps or posts refresh or stop", async () => {
     const calls = backend();
-    const dashboard = createDashboard({ path: "/", browser: fakeBrowser().browser });
+    const dashboard = createDashboard({ path: "/settings", browser: fakeBrowser().browser });
     const stop = dashboard.start();
-    await vi.waitFor(() => expect(calls).toContain("/api/modal-apps"));
+    await vi.waitFor(() => expect(calls).toContain("/api/host-config/modal-profiles"));
+    await vi.waitFor(() => expect(calls.some((u) => u.startsWith("/api/snapshots"))).toBe(true));
     await new Promise((resolve) => setTimeout(resolve, 20));
-    expect(calls.filter((u) => u === "/api/modal-apps")).toHaveLength(1);
-    expect(calls.some((u) => u.includes("/api/modal-apps/"))).toBe(false);
-    expect(dashboard.modalApps.snapshot().status).toBe("ready");
+    expect(calls.filter((u) => u === "/api/host-config/modal-profiles")).toHaveLength(1);
+    expect(dashboard.connections.snapshot().status).toBe("ready");
+    expect(calls.filter((u) => u.startsWith("/api/modal-apps"))).toEqual([]);
+    expect(dashboard.modalApps.snapshot()).toEqual({ groups: [], status: "idle", refreshing: false, stopping: null });
     stop();
+  });
+
+  it("starts Modal Apps unrefreshed on a full page load and keeps a refreshed list in the current page load", async () => {
+    const calls = backend({
+      "/api/modal-apps/refresh": () => Response.json({ groups: [] }),
+    });
+    const dashboard = createDashboard({ path: "/settings?section=modal", browser: fakeBrowser().browser });
+    const stop = dashboard.start();
+    await vi.waitFor(() => expect(calls.some((u) => u.startsWith("/api/snapshots"))).toBe(true));
+    expect(calls.some((u) => u.startsWith("/api/modal-apps"))).toBe(false);
+
+    expect(await dashboard.modalApps.refresh()).toEqual({ ok: true });
+    expect(calls.filter((u) => u === "/api/modal-apps/refresh")).toHaveLength(1);
+    expect(dashboard.modalApps.snapshot()).toMatchObject({ status: "ready", groups: [] });
+    expect(calls.filter((u) => u === "/api/modal-apps")).toEqual([]);
+    stop();
+
+    const reloaded = createDashboard({ path: "/settings?section=modal", browser: fakeBrowser().browser });
+    expect(reloaded.modalApps.snapshot()).toEqual({ groups: [], status: "idle", refreshing: false, stopping: null });
   });
 
   it("loads once however many times it is started, as under React strict mode", async () => {

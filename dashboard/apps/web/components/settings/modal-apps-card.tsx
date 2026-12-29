@@ -2,7 +2,7 @@
 
 import { useState } from "react";
 import type { ModalAppRow, ModalAppsGroup } from "@dashboard/types";
-import { Loader2 } from "lucide-react";
+import { ChevronRight, Loader2 } from "lucide-react";
 import { useModalApps } from "@/hooks/use-dashboard";
 import { formatDate } from "@/lib/format";
 
@@ -137,69 +137,87 @@ function ProfileGroup({
   const selectedSet = new Set(validSelected);
   const stopSelected = () => onStop(group.profile, group.apps.filter((app) => selectedSet.has(app.app_id)).map((app) => app.app_id));
   return (
-    <div
-      className="rounded-xl border border-hairline bg-canvas p-3 sm:p-4 space-y-3"
+    <details
+      className="group rounded-xl border border-hairline bg-canvas p-3 sm:p-4"
       data-modal-apps-profile={group.profile}
     >
-      <div className="flex flex-col sm:flex-row sm:items-start gap-2">
-        <div className="min-w-0 sm:flex-1">
-          <h5 className="text-sm font-semibold text-ink font-mono break-all">{group.profile}</h5>
-          <GroupStatus group={group} />
+      <summary className="flex flex-col sm:flex-row sm:items-center gap-1 sm:gap-2 cursor-pointer list-none">
+        <span className="flex items-center gap-2 min-w-0">
+          <ChevronRight
+            aria-hidden="true"
+            className="w-4 h-4 shrink-0 text-muted transition-transform group-open:rotate-90"
+          />
+          <span className="text-sm font-semibold text-ink font-mono break-all">{group.profile}</span>
+        </span>
+        <span className="text-xs text-muted pl-6 sm:pl-0">
+          Environment <span className="font-mono text-ink">{group.environment}</span>
+        </span>
+        {group.available && (
+          <span className="text-xs text-muted sm:ml-auto">
+            {group.apps.length} live {group.apps.length === 1 ? "App" : "Apps"}
+          </span>
+        )}
+      </summary>
+      <div className="space-y-3 pt-3">
+        <div className="flex flex-col sm:flex-row sm:items-start gap-2">
+          <div className="min-w-0 sm:flex-1">
+            <GroupStatus group={group} />
+          </div>
+          <button
+            type="button"
+            id={`modal-apps-stop-selected-${slug(group.profile)}`}
+            className={danger}
+            disabled={busy || validSelected.length === 0}
+            onClick={stopSelected}
+          >
+            {stopping && <Loader2 className="w-4 h-4 animate-spin" />}
+            Stop selected ({validSelected.length})
+          </button>
         </div>
-        <button
-          type="button"
-          id={`modal-apps-stop-selected-${slug(group.profile)}`}
-          className={danger}
-          disabled={busy || validSelected.length === 0}
-          onClick={stopSelected}
-        >
-          {stopping && <Loader2 className="w-4 h-4 animate-spin" />}
-          Stop selected ({validSelected.length})
-        </button>
-      </div>
-      {!group.available && !group.error && (
-        <p className="text-xs sm:text-sm text-muted">
-          Not refreshed yet. Use Refresh Modal Apps to list live Apps for this Profile.
-        </p>
-      )}
-      {group.available && group.apps.length === 0 && (
-        <p className="text-xs sm:text-sm text-muted">No live Apps in this Profile.</p>
-      )}
-      {group.apps.length > 0 && (
-        <>
-          <label className="flex items-center gap-2 text-xs text-muted">
-            <input
-              id={`modal-apps-select-all-${slug(group.profile)}`}
-              type="checkbox"
-              className="h-4 w-4 accent-primary"
-              checked={allSelected}
-              disabled={busy}
-              onChange={(event) => onSelectAll(group.profile, appIds, event.target.checked)}
-            />
-            Select all live Apps in {group.profile}
-          </label>
-          <ul className="divide-y divide-hairline" aria-label={`Modal Apps in ${group.profile}`}>
-            {group.apps.map((app) => (
-              <AppRow
-                key={app.app_id}
-                profile={group.profile}
-                app={app}
-                selected={selectedSet.has(app.app_id)}
-                busy={busy}
-                onSelect={onSelect}
-                onStop={onStop}
+        {!group.available && !group.error && (
+          <p className="text-xs sm:text-sm text-muted">
+            Not refreshed yet. Use Refresh Modal Apps to list live Apps for this Profile.
+          </p>
+        )}
+        {group.available && group.apps.length === 0 && (
+          <p className="text-xs sm:text-sm text-muted">No live Apps in this Profile.</p>
+        )}
+        {group.apps.length > 0 && (
+          <>
+            <label className="flex items-center gap-2 text-xs text-muted">
+              <input
+                id={`modal-apps-select-all-${slug(group.profile)}`}
+                type="checkbox"
+                className="h-4 w-4 accent-primary"
+                checked={allSelected}
+                disabled={busy}
+                onChange={(event) => onSelectAll(group.profile, appIds, event.target.checked)}
               />
-            ))}
-          </ul>
-        </>
-      )}
-    </div>
+              Select all live Apps in {group.profile}
+            </label>
+            <ul className="divide-y divide-hairline" aria-label={`Modal Apps in ${group.profile}`}>
+              {group.apps.map((app) => (
+                <AppRow
+                  key={app.app_id}
+                  profile={group.profile}
+                  app={app}
+                  selected={selectedSet.has(app.app_id)}
+                  busy={busy}
+                  onSelect={onSelect}
+                  onStop={onStop}
+                />
+              ))}
+            </ul>
+          </>
+        )}
+      </div>
+    </details>
   );
 }
 
-/** The live Modal Apps of Connections: saved reads, explicit Refresh, and per-App or selected Stop cleanup. */
+/** The live Modal Apps of the Modal section: explicit Refresh and per-App or selected Stop cleanup. */
 export function ModalAppsCard() {
-  const { groups, status, refreshing, stopping, load, refresh, stop } = useModalApps();
+  const { groups, status, refreshing, stopping, refresh, stop } = useModalApps();
   const [selected, setSelected] = useState<Record<string, string[]>>({});
   const busy = refreshing || stopping !== null;
 
@@ -238,8 +256,8 @@ export function ModalAppsCard() {
         <div className="min-w-0 sm:flex-1">
           <h4 className="text-base font-semibold text-ink">Modal Apps</h4>
           <p className="text-xs sm:text-sm text-muted">
-            Live Modal Apps across every Modal Profile. Saved snapshots load without contacting Modal; use Refresh Modal
-            Apps to list them and Stop App to remove unused Apps from future Sandboxes listings.
+            Live Modal Apps across every Modal Profile. Opening this section does not contact Modal; use Refresh Modal
+            Apps to list them once and Stop App to remove unused Apps from future Sandboxes listings.
           </p>
         </div>
         <button
@@ -253,14 +271,10 @@ export function ModalAppsCard() {
           {refreshing ? "Refreshing Modal Apps…" : "Refresh Modal Apps"}
         </button>
       </div>
-      {status === "idle" && <p className="text-sm text-muted">Loading Modal Apps…</p>}
-      {status === "unavailable" && (
-        <div role="alert" className="space-y-2 text-xs sm:text-sm text-error">
-          <p>Modal Apps could not be loaded from the Factory Backend.</p>
-          <button type="button" id="modal-apps-retry" className={quiet} onClick={() => void load()}>
-            Try again
-          </button>
-        </div>
+      {status === "idle" && (
+        <p className="text-sm text-muted">
+          Not refreshed yet. Use Refresh Modal Apps to list live Apps for every Modal Profile.
+        </p>
       )}
       {status === "ready" && groups.length === 0 && (
         <p className="text-sm text-muted">No Modal Profiles configured.</p>

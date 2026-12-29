@@ -29,10 +29,10 @@ export const useHostConfig = () => useModule(useDashboardModules().hostConfig);
 /** The GitHub Organization Connection card's state and actions. */
 export const useGithubConnection = () => useModule(useDashboardModules().githubConnection);
 
-/** The stored Modal Profiles of Connections, with add, replace token, default and remove actions. */
+/** The stored Modal Profiles of Modal, with add, replace token, default and remove actions. */
 export const useConnections = () => useModule(useDashboardModules().connections);
 
-/** Saved live Modal Apps per Profile in Connections, with explicit refresh and stop cleanup. */
+/** Live Modal Apps per Profile in Modal, with explicit refresh and stop cleanup. */
 export const useModalApps = () => useModule(useDashboardModules().modalApps);
 
 /** The Local Factory's startup tool report, for the Setup Checklist. */

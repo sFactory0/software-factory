@@ -353,7 +353,7 @@ function AddProfileForm({ loginActive }: { loginActive: boolean }) {
   );
 }
 
-/** The Modal Profiles of Connections: connect with modal.com or paste a token, set default, and remove (ADR 0130, decision 15; ADR 0173). */
+/** The Modal Profiles of the Modal section: connect with modal.com or paste a token, set default, and remove (ADR 0130, decision 15; ADR 0173). */
 export function ModalProfilesCard() {
   const { profiles, status, login, load, cancelLogin, dismissLogin } = useConnections();
   const [cancelling, setCancelling] = useState(false);

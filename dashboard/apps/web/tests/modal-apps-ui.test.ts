@@ -1,8 +1,9 @@
 import { createElement } from "react";
-import { describe, expect, it, vi } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 
+const nav = vi.hoisted(() => ({ search: "section=modal" }));
 vi.mock("next/navigation", () => ({
-  useSearchParams: () => new URLSearchParams("section=connections"),
+  useSearchParams: () => new URLSearchParams(nav.search),
   useRouter: () => ({ replace: vi.fn(), push: vi.fn() }),
 }));
 import type { HostConfigItem, ModalAppRow, ModalAppsGroup } from "@dashboard/types";
@@ -67,29 +68,68 @@ const renderCard = (state: ModalAppsState) =>
   );
 const control = (html: string, id: string) =>
   html.match(new RegExp(`<(?:input|textarea|button|select|summary|a)[^>]*id="${id}"[^>]*>`))?.[0] ?? "";
+const summary = (html: string, profile: string) =>
+  html.match(
+    new RegExp(`<details[^>]*data-modal-apps-profile="${profile}"[^>]*>[\\s\\S]*?<summary[^>]*>([\\s\\S]*?)</summary>`),
+  )?.[1] ?? "";
 
-describe("Modal Apps Connections card", () => {
-  it("mounts with its id and title, an explicit Refresh Modal Apps button, and loading state", () => {
+afterEach(() => vi.unstubAllGlobals());
+
+describe("Modal Apps card", () => {
+  it("mounts with its id, title, an explicit Refresh Modal Apps button, and not-yet-refreshed prompt", () => {
     const html = renderCard(appsState({ status: "idle" }));
     expect(html).toContain('id="settings-modal-apps"');
     expect(html).toContain("Modal Apps");
     expect(html).toContain("Refresh Modal Apps");
-    expect(html).toContain("Loading Modal Apps");
+    expect(html).toContain("Not refreshed yet. Use Refresh Modal Apps to list live Apps for every Modal Profile.");
+    expect(html).not.toContain("Loading Modal Apps");
+    expect(html).not.toContain("No Modal Profiles configured.");
     expect(html).not.toContain('id="modal-apps-retry"');
-  });
-
-  it("shows a load error with a retry, without rows", () => {
-    const html = renderCard(appsState({ status: "unavailable", groups: [group()] }));
-    expect(html).toContain("Modal Apps could not be loaded from the Factory Backend.");
-    expect(control(html, "modal-apps-retry")).not.toBe("");
     expect(html).not.toContain("data-modal-apps-row");
   });
 
-  it("renders groups with environment, refresh times, rows, counts, checkboxes, select-all, and stop controls", () => {
+  it("shows no App rows or GET retry before the first refresh, even when groups are seeded", () => {
+    const html = renderCard(appsState({ status: "idle", groups: [group()] }));
+    expect(html).toContain("Not refreshed yet");
+    expect(html).not.toContain("data-modal-apps-row");
+    expect(html).not.toContain("data-modal-apps-profile");
+    expect(html).not.toContain('id="modal-apps-retry"');
+    expect(html).not.toContain("Modal Apps could not be loaded");
+  });
+
+  it("renders each Profile as a collapsed details disclosure with name, environment, and live-App count", () => {
+    const html = renderCard(appsState({
+      groups: [
+        group("alpha", { environment: "dev", apps: [row("ap-1"), row("ap-2")] }),
+        group("beta", { available: false, apps: [], refreshed_at: null, attempted_at: null, error: null }),
+      ],
+    }));
+    const alphaTag = html.match(/<details[^>]*data-modal-apps-profile="alpha"[^>]*>/)?.[0] ?? "";
+    expect(alphaTag).not.toBe("");
+    expect(alphaTag).not.toMatch(/\sopen\b/);
+    const betaTag = html.match(/<details[^>]*data-modal-apps-profile="beta"[^>]*>/)?.[0] ?? "";
+    expect(betaTag).not.toMatch(/\sopen\b/);
+
+    const alphaSummary = summary(html, "alpha");
+    expect(alphaSummary).toContain("alpha");
+    expect(alphaSummary).toContain("dev");
+    expect(alphaSummary).toContain("2 live Apps");
+    expect(alphaSummary).not.toContain("Last successful refresh");
+    expect(alphaSummary).not.toContain("Select all");
+    expect(alphaSummary).not.toContain("Stop selected");
+
+    const betaSummary = summary(html, "beta");
+    expect(betaSummary).toContain("beta");
+    expect(betaSummary).toContain("Environment");
+    expect(betaSummary).not.toMatch(/live Apps?/);
+    expect(html).toContain("Not refreshed yet. Use Refresh Modal Apps to list live Apps for this Profile.");
+    expect(html).toContain("Stop selected (0)");
+  });
+
+  it("expands to refresh status, rows, counts, checkboxes, select-all, and stop controls", () => {
     const html = renderCard(appsState({ groups: [group("alpha", { environment: "dev", apps: [row("ap-1")] })] }));
-    expect(html).toContain('data-modal-apps-profile="alpha"');
+    expect(summary(html, "alpha")).toContain("1 live App");
     expect(html).toContain('data-modal-apps-row="ap-1"');
-    expect(html).toContain("dev");
     expect(html).toContain("Last successful refresh");
     expect(html).toContain("Billing ap-1");
     expect(html).toContain("ap-1");
@@ -105,7 +145,7 @@ describe("Modal Apps Connections card", () => {
     expect(html).toContain("disabled");
   });
 
-  it("shows not-yet-refreshed, empty, failed-refresh-with-prior-rows, and per-App error states", () => {
+  it("shows not-yet-refreshed, empty, failed-refresh-with-prior-rows, and per-App error states inside the disclosure", () => {
     const html = renderCard(appsState({
       groups: [
         group("fresh", { available: false, apps: [], refreshed_at: null, attempted_at: null, error: null }),
@@ -125,6 +165,9 @@ describe("Modal Apps Connections card", () => {
     expect(html).toContain("The App could not be stopped. Try again.");
     expect(html).toContain('data-modal-apps-profile="stale"');
     expect(html).toContain('data-modal-apps-row="ap-2"');
+    expect(summary(html, "empty")).toContain("0 live Apps");
+    expect(summary(html, "stale")).toContain("1 live App");
+    expect(summary(html, "failed")).not.toMatch(/live Apps?/);
   });
 
   it("says when no Modal Profiles are configured and shows busy labels while refreshing or stopping", () => {
@@ -139,18 +182,52 @@ describe("Modal Apps Connections card", () => {
     expect(control(stopping, "modal-apps-stop-selected-alpha")).toContain("disabled");
   });
 
-  it("places the Modal Apps card immediately after Modal Profiles in the Connections section", () => {
-    const html = renderWithDashboard(
-      createElement(SettingsPage),
-      createDashboard({
-        initial: { hostConfig: hostConfig(), connections: connections(), modalApps: appsState({ groups: [group()] }) },
-      }),
-    );
+  it("renders Modal Profiles then Modal Apps in the Modal section and neither in Connections", () => {
+    nav.search = "section=modal";
+    const dashboard = createDashboard({
+      initial: { hostConfig: hostConfig(), connections: connections(), modalApps: appsState({ groups: [group()] }) },
+    });
+    const html = renderWithDashboard(createElement(SettingsPage), dashboard);
+    expect(html).toContain('id="settings-modal"');
     const profilesAt = html.indexOf('id="settings-modal-profiles"');
     const appsAt = html.indexOf('id="settings-modal-apps"');
     const githubAt = html.indexOf('id="settings-github-access"');
     expect(profilesAt).toBeGreaterThan(-1);
     expect(appsAt).toBeGreaterThan(profilesAt);
-    expect(githubAt).toBeGreaterThan(appsAt);
+    expect(githubAt).toBe(-1);
+
+    nav.search = "section=connections";
+    const connectionsHtml = renderWithDashboard(createElement(SettingsPage), dashboard);
+    expect(connectionsHtml).not.toContain('id="settings-modal-profiles"');
+    expect(connectionsHtml).not.toContain('id="settings-modal-apps"');
+  });
+
+  it("starts unrefreshed on a fresh page load, refreshes with one POST, and keeps the list for the same page load", async () => {
+    const fetchMock = vi.fn(async (_url: string, _init?: RequestInit) => Response.json({ groups: [group()] }));
+    vi.stubGlobal("fetch", fetchMock);
+    nav.search = "section=modal";
+    const initial = { hostConfig: hostConfig(), connections: connections() };
+    const dashboard = createDashboard({ initial });
+    const fresh = renderWithDashboard(createElement(SettingsPage), dashboard);
+    expect(fresh).toContain("Not refreshed yet. Use Refresh Modal Apps to list live Apps for every Modal Profile.");
+    expect(fresh).not.toContain("data-modal-apps-row");
+    expect(fetchMock).not.toHaveBeenCalled();
+
+    await dashboard.modalApps.refresh();
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+    expect(fetchMock.mock.calls[0][0]).toBe("/api/modal-apps/refresh");
+    expect(fetchMock.mock.calls[0][1]).toMatchObject({ method: "POST" });
+
+    const samePageLoad = renderWithDashboard(createElement(SettingsPage), dashboard);
+    expect(samePageLoad).toContain('data-modal-apps-profile="alpha"');
+    expect(samePageLoad).toContain('data-modal-apps-row="ap-1"');
+    expect(summary(samePageLoad, "alpha")).toContain("1 live App");
+    expect(samePageLoad).not.toContain("Not refreshed yet. Use Refresh Modal Apps to list live Apps for every Modal Profile.");
+
+    const reloaded = createDashboard({ initial });
+    const afterReload = renderWithDashboard(createElement(SettingsPage), reloaded);
+    expect(afterReload).toContain("Not refreshed yet. Use Refresh Modal Apps to list live Apps for every Modal Profile.");
+    expect(afterReload).not.toContain('data-modal-apps-profile="alpha"');
+    expect(fetchMock).toHaveBeenCalledTimes(1);
   });
 });

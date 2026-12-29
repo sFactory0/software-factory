@@ -3,6 +3,7 @@
 import type { ComponentType } from "react";
 import {
   Archive,
+  Cloud,
   Code2,
   FileText,
   Gauge,
@@ -31,6 +32,7 @@ const SECTION_ICONS: Record<SettingsSectionId, ComponentType<{ className?: strin
   "host-defaults": Terminal,
   "factory-test-user": UserRound,
   connections: Link2,
+  modal: Cloud,
   devices: MonitorSmartphone,
   providers: KeyRound,
   "quota-refresher": Gauge,

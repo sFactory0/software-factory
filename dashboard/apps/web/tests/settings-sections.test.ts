@@ -86,7 +86,7 @@ beforeEach(() => {
 });
 
 describe("Factory Settings section registry, routing, and search", () => {
-  it("defines the eleven sections under Workspace, Integrations, and Data", () => {
+  it("defines the twelve sections under Workspace, Integrations, and Data", () => {
     expect(SETTINGS_GROUPS.map((g) => g.label)).toEqual(["Workspace", "Integrations", "Data"]);
     expect(SETTINGS_SECTIONS.map((s) => [s.group, s.id, s.label])).toEqual([
       ["workspace", "general", "General"],
@@ -96,6 +96,7 @@ describe("Factory Settings section registry, routing, and search", () => {
       ["workspace", "host-defaults", "Host Defaults"],
       ["workspace", "factory-test-user", "Factory Test User"],
       ["integrations", "connections", "Connections"],
+      ["integrations", "modal", "Modal"],
       ["integrations", "devices", "Devices"],
       ["integrations", "providers", "Providers"],
       ["integrations", "quota-refresher", "Quota Refresher"],
@@ -121,8 +122,9 @@ describe("Factory Settings section registry, routing, and search", () => {
     expect(resolveSettingsSection(null, "#settings-opencode-settings")).toBe("opencode");
     expect(resolveSettingsSection(null, "#settings-exa")).toBe("connections");
     expect(resolveSettingsSection(null, "#settings-context7")).toBe("connections");
-    expect(resolveSettingsSection(null, "#settings-modal-profiles")).toBe("connections");
-    expect(resolveSettingsSection(null, "#settings-modal-apps")).toBe("connections");
+    expect(resolveSettingsSection(null, "#settings-modal")).toBe("modal");
+    expect(resolveSettingsSection(null, "#settings-modal-profiles")).toBe("modal");
+    expect(resolveSettingsSection(null, "#settings-modal-apps")).toBe("modal");
     expect(resolveSettingsSection(null, "#settings-quota-refresher")).toBe("quota-refresher");
     expect(resolveSettingsSection(null, "#settings-host-defaults")).toBe("host-defaults");
     expect(resolveSettingsSection(null, "#settings-host-ssh_public_key")).toBe("host-defaults");
@@ -161,10 +163,18 @@ describe("Factory Settings section registry, routing, and search", () => {
     expect(resolveSettingsLocation({ hash: "#settings-writing-model" }))
       .toEqual({ sectionId: "general", targetId: "settings-writing-model", rewrite: true });
     expect(resolveSettingsLocation({ section: "general", hash: "#settings-writing-model" }).rewrite).toBe(false);
+    expect(resolveSettingsLocation({ section: "connections", hash: "#settings-modal-profiles" }))
+      .toEqual({ sectionId: "modal", targetId: "settings-modal-profiles", rewrite: true });
+    expect(resolveSettingsLocation({ section: "connections", hash: "#settings-modal-apps" }))
+      .toEqual({ sectionId: "modal", targetId: "settings-modal-apps", rewrite: true });
+    expect(resolveSettingsLocation({ hash: "#settings-modal-profiles" }))
+      .toEqual({ sectionId: "modal", targetId: "settings-modal-profiles", rewrite: true });
+    expect(resolveSettingsLocation({ section: "modal", hash: "#settings-modal-apps" }))
+      .toEqual({ sectionId: "modal", targetId: "settings-modal-apps", rewrite: false });
   });
 
   it("filters sections and sub-entries by keywords", () => {
-    expect(filterSettingsSections("")).toHaveLength(11);
+    expect(filterSettingsSections("")).toHaveLength(12);
     const ssh = filterSettingsSections("ssh key");
     expect(ssh.map((r) => r.section.id)).toEqual(["host-defaults", "connections"]);
     expect(ssh[0].matchingEntries.map((e) => e.id)).toEqual(["settings-host-ssh_public_key"]);
@@ -189,18 +199,21 @@ describe("Factory Settings section registry, routing, and search", () => {
     expect(filterSettingsSections("credentials transfer")).toEqual([]);
 
     const modalApps = filterSettingsSections("modal apps");
-    expect(modalApps.map((r) => r.section.id)).toEqual(["connections"]);
-    expect(modalApps[0].matchingEntries.map((e) => e.id)).toEqual(["settings-modal-apps"]);
-    expect(searchSettings("modal apps").map((result) => result.href)).toEqual([
-      "/settings?section=connections#settings-modal-apps",
-    ]);
+    expect(modalApps.map((r) => r.section.id)).toEqual(["modal"]);
+    expect(modalApps[0].matchingEntries.map((e) => e.id)).toContain("settings-modal-apps");
+    expect(searchSettings("modal apps").map((result) => result.href)).toContain(
+      "/settings?section=modal#settings-modal-apps",
+    );
+    expect(searchSettings("modal profiles").map((result) => result.href)).toContain(
+      "/settings?section=modal#settings-modal-profiles",
+    );
 
     const rawYaml = filterSettingsSections("raw yaml");
     expect(rawYaml.map((r) => r.section.id)).toEqual(["orchestration"]);
     expect(rawYaml[0].matchingEntries.map((entry) => entry.id)).toContain("settings-orchestration-yaml");
 
     const integrations = filterSettingsSections("integrations");
-    expect(integrations.map((r) => r.section.id)).toEqual(["connections", "devices", "providers", "quota-refresher"]);
+    expect(integrations.map((r) => r.section.id)).toEqual(["connections", "modal", "devices", "providers", "quota-refresher"]);
     expect(integrations.every((r) => r.matchingEntries.length === 0)).toBe(true);
 
     const signIns = filterSettingsSections("device sign-in");
@@ -215,7 +228,7 @@ describe("Factory Settings section registry, routing, and search", () => {
       "opencode",
       "host-defaults",
       "factory-test-user",
-      "connections",
+      "modal",
     ]);
     expect(workspace[6].matchingEntries.map((e) => e.id)).toEqual(["settings-modal-profiles"]);
 
@@ -246,6 +259,7 @@ describe("Factory Settings single-section layout", () => {
     "host-defaults": 'id="settings-host-defaults"',
     "factory-test-user": 'id="settings-factory-test-user"',
     connections: 'id="settings-connections"',
+    modal: 'id="settings-modal"',
     providers: 'id="settings-providers"',
     "quota-refresher": 'id="settings-quota-refresher"',
     "backup-transfer": 'id="settings-backup-transfer"',
@@ -264,6 +278,13 @@ describe("Factory Settings single-section layout", () => {
     expect(html).toContain('id="settings-mobile-section"');
     expect(html).toMatch(/id="settings-nav-general"[^>]*aria-current="page"/);
     expect(html).toContain('id="settings-general"');
+    const connectionsAt = navHtml.indexOf('id="settings-nav-connections"');
+    const modalAt = navHtml.indexOf('id="settings-nav-modal"');
+    const devicesAt = navHtml.indexOf('id="settings-nav-devices"');
+    expect(connectionsAt).toBeGreaterThan(-1);
+    expect(modalAt).toBeGreaterThan(connectionsAt);
+    expect(devicesAt).toBeGreaterThan(modalAt);
+    expect(navHtml).toMatch(/id="settings-nav-modal"[^>]*>[\s\S]*?Modal/);
   });
 
   it.each(Object.entries(SECTION_MARKERS))("mounts only %s when ?section=%s is active", (id, marker) => {
@@ -312,6 +333,7 @@ describe("Factory Settings single-section layout", () => {
       "host-defaults": false,
       "factory-test-user": false,
       connections: false,
+      modal: false,
       devices: false,
       providers: false,
       "quota-refresher": false,
@@ -358,6 +380,7 @@ describe("Factory Settings single-section layout", () => {
         "host-defaults": false,
         "factory-test-user": false,
         connections: false,
+        modal: false,
         devices: false,
         providers: false,
         "quota-refresher": false,
@@ -440,6 +463,24 @@ describe("Host Defaults section", () => {
     expect(backupHtml).not.toContain("Re-enter dashboard password");
   });
 
+  it("puts Modal Profiles and Modal Apps in their own Modal section and not Connections", () => {
+    const connectionsHtml = render(freshHost(), { section: "connections" });
+    expect(connectionsHtml).toContain('id="settings-connections"');
+    expect(connectionsHtml).not.toContain('id="settings-modal-profiles"');
+    expect(connectionsHtml).not.toContain('id="settings-modal-apps"');
+    expect(connectionsHtml).not.toContain("Modal Profiles");
+    const modalHtml = render(freshHost(), { section: "modal" });
+    expect(modalHtml).toContain('id="settings-modal"');
+    expect(modalHtml).toContain("Modal Profiles");
+    expect(modalHtml).toContain("Modal Apps");
+    const profilesAt = modalHtml.indexOf('id="settings-modal-profiles"');
+    const appsAt = modalHtml.indexOf('id="settings-modal-apps"');
+    expect(profilesAt).toBeGreaterThan(-1);
+    expect(appsAt).toBeGreaterThan(profilesAt);
+    expect(modalHtml).toContain("Not refreshed yet. Use Refresh Modal Apps to list live Apps for every Modal Profile.");
+    expect(modalHtml).not.toContain('data-modal-apps-row');
+  });
+
   it("manages OpenCode, Exa, and Context7 under Connections", () => {
     const html = render(freshHost(), { section: "connections" });
     expect(html).toContain('id="settings-opencode"');
@@ -503,6 +544,7 @@ describe("Factory Settings search: deep links and index completeness", () => {
     );
     expect(searchSettings("integrations").map((result) => [result.sectionId, result.entry])).toEqual([
       ["connections", null],
+      ["modal", null],
       ["devices", null],
       ["providers", null],
       ["quota-refresher", null],
@@ -522,6 +564,7 @@ describe("Factory Settings search: deep links and index completeness", () => {
       "settings-host-defaults",
       "settings-factory-test-user",
       "settings-connections",
+      "settings-modal",
       "settings-devices",
       "settings-providers",
       "settings-quota-refresher",

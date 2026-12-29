@@ -2,6 +2,7 @@ import type { ReactNode } from "react";
 
 export const GENERAL_SECTION_ID = "settings-general";
 export const CONNECTIONS_SECTION_ID = "settings-connections";
+export const MODAL_SECTION_ID = "settings-modal";
 export const PROVIDERS_SECTION_ID = "settings-providers";
 export const BACKUP_TRANSFER_SECTION_ID = "settings-backup-transfer";
 

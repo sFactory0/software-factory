@@ -411,6 +411,7 @@ export function SettingsDraftsProvider({ children }: { children: ReactNode }) {
       "host-defaults": hostDefaultsDirty,
       "factory-test-user": factoryTestUserDirty,
       connections: connectionsDirty,
+      modal: false,
       devices: false,
       providers: false,
       "quota-refresher": quotaDirty,
