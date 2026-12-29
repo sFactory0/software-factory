@@ -40,7 +40,11 @@ PLAN: tuple[BootstrapCommand, ...] = (
         name="pnpm",
         when_files=("pnpm-lock.yaml",),
         argv=("pnpm", "install"),
-        env=(("NODE_OPTIONS", "--max-old-space-size=4096"),),
+        env=(
+            ("NODE_OPTIONS", "--max-old-space-size=4096"),
+            # pnpm 12's packageManager switch runs @pnpm/exe 10.31.0 with its own ~800 MB heap limit, which OOMs.
+            ("npm_config_manage_package_manager_versions", "false"),
+        ),
         hint="pnpm install",
     ),
     BootstrapCommand(

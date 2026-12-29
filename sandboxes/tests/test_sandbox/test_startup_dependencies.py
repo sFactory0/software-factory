@@ -22,7 +22,11 @@ def test_dependency_install_has_heap_headroom_without_changing_service_options(
 ):
     (tmp_path / ("pnpm-lock.yaml" if manager == "pnpm" else "package.json")).touch()
     binary = tmp_path / manager
-    binary.write_text('#!/bin/sh\nprintf "%s" "$NODE_OPTIONS" > install-options\n')
+    binary.write_text(
+        '#!/bin/sh\n'
+        'printf "%s" "$NODE_OPTIONS" > install-options\n'
+        'printf "%s" "${npm_config_manage_package_manager_versions-}" > install-version-switch\n'
+    )
     binary.chmod(0o755)
     env = {
         **os.environ,
@@ -31,6 +35,7 @@ def test_dependency_install_has_heap_headroom_without_changing_service_options(
         "RESUME_SNAPSHOT": "0",
     }
     env.pop("NODE_OPTIONS", None)
+    env.pop("npm_config_manage_package_manager_versions", None)
     if options is not None:
         env["NODE_OPTIONS"] = options
     script = (
@@ -49,6 +54,8 @@ def test_dependency_install_has_heap_headroom_without_changing_service_options(
     assert (tmp_path / "install-options").read_text() == (
         "--max-old-space-size=4096" + (f" {options}" if options else "")
     )
+    expected_switch = "false" if manager == "pnpm" else ""
+    assert (tmp_path / "install-version-switch").read_text() == expected_switch
     assert (tmp_path / "service-options").read_text() == (options or "")
 
 
