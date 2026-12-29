@@ -1,6 +1,8 @@
 # ADR 0095: Scratchpad Ideas/Raw Split and Persisted Catalog Cache
 
-**Status**: Accepted (amends [ADR 0093](0093-central-config-store-and-dashboard-scratchpad.md) and the retired serialized state authority record (formerly ADR 0094)); **Amended by** [ADR 0211](0211-factory-config-store-lives-on-the-factory-host.md) (the Scratchpad Catalog Cache is retired, and Raw Notes are read from the Factory Config Store).
+**Status**: Accepted (amends [ADR 0093](0093-central-config-store-and-dashboard-scratchpad.md) and the retired serialized state authority record (formerly ADR 0094)); **Amended by** [ADR 0211](0211-factory-config-store-lives-on-the-factory-host.md) (the Scratchpad Catalog Cache is retired, and Raw Notes are read from the Factory Config Store); **Superseded by** [ADR 0251](0251-retire-scratchpad-from-the-core-factory-stack.md) (Scratchpad is removed from the Core Factory Stack; the Ideas/Raw split, Raw Notes, and the persisted Scratchpad Catalog Cache are retired).
+
+**Superseded (2026-12-29)**: [ADR 0251](0251-retire-scratchpad-from-the-core-factory-stack.md) retires Scratchpad from the Core Factory Stack. The historical decisions below stand only as history.
 
 The **Scratchpad** tab (`#scratchpad`) in the **Sandbox Web Dashboard** splits into two sub-tabs — **Ideas** and **Raw** — backed by separate directories in the **Central Config Store** (`github.com/${GH_ORG_NAME}/config`) and a persisted **Scratchpad Catalog Cache** on `factory-state-v1`.
 

@@ -12,7 +12,7 @@ entries:
       - "dashboard/apps/web/app/page.tsx"
     docs:
       - "dashboard/README.md"
-    adrs: ["0097", "0121", "0129", "0146", "0239", "0240"]
+    adrs: ["0097", "0121", "0129", "0146", "0239", "0240", "0251"]
     terms: ["Factory Dashboard"]
     related: ["ui-factory-setup-page"]
 
@@ -29,7 +29,7 @@ entries:
     docs:
       - "dashboard/README.md"
       - "docs/guides/local-factory.md"
-    adrs: ["0131", "0145", "0204", "0206", "0209", "0214", "0219", "0248"]
+    adrs: ["0131", "0145", "0204", "0206", "0209", "0214", "0219", "0248", "0251"]
     terms: ["Local Factory", "Setup Checklist", "Connection", "Providers", "GitHub Organization Connection"]
     related: ["ui-factory-landing-redirect", "ui-factory-settings-page", "ui-settings-connection-components"]
 
@@ -46,7 +46,7 @@ entries:
     docs:
       - "dashboard/README.md"
       - "docs/guides/control-plane.md"
-    adrs: ["0047", "0049", "0133", "0150", "0161", "0166", "0217", "0223", "0239"]
+    adrs: ["0047", "0049", "0133", "0150", "0161", "0166", "0217", "0223", "0239", "0251"]
     terms: ["Development Sandbox", "Sandbox Features", "Sandbox Termination Evidence", "Modal Workspace", "Docker Cloud usage"]
     related: ["ui-sandbox-inventory-components", "ui-sandbox-dialog-components", "ui-sandbox-context-components", "ui-t3-connect-components"]
 
@@ -143,7 +143,7 @@ entries:
     docs:
       - "dashboard/README.md"
       - "docs/guides/control-plane.md"
-    adrs: ["0130", "0132", "0145", "0172", "0173", "0185", "0211", "0219", "0220", "0235", "0239", "0241", "0245", "0246", "0247", "0248"]
+    adrs: ["0130", "0132", "0145", "0172", "0173", "0185", "0211", "0219", "0220", "0235", "0239", "0241", "0245", "0246", "0247", "0248", "0251"]
     terms: ["Factory Settings", "Connection", "Modal Profile", "Settings Export", "GitHub Organization Connection"]
     related: ["ui-settings-shell-components", "ui-settings-section-components", "ui-settings-connection-components"]
 
@@ -159,7 +159,7 @@ entries:
     docs:
       - "dashboard/README.md"
       - "docs/guides/control-plane.md"
-    adrs: ["0046", "0096", "0103", "0107", "0111", "0112", "0131", "0156", "0169", "0185", "0199", "0200", "0203", "0211", "0215", "0218", "0220", "0221", "0225", "0226", "0233", "0241", "0242", "0244", "0246", "0247", "0248", "0249"]
+    adrs: ["0046", "0096", "0103", "0107", "0111", "0112", "0131", "0156", "0169", "0185", "0199", "0200", "0203", "0211", "0215", "0218", "0220", "0221", "0225", "0226", "0233", "0241", "0242", "0244", "0246", "0247", "0248", "0249", "0251"]
     terms: ["Factory Backend", "Factory Dashboard"]
     related: ["ui-factory-shell"]
 
@@ -205,7 +205,7 @@ entries:
     docs:
       - "dashboard/README.md"
       - "docs/guides/control-plane.md"
-    adrs: ["0096", "0103", "0107", "0111", "0112", "0131", "0145", "0156", "0169", "0185", "0199", "0200", "0203", "0211", "0213", "0215", "0218", "0220", "0221", "0225", "0226", "0233", "0241", "0242", "0244", "0246", "0247", "0248", "0249"]
+    adrs: ["0096", "0103", "0107", "0111", "0112", "0131", "0145", "0156", "0169", "0185", "0199", "0200", "0203", "0211", "0213", "0215", "0218", "0220", "0221", "0225", "0226", "0233", "0241", "0242", "0244", "0246", "0247", "0248", "0249", "0251"]
     terms: ["Factory Dashboard", "Resources Dashboard", "Factory Docs"]
     related: ["ui-factory-state-modules", "ui-factory-dialog-feedback-hosts", "ui-factory-design-tokens", "ui-factory-components"]
 
@@ -221,7 +221,7 @@ entries:
       - "dashboard/apps/web/lib/host-direct.ts"
     docs:
       - "dashboard/README.md"
-    adrs: ["0096", "0111", "0112", "0119", "0121", "0131", "0156", "0169", "0185", "0199", "0200", "0203", "0211", "0215", "0218", "0220", "0221", "0225", "0226", "0233", "0239", "0241", "0242", "0244", "0246", "0247", "0248", "0249"]
+    adrs: ["0096", "0111", "0112", "0119", "0121", "0131", "0156", "0169", "0185", "0199", "0200", "0203", "0211", "0215", "0218", "0220", "0221", "0225", "0226", "0233", "0239", "0241", "0242", "0244", "0246", "0247", "0248", "0249", "0251"]
     terms: ["Factory Dashboard", "Host API origin", "Direct-transfer grant"]
     related: ["ui-factory-shell", "ui-factory-components"]
 
@@ -239,7 +239,7 @@ entries:
       - "dashboard/apps/web/lib/dashboard/feedback.ts"
     docs:
       - "dashboard/README.md"
-    adrs: ["0096", "0119", "0121", "0166", "0239"]
+    adrs: ["0096", "0119", "0121", "0166", "0239", "0251"]
     terms: ["Factory Dashboard"]
     related: ["ui-sandbox-dialog-components", "ui-factory-state-modules"]
 
@@ -252,7 +252,7 @@ entries:
       - "sandboxes/tests/test_stylesheet_copies.py"
     docs:
       - "dashboard/README.md"
-    adrs: ["0145", "0148", "0207"]
+    adrs: ["0145", "0148", "0207", "0251"]
     terms: ["Factory Dashboard"]
     related: ["ui-factory-shell"]
 
@@ -267,7 +267,7 @@ entries:
       - "dashboard/apps/web/components"
     docs:
       - "dashboard/README.md"
-    adrs: ["0096", "0119", "0121", "0239"]
+    adrs: ["0096", "0119", "0121", "0239", "0251"]
     terms: ["Factory Dashboard"]
     related: ["ui-factory-shell", "ui-factory-state-modules"]
 
@@ -302,7 +302,7 @@ entries:
       - "dashboard/apps/web/lib/device-sign-ins-api.ts"
     docs:
       - "dashboard/README.md"
-    adrs: ["0163", "0186", "0205", "0219"]
+    adrs: ["0163", "0186", "0205", "0219", "0251"]
     terms: ["Device Sign-in", "Trusted Device"]
     related: ["ui-factory-providers-route"]
 
@@ -321,7 +321,7 @@ entries:
       - "dashboard/apps/web/hooks/use-tailscale.ts"
     docs:
       - "dashboard/README.md"
-    adrs: ["0114", "0167", "0186", "0205", "0219"]
+    adrs: ["0114", "0167", "0186", "0205", "0219", "0251"]
     terms: ["T3 Connect Account", "T3 Connect Link", "Pairing URL", "Trusted Device", "Tailscale Connection", "Tailnet Scan"]
     related: ["ui-factory-sandboxes-page", "ui-settings-connection-components"]
 
@@ -335,7 +335,7 @@ entries:
       - "dashboard/apps/web/components/launch/launch-progress-card.tsx"
     docs:
       - "dashboard/README.md"
-    adrs: ["0097", "0121", "0129", "0239", "0240", "0246"]
+    adrs: ["0097", "0121", "0129", "0239", "0240", "0246", "0251"]
     terms: ["Launch Request", "Development Sandbox"]
 
   - id: ui-settings-shell-components
@@ -353,7 +353,7 @@ entries:
       - "dashboard/apps/web/components/settings/settings-drafts.tsx"
     docs:
       - "dashboard/README.md"
-    adrs: ["0145"]
+    adrs: ["0145", "0251"]
     terms: ["Factory Settings"]
     related: ["ui-factory-settings-page"]
 
@@ -379,7 +379,7 @@ entries:
       - "dashboard/apps/web/components/settings/modal-apps-card.tsx"
     docs:
       - "dashboard/README.md"
-    adrs: ["0111", "0112", "0115", "0123", "0127", "0128", "0131", "0145", "0146", "0155", "0156", "0169", "0185", "0199", "0200", "0203", "0211", "0215", "0218", "0220", "0221", "0225", "0226", "0233", "0235", "0239", "0240", "0241", "0242", "0244", "0246", "0247", "0248", "0249"]
+    adrs: ["0111", "0112", "0115", "0123", "0127", "0128", "0131", "0145", "0146", "0155", "0156", "0169", "0185", "0199", "0200", "0203", "0211", "0215", "0218", "0220", "0221", "0225", "0226", "0233", "0235", "0239", "0240", "0241", "0242", "0244", "0246", "0247", "0248", "0249", "0251"]
     terms: ["Writing Model", "Default Repository", "Orchestration Spec", "Quota Refresher", "Providers", "GitHub Organization Connection", "Modal Profile"]
     related: ["ui-factory-settings-page", "ui-provider-sign-in-components", "ui-quota-usage-components"]
 
@@ -409,7 +409,7 @@ entries:
       - "dashboard/apps/web/components/settings/devices-section.tsx"
     docs:
       - "dashboard/README.md"
-    adrs: ["0111", "0112", "0130", "0131", "0132", "0145", "0156", "0169", "0172", "0173", "0185", "0199", "0200", "0203", "0205", "0210", "0211", "0215", "0218", "0219", "0220", "0221", "0225", "0226", "0227", "0233", "0235", "0239", "0241", "0242", "0244", "0245", "0246", "0247", "0248", "0249"]
+    adrs: ["0111", "0112", "0130", "0131", "0132", "0145", "0156", "0169", "0172", "0173", "0185", "0199", "0200", "0203", "0205", "0210", "0211", "0215", "0218", "0219", "0220", "0221", "0225", "0226", "0227", "0233", "0235", "0239", "0241", "0242", "0244", "0245", "0246", "0247", "0248", "0249", "0251"]
     terms: ["Connection", "Docker Connection", "Factory Host Connection", "Central Config Store", "Cloudflare Tunnel", "Staging Key", "Vercel Connection", "Tailscale Connection", "GitHub Organization Connection"]
     related: ["ui-factory-settings-page", "ui-t3-connect-components"]
 
@@ -443,7 +443,7 @@ entries:
       - "dashboard/apps/web/components/modals/snapshot-launch-modal.tsx"
     docs:
       - "dashboard/README.md"
-    adrs: ["0049", "0118", "0150", "0161", "0166", "0205", "0210", "0217", "0220", "0221", "0239", "0247", "0248"]
+    adrs: ["0049", "0118", "0150", "0161", "0166", "0205", "0210", "0217", "0220", "0221", "0239", "0247", "0248", "0251"]
     terms: ["Launch Option", "Launch Request", "Sandbox Launch Configuration", "Filesystem Snapshot"]
     related: ["ui-factory-sandboxes-page", "ui-factory-snapshots-page", "ui-factory-dialog-feedback-hosts"]
 
@@ -472,7 +472,7 @@ entries:
       - "dashboard/apps/web/components/docker-usage-card.tsx"
     docs:
       - "dashboard/README.md"
-    adrs: ["0119", "0121", "0133", "0223", "0239"]
+    adrs: ["0119", "0121", "0133", "0223", "0239", "0251"]
     terms: ["Development Sandbox", "Modal Workspace", "Monthly Free Credits", "Applied Credits", "Docker Cloud usage"]
     related: ["ui-factory-sandboxes-page"]
 
@@ -535,7 +535,7 @@ entries:
     docs:
       - "resource-plane/README.md"
       - "resource-plane/docs/adr/0007-dual-mcp-transport.md"
-    adrs: ["0103", "0107", "0111", "0112", "0131", "0156", "0169", "0185", "0199", "0200", "0203", "0211", "0215", "0218", "0220", "0221", "0225", "0226", "0233", "0241", "0242", "0244", "0246", "0247", "0248", "0249"]
+    adrs: ["0103", "0107", "0111", "0112", "0131", "0156", "0169", "0185", "0199", "0200", "0203", "0211", "0215", "0218", "0220", "0221", "0225", "0226", "0233", "0241", "0242", "0244", "0246", "0247", "0248", "0249", "0251"]
     terms: ["Resources API", "Admin Token"]
     related: ["ui-resources-api-routes"]
 
@@ -570,7 +570,7 @@ entries:
       - "resource-plane/apps/web/lib/auth-middleware.ts"
     docs:
       - "resource-plane/README.md"
-    adrs: ["0103", "0107", "0111", "0112", "0131", "0156", "0169", "0185", "0199", "0200", "0203", "0211", "0215", "0218", "0220", "0221", "0225", "0226", "0233", "0241", "0242", "0244", "0246", "0247", "0248", "0249"]
+    adrs: ["0103", "0107", "0111", "0112", "0131", "0156", "0169", "0185", "0199", "0200", "0203", "0211", "0215", "0218", "0220", "0221", "0225", "0226", "0233", "0241", "0242", "0244", "0246", "0247", "0248", "0249", "0251"]
     terms: ["Resources Dashboard", "Resources Dashboard Credentials", "App Base Domain"]
     related: ["ui-resources-design-tokens", "ui-resources-components"]
 

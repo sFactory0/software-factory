@@ -307,6 +307,7 @@ nav:
     - '0248: Run the Factory Backend as a Pinned Host Service': adr/0248-factory-backend-host-service.md
     - '0249: Post-Merge Checks Stay on Their Issues, and Labels Have Four Categories': adr/0249-post-merge-checks-stay-on-their-issues-and-labels-have-categories.md
     - '0250: Approvals Are Decisions, and Operator Steps Are the Only Operator Actions': adr/0250-approvals-are-decisions-and-operator-steps-are-the-only-operator-actions.md
+    - '0251: Remove Scratchpad from the Core Factory Stack': adr/0251-retire-scratchpad-from-the-core-factory-stack.md
 - Agent Guidelines:
   - Domain Documentation: agents/domain.md
   - External Downloads: agents/downloads.md

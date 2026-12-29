@@ -43,7 +43,7 @@ RUN curl -fsSL https://github.com/getsops/sops/releases/download/v3.13.3/sops-v3
     && install -m 0755 /tmp/sops /usr/local/bin/sops \
     && rm -f /tmp/sops
 
-# OpenCode CLI for the OpenCode Writing Model (Scratchpad Issue drafting, ADR 0115): the npm package the official
+# OpenCode CLI for the OpenCode Writing Model (ADR 0115): the npm package the official
 # installer downloads, verified against its sha512 before extraction
 ARG OPENCODE_SHA512=e297e99b4aa662eac53d625edf47affe1c3a053b9bd2681d2e4060aae913b10c703a1fc3205d1eac9b01d2649b4fa5523094bc8bf6721e530e41502f49f6ef44
 RUN curl -fsSL https://registry.npmjs.org/@opencode/cli-linux-x64/-/cli-linux-x64-2.6.7.tgz -o /tmp/opencode.tgz \

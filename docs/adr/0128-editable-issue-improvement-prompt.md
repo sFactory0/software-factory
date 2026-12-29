@@ -1,6 +1,8 @@
 # Editable Issue Improvement Prompt
 
-**Status**: Accepted and implemented (Amends [ADR 0110](0110-scratchpad-issue-drafts-and-github-publication.md), [ADR 0115](0115-unified-writing-model-and-default-repository.md), and [ADR 0123](0123-scratchpad-issue-selection-and-work-on-issues-template.md)).
+**Status**: Accepted and implemented (Amends [ADR 0110](0110-scratchpad-issue-drafts-and-github-publication.md), [ADR 0115](0115-unified-writing-model-and-default-repository.md), and [ADR 0123](0123-scratchpad-issue-selection-and-work-on-issues-template.md)). **Superseded by** [ADR 0251](0251-retire-scratchpad-from-the-core-factory-stack.md): the Issue Improvement Prompt and the Factory Settings Prompts section are retired; the Orchestration Spec, stored settings, and Settings Export schema 6 carry no prompts.
+
+**Superseded (2026-12-29)**: [ADR 0251](0251-retire-scratchpad-from-the-core-factory-stack.md) retires the Issue Improvement Prompt with Scratchpad. The historical decision below stands only as history.
 
 The instructions the Writing Model follows when **Improve** refines an Issue Draft become an operator-editable **Issue Improvement Prompt** in Factory Settings, replacing the hardcoded prompt in the Factory Backend. The guardrails ADR 0110 fixed in code, and the deterministic Markdown cleanup added in #160, move into that editable text.
 

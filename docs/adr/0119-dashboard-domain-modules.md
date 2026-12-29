@@ -1,6 +1,6 @@
 # Dashboard Domain Modules
 
-**Status**: Accepted and implemented (Amends [ADR 0096](0096-nextjs-sandbox-dashboard-and-bff.md), which placed all shared Factory Dashboard state in one `DashboardProvider`; the page structure, routes, and BFF proxy it decided are unchanged). **Amended by**: [ADR 0121](0121-explicit-sandbox-selection-replaces-prime-sandbox.md) — explicit sandbox selection replaced Prime Sandbox in the Builder and Inventory modules. **Amended by**: [ADR 0239](0239-retire-builder-and-model-fallback-from-the-core-factory-stack.md) — the Builder domain module and its Builder Workspace inventory are removed; the other modules keep their boundaries.
+**Status**: Accepted and implemented (Amends [ADR 0096](0096-nextjs-sandbox-dashboard-and-bff.md), which placed all shared Factory Dashboard state in one `DashboardProvider`; the page structure, routes, and BFF proxy it decided are unchanged). **Amended by**: [ADR 0121](0121-explicit-sandbox-selection-replaces-prime-sandbox.md) — explicit sandbox selection replaced Prime Sandbox in the Builder and Inventory modules. **Amended by**: [ADR 0239](0239-retire-builder-and-model-fallback-from-the-core-factory-stack.md) — the Builder domain module and its Builder Workspace inventory are removed; the other modules keep their boundaries. **Amended by** [ADR 0251](0251-retire-scratchpad-from-the-core-factory-stack.md): the Scratchpad notes domain module and issue editor are removed with Scratchpad; the remaining dashboard modules keep their boundaries.
 
 The Factory Dashboard's single 1,383-line React context is split into framework-free domain modules, each with a small interface, one place for its fetching, polling, stale-response guards and mutations, and tests that run through that interface without mocking React.
 
@@ -51,3 +51,7 @@ The repository already had the better shape twice: `createLaunchObserver(deps)` 
 - The dashboard's test suite grows from 80 tests in 14 files to well over twice that, with no test that replaces React's hooks.
 - The hook layer is deliberately one helper plus one-line accessors because it is not unit-testable here; correctness of the wiring rests on the per-page server-rendering tests and a local run against a stub backend.
 - `pnpm lint` was failing before this change (a `react-hooks/set-state-in-effect` error in the fresh sandbox modal); it was fixed first, in its own commit, so every commit in the series passes typecheck, lint and tests.
+
+## Amendment: Scratchpad retirement (2026-12-29)
+
+[ADR 0251](0251-retire-scratchpad-from-the-core-factory-stack.md) retires Scratchpad from the Core Factory Stack. The **Scratchpad notes** domain module (the Scratchpad Catalog, selected note, and Raw Note draft) and `IssueEditor` are removed; no Scratchpad module remains. The remaining domain modules and their boundaries stand as amended by [ADR 0121](0121-explicit-sandbox-selection-replaces-prime-sandbox.md) and [ADR 0239](0239-retire-builder-and-model-fallback-from-the-core-factory-stack.md).

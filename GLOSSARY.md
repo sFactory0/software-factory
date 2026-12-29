@@ -63,7 +63,7 @@ _Avoid_: Factory Dashboard setup page, Local Factory `/setup`
 Retired (ADR 0247). The deployment job kinds and the Deployment Backend that ran them are removed.
 
 **Factory Dashboard**:
-The factory's primary browser interface for Development Sandboxes, Filesystem Snapshots, the Scratchpad, Quota Refresher status, Providers, and Factory Settings. A Factory Host serves it from Vercel at the bare App Base Domain, where its pages call the host's authenticated **Host API origin** and send bulk bytes directly there; a Local Factory serves it on the operator's own machine. The Factory Host web fallback is retired.
+The factory's primary browser interface for Development Sandboxes, Filesystem Snapshots, the read-only Factory Database, Quota Refresher status, Usage, Providers, and Factory Settings. A Factory Host serves it from Vercel at the bare App Base Domain, where its pages call the host's authenticated **Host API origin** and send bulk bytes directly there; a Local Factory serves it on the operator's own machine. The Factory Host web fallback is retired.
 
 **Builder**:
 Retired (ADR 0239). The Factory Dashboard no longer has a Builder section, and the Projects integration launcher is removed (ADR 0246). Builder Workspaces are inert records in the `apps` table.
@@ -73,7 +73,7 @@ The **Factory Settings → Integrations** section for managing each Provider's P
 _Avoid_: Profiles page, provider accounts page
 
 **Factory Settings**:
-The area of the Factory Dashboard, shared by all operators, for the Orchestration Spec (which holds the Writing Model and the Issue Improvement Prompt), Default Repository, host defaults (such as git identity, timezone, and the sandbox SSH public key), Connections, Devices, Providers, Quota Refresher settings (the Ping Settings, Ping Interval, and No-ping Period), the Google Drive usage backup and restore, and the Settings Export.
+The area of the Factory Dashboard, shared by all operators, with eleven sections: **Workspace** holds **General** (Writing Model selection and catalog, Default Repository, and Apply to running sandboxes), **Orchestration** (T3 defaults and the whole-spec Raw YAML editor), **OpenCode**, **Host Defaults** (such as git identity, timezone, and the sandbox SSH public key), and **Factory Test User**; **Integrations** holds **Connections**, **Modal** (Modal Profiles and Modal Apps), **Devices**, **Providers**, and **Quota Refresher** settings (the Ping Settings, Ping Interval, and No-ping Period); **Data** holds **Backup & Transfer** (the Google Drive usage backup and restore and the Settings Export).
 
 **Modal Sandbox CLI**:
 The factory's command-line interface for provisioning and managing Development Sandboxes.
@@ -154,7 +154,7 @@ _Avoid_: Create-base-app, bootstrap script
 The source repository selected for sandbox work.
 
 **Default Repository**:
-The repository preselected in the Launch Sandbox form and new Issue Drafts until the operator chooses another. It is a convenience preselection, not itself a Target Repository.
+The repository preselected in the Launch Sandbox form until the operator chooses another. It is stored in Factory Settings and chosen from the Repository Catalog; it is a convenience preselection, not itself a Target Repository.
 _Avoid_: Default Target Repository, Home repository
 
 **Factory Project**:
@@ -475,7 +475,7 @@ A bounded attempt to establish or replace one Claude Sign-in's saved Anthropic l
 A bounded attempt to establish or replace one Antigravity Sign-in's saved Google login. It retains its identity when the operator leaves and returns to the Factory Dashboard.
 
 **Writing Model**:
-The single AI model, chosen in Factory Settings, that drafts text for source-control writing and text generation in newly launched Development Sandboxes and for Issue Drafts. It has no fallback model.
+The single AI model, chosen in Factory Settings → General from the Writing Model catalog, that drives T3 Code source-control writing and text generation in newly launched Development Sandboxes. Each Writing Model option reports `provider_ready` and `provider_detail` from its Provider's Sign-in eligibility. It has no fallback model.
 _Avoid_: Text Generation Model, Source Control Writer Model (these remain only as T3 Code setting names), Fallback Model
 
 **Quota Refresher**:
@@ -508,7 +508,7 @@ A successful Quota Ping for which the provider has not yet reported the five-hou
 Editor and agent settings supplied to Development Sandboxes, compiled from the Orchestration Spec.
 
 **Orchestration Spec**:
-The single operator-editable document, kept in Factory Settings, that declares the shared agent runtime configuration, the Writing Model catalog, prompts, and Writing Model selection. It never holds a credential, and it deliberately carries no factory-wide Subagent Model default.
+The single operator-editable document, kept in Factory Settings, that declares the shared agent runtime configuration (T3 defaults), the Writing Model catalog, the Writing Model selection, and non-secret OpenCode settings. It never holds a credential, and it deliberately carries no factory-wide Subagent Model default and no prompts.
 _Avoid_: Agent config file, Orchestration config
 
 **Subagent Model**:
@@ -633,11 +633,11 @@ A portable file of an operator's Factory Settings that another Factory Dashboard
 _Avoid_: Backup, config dump
 
 **Central Config Store**:
-The private GitHub `config` repository. It keeps the Host Ingress Proxy backup and the pre-migration archive. Raw Notes and the Pinned Host Key moved to the Factory Config Store (ADR 0211), and repository environment records live on the Factory Host.
+The private GitHub `config` repository. It keeps the Host Ingress Proxy backup and the pre-migration archive. The Pinned Host Key lives in the Factory Config Store (ADR 0211); Raw Notes and the Scratchpad are retired (ADR 0251), and repository environment records live on the Factory Host.
 _Avoid_: Central secrets repo, env-store, caddy-store, project store
 
 **Factory Config Store**:
-The Factory Host's record of Raw Notes (`raw/`) and the Pinned Host Key (`factory-host/known_hosts`), kept in `factory.db` with the same path and compare-and-swap contract as Repository Environment Records (ADR 0211). The Scratchpad and the CLI read these records from the Factory Host; nothing reads them from GitHub after the one-time import.
+The Factory Host's record of the Pinned Host Key (`factory-host/known_hosts`), kept in `factory.db` with the same path and compare-and-swap contract as Repository Environment Records (ADR 0211). The CLI reads the pinned key from the Factory Host; nothing reads it from GitHub after the one-time import. The Raw Notes `raw/` root is retired (ADR 0251).
 _Avoid_: Central Config Store (for these records), config repo, config store
 
 **Pinned Host Key**:
@@ -683,24 +683,24 @@ The browser access path to an XFCE Desktop Sandbox's graphical desktop.
 ### Notes and catalogs
 
 **Scratchpad**:
-The area of the Factory Dashboard for capturing Raw Notes, preparing Issue Drafts, and choosing published GitHub issues of one repository to work on.
+Retired (ADR 0251). The `/scratchpad` page, its navigation tab and count, its components and state modules, and the Scratchpad Setup Checklist blocker were removed from the Core Factory Stack with no replacement page. The `sandbox.scratchpad` and `sandbox.issues` packages and `/api/scratchpad/*` routes were deleted.
 
 **Raw Note**:
-A Scratchpad note saved verbatim without AI refinement, held in the Factory Config Store (ADR 0211).
+Retired (ADR 0251). Verbatim Scratchpad notes were removed; the `raw/` root is gone from the Factory Config Store, and existing records are deleted on upgrade. The GitHub `config` repository's historical archive stays untouched.
 
 **Issue Draft**:
-An unpublished bug report or feature request prepared in the Scratchpad for user review before becoming a GitHub issue.
+Retired (ADR 0251). Scratchpad Issue Drafts, GitHub publication, and open-issues browsing were removed. GitHub issue filing remains only through the Agent Feedback API.
 
 **Issue Improvement Prompt**:
-The operator-editable instructions, kept in Factory Settings, that the Writing Model follows when **Improve** refines an Issue Draft. One prompt serves every repository and issue type. It governs the content and style of the improved issue, such as what to ask and what to omit; the structure of the model's reply is not part of it.
+Retired (ADR 0251). The prompt and the Factory Settings Prompts section were removed from the Orchestration Spec, stored settings, and Settings Export schema 6.
 _Avoid_: Improve Prompt, Issue Template
 
 **Work on Issues Template**:
-Retired (ADR 0239). The template and its Builder handoff were removed; Scratchpad issue selection remains.
+Retired (ADR 0239, ADR 0251). The template and Builder handoff were removed by ADR 0239; the remaining Scratchpad issue selection was retired with the Scratchpad by ADR 0251.
 _Avoid_: Work on Issues skill, issue skill
 
 **Repository Catalog**:
-The factory's saved list of accessible GitHub repositories available for selection in the Launch Sandbox form, Scratchpad, and Factory Settings.
+The factory's saved list of accessible GitHub repositories available for selection in the Launch Sandbox form and Factory Settings.
 _Avoid_: Repository Catalog Cache
 
 **Agent Feedback API**:
