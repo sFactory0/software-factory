@@ -146,6 +146,13 @@ class HostServiceManager:
         payload = {**state, "installed": True, **self._layout_fields(active)}
         return payload
 
+    def cutover(
+        self, *, version: str | None = None, commit: str | None = None, undo: bool = False
+    ) -> dict[str, Any]:
+        from ._cutover import HostServiceCutover
+
+        return HostServiceCutover(self).run(version=version, commit=commit, undo=undo)
+
     # -- deployment flow ----------------------------------------------------------------------------------
     def _deploy(
         self, *, action: str, version: str | None, commit: str | None, state: dict[str, Any] | None
@@ -220,14 +227,7 @@ class HostServiceManager:
         self._log(f"✅ Installed Factory Backend host service {self._role} release {entry['version']}.")
         return self._result(action, new_state)
 
-    def _prepare_release(
-        self,
-        source: Path,
-        entry: dict[str, Any],
-        env_text: str,
-        unit_text: str,
-        upload_state: dict[str, bool],
-    ) -> None:
+    def _validate_release_source(self, source: Path) -> None:
         lock_path = source / LOCK_FILENAME
         if not lock_path.is_file():
             raise HostServiceError(
@@ -247,6 +247,16 @@ class HostServiceManager:
         problem = lock_agreement_problem(lock_path, pyproject)
         if problem:
             raise HostServiceError(problem)
+
+    def _prepare_release(
+        self,
+        source: Path,
+        entry: dict[str, Any],
+        env_text: str,
+        unit_text: str,
+        upload_state: dict[str, bool],
+    ) -> None:
+        self._validate_release_source(source)
         self._transport.upload_directory(source, entry["release_dir"])
         upload_state["created"] = True
         self._transport.write_file(entry["env_file"], env_text, mode="0600")

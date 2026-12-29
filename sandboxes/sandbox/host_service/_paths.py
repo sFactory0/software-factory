@@ -67,6 +67,9 @@ class HostServiceLayout:
     def state_path(self, role: str) -> str:
         return f"{self.role_dir(role)}/state.json"
 
+    def cutover_state_path(self, role: str) -> str:
+        return f"{self.role_dir(role)}/cutover.json"
+
     def unit_name(self, role: str) -> str:
         return f"factory-backend-{host_service_role(role)}.service"
 

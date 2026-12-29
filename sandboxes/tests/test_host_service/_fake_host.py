@@ -6,9 +6,11 @@ import hashlib
 import io
 import json
 from pathlib import Path
+import re
 import tarfile
 from types import SimpleNamespace
 
+from sandbox.host_ingress import IngressResult
 from sandbox.host_service._transport import HostServiceError
 
 REPO_ROOT = Path(__file__).resolve().parents[3]
@@ -126,14 +128,28 @@ class FakeHost:
         self.files: dict[str, str] = {}
         self.modes: dict[str, str] = {}
         self.dirs: set[str] = set()
+        self.directories: set[str] = {
+            layout.data_dir("live"), layout.data_dir("staging"),
+        }
         self.uploads: dict[str, list[str]] = {}
         self.current: dict[str, str] = {}
         self.calls: list[tuple] = []
         self.verify_calls: list[tuple[str, str, str | None]] = []
+        self.origin_calls: list[tuple[str, str]] = []
+        self.containers: dict[str, dict] = {}
+        self.old_commits = {
+            "factory-backend": "8" * 40,
+            "factory-staging-backend": "7" * 40,
+        }
+        self.active_services: set[str] = set()
         self.fail_verify_commits: set[str] = set()
+        self.fail_origins: dict[str, int] = {}
         self.fail_environment = False
         self.fail_restart = False
         self.fail_stop_service = False
+        self.fail_stop_container = False
+        self.fail_start_container = False
+        self.fail_route_apply_calls = 0
 
     def read_file(self, path: str) -> str | None:
         self.calls.append(("read", path))
@@ -158,12 +174,50 @@ class FakeHost:
         self.files.pop(path, None)
         self.modes.pop(path, None)
         self.dirs.discard(path)
+        self.directories.discard(path)
         self.uploads.pop(path, None)
         for name in list(self.files):
             if name.startswith(path.rstrip("/") + "/"):
                 self.files.pop(name, None)
         if path.endswith("/current"):
             self.current.pop(path.rsplit("/", 1)[0], None)
+
+    def remove_file(self, path: str) -> None:
+        self.calls.append(("remove", path))
+        self.files.pop(path, None)
+        self.modes.pop(path, None)
+
+    def directory_exists(self, path: str) -> bool:
+        self.calls.append(("directory_exists", path))
+        return path in self.dirs or path in self.directories
+
+    def container_exists(self, container_name: str) -> bool:
+        self.calls.append(("container_exists", container_name))
+        return container_name in self.containers
+
+    def container_running(self, container_name: str) -> bool:
+        self.calls.append(("container_running", container_name))
+        return bool(self.containers.get(container_name, {}).get("running"))
+
+    def stop_container(self, container_name: str) -> None:
+        self.calls.append(("container_stop", container_name))
+        if self.fail_stop_container:
+            raise HostServiceError(f"docker stop failed: {container_name}")
+        if container_name not in self.containers:
+            raise HostServiceError(f"container missing: {container_name}")
+        self.containers[container_name]["running"] = False
+
+    def start_container(self, container_name: str) -> None:
+        self.calls.append(("container_start", container_name))
+        if self.fail_start_container:
+            raise HostServiceError(f"docker start failed: {container_name}")
+        if container_name not in self.containers:
+            raise HostServiceError(f"container missing: {container_name}")
+        self.containers[container_name]["running"] = True
+
+    def service_active(self, unit_name: str) -> bool:
+        self.calls.append(("service_active", unit_name))
+        return unit_name in self.active_services
 
     def install_environment(self, release_dir: str) -> None:
         self.calls.append(("install_environment", release_dir))
@@ -190,13 +244,36 @@ class FakeHost:
         self.calls.append(("restart", unit_name))
         if self.fail_restart:
             raise HostServiceError("systemctl restart failed")
+        self.active_services.add(unit_name)
 
     def stop_service(self, unit_name: str) -> None:
         self.calls.append(("stop", unit_name))
         if self.fail_stop_service:
             raise HostServiceError("systemctl stop failed")
+        self.active_services.discard(unit_name)
+
+    def apply_ingress_configuration(
+        self,
+        files: dict[str, str],
+        *,
+        route=None,
+        caddy_dir: str = "/opt/caddy",
+        container_name: str = "caddy",
+        network: str = "dbhost-network",
+        timeout: int = 360,
+    ):
+        self.calls.append(("route_apply", tuple(sorted(files)), route, caddy_dir))
+        if not self.container_running(container_name):
+            return IngressResult(False, False, "Caddy is not running.")
+        if self.fail_route_apply_calls > 0:
+            self.fail_route_apply_calls -= 1
+            return IngressResult(False, False, "simulated route reload failure")
+        for relative, content in files.items():
+            self.files[f"{caddy_dir}/{relative}"] = content
+        return IngressResult(True, True, "Host Ingress Proxy updated and activated.")
 
     def verify_backend(self, bind: str, env_file: str) -> dict:
+        self.calls.append(("verify_backend", bind, env_file))
         path = Path(env_file)
         role_dir = str(path.parent.parent.parent)
         current = self.current.get(role_dir)
@@ -219,6 +296,55 @@ class FakeHost:
             "health": {"status": "ok", "app": "factory-backend"},
             "version": {"commit": commit, "commit_short": commit[:7], "ref": env.get("SOFTWARE_FACTORY_REF")},
         }
+
+
+    def _env_commit(self, env_file: str) -> str:
+        text = self.files.get(env_file, "")
+        for line in text.splitlines():
+            if line.startswith("SOFTWARE_FACTORY_COMMIT="):
+                return line.split("=", 1)[1].strip().strip('"')
+        return ""
+
+    def verify_origin(self, origin: str, env_file: str) -> dict:
+        self.calls.append(("verify_origin", origin, env_file))
+        self.origin_calls.append((origin, env_file))
+        remaining = self.fail_origins.get(origin, 0)
+        if remaining > 0:
+            self.fail_origins[origin] = remaining - 1
+            raise HostServiceError(f"simulated routed verification failure at {origin}")
+        host = origin.split("://", 1)[-1].split("/", 1)[0]
+        matcher = re.compile(r"\bhost\s+" + re.escape(host) + r"(?:\s|$)")
+        matches = [
+            content for path, content in self.files.items()
+            if path.startswith("/opt/caddy/conf/") and matcher.search(content)
+        ]
+        if not matches:
+            raise HostServiceError(f"no route matches {origin}")
+        content = matches[0]
+        if "172.24.0.1:" in content:
+            role = "staging" if (host.startswith("staging.") or host.startswith("preview-api.")) else "live"
+            unit = f"factory-backend-{role}.service"
+            if unit not in self.active_services:
+                raise HostServiceError(f"{unit} is not active")
+            commit = self._env_commit(env_file)
+            if not commit:
+                raise HostServiceError(f"no release commit in {env_file}")
+            return {
+                "health": {"status": "ok", "app": "factory-backend"},
+                "version": {"commit": commit, "commit_short": commit[:7]},
+            }
+        for container in ("factory-staging-backend", "factory-backend"):
+            if f"{container}:8000" in content:
+                if not self.container_running(container):
+                    raise HostServiceError(f"{container} is not running")
+                if env_file not in self.files:
+                    raise HostServiceError(f"env file missing: {env_file}")
+                commit = self.old_commits[container]
+                return {
+                    "health": {"status": "ok", "app": "factory-backend"},
+                    "version": {"commit": commit, "commit_short": commit[:7]},
+                }
+        raise HostServiceError(f"route for {origin} has no known upstream")
 
 
 def base_env() -> dict[str, str]:

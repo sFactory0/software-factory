@@ -247,3 +247,74 @@ def test_verification_script_compiles():
     script = _verification_script("172.24.0.1:8780", "/opt/x/.env")
     body = script.split("<<'HOST_SERVICE_VERIFY'\n", 1)[1].rsplit("HOST_SERVICE_VERIFY", 1)[0]
     compile(body, "host-service-verify", "exec")
+
+
+def test_container_lifecycle_service_and_directory_probes_use_strict_ssh():
+    runner = Runner([
+        (0, "true\n", ""), (0, "", ""), (0, "false\n", ""),
+        (0, "", ""), (0, "true\n", ""), (0, "", ""),
+        (0, "", ""), (0, "", ""), (0, "", ""), (0, "", ""),
+    ])
+    host = _host(runner)
+    assert host.container_running("factory-backend") is True
+    host.stop_container("factory-backend")
+    host.start_container("factory-backend")
+    assert host.container_exists("factory-backend") is True
+    assert host.service_active("factory-backend-live.service") is True
+    assert host.directory_exists("/opt/sandbox-dashboard/.data") is True
+    host.remove_file("/opt/factory-backend/live/cutover.json")
+
+    scripts = [call[0][-1] for call in runner.calls]
+    assert "docker inspect -f '{{.State.Running}}' factory-backend" in scripts[0]
+    assert scripts[1] == "docker stop -- factory-backend"
+    assert scripts[3] == "docker start -- factory-backend"
+    assert "docker inspect factory-backend >/dev/null 2>&1" in scripts[5]
+    assert "systemctl is-active --quiet -- factory-backend-live.service" in scripts[6]
+    assert "test -d /opt/sandbox-dashboard/.data" in scripts[7]
+    assert scripts[8] == "rm -f -- /opt/factory-backend/live/cutover.json"
+    with pytest.raises(HostServiceError, match="container name"):
+        host.container_running("bad; rm -rf /")
+
+
+def test_stop_container_refuses_when_container_remains_running_and_start_refuses_when_stopped():
+    host = _host(Runner([(0, "", ""), (0, "true\n", "")]))
+    with pytest.raises(HostServiceError, match="still running"):
+        host.stop_container("factory-backend")
+    host = _host(Runner([(0, "", ""), (0, "false\n", "")]))
+    with pytest.raises(HostServiceError, match="not running"):
+        host.start_container("factory-backend")
+
+
+def test_verify_origin_requests_health_and_authenticated_version_through_route():
+    payload = {
+        "ok": True,
+        "health": {"status": "ok", "app": "factory-backend"},
+        "version": {"commit": "a" * 40},
+    }
+    host = _host(Runner([(0, json.dumps(payload) + "\n", "")]))
+    result = host.verify_origin("https://api.apps.example.com/", "/opt/factory-backend/live/current/.env")
+    assert result["version"]["commit"] == "a" * 40
+    script = host.ssh_calls[0][1]
+    assert 'base_url = "https://api.apps.example.com"' in script
+    assert "WEB_UI_PASSWORD" in script and "secret" not in script
+    with pytest.raises(HostServiceError, match="route origin"):
+        host.verify_origin("https://api.apps.example.com/path", "/opt/x/.env")
+
+
+def test_apply_ingress_configuration_uses_injected_runner_and_ingress_result():
+    runner = Runner([(0, b"FACTORY_CHANGED\n", b"")])
+    host = _host(runner)
+    result = host.apply_ingress_configuration({"conf/apps/demo.caddy": "demo.example.com {}"})
+    assert result.success and result.changed
+    command, kwargs = runner.calls[0]
+    assert command[0] == "ssh" and "bash -c" in command[-1]
+    assert kwargs["input"].startswith(b"\x1f\x8b")
+    assert kwargs["timeout"] == 360
+
+
+def test_origin_verification_script_compiles():
+    from sandbox.host_service._transport import _origin_verification_script
+
+    script = _origin_verification_script("https://api.apps.example.com", "/opt/x/.env")
+    body = script.split("<<'HOST_SERVICE_VERIFY'\n", 1)[1].rsplit("HOST_SERVICE_VERIFY", 1)[0]
+    compile(body, "host-service-route-verify", "exec")
