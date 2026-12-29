@@ -444,8 +444,11 @@ def test_commands_refuse_to_run_without_a_thread_id(tmp_path, capsys):
         lock_dir=tmp_path,
     )
 
+    err = capsys.readouterr().err
     assert code == 2
-    assert "T3CODE_THREAD_ID" in capsys.readouterr().err
+    assert "T3CODE_THREAD_ID" in err
+    assert "the calling thread's own id" in err
+    assert "a caller with none stops and reports" in err
 
 
 def test_dry_run_reports_the_selection_and_writes_nothing(tmp_path):
