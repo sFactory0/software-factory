@@ -12,7 +12,7 @@ The shared [pending-work contract](../../../docs/agents/pending-work.md) holds t
 
 ## Limits
 
-- This skill records decisions, operator actions and labels (triage); it never implements code, changes repository files or branches, merges, or runs an [operator action](../../../docs/agents/pending-work.md#operator-actions). It asks an approval only as an operator decision, recorded on its item ([ADR 0250](../../../docs/adr/0250-approvals-are-decisions-and-operator-steps-are-the-only-operator-actions.md)), and never asks it in chat.
+- This skill records decisions, operator actions and labels (triage); it never implements code, changes repository files or branches, merges, or runs an [operator action](../../../docs/agents/pending-work.md#operator-actions). It asks each approval as an operator decision in the one [`detailed-questions`](../detailed-questions/SKILL.md) chat round (plain chat text) and records the answer on its item ([ADR 0250](../../../docs/adr/0250-approvals-are-decisions-and-operator-steps-are-the-only-operator-actions.md)); `complete-live-verification` asks nothing and runs only approved actions.
 - Writes: issue bodies, comments, labels, closes and new decision issues; on PRs only labels, one evidence comment per change, and operator action and approval records in the body.
 - Follow the delegation rules in [`AGENTS.md`](../../../AGENTS.md):
   - Classify with read-only subagents.
