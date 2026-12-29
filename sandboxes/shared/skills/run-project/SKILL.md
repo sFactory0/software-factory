@@ -177,7 +177,7 @@ Run this only when the project has auth, `--no-login` was not passed, the app is
    - `2`: report the refusal and its message. Section 8 names the next action.
    - `1`: report the exact message, as section 8 describes.
 
-3. The T3 preview is not signed in by this run. The preview tools cannot import the helper's session cookie, and signing the preview in needs the password inside a page script, which this skill never places in a tool call or a report. Report the preview as unsigned, with the next action: the operator opens `http://localhost:<port>` and signs in with the Factory Test User email and the password saved in Factory Settings.
+3. The T3 preview is not signed in by this run. The preview tools cannot import the helper's session cookie, and signing the preview in needs the password inside a page script, which this skill never places in a tool call or a report. Report the preview as unsigned, with the next action: the operator opens `http://localhost:<port>` and signs in with the Factory Test User email and a password set in Factory Settings > Workspace > Factory Test User. That field is write-only and never shows a saved value, so enter a new password there and rerun section 7; the helper then updates the local user to it.
 
 **Done when**: The local session is signed in through the helper, or the skip, mismatch or refusal is reported with its next action.
 
