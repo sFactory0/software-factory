@@ -1,7 +1,7 @@
 """Portable, secret-free transfer of customized and default-following spec sections (schema version 5).
 
 Version 5 carries ``models.writing`` only as its stored per-entry delta (ADR 0235 decision 7); the retired
-Builder catalog and the ``models`` section bookkeeping are gone. A version 4 file is converted by the format migration.
+``models.builder`` catalog and the ``models`` section bookkeeping are gone. A version 4 file is converted by the format migration.
 """
 
 from sandbox.agent_config._core import (

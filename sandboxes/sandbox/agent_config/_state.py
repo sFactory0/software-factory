@@ -19,7 +19,7 @@ def _migrate_entry_deltas(record: AgentConfigRecord, defaults: dict[str, Any]) -
     Matching IDs that differ become overrides and unknown IDs become additions. Built-in IDs missing
     from the stored copy follow the new default, so an older removal may reappear once and can be hidden;
     those IDs are recorded in models_reappeared until the next models save.
-    The retired Builder catalog is dropped, and the models section is no longer stored.
+    The retired ``models.builder`` catalog is dropped, and the models section is no longer stored.
     """
     sections = dict(record.sections)
     writing_delta = record.writing_delta

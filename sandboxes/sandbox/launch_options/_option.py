@@ -67,7 +67,7 @@ class LaunchOption:
     ``name`` is the ``LaunchRequest`` field. ``env``, ``tunnel`` and ``hook`` are the effects the launcher
     applies when the option is active; ``hook`` names an effect a table cannot express (see ``_hooks.py``).
     ``requires`` lists options this one is an error without; ``conflicts`` lists options it cannot be combined
-    with; ``implies`` lists options it turns on. ``match_rank`` marks a Sandbox Feature the Builder matches on
+    with; ``implies`` lists options it turns on. ``match_rank`` marks a Sandbox Feature that a launch matches on
     and orders the names in its "does not provide" message; ``feature`` is its name when it is not ``name``.
     ``check_rank`` orders requirement errors when several apply (the lowest is reported first; the table order
     breaks ties). ``stage`` lists the startup stage scripts the option owns (see ``_stages.py``) and

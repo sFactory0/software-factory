@@ -85,7 +85,7 @@ def retire_app_workspace(sb: Any, app: FactoryAppRecord, *, settle_thread_too: b
     The shared repository checkout, the app's worktree and branch, its scratch workspace, and every
     T3 Project stay exactly as they are, so removing one Factory App can never take the
     repository or a sibling thread with it. Best effort: each step logs a warning on failure and
-    never raises, so a stuck T3 server cannot trap a stale card in the Builder. Returns True only
+    never raises, so a stuck T3 server cannot trap a stale Factory App card. Returns True only
     when every step it was asked to take succeeded.
     """
     ok = True
@@ -116,7 +116,7 @@ FallbackState = Literal["paused", "already paused", "no enrollment", "not paused
 
 @dataclass(frozen=True)
 class BuilderSettlement:
-    """What one settle run did for one Builder Workspace.
+    """What one settle run did for one Factory App.
 
     ``fallback`` is the worker's enrollment state after the run's pause step.
     """
@@ -132,7 +132,7 @@ def settle_builder_workspaces(
     store: FactoryStateStore,
     running_sandbox: Callable[[str, str | None], Any | None],
 ) -> list[BuilderSettlement]:
-    """Pauses each Builder Workspace's enrolled fallback, then settles its T3 thread (ADR 0129).
+    """Pauses each Factory App's enrolled fallback, then settles its T3 thread (ADR 0129).
 
     Factory App records are read, never written, and nothing on disk is removed: each thread goes through
     ``retire_app_workspace``. Each sandbox is handled in two passes. The first pauses every enrolled fallback,
