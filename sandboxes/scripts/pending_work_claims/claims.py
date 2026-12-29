@@ -16,6 +16,7 @@ from .locks import LOCK_POLL_SECONDS, LOCK_WAIT_SECONDS, exclusive_lock
 from .model import (
     CLAIM_ALL_SELECTIONS,
     CLAIM_LABEL,
+    APPROVED_LABEL,
     DEPLOYMENT_LABEL,
     OPERATOR_LABEL,
     ORDERINGS,
@@ -48,7 +49,8 @@ def walk(
     """Claim the `order`-first `count` (default 1) free work items. Claimed items take no slot; held items are reported only.
 
     `order` is `newest` (default) or `oldest`. Selecting legacy Live Verification Issues, issues labeled
-    `waiting-for-deployment`, or the other items labeled `needs-operator-action` claims every free one, so it takes no `count`.
+    `waiting-for-deployment`, the items labeled `needs-operator-action`, or the items labeled `approved-action-pending`
+    claims every free one, so it takes no `count`.
     """
     if select not in SELECTIONS:
         raise UsageError(f"--select must be one of {', '.join(SELECTIONS)}")
@@ -71,7 +73,7 @@ def walk(
             key=lambda row: row.created_at,
             reverse=order == "newest",
         )
-        if select == OPERATOR_LABEL:
+        if select in (OPERATOR_LABEL, APPROVED_LABEL):
             eligible.sort(key=lambda row: row.kind != "pr")  # PRs first, so a labeled linked issue joins its PR's group
         held = [item.number for item in eligible if item.has_claim()]
         claimed: list[dict[str, Any]] = []
@@ -188,6 +190,8 @@ def _eligible(item: Item, select: str) -> bool:
         return item.kind == "issue" and DEPLOYMENT_LABEL in item.labels
     if select == OPERATOR_LABEL:
         return OPERATOR_LABEL in item.labels
+    if select == APPROVED_LABEL:
+        return APPROVED_LABEL in item.labels
     return select != READY_LABEL or READY_LABEL in item.labels
 
 

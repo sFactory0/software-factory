@@ -43,3 +43,7 @@ Sandboxes are terminated on `main` through these paths:
 - `manage_sandboxes.py --terminate` in `sandboxes/scripts/manage_sandboxes.py`.
 
 Decisions 1–4 and the Consequences rule are unchanged.
+
+## Amendment: approved terminations (2026-12-29)
+
+The [ADR 0250](0250-approvals-are-decisions-and-operator-steps-are-the-only-operator-actions.md) amendment lets an approval name a sandbox the run did not launch. An agent terminates that sandbox only under an approval naming it, and re-checks the named target immediately before terminating. Decisions 1–4 otherwise stand: an agent never terminates an unnamed sandbox it did not create.

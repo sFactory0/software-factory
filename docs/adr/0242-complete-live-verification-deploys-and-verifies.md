@@ -61,3 +61,7 @@ Recorded under [ADR 0236](0236-routine-engineering-decisions-belong-to-agents.md
 ## Amendment: cause-label names and waiting-on-issue (2026-12-27)
 
 The 2026-12-27 [ADR 0244 amendment](0244-operator-actions-are-approved-once-and-blocked-means-nothing-can-start.md) renames the cause labels `needs-decision` and `needs-operator` to `needs-operator-decision` and `needs-operator-action`, and adds `waiting-on-issue` beside either state label whenever an open native blocker (`blocked_by` or `Blocked by: #<n>`) or remaining scope routed to an open origin issue gates any required part. The issue body names the blocking issue(s), and the skills apply the label when the gate exists and clear it when no dependency or routed-scope gate remains. In the 2026-12-26 amendment above, the verification run claims items labeled `needs-operator-action`; the rest of decision 4 is unchanged.
+
+## Amendment: approvals are decisions (2026-12-29)
+
+The [ADR 0250](0250-approvals-are-decisions-and-operator-steps-are-the-only-operator-actions.md) amendment removes the one approval session: `create-pending-work` asks and records approvals, and `complete-live-verification` runs the approved actions it claims through `approved-action-pending`. Its deployment and verification rules are unchanged.

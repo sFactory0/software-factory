@@ -147,7 +147,7 @@ The three items below are the authoritative Core Factory Stack Acceptance Checkl
 
 - Complete Live Verification follows this procedure at most once per run, for a runnable task or an approved operator action that needs a deployment ([ADR 0242](../../../docs/adr/0242-complete-live-verification-deploys-and-verifies.md)).
 - After each deployment that reaches the checklist, whether it passed or failed, the caller runs the eligible tasks of its Pending Work Verification Batch against the revision actually deployed and updates bug records.
-- The only repairs are [deployment bug fixes](../../../docs/agents/pending-work.md#approval-session-and-action-execution) (step 5); the caller fixes no other failed task.
+- The only repairs are [deployment bug fixes](../../../docs/agents/pending-work.md#approvals-and-action-execution) (step 5); the caller fixes no other failed task.
 - For this caller, a deployment bug redeploys within ADR 0233's attempt and time budgets even when it produced no checklist result, and a transient failure is retried (step 5). A deployment an approved action performs counts as the run's rollout, and its redeployments and retries count against the same budgets.
 - A dependent task waits for its passing prerequisite.
 - A failed batch task never starts a deployment, and the batch never extends this skill's attempt limit.

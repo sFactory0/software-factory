@@ -244,7 +244,7 @@ One independently verifiable requirement that must be checked against a live env
 A legacy GitHub issue labeled `only-live-verification` that holds Live Verification Tasks for merged code, created before ADR 0249, including blocked ones and ones waiting on an Operator Action. No new ones are created: post-merge checks stay on their origin issue. Complete Live Verification, which only the operator invokes, runs a legacy issue's tasks and closes it once all pass.
 
 **Operator Action**:
-A step that needs the operator's approval or the operator's own hands before agent work or acceptance can proceed. Complete Live Verification collects these, asks for every approval at the start of a run, and runs the approved ones. Distinct from an operator decision, which chooses between outcomes.
+A settled step that agent work or acceptance waits on. Either an agent carries it out after the operator approves it, where the approval is an operator decision that `create-pending-work` asks and records, or only the operator can perform it by hand, such as a sign-in. Complete Live Verification runs the approved ones. Distinct from an operator decision, which chooses between outcomes; an approval is one such decision ([ADR 0250](https://github.com/YoungMahesh/software-factory/blob/main/docs/adr/0250-approvals-are-decisions-and-operator-steps-are-the-only-operator-actions.md)).
 _Avoid_: operator decision (for this meaning)
 
 **Pending Work Verification Batch**:

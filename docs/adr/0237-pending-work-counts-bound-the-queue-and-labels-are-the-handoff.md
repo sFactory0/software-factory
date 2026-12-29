@@ -124,3 +124,7 @@ Operator decisions (2026-12-27, Align Design): Complete Pending Work may use its
 4. **Per-round checks and singular run-level outputs.** Conflict checks run per round: newly claimed items against each other and every other open ready item. Run-level outcomes stay singular across all rounds: one final work-item update/report phase, at most one new pending decision issue batch, at most one Live Verification Issue, one Agent Feedback submission after the final merge, and one final claim release covering every claim not already released, including selected-item and conflict-check claims. Claims from earlier rounds stay held while the run continues, except relabel-only claims released before refill.
 
 Label meanings, the claim helper's algorithm, and repository state, dashboard and workflow arrangements are unchanged. Details live in [the pending-work contract](../agents/pending-work.md#selection), [work claims](../agents/pending-work.md#work-claims), and [Complete Pending Work](https://github.com/YoungMahesh/software-factory/blob/main/.agents/skills/complete-pending-work/SKILL.md).
+
+## Amendment: approvals are decisions (2026-12-29)
+
+The [ADR 0250](0250-approvals-are-decisions-and-operator-steps-are-the-only-operator-actions.md) amendment moves approvals to `needs-operator-decision`, answered in `create-pending-work`, adds the cause label `approved-action-pending`, and limits `needs-operator-action` to steps no agent can perform. Queue selection and `count` are unchanged.

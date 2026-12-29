@@ -25,7 +25,7 @@ Shared handoff, decision, labeling, acceptance, and merge policy for `align-desi
     - [Live Verification Issues](#live-verification-issues)
     - [Post-merge checks](#post-merge-checks)
     - [Running live verification](#running-live-verification)
-    - [Approval session and action execution](#approval-session-and-action-execution)
+    - [Approvals and action execution](#approvals-and-action-execution)
     - [Bugs found during the run](#bugs-found-during-the-run)
 - [Work claims](#work-claims)
 - [Merge gate](#merge-gate)
@@ -34,15 +34,15 @@ The three backlog skills:
 
 - **`create-pending-work` records decisions.**
     - It takes the newest `count` PRs and issues, `blocked`, unlabeled or `ready-for-agent`.
-    - It resolves [conflicts](#conflict-check) among them, settles routine engineering choices, asks every answerable operator decision, records clear answers, records each [operator action](#operator-actions), and labels each item by whether [an agent can start any part of it](#labels-and-live-gates).
+    - It resolves [conflicts](#conflict-check) among them, settles routine engineering choices, asks every answerable operator decision, including each approval of an action an agent can perform, records clear answers, records each [operator action](#operator-actions) and its approval, and labels each item by whether [an agent can start any part of it](#labels-and-live-gates).
     - It writes issues, and only labels and one evidence comment on PRs; it changes no repository files or branches and never merges.
 - **`complete-pending-work` coordinates delivery.**
     - It claims up to `count` oldest `ready-for-agent` PRs and issues (FIFO) through bounded claim rounds, each claiming the oldest free ready items up to the remaining capacity, and checks each round's newly claimed items for [conflicts](#conflict-check) with every open ready item.
     - It uses `implement-work` for implementation and repair through merging, handles bugs under [Bugs found during the run](#bugs-found-during-the-run), keeps every post-merge live check on its origin issue in its `## Live checks` section and runs each [post-merge check](#post-merge-checks) it can, and records newly discovered operator decisions in one pending decision issue per run.
     - After each round's merges and closures it labels directly [unblocked items](#selection) and releases relabel-only claims before another round claims remaining capacity. Run-level outcomes stay singular across all rounds: one final work-item update/report phase, at most one new pending decision issue batch, one Agent Feedback submission after the final merge, and one final claim release. It never deploys or asks the operator questions.
 - **`complete-live-verification` runs only when the operator invokes it.**
-    - It claims every free legacy Live Verification Issue, every free issue labeled `waiting-for-deployment`, and every other free item labeled `needs-operator-action`, asks for every approval in one session, runs the approved [operator actions](#operator-actions), deploys pinned `main` when a check or action needs it, runs the pending checks, and files an individual ready-for-agent bug issue for each failed check.
-    - The only fix it writes is for a [deployment bug](#approval-session-and-action-execution).
+    - It claims every free legacy Live Verification Issue, every free issue labeled `waiting-for-deployment`, and every other free item labeled `needs-operator-action` or `approved-action-pending`. It asks nothing, because `create-pending-work` records every approval. It runs the approved [operator actions](#operator-actions), deploys pinned `main` when a check or action needs it, runs the pending checks, and files an individual ready-for-agent bug issue for each failed check.
+    - The only fix it writes is for a [deployment bug](#approvals-and-action-execution).
 
 Target repository and overlap:
 
@@ -91,7 +91,7 @@ Each procedure has one owner; callers supply scope and authority rather than cop
 - Return branch, issue/PR URLs and head/merge commits, check verdicts and on-demand timing, review findings, routine choices with rationale, classified defect findings, operator decisions, external blockers, and remaining acceptance work. Complete Pending Work also returns its [progress report](#progress-report).
 - Distinguish merged implementation from satisfied live checks.
 - Stop dependent work on a failed gate or missing decision/prerequisite, and continue independently safe settled work within the original limits.
-- Helpers return decisions to the caller: Align Design resumes discussion for a design decision; Complete Pending Work and Complete Live Verification record pending decisions without asking in chat. Complete Live Verification asks only for [operator action approvals](#approval-session-and-action-execution).
+- Helpers return decisions to the caller: Align Design resumes discussion for a design decision; Complete Pending Work and Complete Live Verification record pending decisions without asking in chat. Complete Live Verification asks only for [operator action approvals](#approvals-and-action-execution).
 - Report missing prerequisites as blockers, not design questions.
 - Issue publication still needs the caller's authority.
 
@@ -155,7 +155,7 @@ Obtain the current open counts with read-only label counts only; never inspect o
 - Irreversible actions beyond existing authorization.
 - Expressly reserved approvals.
 
-Approving a step whose outcome is already settled, such as an authorized irreversible operation, is an [operator action](#operator-actions), not an operator decision.
+Approving a step whose outcome is already settled, such as an authorized irreversible operation, is an approval of an [operator action](#operator-actions), recorded as an operator decision until answered ([ADR 0250](../adr/0250-approvals-are-decisions-and-operator-steps-are-the-only-operator-actions.md)).
 
 **Limits:**
 
@@ -172,18 +172,18 @@ Approving a step whose outcome is already settled, such as an authorized irrever
 **Sandboxes:**
 
 - Terminating a sandbox the run did not launch is an irreversible action beyond existing authorization, so it is reserved to the operator.
-- An agent terminates only the sandboxes its own run launched and reports any other sandbox instead of closing it ([ADR 0238](../adr/0238-agents-never-terminate-sandboxes-they-did-not-create.md)).
+- An agent terminates only the sandboxes its own run launched, or a sandbox an approval names ([ADR 0250](../adr/0250-approvals-are-decisions-and-operator-steps-are-the-only-operator-actions.md), amending [ADR 0238](../adr/0238-agents-never-terminate-sandboxes-they-did-not-create.md)). It reports any other sandbox instead of closing it.
 
 ## Operator actions
 
-An **operator action** is a step that needs the operator's approval or the operator's own hands before agent work or acceptance can proceed. It differs from an operator decision, which chooses between outcomes: an action carries out a settled outcome. While the choice is open, record the [decision](#pending-question-issues); record the action once it is answered.
+An **operator action** is a step that needs the operator's approval or the operator's own hands before agent work or acceptance can proceed. It differs from an operator decision, which chooses between outcomes: an action carries out a settled outcome, and the operator's approval of it is an operator decision until answered ([ADR 0250](../adr/0250-approvals-are-decisions-and-operator-steps-are-the-only-operator-actions.md)). While a choice is open, record the [decision](#pending-question-issues); record the action once it is answered.
 
-- **Approval:** an agent runs the commands after the operator approves them, such as a purge or a secret cutover.
-- **Operator steps:** only the operator can perform them, such as an OAuth sign-in or saving a credential. A step an agent may not take even with approval, such as terminating a sandbox it did not launch ([ADR 0238](../adr/0238-agents-never-terminate-sandboxes-they-did-not-create.md)), is recorded as operator steps.
+- **Approval:** an agent runs the commands after the operator approves them, such as a purge or a secret cutover. The approval is an operator decision (`needs-operator-decision`) that `create-pending-work` asks and records; a yes adds `approved-action-pending` ([ADR 0250](../adr/0250-approvals-are-decisions-and-operator-steps-are-the-only-operator-actions.md)).
+- **Operator steps:** only the operator can perform them, such as an OAuth sign-in or saving a credential. They carry `needs-operator-action`. A step an agent could perform is an approval, not an operator step: terminating a sandbox the run did not launch needs an approval that names that sandbox ([ADR 0250](../adr/0250-approvals-are-decisions-and-operator-steps-are-the-only-operator-actions.md), amending [ADR 0238](../adr/0238-agents-never-terminate-sandboxes-they-did-not-create.md)).
 - **Not an action:** work an agent is already authorized to do. The only deployment in it is `complete-live-verification`'s own [rollout](#running-live-verification), which the invocation authorizes.
 - **Other deployments and production records:** any deployment outside that rollout, such as of a recorded commit, and any production record edit, is an action that needs approval. Such a deployment is not operator-only: after approval an agent runs it through the Factory Host ([ADR 0220](../adr/0220-live-verification-runs-from-factory-repository-sandboxes-through-the-factory-host.md)). Reclassify an issue body that says it is.
 
-Record each action in the body of the item it gates, and label that item `needs-operator-action`:
+Record each action in the body of the item it gates. Label the item `needs-operator-decision` while an approval is open, `approved-action-pending` once it is approved, and `needs-operator-action` for an operator step:
 
 ```markdown
 ### Action <k>: <action name>
@@ -201,7 +201,7 @@ Record each action in the body of the item it gates, and label that item `needs-
 - `Action state` is `pending`, `done` or `obsolete`. Action numbers never change.
 - A run adds `Result:` with the date and evidence: approved, declined, unanswered, skipped, failed or done. A declined, unanswered, skipped or failed action stays `pending`.
 - Find exact targets and commands from the code and environment before recording them; say what is still unknown, never guess. A record lives in an issue or PR body, so it holds no secret value and no private project or operator detail ([VISION](https://github.com/YoungMahesh/software-factory/blob/main/VISION.md) principle 1); use a placeholder or configuration name instead.
-- [`complete-live-verification`](#approval-session-and-action-execution) is the only skill that asks for approval and runs actions; the other skills record them.
+- [`complete-live-verification`](#approvals-and-action-execution) is the only skill that asks for approval and runs actions; the other skills record them.
 
 ## Selection
 
@@ -390,7 +390,7 @@ A triage report with settled work, recorded answers, agent resolutions, or non-d
 **Who asks:**
 
 - Of the two backlog skills, only `create-pending-work` asks the operator.
-- `complete-pending-work` never asks, and `complete-live-verification` asks only for [approvals](#approval-session-and-action-execution), never decisions; both record unanswered decisions through pending decision issues and skip the affected work.
+- `complete-pending-work` never asks, and `complete-live-verification` asks only for [approvals](#approvals-and-action-execution), never decisions; both record unanswered decisions through pending decision issues and skip the affected work.
 - Align Design also uses the question helper for design decisions while retaining its own agreement and next-action flow.
 - Shared helpers and writing subagents return new decisions to their caller rather than starting a conversation.
 
@@ -461,13 +461,14 @@ The labels and live check rules come from [`triage-labels.md`](triage-labels.md)
 - **`ready-for-agent`** means an agent can start at least one part of the item now: implement, repair or merge settled work, or run a [post-merge check](#post-merge-checks). Gates on its other parts stay recorded in the body.
     - For a PR it does not mean ready to merge; checks, review and ADR alignment still gate the merge.
     - A pending post-merge check does not block the merge; `complete-pending-work` runs it when it can, and otherwise it stays on its issue with the cause that gates it ([post-merge checks](#post-merge-checks)).
-- **`blocked`** means no agent can start any part of the item. What gates a part, and therefore blocks an item with no other part to start: an unanswered operator decision or pending block, a missing credential, authorization or infrastructure, an open native blocker or remaining scope routed to an open issue (per [`issue-tracker.md`](issue-tracker.md), including the `Blocked by:` fallback), an [operator action](#operator-actions), a deployment that only `complete-live-verification` performs, or a required live check that cannot run and stays on the item.
+- **`blocked`** means no agent can start any part of the item. What gates a part, and therefore blocks an item with no other part to start: an unanswered operator decision or pending block, a missing credential, authorization or infrastructure, an open native blocker or remaining scope routed to an open issue (per [`issue-tracker.md`](issue-tracker.md), including the `Blocked by:` fallback), an operator step, or an approved [operator action](#operator-actions) that only `complete-live-verification` runs, a deployment that only `complete-live-verification` performs, or a required live check that cannot run and stays on the item.
     - A live check that a PR needs before it is safe to merge is one of its checks and still gates that merge: a run that cannot run it without deploying does not merge the PR.
     - Name the cause with a cause label and record it in the body.
 - **Linked pair.** A PR and an issue it references as the whole `#<n>`, other than a Live Verification Issue, share one state: both are `blocked` only when no agent can start any part of either, and otherwise both are `ready-for-agent`, so a waiting PR never blocks its own prerequisite. Apply each change to both, even when one is outside the selection.
 - **Cause labels** may sit beside either state label; an item can carry more than one. Each gate that holds a part back carries its label, on a blocked or a ready item, and a blocked item carries at least one:
-    - **`needs-operator-decision`:** at least one unanswered operator decision, including the open origin of a pending block (its body links to the decision issue). Clear it once every decision is `answered`, `resolved-by-agent`, or obsolete. These states clear only the decision gate.
-    - **`needs-operator-action`:** the item or a check on it waits on a pending [operator action](#operator-actions), and the body records that action. Clear it when no action is pending.
+    - **`needs-operator-decision`:** at least one unanswered operator decision, including the open origin of a pending block (its body links to the decision issue) and an approval of an action an agent can perform that is not yet answered. Clear it once every decision is `answered`, `resolved-by-agent`, or obsolete. These states clear only the decision gate.
+    - **`needs-operator-action`:** an operator step waits on the operator's own hands, a step no agent can perform even when asked, such as a sign-in. The body records the step. Clear it when no operator step is pending.
+    - **`approved-action-pending`:** an approved [operator action](#operator-actions) has not run yet. Only `complete-live-verification` runs it, so the item is `blocked` while it holds the label. Clear it when the action is `done` or `obsolete`; a failed action keeps it for a retry.
     - **`waiting-on-issue`:** an open native blocker (`blocked_by` or `Blocked by: #<n>`) or remaining scope routed to an open origin issue gates any required part of the item. The body names the blocking issue(s). Apply it in both skills' label reconciliation and whenever a [conflict check](#conflict-check) adds a native blocker or `Blocked by:` line; clear it when no dependency or routed-scope gate remains.
     - **`waiting-for-deployment`:** a required part of an issue waits for a deployment that only `complete-live-verification` performs. Triage and `complete-pending-work` add it. That run clears it once its rollout has finished, or once the rollout has failed and its blocker is recorded, and then sets the status. A pull request never carries it, because a deployment of `main` cannot test a pre-merge check.
 - **Claim marker.** `claimed` is a process marker, not a state. It sits beside the state label, never changes `blocked` or `ready-for-agent`, and is not described by the body. Its claim comment names the holding thread ([work claims](#work-claims)).
@@ -482,13 +483,13 @@ The labels and live check rules come from [`triage-labels.md`](triage-labels.md)
 - `create-issue` applies labels at creation for its caller.
 - `implement-work` prepares PR labels and returns discovered state changes; the coordinator updates the handled records within the caller's scope.
 - Direct design delivery uses the same state and live check meanings without selecting backlog work or modifying unrelated records.
-- `create-pending-work` labels each selected work item from its current facts, and changes only the labels of the direct origin of a block it answers or resolves, even outside the selection. It applies `ready-for-agent` when an agent can start any part, otherwise `blocked`, and adds or removes each cause label. It applies `waiting-on-issue` when an open native blocker or remaining scope routed to an open origin issue gates any required part, and clears it when no dependency or routed-scope gate remains.
+- `create-pending-work` labels each selected work item from its current facts, and changes only the labels of the direct origin of a block it answers or resolves, even outside the selection. It applies `ready-for-agent` when an agent can start any part, otherwise `blocked`, and adds or removes each cause label. It asks and records each approval as `needs-operator-decision`, and applies `approved-action-pending` when an approval is answered yes. It applies `waiting-on-issue` when an open native blocker or remaining scope routed to an open origin issue gates any required part, and clears it when no dependency or routed-scope gate remains.
 - `complete-pending-work` labels what it creates and handles.
     - It opens PRs and accepted bug issues as `ready-for-agent` (a bug issue is `blocked` when no agent can start it).
-    - It applies the cause label matching each gate it records or confirms: a decision issue carries `blocked` and `needs-operator-decision`, each open origin of a new pending block carries `needs-operator-decision`, an item waiting on an operator action carries `needs-operator-action`, an issue whose check waits on a deployment carries `waiting-for-deployment`, and an item gated by an open native blocker or remaining scope routed to an open origin issue carries `waiting-on-issue` with the blocking issue(s) named in the body. It clears each cause label when its gate is gone, including `waiting-on-issue` when no dependency or routed-scope gate remains.
+    - It applies the cause label matching each gate it records or confirms: a decision issue carries `blocked` and `needs-operator-decision`, each open origin of a new pending block carries `needs-operator-decision`, an item waiting on an operator step carries `needs-operator-action`, an approval it records carries `needs-operator-decision`, an issue whose check waits on a deployment carries `waiting-for-deployment`, and an item gated by an open native blocker or remaining scope routed to an open origin issue carries `waiting-on-issue` with the blocking issue(s) named in the body. It clears each cause label when its gate is gone, including `waiting-on-issue` when no dependency or routed-scope gate remains.
     - After handling an item, if nothing is left that an agent can start, it labels the item `blocked`, so a later run does not select it again.
     - It relabels outside the selection only for items in a [conflict](#conflict-check) and items its rounds' merges or closures [unblocked](#selection). For an unblocked item it clears `waiting-on-issue` when no dependency or routed-scope gate remains, applies `ready-for-agent` only when nothing else gates the item (otherwise `blocked` with remaining cause labels), records an evidence comment, and releases a relabel-only claim before the next walk.
-- `complete-live-verification` labels the items it claimed, their linked pair (claiming an unclaimed partner first), and the bug and decision issues it files with their open origins. After its rollout it clears `waiting-for-deployment` from each claimed issue whose deployment has run or failed with its blocker recorded, and sets that item's status from what remains. It relabels nothing else.
+- `complete-live-verification` labels the items it claimed, their linked pair (claiming an unclaimed partner first), and the bug and decision issues it files with their open origins. It clears `approved-action-pending` once an approved action is `done` or `obsolete`, and `needs-operator-action` when no operator step is pending. After its rollout it clears `waiting-for-deployment` from each claimed issue whose deployment has run or failed with its blocker recorded, and sets that item's status from what remains. It relabels nothing else.
 - A `blocked` item outside every selection keeps its label until a run with a larger `count` reaches it, unless a merge or closure unblocks it.
 
 **Clearing a required live check:**
@@ -515,8 +516,8 @@ flowchart TD
     C -->|Fails| E[File ready bug issue and block the check on it]
     C -->|Needs a deployment, an action or a decision| F[Check stays on its issue with its cause label]
     F --> G[Operator runs complete-live-verification]
-    G --> S[Claim waiting-for-deployment issues, legacy verification issues and needs-operator-action items]
-    S --> Q[One approval session]
+    G --> S[Claim waiting-for-deployment issues, legacy verification issues, needs-operator-action and approved-action-pending items]
+    S --> Q[Approvals already recorded by create-pending-work; ask nothing]
     Q --> R[Run approved actions]
     R --> H[Deploy pinned main when a check needs it, then run the checks that need it]
     H -->|Passes| J[Record the pass; clear waiting-for-deployment and set the status]
@@ -573,14 +574,14 @@ After each merge, for every check of the round's items:
 
 1. Run each check whose required revision is merged and that needs no deployment, no operator action, no approval and no destructive or live-state change, from the sandbox's checkout of merged `main`. Record its `Result:` with the time, revision, evidence and expected result.
 2. A passing check gets `Status: passed`. A failing check gets one individual `ready-for-agent` bug issue, or the matching one, and `Blocker: #<bug>`; the item carries `waiting-on-issue` while that bug is open.
-3. Any other check stays `pending` with the cause that gates it: `needs-operator-action` for an action, `waiting-for-deployment` for a deployment, `waiting-on-issue` for another open issue, and `needs-operator-decision` for a decision the check cannot run without.
+3. Any other check stays `pending` with the cause that gates it: `needs-operator-action` for an operator step, `approved-action-pending` for an approved action, `waiting-for-deployment` for a deployment, `waiting-on-issue` for another open issue, and `needs-operator-decision` for an approval or decision the check cannot run without.
 4. Keep the item open until every check is passed or obsolete. A merge alone never passes a check.
 
 ### Running live verification
 
 **Claim and classify:**
 
-- `complete-live-verification` claims every free open legacy Live Verification Issue, every free open issue labeled `waiting-for-deployment`, and every other free open item labeled `needs-operator-action`, ready or blocked, because blockers may have cleared. It stops without deploying only when the claimed items hold neither a check nor an action, and reports held items.
+- `complete-live-verification` claims every free open legacy Live Verification Issue, every free open issue labeled `waiting-for-deployment`, and every other free open item labeled `needs-operator-action` or `approved-action-pending`, ready or blocked, because blockers may have cleared. It stops without deploying only when the claimed items hold neither a check nor an action, and reports held items.
 - Read-only subagents classify every check and every action before anything runs, reading the settled blocks of decision issues that originate from a claimed item. A check is runnable, blocked or deferred, with its required targets and prerequisites.
 - Deduplicate actions with the same target and commands or steps. Order operator steps first, then by how many items each action unblocks, most first; an action never runs before something it depends on, including the rollout.
 - One pending check, or one approved action that depends on the rollout, is enough to deploy.
@@ -617,12 +618,12 @@ After each merge, for every check of the round's items:
     - Obtain dashboard authentication with `modal-sandbox agent-session start`, open the one-time `login_url` there, and end it with `modal-sandbox agent-session end <workflow_id>`; never ask for or print `WEB_UI_PASSWORD` ([ADR 0232](../adr/0232-agent-sessions-for-autonomous-factory-dashboard-testing.md)).
     - A missing browser, Host access or session is a recorded blocker, never a silent substitute.
 - CLI/API checks remain fine where the task calls for them.
-- Terminate only the sandboxes this run launched ([ADR 0238](../adr/0238-agents-never-terminate-sandboxes-they-did-not-create.md)).
+- Terminate only the sandboxes this run launched, or the sandbox an approval names ([ADR 0250](../adr/0250-approvals-are-decisions-and-operator-steps-are-the-only-operator-actions.md)).
 - A check passes only on evidence from its environment.
 
 **Failures.**
 
-- For a failed check that is not a [deployment bug](#approval-session-and-action-execution), file one individual `ready-for-agent` [bug issue](#bugs-found-during-the-run), or reuse the matching one, and set the task `blocked` with `Blocker: #<bug>`, in the record rather than as a native dependency so other tasks stay runnable. `complete-pending-work` fixes it.
+- For a failed check that is not a [deployment bug](#approvals-and-action-execution), file one individual `ready-for-agent` [bug issue](#bugs-found-during-the-run), or reuse the matching one, and set the task `blocked` with `Blocker: #<bug>`, in the record rather than as a native dependency so other tasks stay runnable. `complete-pending-work` fixes it.
 
 **Close or rewrite.**
 
@@ -632,17 +633,17 @@ After each merge, for every check of the round's items:
 - Otherwise rewrite it to the remaining tasks and actions, move finished ones with their evidence to a short `Completed / outdated` section, keep every other record, and relabel. The run implements none of the item's remaining work.
 - A task that an issue linking to this one ties to a merge outside the pinned revision stays pending.
 
-### Approval session and action execution
+### Approvals and action execution
 
-**One approval session**, after classification and pinning and before anything changes state:
+**Approvals are decisions, asked before the run** ([ADR 0250](../adr/0250-approvals-are-decisions-and-operator-steps-are-the-only-operator-actions.md)):
 
-- Ask every approval together, one question per deduplicated action, in the [detailed-questions](https://github.com/YoungMahesh/software-factory/blob/main/.agents/skills/detailed-questions/SKILL.md) format. Each shows the target, exact commands, effect and how to undo it, and marks an irreversible action "Irreversible: cannot be undone".
-- Operator steps come with instructions; after the operator performs them, verify the result read-only.
+- `create-pending-work` asks each approval on its item as an operator decision, one question per deduplicated action, in the [detailed-questions](https://github.com/YoungMahesh/software-factory/blob/main/.agents/skills/detailed-questions/SKILL.md) format. Each shows the target, exact commands, effect and how to undo it, and marks an irreversible action "Irreversible: cannot be undone". A question for a sandbox termination names that sandbox.
+- Only a clear yes approves, and only that target and effect. A yes adds `approved-action-pending`. A no or an unanswered question keeps `needs-operator-decision`, and a later run asks again; unaffected work continues. There is no second confirmation.
 - A question for an action that deploys shows the commit and says it may move forward to include deployment bug fixes.
-- Only a clear answer approves, and only that target and effect, for this run. A declined or unanswered action stays recorded, and unaffected work continues. There is no second confirmation.
-- When nothing needs approval, ask nothing. Record a need found later in the run for the next run; do not ask it.
+- `complete-live-verification` asks nothing. It runs the approved actions it claims, and verifies each operator step read-only once the operator reports it done.
+- When nothing needs approval, nothing is asked. A need found later in the run is recorded for the next run.
 
-This session in chat is a stopgap until the Factory Dashboard can take approvals ([VISION](https://github.com/YoungMahesh/software-factory/blob/main/VISION.md) principle 11, [ADR 0244](../adr/0244-operator-actions-are-approved-once-and-blocked-means-nothing-can-start.md)).
+This chat answer path is a stopgap until the Factory Dashboard can take approvals ([VISION](https://github.com/YoungMahesh/software-factory/blob/main/VISION.md) principle 11, [ADR 0244](../adr/0244-operator-actions-are-approved-once-and-blocked-means-nothing-can-start.md)).
 
 **Execution:**
 
@@ -651,7 +652,7 @@ This session in chat is a stopgap until the Factory Dashboard can take approvals
 - Retry a failed action without new approval only when the retry keeps the approved target and effect, within the declared budgets. A transient failure may be retried as is; any other retry needs the cause fixed first, by routine engineering ([ADR 0236](../adr/0236-routine-engineering-decisions-belong-to-agents.md)). A failed action stops the actions that depend on it. A deployment's retries follow the [deployment skill's caller contract](https://github.com/YoungMahesh/software-factory/blob/main/.agents/skills/deploy-core-factory-stack/SKILL.md#caller-contract).
 - **Deployment bugs are the only new code.** A deployment bug is a defect that makes an approved deployment (the run's rollout or one an action performs) or its acceptance checklist fail. Fix it through `implement-work` (checks, review, merge) and redeploy under the [deployment skill's caller contract](https://github.com/YoungMahesh/software-factory/blob/main/.agents/skills/deploy-core-factory-stack/SKILL.md#caller-contract).
 - No secret enters chat or the sandbox; privileged commands run on the Factory Host ([ADR 0220](../adr/0220-live-verification-runs-from-factory-repository-sandboxes-through-the-factory-host.md)).
-- Approval never permits terminating a sandbox the run did not launch ([ADR 0238](../adr/0238-agents-never-terminate-sandboxes-they-did-not-create.md)).
+- An approval may name a sandbox the run did not launch; the run terminates only that named sandbox, after its recheck ([ADR 0250](../adr/0250-approvals-are-decisions-and-operator-steps-are-the-only-operator-actions.md), amending [ADR 0238](../adr/0238-agents-never-terminate-sandboxes-they-did-not-create.md)).
 
 ### Bugs found during the run
 
@@ -667,7 +668,7 @@ This session in chat is a stopgap until the Factory Dashboard can take approvals
 Per skill:
 
 - `complete-pending-work` covers defects found while classifying, implementing or testing. It fixes accepted in-scope defects in the current PR or within the run's bounded repair budget (at most two consolidated repair and focused re-review rounds per PR) through `implement-work` and the [merge gate](#merge-gate), and leaves accepted unfixed bugs as ordinary open issues. A selected bug issue whose fix merged and only needs a live retest keeps that retest as a check in its own `## Live checks` section ([post-merge checks](#post-merge-checks)); the bug issue closes only when that check passes.
-- `complete-live-verification` files its failed-check bug issues and any other accepted evidenced defect individually, and fixes only [deployment bugs](#approval-session-and-action-execution).
+- `complete-live-verification` files its failed-check bug issues and any other accepted evidenced defect individually, and fixes only [deployment bugs](#approvals-and-action-execution).
 
 ## Work claims
 
@@ -678,6 +679,7 @@ Claims let parallel runs in one sandbox take disjoint work ([ADR 0237](../adr/02
     - `walk --select only-live-verification` claims every free open legacy Live Verification Issue with no count; the other selections skip them.
     - `walk --select waiting-for-deployment` claims every free open issue labeled `waiting-for-deployment`, ready or blocked, with no count.
     - `walk --select needs-operator-action` claims every other free open non-draft PR and issue labeled `needs-operator-action`, also with no count.
+    - `walk --select approved-action-pending` claims every free open non-draft PR and issue labeled `approved-action-pending`, also with no count.
     - `walk --order newest|oldest` selects the order (default `newest`); `complete-pending-work` passes `oldest` ([Selection](#selection)).
     - `complete-pending-work` runs bounded claim rounds, calling `walk --select ready-for-agent --count <remaining> --order oldest` once per round. `remaining` is `count` minus the selected work items already claimed in earlier rounds.
     - A run claims under the sandbox claim lock, an exclusive `flock` on an empty file in `~/.config/software-factory/`.
