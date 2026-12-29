@@ -277,7 +277,7 @@ def test_triage_labels_use_the_canonical_gate_vocabulary():
     assert not stale, f"stale label or retired skill names: {stale}"
 
 
-def test_complete_pending_work_uses_bounded_claim_rounds_under_one_count_cap():
+def test_complete_pending_work_uses_optional_count_and_bounded_claim_rounds():
     contract = (ROOT / "docs/agents/pending-work.md").read_text()
     for phrase in (
         "The selection is fixed per claim round",
@@ -330,6 +330,46 @@ def test_complete_pending_work_uses_bounded_claim_rounds_under_one_count_cap():
         "relabel-only claims released before refill",
     ):
         assert phrase in adr, f"ADR 0237 lost bounded claim-round amendment: {phrase}"
+    for relative, phrases in {
+        "docs/agents/pending-work.md": (
+            "When `count` is omitted, every currently free eligible work item is selected.",
+            "when `count` is omitted, each round takes every currently free item",
+            "When `count` is omitted, each round selects every currently free eligible item instead.",
+            "claim every free match when `--count` is omitted",
+            "claiming every currently free ready item each round until a walk claims nothing",
+        ),
+        ".agents/skills/create-pending-work/SKILL.md": (
+            "When `count` is omitted, it selects every currently free eligible work item.",
+            "with `--count <count>` only when an explicit `count` was given; without `--count` it claims every currently free eligible item",
+            "`count` (`null` when omitted)",
+            "Usage: create-pending-work [count]",
+        ),
+        ".agents/skills/complete-pending-work/SKILL.md": (
+            "`count` is an optional run-wide hard cap on total selected work items",
+            "When `count` is omitted, each claim round claims every currently free ready item and rounds repeat until a walk claims nothing.",
+            "With `count` omitted, each round claims every currently free ready item and a run stops when a walk claims nothing.",
+            "when `count` was omitted, start another claim round with no `--count` after each round while a walk claims at least one free ready item",
+            "Usage: complete-pending-work [count]",
+        ),
+        "readme.md": (
+            "accepts an optional positive count as a run-wide hard cap",
+            "when count is omitted, each bounded claim round claims every currently free `ready-for-agent` PR and issue and repeats until a walk claims nothing",
+            "or every currently free one when count is omitted",
+            "before refilling remaining count capacity when a count was given or before the next omitted-count round",
+        ),
+        "docs/adr/0237-pending-work-counts-bound-the-queue-and-labels-are-the-handoff.md": (
+            "## Amendment: omitted count selects every free item (2026-12-29)",
+            "`count` is an optional run-wide hard cap; omitting it selects every currently free eligible work item.",
+            "One newest-first walk claims every free open work item, including `blocked`, unlabeled and `ready-for-agent` items.",
+            "each round claims every currently free `ready-for-agent` item",
+            "starts another round when a walk claims at least one item, and stops when a walk claims nothing",
+            "The walk JSON `count` is `null` when omitted.",
+            "Acceptance example: with four free `ready-for-agent` items, `complete-pending-work` with no count claims all four in round 1; if its merges unblock one more, round 2 claims it; round 3 claims nothing and stops. With explicit count `2`, the run claims at most two.",
+        ),
+    }.items():
+        text = (ROOT / relative).read_text()
+        for phrase in phrases:
+            assert phrase in text, f"{relative} lost omitted-count rule: {phrase}"
 
 
 def test_question_tool_is_named_only_in_the_allowlisted_contracts():

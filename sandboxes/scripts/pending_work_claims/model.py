@@ -14,7 +14,7 @@ OPERATOR_LABEL = "needs-operator-action"  # an operator step only the operator c
 APPROVED_LABEL = "approved-action-pending"  # an approved action that complete-live-verification has not run yet
 DEPLOYMENT_LABEL = "waiting-for-deployment"  # an issue whose part waits on a deployment complete-live-verification performs
 SELECTIONS = (READY_LABEL, "open", VERIFICATION_LABEL, OPERATOR_LABEL, DEPLOYMENT_LABEL, APPROVED_LABEL)
-CLAIM_ALL_SELECTIONS = (VERIFICATION_LABEL, OPERATOR_LABEL, DEPLOYMENT_LABEL, APPROVED_LABEL)  # claim every free match; they take no count
+CLAIM_ALL_SELECTIONS = (VERIFICATION_LABEL, OPERATOR_LABEL, DEPLOYMENT_LABEL, APPROVED_LABEL)  # claim every free match and refuse any --count, like omitted --count on queue selections
 ORDERINGS = ("newest", "oldest")
 THREAD_ID = re.compile(r"[A-Za-z0-9-]{1,100}")
 CLAIM_MARKER = re.compile(r"<!-- pending-work:claim thread=([A-Za-z0-9-]{1,100}) claimed_at=(\S+) -->")

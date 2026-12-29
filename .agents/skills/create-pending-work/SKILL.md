@@ -6,7 +6,7 @@ disable-model-invocation: true
 
 # Create Pending Work
 
-Triage the newest `count` work items (PRs and issues), whether `blocked`, unlabeled or `ready-for-agent`, in one repository and unblock them so [`complete-pending-work`](../complete-pending-work/SKILL.md) can implement every part an agent can start. Legacy [Live Verification Issues](../../../docs/agents/pending-work.md#live-verification-issues) are not work items; the claim helper skips them.
+Triage the newest `count` work items (PRs and issues), whether `blocked`, unlabeled or `ready-for-agent`, or every currently free eligible work item when `count` is omitted, in one repository and unblock them so [`complete-pending-work`](../complete-pending-work/SKILL.md) can implement every part an agent can start. Legacy [Live Verification Issues](../../../docs/agents/pending-work.md#live-verification-issues) are not work items; the claim helper skips them.
 
 The shared [pending-work contract](../../../docs/agents/pending-work.md) holds the rules; this file holds the invocation, the steps and this skill's own limits.
 
@@ -24,7 +24,7 @@ The shared [pending-work contract](../../../docs/agents/pending-work.md) holds t
 
 ## Invocation
 
-- `$create-pending-work [count]` takes one optional positive integer, default `1`.
+- `$create-pending-work [count]` takes one optional positive integer. When `count` is omitted, it selects every currently free eligible work item.
 - On any other argument print `Usage: create-pending-work [count]` and change nothing.
 - Runs may overlap in one sandbox: each claims its work items before doing anything else, so no two runs take the same item ([work claims](../../../docs/agents/pending-work.md#work-claims)).
 
@@ -47,7 +47,7 @@ flowchart TD
 
 1. Claim with the helper, never by listing items yourself.
 2. Resolve the repository with `gh repo view --json nameWithOwner --jq .nameWithOwner`.
-3. Run `python3 sandboxes/scripts/pending_work_claims walk --repo <owner/name> --select open --count <count>`. It prints JSON with `claimed`, `held` and `failed`.
+3. Run `python3 sandboxes/scripts/pending_work_claims walk --repo <owner/name> --select open` with `--count <count>` only when an explicit `count` was given; without `--count` it claims every currently free eligible item. It prints JSON with `claimed`, `held`, `failed` and `count` (`null` when omitted).
 4. Do not inspect held items; report their numbers.
 
 What the helper claims and why the selection is then fixed: [Selection](../../../docs/agents/pending-work.md#selection) and [work claims](../../../docs/agents/pending-work.md#work-claims).
