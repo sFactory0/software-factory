@@ -12,8 +12,8 @@ The shared [pending-work contract](../../../docs/agents/pending-work.md) holds t
 
 ## Limits
 
-- This skill records decisions, operator actions and labels (triage); it never implements code, changes repository files or branches, merges, asks for approval, or runs an [operator action](../../../docs/agents/pending-work.md#operator-actions).
-- Writes: issue bodies, comments, labels, closes and new decision issues; on PRs only labels, one evidence comment per change, and operator action records in the body.
+- This skill records decisions, operator actions and labels (triage); it never implements code, changes repository files or branches, merges, or runs an [operator action](../../../docs/agents/pending-work.md#operator-actions). It asks an approval only as an operator decision, recorded on its item ([ADR 0250](../../../docs/adr/0250-approvals-are-decisions-and-operator-steps-are-the-only-operator-actions.md)), and never asks it in chat.
+- Writes: issue bodies, comments, labels, closes and new decision issues; on PRs only labels, one evidence comment per change, and operator action and approval records in the body.
 - Follow the delegation rules in [`AGENTS.md`](../../../AGENTS.md):
   - Classify with read-only subagents.
   - Name ADRs and an exit criterion in every brief.
@@ -76,8 +76,8 @@ What the helper claims and why the selection is then fixed: [Selection](../../..
 
 ## 5. Label
 
-1. Record each exact [operator action](../../../docs/agents/pending-work.md#operator-actions) in the body of its selected item, updating a matching record instead of adding another.
-2. Relabel each selected work item, the issue or PR it is paired with, and the direct origin of each decision answered or resolved in this run even if older than the selection, per [Labels](../../../docs/agents/pending-work.md#labels-and-live-gates): exactly one of `blocked` or `ready-for-agent`, plus its cause labels (`needs-operator-decision`, `needs-operator-action`, `waiting-on-issue`, `waiting-for-deployment`). Apply `waiting-on-issue` when an open native blocker or remaining scope routed to an open origin issue gates any required part, naming the blocking issue(s) in the body, and clear it when no dependency or routed-scope gate remains.
+1. Record each exact [operator action](../../../docs/agents/pending-work.md#operator-actions) in the body of its selected item, updating a matching record instead of adding another. An approval of an action an agent can perform is recorded as an operator decision until answered: a yes sets `Result: approved` on the action, a no or no answer leaves it open. Move an open item labeled `needs-operator-action` whose step is an approval only to `needs-operator-decision` ([ADR 0250](../../../docs/adr/0250-approvals-are-decisions-and-operator-steps-are-the-only-operator-actions.md)); operator steps keep the label.
+2. Relabel each selected work item, the issue or PR it is paired with, and the direct origin of each decision answered or resolved in this run even if older than the selection, per [Labels](../../../docs/agents/pending-work.md#labels-and-live-gates): exactly one of `blocked` or `ready-for-agent`, plus its cause labels (`needs-operator-decision`, `needs-operator-action`, `approved-action-pending`, `waiting-on-issue`, `waiting-for-deployment`). Apply `approved-action-pending` to the item whose approved action has not run yet, and clear it once that action is `done` or `obsolete`. Apply `waiting-on-issue` when an open native blocker or remaining scope routed to an open origin issue gates any required part, naming the blocking issue(s) in the body, and clear it when no dependency or routed-scope gate remains.
 3. Comment each change with its evidence.
 
 ## 6. Release claims

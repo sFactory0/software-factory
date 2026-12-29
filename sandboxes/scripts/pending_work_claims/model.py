@@ -10,10 +10,11 @@ import re
 CLAIM_LABEL = "claimed"
 READY_LABEL = "ready-for-agent"
 VERIFICATION_LABEL = "only-live-verification"  # legacy: a Live Verification Issue created before ADR 0249
-OPERATOR_LABEL = "needs-operator-action"  # an item or check waiting on an operator action
+OPERATOR_LABEL = "needs-operator-action"  # an operator step only the operator can perform, such as a sign-in
+APPROVED_LABEL = "approved-action-pending"  # an approved action that complete-live-verification has not run yet
 DEPLOYMENT_LABEL = "waiting-for-deployment"  # an issue whose part waits on a deployment complete-live-verification performs
-SELECTIONS = (READY_LABEL, "open", VERIFICATION_LABEL, OPERATOR_LABEL, DEPLOYMENT_LABEL)
-CLAIM_ALL_SELECTIONS = (VERIFICATION_LABEL, OPERATOR_LABEL, DEPLOYMENT_LABEL)  # claim every free match; they take no count
+SELECTIONS = (READY_LABEL, "open", VERIFICATION_LABEL, OPERATOR_LABEL, DEPLOYMENT_LABEL, APPROVED_LABEL)
+CLAIM_ALL_SELECTIONS = (VERIFICATION_LABEL, OPERATOR_LABEL, DEPLOYMENT_LABEL, APPROVED_LABEL)  # claim every free match; they take no count
 ORDERINGS = ("newest", "oldest")
 THREAD_ID = re.compile(r"[A-Za-z0-9-]{1,100}")
 CLAIM_MARKER = re.compile(r"<!-- pending-work:claim thread=([A-Za-z0-9-]{1,100}) claimed_at=(\S+) -->")

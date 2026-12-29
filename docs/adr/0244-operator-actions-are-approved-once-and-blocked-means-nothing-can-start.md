@@ -20,7 +20,7 @@ Items piled up as `blocked` because one label covered every gate, so work an age
 7. **A live check that can never run becomes a pending operator decision:** waive it or build a way to run it.
 8. **Approval in chat is a stopgap.** [VISION](https://github.com/YoungMahesh/software-factory/blob/main/VISION.md) principle 11 puts operator approvals in the Factory Dashboard or a guided skill. The session moves to the Dashboard once it can take approvals.
 
-The [pending-work contract](../agents/pending-work.md#operator-actions) owns the action record, the [labels](../agents/pending-work.md#labels-and-live-gates) and the [approval and execution rules](../agents/pending-work.md#approval-session-and-action-execution).
+The [pending-work contract](../agents/pending-work.md#operator-actions) owns the action record, the [labels](../agents/pending-work.md#labels-and-live-gates) and the [approval and execution rules](../agents/pending-work.md#approvals-and-action-execution).
 
 ```mermaid
 flowchart TD
@@ -65,3 +65,7 @@ Operator decision (2026-12-27, Align Design): keep the state labels and selectio
 4. **Other labels and surfaces are unchanged.** `only-live-verification` remains the kind label and `claimed` remains the process marker. No new state store, workflow, dashboard surface or runtime behavior is added.
 
 Details live in [triage labels](../agents/triage-labels.md) and the [pending-work contract](../agents/pending-work.md#labels-and-live-gates).
+
+## Amendment: approvals are decisions (2026-12-29)
+
+The [ADR 0250](0250-approvals-are-decisions-and-operator-steps-are-the-only-operator-actions.md) amendment reverses decisions 2 and 4 of this ADR. An approval is an operator decision carrying `needs-operator-decision`, asked by `create-pending-work`. `needs-operator-action` marks only steps no agent can perform. An approved action that has not run carries `approved-action-pending`. `complete-live-verification` asks nothing and runs the approved actions it claims. Decisions 1, 3, 5–8 stand, except as they name the labels above.

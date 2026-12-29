@@ -61,3 +61,7 @@ The pending-work skills use GitHub issues as the durable queue. [`triage-labels.
 ## Amendment: cause-label names and waiting-on-issue (2026-12-27)
 
 The 2026-12-27 [ADR 0244 amendment](0244-operator-actions-are-approved-once-and-blocked-means-nothing-can-start.md) renames the cause labels `needs-decision` and `needs-operator` to `needs-operator-decision` and `needs-operator-action`, and adds `waiting-on-issue` beside either state label whenever an open native blocker (`blocked_by` or `Blocked by: #<n>`) or remaining scope routed to an open origin issue gates any required part. The issue body names the blocking issue(s); the skills apply the label when the gate exists, including when a conflict check adds a native blocker or `Blocked by:` line, and clear it when no dependency or routed-scope gate remains. The original decisions and context above keep the old names as history.
+
+## Amendment: approvals are decisions (2026-12-29)
+
+The [ADR 0250](0250-approvals-are-decisions-and-operator-steps-are-the-only-operator-actions.md) amendment adds the cause label `approved-action-pending` for an approved action that has not run, and limits `needs-operator-action` to steps no agent can perform. Approvals carry `needs-operator-decision`. Its `blocked` rule is unchanged.
