@@ -1,5 +1,4 @@
 import { createStaleGuard, fetchSlice, type StaleGuard } from "./guard";
-import type { Costs } from "./costs";
 import type { Core, InventoryState, Slice, SandboxProfileStatus } from "./types";
 
 /**
@@ -31,11 +30,10 @@ function profileStatuses(body: unknown): SandboxProfileStatus[] {
   return Array.isArray(body.profiles) ? body.profiles.filter(isProfileStatus) : [];
 }
 
-/** Where each list lives, which query shape it takes, and whether its refresh also refreshes costs. */
-const SPEC: Record<Slice, { path: string; query: "sandboxes" | "snapshots"; withCosts: boolean }> = {
-  apps: { path: "/api/apps", query: "snapshots", withCosts: true },
-  sandboxes: { path: "/api/sandboxes", query: "sandboxes", withCosts: false },
-  snapshots: { path: "/api/snapshots", query: "snapshots", withCosts: false },
+/** Where each list lives and which query shape it takes. */
+const SPEC: Record<Slice, { path: string; query: "sandboxes" | "snapshots" }> = {
+  sandboxes: { path: "/api/sandboxes", query: "sandboxes" },
+  snapshots: { path: "/api/snapshots", query: "snapshots" },
 };
 
 export interface Slices {
@@ -45,13 +43,13 @@ export interface Slices {
   profileOf(profile?: string): string;
   /** Fetch one list and apply it unless the guard moved on since `startedUnder`. */
   fetch(slice: Slice, url: string, startedUnder?: number): Promise<void>;
-  /** Refresh one list (and costs, where today's behaviour does). Skipped while that list is in flight. */
+  /** Refresh one list. Skipped while that list is in flight. */
   refresh(slice: Slice): Promise<void>;
 }
 
-export function createSlices({ store, deps }: Core, costs: Costs): Slices {
+export function createSlices({ store, deps }: Core): Slices {
   const guard = createStaleGuard();
-  const inFlight: Record<Slice, boolean> = { apps: false, sandboxes: false, snapshots: false };
+  const inFlight: Record<Slice, boolean> = { sandboxes: false, snapshots: false };
   const flag = (slice: Slice) => `${slice}Refreshing` as keyof InventoryState;
 
   const profileOf = (profile?: string) => profile ?? deps.profile.current();
@@ -88,11 +86,7 @@ export function createSlices({ store, deps }: Core, costs: Costs): Slices {
     inFlight[slice] = true;
     store.set({ [flag(slice)]: true } as Partial<InventoryState>);
     try {
-      const selected = profileOf();
-      await Promise.all([
-        fetchOne(slice, url(slice, selected)),
-        SPEC[slice].withCosts ? costs.fetch({ profile: selected, force: false }) : undefined,
-      ]);
+      await fetchOne(slice, url(slice, profileOf()));
     } finally {
       inFlight[slice] = false;
       store.set({ [flag(slice)]: false } as Partial<InventoryState>);

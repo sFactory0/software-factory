@@ -11,7 +11,6 @@ function fakeBrowser(remembered: Record<string, string> = {}) {
   const removed = vi.fn();
   const browser: BrowserPort = {
     storage: { get: (k) => data.get(k) ?? null, set: (k, v) => void data.set(k, v) },
-    openTab: vi.fn(() => null),
     guardUnload(shouldWarn) {
       guards.push(shouldWarn);
       return removed;

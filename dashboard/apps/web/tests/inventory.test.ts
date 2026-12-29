@@ -29,11 +29,9 @@ function setup({ path = "/", profile = "all", initial = {} as Partial<InventoryS
   const modalProfile = createModalProfile({ storage: noStorage }, { selected: profile });
   const notify = vi.fn();
   const confirm = vi.fn<(options: ConfirmOptions) => Promise<boolean>>(async () => true);
-  const tab = { navigate: vi.fn(), close: vi.fn() };
-  const openTab = vi.fn<() => typeof tab | null>(() => tab);
-  const inventory = createInventory({ profile: modalProfile, route, notify, confirm, openTab }, initial);
+  const inventory = createInventory({ profile: modalProfile, route, notify, confirm }, initial);
   const stop = inventory.start();
-  return { route, modalProfile, notify, confirm, openTab, tab, inventory, stop };
+  return { route, modalProfile, notify, confirm, inventory, stop };
 }
 
 /** Every distinct value a slice has had, so a test can prove stale data never showed up. */
@@ -49,10 +47,9 @@ afterEach(() => {
 });
 
 describe.each([
-  ["apps", "/api/apps?", false],
-  ["sandboxes", "/api/sandboxes?", true],
-  ["snapshots", "/api/snapshots?", true],
-] as const)("%s refresh and the Modal Profile switch", (slice, prefix, switchRefreshes) => {
+  ["sandboxes", "/api/sandboxes?"],
+  ["snapshots", "/api/snapshots?"],
+] as const)("%s refresh and the Modal Profile switch", (slice, prefix) => {
   it.each(["response", "body"] as const)("ignores a previous profile's late %s", async (phase) => {
     const oldData = [{ id: "previous-profile" }];
     const newData = [{ id: "current-profile" }];
@@ -83,12 +80,7 @@ describe.each([
     body.resolve(oldData);
     await pending;
 
-    // A profile switch reloads sandboxes and snapshots only: nothing fetches apps any more (ADR 0239).
-    if (switchRefreshes) {
-      await vi.waitFor(() => expect(inventory.snapshot()[slice]).toEqual(newData));
-    } else {
-      expect(inventory.snapshot()[slice]).toEqual([]);
-    }
+    await vi.waitFor(() => expect(inventory.snapshot()[slice]).toEqual(newData));
     expect(seen).not.toContainEqual(oldData);
     stop();
   });
@@ -112,22 +104,20 @@ describe("per-list refresh", () => {
   it("keeps a list as it was when its request fails", async () => {
     vi.spyOn(console, "error").mockImplementation(() => undefined);
     backend(() => new Response("down", { status: 502 }));
-    const { inventory } = setup({ initial: { apps: [{ app_id: "kept" } as never] } });
-    await inventory.refresh("apps");
-    expect(inventory.snapshot().apps).toEqual([{ app_id: "kept" }]);
-    expect(inventory.snapshot().appsRefreshing).toBe(false);
+    const { inventory } = setup({ initial: { snapshots: [{ image_id: "kept" } as never] } });
+    await inventory.refresh("snapshots");
+    expect(inventory.snapshot().snapshots).toEqual([{ image_id: "kept" }]);
+    expect(inventory.snapshot().snapshotsRefreshing).toBe(false);
   });
 
   it("asks for the selected profile on every list, and all_apps on sandboxes", async () => {
     const net = backend();
     const { inventory } = setup({ profile: "alpha beta" });
     await Promise.all([
-      inventory.refresh("apps"),
       inventory.refresh("sandboxes"),
       inventory.refresh("snapshots"),
     ]);
     const urls = net.calls.map((c) => c.url);
-    expect(urls).toContain("/api/apps?profile=alpha%20beta");
     expect(urls.some((url) => url.startsWith("/api/primes"))).toBe(false);
     expect(urls).toContain("/api/sandboxes?all_apps=true&profile=alpha%20beta");
     expect(urls).toContain("/api/snapshots?profile=alpha%20beta");
@@ -177,7 +167,7 @@ describe("sandbox listing and the profile status", () => {
 });
 
 describe("reload", () => {
-  it("shows loading until every list lands on a route that waits for all of them", async () => {
+  it("shows loading until the Sandboxes list lands on a route that waits for both lists", async () => {
     const sandboxes = deferred<Response>();
     backend((url) => (url.startsWith("/api/sandboxes?") ? sandboxes.promise : undefined));
     const { inventory } = setup({ path: "/" });
@@ -247,16 +237,6 @@ describe("reload", () => {
 });
 
 describe("costs", () => {
-  it("refreshing Builder Workspaces also fetches costs, unforced", async () => {
-    const net = backend();
-    const { inventory } = setup();
-    await inventory.refresh("apps");
-    await inventory.refresh("sandboxes");
-    expect(net.matching("/api/sandboxes/costs").map((c) => c.url)).toEqual([
-      "/api/sandboxes/costs?all_apps=true&profile=all",
-    ]);
-  });
-
   it("forces a refresh on request and records when the costs were fetched", async () => {
     const net = backend((url) =>
       url.startsWith("/api/sandboxes/costs")
@@ -409,63 +389,6 @@ describe("changing what exists", () => {
     expect(net.calls.find((c) => c.method === "DELETE")?.url).toBe("/api/snapshots/img-9");
     expect(notify).toHaveBeenCalledWith("Snapshot record removed.");
     expect(net.matching("/api/snapshots").length).toBeGreaterThan(1);
-  });
-
-  it("opens a Builder Workspace in a new tab, minting its pairing token only then", async () => {
-    const net = backend((url) => (url.endsWith("/open") ? Response.json({ handoff_url: "https://t3.example/handoff" }) : undefined));
-    const { inventory, openTab, tab } = setup();
-    expect(net.matching("/api/apps/app-1/open")).toHaveLength(0);
-    const opening = inventory.openFactoryApp({ app_id: "app-1" });
-    expect(openTab).toHaveBeenCalledTimes(1);
-    expect(net.matching("/api/apps/app-1/open")).toHaveLength(1);
-    await opening;
-    expect(tab.navigate).toHaveBeenCalledWith("https://t3.example/handoff");
-    expect(tab.close).not.toHaveBeenCalled();
-  });
-
-  it("opens the tab inside the click, before waiting on the pairing token", async () => {
-    const order: string[] = [];
-    backend((url) => {
-      if (url.endsWith("/open")) order.push("token requested");
-      return url.endsWith("/open") ? Response.json({ handoff_url: "https://t3.example/handoff" }) : undefined;
-    });
-    const { inventory, openTab } = setup();
-    openTab.mockImplementation(() => {
-      order.push("tab opened");
-      return { navigate: vi.fn(), close: vi.fn() };
-    });
-    await inventory.openFactoryApp({ app_id: "app-1" });
-    expect(order).toEqual(["tab opened", "token requested"]);
-  });
-
-  it("asks for pop-ups to be allowed, and mints no token, when the browser blocks the tab", async () => {
-    const net = backend();
-    const { inventory, openTab, notify } = setup();
-    openTab.mockReturnValue(null);
-    await inventory.openFactoryApp({ app_id: "app-1" });
-    expect(net.matching("/api/apps/app-1/open")).toHaveLength(0);
-    expect(notify).toHaveBeenCalledWith(expect.stringContaining("blocked the new tab"), "error");
-  });
-
-  it("tells the operator a stopped sandbox needs relaunching, closes the tab, and refreshes quietly", async () => {
-    const net = backend((url) =>
-      url.endsWith("/open") ? Response.json({ detail: { code: "sandbox_stopped", message: "stopped" } }, { status: 409 }) : undefined,
-    );
-    const { inventory, tab, notify } = setup({ path: "/snapshots" });
-    await inventory.openFactoryApp({ app_id: "app-1" });
-    expect(tab.navigate).not.toHaveBeenCalled();
-    expect(tab.close).toHaveBeenCalledTimes(1);
-    expect(notify).toHaveBeenCalledWith("Sandbox stopped — use Relaunch or Resume Snapshot.", "error");
-    expect(net.matching("/api/snapshots").length).toBeGreaterThan(0);
-  });
-
-  it("reports any other open failure and closes the tab", async () => {
-    backend((url) => (url.endsWith("/open") ? Response.json({ detail: "T3 is down" }, { status: 500 }) : undefined));
-    const { inventory, notify, tab } = setup();
-    await inventory.openFactoryApp({ app_id: "app-1" });
-    expect(tab.navigate).not.toHaveBeenCalled();
-    expect(tab.close).toHaveBeenCalledTimes(1);
-    expect(notify).toHaveBeenCalledWith("Could not open T3 chat: T3 is down", "error");
   });
 
   it("records a generated pairing URL on exactly one sandbox", () => {

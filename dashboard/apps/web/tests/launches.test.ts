@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { createLaunchFollower, requestRelaunch } from "@/lib/dashboard/launches";
+import { createLaunchFollower } from "@/lib/dashboard/launches";
 import { launchBackend } from "./support/launch-backend";
 
 function follower() {
@@ -46,17 +46,5 @@ describe("following a launch", () => {
     observer.destroy();
     await vi.advanceTimersByTimeAsync(10_000);
     expect(calls).toHaveLength(1);
-  });
-});
-
-describe("relaunch request", () => {
-  it("posts to the app's relaunch route, adding resume only when asked", async () => {
-    const calls = launchBackend();
-    await requestRelaunch("app 1");
-    await requestRelaunch("app-1", { resume: true });
-    expect(calls.map((c) => [c.url, c.init?.method])).toEqual([
-      ["/api/apps/app%201/relaunch", "POST"],
-      ["/api/apps/app-1/relaunch?resume=true", "POST"],
-    ]);
   });
 });
