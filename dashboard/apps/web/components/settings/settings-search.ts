@@ -41,7 +41,6 @@ const SCHEMA_OWNERS: Record<string, SchemaOwner> = {
   t3: { section: "orchestration" },
   models: { section: "general", targetId: "settings-writing-catalog" },  // only models.writing remains
   writing_model: { section: "general", targetId: "settings-writing-model" },
-  prompts: { section: "prompts", targetId: "settings-issue-improvement" },
   opencode: { section: "opencode" },
 };
 

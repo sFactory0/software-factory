@@ -31,12 +31,9 @@ export const connectionRules: readonly ChecklistRule[] = [
   {
     id: "github",
     title: "Connect GitHub",
-    blocks: [
-      { id: "repository-catalog", label: "The Repository Catalog and repository pickers" },
-      { id: "scratchpad-issues", label: "Scratchpad and Issues" },
-    ],
+    blocks: [{ id: "repository-catalog", label: "The Repository Catalog and repository pickers" }],
     message:
-      "Create and install a GitHub App under GitHub Organization Connection in Connections to list selected repositories and use the Scratchpad and Issues.",
+      "Create and install a GitHub App under GitHub Organization Connection in Connections to list selected repositories.",
     action,
     missing: (facts) => {
       const github = facts.githubConnection;

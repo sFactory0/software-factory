@@ -264,6 +264,12 @@ export function nextEffortForModel(
   return supported[0] ?? "";
 }
 
+/** Operator-facing note when the saved Writing Model's provider is not ready yet. */
+export function writingModelReadinessNotice(label: string, detail: string): string {
+  const reason = detail.trim();
+  return `Saved. The Writing Model cannot use ${label} yet${reason ? `: ${reason}` : ""}. Sandbox launches can still use it where the provider is signed in.`;
+}
+
 /** Save Writing Model directly into the Orchestration Spec and refresh Factory Settings state. */
 export async function saveWritingModelViaSpec({
   writingModel,
@@ -284,29 +290,11 @@ export async function saveWritingModelViaSpec({
   await reloadSettings();
   const option = options.find((item) => item.id === saved.document.writing_model?.selected);
   notify(
-    option && !option.issues_ready
-      ? `Saved. Scratchpad Issues cannot use ${option.label} yet: ${option.issues_detail}`
+    option && !option.provider_ready
+      ? writingModelReadinessNotice(option.label, option.provider_detail)
       : "Writing Model saved.",
-    option && !option.issues_ready ? "info" : "success",
+    option && !option.provider_ready ? "info" : "success",
   );
-  return saved;
-}
-
-/** Save the Issue Improvement Prompt into the Orchestration Spec and refresh Factory Settings state. */
-export async function savePromptsViaSpec({
-  issueImprovementPrompt,
-  reloadSettings,
-  notify,
-}: {
-  issueImprovementPrompt: string;
-  reloadSettings: () => Promise<void>;
-  notify: Notify;
-}): Promise<AgentConfigResponse> {
-  const saved = await saveAgentConfigSections({
-    prompts: { issue_improvement_prompt: issueImprovementPrompt },
-  });
-  await reloadSettings();
-  notify("Prompts saved.", "success");
   return saved;
 }
 
@@ -368,12 +356,12 @@ export async function saveGeneralAgentConfig(
   await input.reloadSettings();
   const option = input.options.find((o) => o.id === response.document.writing_model?.selected);
   input.notify(
-    option && !option.issues_ready
-      ? `Saved. Scratchpad Issues cannot use ${option.label} yet: ${option.issues_detail}`
+    option && !option.provider_ready
+      ? writingModelReadinessNotice(option.label, option.provider_detail)
       : input.catalogChanged && !input.writingModelChanged
         ? "Writing Model catalog saved."
         : "Writing Model saved.",
-    option && !option.issues_ready ? "info" : "success",
+    option && !option.provider_ready ? "info" : "success",
   );
   return { response, writtenSections };
 }

@@ -155,14 +155,6 @@ export function OpenCodeSection() {
       if (typeof selected === "string") drafts.setSpecWritingModel(selected);
       const effort = body.document.writing_model?.effort;
       if (typeof effort === "string") drafts.setSpecWritingEffort(effort);
-      const prompts = body.document.prompts;
-      const defaultPrompts = body.default_document.prompts;
-      if (prompts && defaultPrompts) {
-        drafts.setSpecPrompts({
-          issueImprovementPrompt: String(prompts.issue_improvement_prompt ?? ""),
-          issueImprovementDefault: String(defaultPrompts.issue_improvement_prompt ?? ""),
-        });
-      }
     }
   }
 

@@ -26,17 +26,17 @@ describe("dashboard API proxy route", () => {
     const schema = new Request("http://localhost:3000/api/agent-config/schema");
     const write = new Request("http://localhost:3000/api/agent-config", { method: "PUT", body: JSON.stringify({ sections: {} }) });
     const validate = new Request("http://localhost:3000/api/agent-config/validate", { method: "POST", body: JSON.stringify({ yaml: "" }) });
-    const reset = new Request("http://localhost:3000/api/agent-config/sections/prompts/reset", { method: "POST" });
-    const keep = new Request("http://localhost:3000/api/agent-config/sections/prompts/keep", { method: "POST" });
+    const reset = new Request("http://localhost:3000/api/agent-config/sections/opencode/reset", { method: "POST" });
+    const keep = new Request("http://localhost:3000/api/agent-config/sections/opencode/keep", { method: "POST" });
     const apply = new Request("http://localhost:3000/api/agent-config/apply", { method: "POST" });
     await GET(read, context("agent-config"));
     await GET(schema, context("agent-config", "schema"));
     await PUT(write, context("agent-config"));
     await POST(validate, context("agent-config", "validate"));
-    await POST(reset, context("agent-config", "sections", "prompts", "reset"));
-    await POST(keep, context("agent-config", "sections", "prompts", "keep"));
+    await POST(reset, context("agent-config", "sections", "opencode", "reset"));
+    await POST(keep, context("agent-config", "sections", "opencode", "keep"));
     await POST(apply, context("agent-config", "apply"));
-    for (const [request, path] of [[read, ["agent-config"]], [schema, ["agent-config", "schema"]], [write, ["agent-config"]], [validate, ["agent-config", "validate"]], [reset, ["agent-config", "sections", "prompts", "reset"]], [keep, ["agent-config", "sections", "prompts", "keep"]], [apply, ["agent-config", "apply"]]] as const) {
+    for (const [request, path] of [[read, ["agent-config"]], [schema, ["agent-config", "schema"]], [write, ["agent-config"]], [validate, ["agent-config", "validate"]], [reset, ["agent-config", "sections", "opencode", "reset"]], [keep, ["agent-config", "sections", "opencode", "keep"]], [apply, ["agent-config", "apply"]]] as const) {
       expect(proxyToControlPlane).toHaveBeenCalledWith(request, path);
     }
   });

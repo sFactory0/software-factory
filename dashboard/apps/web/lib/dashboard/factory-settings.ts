@@ -6,11 +6,12 @@ import {
   type RepositoryCatalogCache,
 } from "@dashboard/types";
 import { extractApiError } from "@/lib/format";
+import { writingModelReadinessNotice } from "@/lib/agent-config";
 import type { Notify } from "./feedback";
 import { createStore, type Observable } from "./store";
 
 export interface FactorySettingsState {
-  /** Factory Settings (Writing Model, Default Repository, Issue Improvement Prompt); null until first loaded. */
+  /** Factory Settings (Writing Model, Default Repository); null until first loaded. */
   settings: FactorySettingsView | null;
   /** The saved Repository Catalog. */
   catalog: RepositoryCatalogCache;
@@ -22,7 +23,7 @@ export type ApplyOutcome =
   | { ok: true; results: ApplyWritingModelResult[] }
   | { ok: false; error: string };
 
-/** The Default Repository and its branch under the preselection rule (ADR 0115), where a new launch or Issue Draft starts. */
+/** The Default Repository and its branch under the preselection rule (ADR 0115), where a new launch starts. */
 export interface RepositorySelection {
   repo: string;
   branch: string;
@@ -45,12 +46,11 @@ export interface FactorySettings extends Observable<FactorySettingsState> {
   defaultSelection(): RepositorySelection | null;
 }
 
-/** What Save sends. An omitted Issue Improvement Prompt keeps the saved one. */
+/** What Save sends. */
 export interface SettingsInput {
   writingModel: string;
   writingEffort?: string;
   defaultRepository: string;
-  issueImprovementPrompt?: string;
 }
 
 const message = (err: unknown) => (err instanceof Error ? err.message : String(err));
@@ -103,7 +103,6 @@ export function createFactorySettings(
     writingModel,
     writingEffort,
     defaultRepository,
-    issueImprovementPrompt,
   }: SettingsInput): Promise<SaveOutcome> {
     try {
       const res = await fetch("/api/settings", {
@@ -113,7 +112,6 @@ export function createFactorySettings(
           writing_model: writingModel,
           ...(writingEffort === undefined ? {} : { writing_effort: writingEffort }),
           default_repository: defaultRepository || null,
-          ...(issueImprovementPrompt === undefined ? {} : { issue_improvement_prompt: issueImprovementPrompt }),
         }),
       });
       if (!res.ok) throw new Error((await extractApiError(res)).message);
@@ -121,10 +119,10 @@ export function createFactorySettings(
       store.set({ settings: next });
       const option = next.options.find((o) => o.id === next.writing_model);
       notify(
-        option && !option.issues_ready
-          ? `Saved. Scratchpad Issues cannot use ${option.label} yet: ${option.issues_detail}`
+        option && !option.provider_ready
+          ? writingModelReadinessNotice(option.label, option.provider_detail)
           : "Factory Settings saved.",
-        option && !option.issues_ready ? "info" : "success",
+        option && !option.provider_ready ? "info" : "success",
       );
       return { ok: true };
     } catch (err) {

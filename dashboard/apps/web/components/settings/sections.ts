@@ -2,7 +2,6 @@ export type SettingsGroupId = "workspace" | "integrations" | "data";
 
 export type SettingsSectionId =
   | "general"
-  | "prompts"
   | "orchestration"
   | "opencode"
   | "host-defaults"
@@ -65,7 +64,7 @@ export const SETTINGS_SECTIONS: readonly SettingsSectionMeta[] = [
       {
         id: "settings-writing-model",
         label: "Writing Model",
-        description: "Model and thinking effort for Scratchpad Issues and T3 Code text generation in new sandboxes.",
+        description: "Model and thinking effort for T3 Code text generation in new sandboxes, with provider readiness.",
         keywords: ["model", "writing", "effort", "thinking", "t3", "antigravity", "codex", "claude", "opencode"],
       },
       {
@@ -77,7 +76,7 @@ export const SETTINGS_SECTIONS: readonly SettingsSectionMeta[] = [
       {
         id: "settings-default-repository",
         label: "Default Repository",
-        description: "Preselected in the Launch Sandbox form and new Issue Drafts.",
+        description: "Preselected in the Launch Sandbox form.",
         keywords: ["repository", "repo", "catalog", "default"],
       },
       {
@@ -85,20 +84,6 @@ export const SETTINGS_SECTIONS: readonly SettingsSectionMeta[] = [
         label: "Apply to running sandboxes",
         description: "Apply the saved Orchestration Spec to running sandboxes and report session requirements.",
         keywords: ["apply", "running", "sandboxes", "session"],
-      },
-    ],
-  },
-  {
-    id: "prompts",
-    group: "workspace",
-    label: "Prompts",
-    description: "Shared instruction the Writing Model follows when it improves a Scratchpad Issue Draft.",
-    entries: [
-      {
-        id: "settings-issue-improvement",
-        label: "Issue Improvement Prompt",
-        description: "Instructions followed by the Writing Model when improving a Scratchpad Issue Draft.",
-        keywords: ["improve", "prompt", "scratchpad", "draft"],
       },
     ],
   },
@@ -405,7 +390,7 @@ export const SETTINGS_SECTIONS: readonly SettingsSectionMeta[] = [
       {
         id: "settings-export",
         label: "Settings Export",
-        description: "Download secret-free JSON of host defaults, Writing Model, prompts, and Quota Refresher.",
+        description: "Download secret-free JSON of host defaults, Writing Model, Default Repository, and Quota Refresher.",
         keywords: ["export", "download", "json", "backup"],
       },
       {
@@ -434,17 +419,17 @@ const HASH_TO_SECTION: Record<string, SettingsSectionId> = {
   "settings-default-repository": "general",
   "settings-apply-results": "general",
   "settings-apply-btn": "general",
-  "settings-prompts": "prompts",
+  "settings-prompts": "general",
   "settings-orchestration-structured": "orchestration",
   "settings-orchestration-schema-subagents": "orchestration",
   "settings-orchestration-schema-t3": "orchestration",
   "settings-orchestration-schema-models": "general",
   "settings-orchestration-schema-writing_model": "general",
-  "settings-orchestration-schema-prompts": "prompts",
+  "settings-orchestration-schema-prompts": "general",
   "settings-orchestration-schema-opencode": "opencode",
   "settings-orchestration-yaml": "orchestration",
   "settings-orchestration-apply": "general",
-  "settings-issue-improvement": "prompts",
+  "settings-issue-improvement": "general",
   "settings-opencode-settings": "opencode",
   "settings-host-defaults": "host-defaults",
   "settings-connections": "connections",
@@ -509,19 +494,26 @@ export function resolveSectionFromHash(hash: string | null | undefined): Setting
 const LEGACY_SCHEMA_SECTIONS: Record<string, SettingsSectionId> = {
   models: "general",
   writing_model: "general",
-  prompts: "prompts",
+  prompts: "general",
   opencode: "opencode",
   t3: "orchestration",
+};
+
+/** Legacy section ids and the current section that now owns them. */
+const LEGACY_SECTION_ALIASES: Record<string, SettingsSectionId> = {
+  prompts: "general",
 };
 
 /** Legacy moved anchors and the real element each now reveals. */
 const LEGACY_ANCHOR_TARGETS: Record<string, string> = {
   "settings-orchestration-schema-models": "settings-writing-catalog",
   "settings-orchestration-schema-writing_model": "settings-writing-model",
-  "settings-orchestration-schema-prompts": "settings-issue-improvement",
+  "settings-orchestration-schema-prompts": "settings-general",
   "settings-orchestration-schema-opencode": "settings-opencode-settings",
   "settings-orchestration-apply": "settings-apply-btn",
   "settings-orchestration-schema-t3": "settings-orchestration-structured",
+  "settings-prompts": "settings-general",
+  "settings-issue-improvement": "settings-general",
 };
 
 export function resolveLegacySchemaSection(schema: string | null | undefined): SettingsSectionId | null {
@@ -552,7 +544,10 @@ export function resolveSettingsLocation({
   schema?: string | null;
   hash?: string | null;
 }): SettingsLocation {
-  const explicit = SETTINGS_SECTIONS.find((entry) => entry.id === section)?.id;
+  const knownSection = SETTINGS_SECTIONS.find((entry) => entry.id === section)?.id;
+  const legacySection = knownSection ? undefined : (section ? LEGACY_SECTION_ALIASES[section] : undefined);
+  const explicit = knownSection ?? legacySection;
+  const legacySectionAlias = Boolean(legacySection);
   const schemaSection = resolveLegacySchemaSection(schema);
   const cleanHash = hash ? (hash.startsWith("#") ? hash.slice(1) : hash) : "";
   const hashSection = resolveSectionFromHash(hash);
@@ -562,7 +557,8 @@ export function resolveSettingsLocation({
 
   let sectionId: SettingsSectionId;
   if (explicit) {
-    if (schemaSection && explicit === "orchestration") sectionId = schemaSection;
+    if (legacySection) sectionId = legacySection;
+    else if (schemaSection && explicit === "orchestration") sectionId = schemaSection;
     else if (hashSection && explicit === "orchestration" && hashSection !== explicit) sectionId = hashSection;
     else if (hashSection && movedAnchor && explicit !== hashSection && explicit === "orchestration") sectionId = hashSection;
     else if (legacyModalMoved) sectionId = hashSection;
@@ -576,6 +572,7 @@ export function resolveSettingsLocation({
   }
 
   const rewrite =
+    legacySectionAlias ||
     (schema !== null && schema !== undefined) ||
     Boolean(hashSection && !explicit) ||
     Boolean(hashSection && explicit === "orchestration" && hashSection !== explicit) ||

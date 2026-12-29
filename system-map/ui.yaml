@@ -83,21 +83,6 @@ entries:
     terms: ["Factory Database"]
     related: ["factory-database-api"]
 
-  - id: ui-factory-scratchpad-page
-    name: Scratchpad
-    kind: page-family
-    summary: "The Factory Dashboard's `/scratchpad` route, which holds Raw Notes, Issue Drafts and the open GitHub issues an operator selects."
-    code:
-      - "dashboard/apps/web/app/scratchpad/page.tsx"
-      - "dashboard/apps/web/lib/dashboard/scratchpad-notes.ts"
-      - "dashboard/apps/web/lib/dashboard/open-issues.ts"
-      - "dashboard/apps/web/lib/issue-editor.ts"
-    docs:
-      - "dashboard/README.md"
-    adrs: ["0093", "0095", "0110", "0111", "0112", "0115", "0123", "0128", "0131", "0156", "0169", "0176", "0185", "0199", "0200", "0203", "0211", "0215", "0218", "0220", "0221", "0225", "0226", "0233", "0239", "0240", "0241", "0242", "0244", "0246", "0247", "0248", "0249"]
-    terms: ["Scratchpad", "Raw Note", "Issue Draft", "Repository Catalog"]
-    related: ["ui-scratchpad-components"]
-
   - id: ui-factory-providers-route
     name: Providers
     kind: page-family
@@ -144,7 +129,7 @@ entries:
   - id: ui-factory-settings-page
     name: Factory Settings
     kind: page-family
-    summary: "The Factory Dashboard's `/settings` route, a single-section Factory Settings workspace with a sidebar that switches between its sections, including the Integrations Modal section for Modal Profiles and live Modal Apps."
+    summary: "The Factory Dashboard's `/settings` route, a single-section Factory Settings workspace with a sidebar that switches between its eleven sections, including the Integrations Modal section for Modal Profiles and live Modal Apps."
     code:
       - "dashboard/apps/web/app/settings/page.tsx"
       - "dashboard/apps/web/lib/dashboard/factory-settings.ts"
@@ -375,17 +360,15 @@ entries:
   - id: ui-settings-section-components
     name: Factory Settings section panels
     kind: component-family
-    summary: "The Factory Settings panels for general settings (Writing Model selection and catalog, Default Repository, Apply), prompts, OpenCode settings, host defaults, orchestration (T3 defaults and whole-spec Raw YAML), quota refresher, providers, devices, backup and transfer, connections, and modal (Modal Profiles and live Modal Apps)."
+    summary: "The Factory Settings panels for general settings (Writing Model selection and catalog, Default Repository, Apply), OpenCode settings, host defaults, orchestration (T3 defaults and whole-spec Raw YAML), quota refresher, providers, devices, backup and transfer, connections, and modal (Modal Profiles and live Modal Apps)."
     code:
       - "dashboard/apps/web/components/settings/general-section.tsx"
-      - "dashboard/apps/web/components/settings/prompts-section.tsx"
       - "dashboard/apps/web/components/settings/opencode-section.tsx"
       - "dashboard/apps/web/components/settings/host-defaults-section.tsx"
       - "dashboard/apps/web/components/settings/orchestration-section.tsx"
       - "dashboard/apps/web/components/settings/orchestration-schema-field.tsx"
       - "dashboard/apps/web/components/settings/settings-controls.tsx"
       - "dashboard/apps/web/components/settings/writing-catalog-table.tsx"
-      - "dashboard/apps/web/components/settings/issue-improvement-section.tsx"
       - "dashboard/apps/web/components/settings/quota-refresher-section.tsx"
       - "dashboard/apps/web/components/settings/providers-section.tsx"
       - "dashboard/apps/web/components/settings/devices-section.tsx"
@@ -397,7 +380,7 @@ entries:
     docs:
       - "dashboard/README.md"
     adrs: ["0111", "0112", "0115", "0123", "0127", "0128", "0131", "0145", "0146", "0155", "0156", "0169", "0185", "0199", "0200", "0203", "0211", "0215", "0218", "0220", "0221", "0225", "0226", "0233", "0235", "0239", "0240", "0241", "0242", "0244", "0246", "0247", "0248", "0249"]
-    terms: ["Writing Model", "Default Repository", "Orchestration Spec", "Issue Improvement Prompt", "Quota Refresher", "Providers", "GitHub Organization Connection", "Modal Profile"]
+    terms: ["Writing Model", "Default Repository", "Orchestration Spec", "Quota Refresher", "Providers", "GitHub Organization Connection", "Modal Profile"]
     related: ["ui-factory-settings-page", "ui-provider-sign-in-components", "ui-quota-usage-components"]
 
   - id: ui-settings-connection-components
@@ -429,20 +412,6 @@ entries:
     adrs: ["0111", "0112", "0130", "0131", "0132", "0145", "0156", "0169", "0172", "0173", "0185", "0199", "0200", "0203", "0205", "0210", "0211", "0215", "0218", "0219", "0220", "0221", "0225", "0226", "0227", "0233", "0235", "0239", "0241", "0242", "0244", "0245", "0246", "0247", "0248", "0249"]
     terms: ["Connection", "Docker Connection", "Factory Host Connection", "Central Config Store", "Cloudflare Tunnel", "Staging Key", "Vercel Connection", "Tailscale Connection", "GitHub Organization Connection"]
     related: ["ui-factory-settings-page", "ui-t3-connect-components"]
-
-  - id: ui-scratchpad-components
-    name: Scratchpad components
-    kind: component-family
-    summary: "The Scratchpad page's Issues section, issue form and open-issues panel, which show Issue Drafts and the saved list of one repository's issues."
-    code:
-      - "dashboard/apps/web/components/scratchpad/issues-section.tsx"
-      - "dashboard/apps/web/components/scratchpad/issue-form.tsx"
-      - "dashboard/apps/web/components/scratchpad/open-issues-panel.tsx"
-    docs:
-      - "dashboard/README.md"
-    adrs: ["0110", "0111", "0112", "0115", "0123", "0128", "0131", "0156", "0169", "0176", "0185", "0199", "0200", "0203", "0211", "0215", "0218", "0220", "0221", "0225", "0226", "0233", "0239", "0240", "0241", "0242", "0244", "0246", "0247", "0248", "0249"]
-    terms: ["Issue Draft", "Repository Catalog", "Issue Improvement Prompt"]
-    related: ["ui-factory-scratchpad-page"]
 
   - id: ui-quota-usage-components
     name: Quota and usage components

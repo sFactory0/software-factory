@@ -12,7 +12,6 @@ import {
   nextEffortForModel,
   saveAgentConfigSections,
   saveGeneralAgentConfig,
-  savePromptsViaSpec,
   saveWritingModelViaSpec,
   scaffoldSchemaValue,
 } from "@/lib/agent-config";
@@ -42,7 +41,7 @@ describe("Orchestration Spec controls", () => {
     expect(html).toContain("Add entry");
   });
 
-  it("handles nullable arrays, open additionalProperties maps, string/boolean options, and multiline prompts", () => {
+  it("handles nullable arrays, open additionalProperties maps, string/boolean options, and multiline text", () => {
     const html = renderToStaticMarkup(createElement(SchemaField, {
       name: "root",
       isRoot: true,
@@ -55,7 +54,7 @@ describe("Orchestration Spec controls", () => {
             type: "object",
             additionalProperties: { anyOf: [{ type: "string" }, { type: "boolean" }] },
           },
-          issue_improvement_prompt: { type: "string", minLength: 1, maxLength: 20000 },
+          shared_instruction: { type: "string", minLength: 1, maxLength: 20000 },
           effort_mode: { anyOf: [{ type: "string" }, { const: "off", type: "string" }] },
         },
       },
@@ -63,7 +62,7 @@ describe("Orchestration Spec controls", () => {
         options: ["a", "b"],
         settings: { mcp: { local: true } },
         choice_options: { fast: true, effort: "xhigh" },
-        issue_improvement_prompt: "Line 1\nLine 2",
+        shared_instruction: "Line 1\nLine 2",
         effort_mode: "claude-haiku-5-5",
       },
       path: ["test"],
@@ -149,8 +148,8 @@ describe("Orchestration Spec controls", () => {
 
   it("shows an accurate ordered diff and keep/reset choices for a drifted Customized Section", () => {
     const html = renderToStaticMarkup(createElement(DriftNotice, {
-      savedYaml: "prompts:\n  shared: true\n  value: old",
-      defaultYaml: "prompts:\n  shared: true\n  value: new\n  added: true",
+      savedYaml: "t3:\n  shared: true\n  value: old",
+      defaultYaml: "t3:\n  shared: true\n  value: new\n  added: true",
       onKeep: vi.fn(),
       onReset: vi.fn(),
     }));
@@ -207,7 +206,7 @@ describe("Orchestration Spec controls", () => {
     expect(html).toContain("t3");
   });
 
-  it("moves Writing Model and Prompts saves onto /api/agent-config and refreshes Factory Settings", async () => {
+  it("saves the Writing Model onto /api/agent-config and refreshes Factory Settings", async () => {
     const fetchMock = vi.fn(async (_url: string, init?: RequestInit) => {
       const payload = JSON.parse(String(init?.body)) as { sections: Record<string, Record<string, string>> };
       return Response.json({
@@ -228,11 +227,12 @@ describe("Orchestration Spec controls", () => {
       writingModel: "codex-bad",
       options: [{
         id: "codex-bad", provider: "codex", model: "gpt-6-luna", label: "Codex Luna",
-        is_default: false, thought_levels: [], issues_ready: false, issues_detail: "signed out",
+        is_default: false, thought_levels: [], provider_ready: false, provider_detail: "signed out",
       }],
       reloadSettings,
       notify,
     });
+    expect(fetchMock).toHaveBeenCalledTimes(1);
     expect(fetchMock.mock.calls[0]?.[0]).toBe("/api/agent-config");
     expect(JSON.parse(String(fetchMock.mock.calls[0]?.[1]?.body))).toEqual({
       sections: { writing_model: { selected: "codex-bad" } },
@@ -240,22 +240,9 @@ describe("Orchestration Spec controls", () => {
     });
     expect(reloadSettings).toHaveBeenCalledTimes(1);
     expect(notify).toHaveBeenCalledWith(
-      "Saved. Scratchpad Issues cannot use Codex Luna yet: signed out",
+      "Saved. The Writing Model cannot use Codex Luna yet: signed out. Sandbox launches can still use it where the provider is signed in.",
       "info",
     );
-
-    await savePromptsViaSpec({
-      issueImprovementPrompt: "Improve prompt",
-      reloadSettings,
-      notify,
-    });
-    expect(fetchMock.mock.calls[1]?.[0]).toBe("/api/agent-config");
-    expect(JSON.parse(String(fetchMock.mock.calls[1]?.[1]?.body))).toEqual({
-      sections: { prompts: { issue_improvement_prompt: "Improve prompt" } },
-      replace: false,
-    });
-    expect(reloadSettings).toHaveBeenCalledTimes(2);
-    expect(notify).toHaveBeenCalledWith("Prompts saved.", "success");
   });
 
   it("builds one combined General request and omits writing_model when only the catalog changed", () => {
@@ -323,7 +310,7 @@ describe("Orchestration Spec controls", () => {
       writingBaseHash: "H0",
       options: [{
         id: "codex-luna", provider: "codex", model: "gpt-6-luna", label: "Codex · Luna",
-        is_default: false, thought_levels: [], issues_ready: true, issues_detail: "ready",
+        is_default: false, thought_levels: [], provider_ready: true, provider_detail: "ready",
       }],
       reloadSettings,
       notify,
@@ -365,13 +352,13 @@ describe("Orchestration Spec controls", () => {
         { id: "low", label: "Low" }, { id: "medium", label: "Medium" },
         { id: "high", label: "High" }, { id: "xhigh", label: "Extra High" }, { id: "max", label: "Max" },
       ],
-      issues_ready: true, issues_detail: "ready",
+      provider_ready: true, provider_detail: "ready",
     };
     const deepseek = {
       id: "opencode-go-deepseek", provider: "opencode", model: "opencode-go/deepseek-v4.1-flash",
       label: "OpenCode Go · DeepSeek V4.1 Flash 1214", is_default: false, default_thought_level: "high",
       thought_levels: [{ id: "low", label: "Low" }, { id: "high", label: "High" }, { id: "max", label: "Max" }],
-      issues_ready: true, issues_detail: "ready",
+      provider_ready: true, provider_detail: "ready",
     };
 
     // Incompatible effort resets to the new model's declared default; compatible effort is preserved.

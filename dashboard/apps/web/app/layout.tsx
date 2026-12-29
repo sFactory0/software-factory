@@ -15,7 +15,7 @@ export const dynamic = "force-dynamic";
 export const metadata: Metadata = {
   title: "Factory Dashboard",
   description:
-    "Software Factory dashboard for sandboxes, snapshots, and Scratchpad",
+    "Software Factory dashboard for sandboxes and snapshots",
   applicationName: "Factory Dashboard",
   // iPhone and iPad home-screen apps take their name and touch icon from these tags, not from the manifest (ADR 0213).
   appleWebApp: { capable: true, title: "Factory", statusBarStyle: "default" },

@@ -20,7 +20,6 @@ import { HostDefaultsSection } from "./host-defaults-section";
 import { ModalSection } from "./modal-section";
 import { OpenCodeSection } from "./opencode-section";
 import { OrchestrationSection } from "./orchestration-section";
-import { PromptsSection } from "./prompts-section";
 import { ProvidersSection } from "./providers-section";
 import { QuotaRefresherSection } from "./quota-refresher-section";
 import {
@@ -53,7 +52,6 @@ function ProvidersPanel() {
 
 const SECTION_PANELS: Record<SettingsSectionId, ComponentType<SettingsPanelProps>> = {
   general: GeneralSettingsSection,
-  prompts: PromptsSection,
   orchestration: OrchestrationSection,
   opencode: OpenCodeSection,
   "host-defaults": HostDefaultsSection,
@@ -186,7 +184,6 @@ function SettingsContent({ initialSection }: { initialSection?: SettingsSectionI
   const lastSavedText = settings?.updated_at ? formatDate(settings.updated_at) : "not saved yet — using defaults";
   const dirtySections = drafts?.dirtySections ?? {
     general: false,
-    prompts: false,
     orchestration: false,
     opencode: false,
     "host-defaults": false,

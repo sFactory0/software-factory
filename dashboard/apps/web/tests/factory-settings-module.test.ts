@@ -10,8 +10,8 @@ const option = (id: string, patch: Record<string, unknown> = {}) => ({
   label: `Label ${id}`,
   is_default: false,
   thought_levels: [],
-  issues_ready: true,
-  issues_detail: "ready",
+  provider_ready: true,
+  provider_detail: "ready",
   ...patch,
 });
 const settings = (patch: Partial<FactorySettingsView> = {}): FactorySettingsView => ({
@@ -19,9 +19,7 @@ const settings = (patch: Partial<FactorySettingsView> = {}): FactorySettingsView
   default_repository: "sFactory0/software-factory",
   org: "sFactory0",
   updated_at: "2026-11-30T10:00:00Z",
-  issue_improvement_prompt: "Be terse.",
-  issue_improvement_default: "Default prompt.",
-  options: [option("codex-luna"), option("codex-bad", { issues_ready: false, issues_detail: "signed out" })],
+  options: [option("codex-luna"), option("codex-bad", { provider_ready: false, provider_detail: "signed out" })],
   ...patch,
 });
 const repo = (full_name: string, default_branch = "main") => ({
@@ -121,27 +119,14 @@ describe("saving Factory Settings", () => {
     expect(notify).toHaveBeenCalledWith("Factory Settings saved.", "success");
   });
 
-  it("sends the Issue Improvement Prompt only when the page passes one", async () => {
-    const fetchMock = vi.fn(async (_url: string, init?: RequestInit) => {
-      void init;
-      return Response.json(settings({ issue_improvement_prompt: "Mine." }));
-    });
-    vi.stubGlobal("fetch", fetchMock);
-    const { fs } = setup({ settings: settings() });
-    await fs.save({ writingModel: "codex-luna", defaultRepository: "", issueImprovementPrompt: "Mine." });
-    expect(JSON.parse(String(fetchMock.mock.calls[0][1]?.body))).toEqual({
-      writing_model: "codex-luna",
-      default_repository: null,
-      issue_improvement_prompt: "Mine.",
-    });
-    expect(fs.snapshot().settings?.issue_improvement_prompt).toBe("Mine.");
-  });
-
-  it("warns, without failing, when the saved model cannot draft Scratchpad Issues yet", async () => {
+  it("warns, without failing, when the saved model's provider is not ready yet", async () => {
     vi.stubGlobal("fetch", vi.fn(async () => Response.json(settings({ writing_model: "codex-bad" }))));
     const { fs, notify } = setup({ settings: settings() });
     expect(await fs.save({ writingModel: "codex-bad", defaultRepository: "x/y" })).toEqual({ ok: true });
-    expect(notify).toHaveBeenCalledWith("Saved. Scratchpad Issues cannot use Label codex-bad yet: signed out", "info");
+    expect(notify).toHaveBeenCalledWith(
+      "Saved. The Writing Model cannot use Label codex-bad yet: signed out. Sandbox launches can still use it where the provider is signed in.",
+      "info",
+    );
   });
 
   it("returns the failure and leaves the saved settings alone", async () => {

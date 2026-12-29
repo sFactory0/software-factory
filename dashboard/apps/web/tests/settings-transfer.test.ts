@@ -164,7 +164,7 @@ describe("Backup and Transfer section", () => {
       preview: preview(
         section("host_settings", "unchanged", { label: "Host defaults" }),
         section("factory_settings", "changed", {
-          label: "Writing Model and prompts",
+          label: "Writing Model",
           fields: [{ key: "writing_model", label: "Writing Model", current: "A", incoming: "B", change: "changed" }],
           skipped: [{ field: "Default Repository", reason: "Connect GitHub and refresh the Repository Catalog, then import again." }],
           warnings: ["Codex: sign-in required."],

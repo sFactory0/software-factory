@@ -18,8 +18,6 @@ const settings: FactorySettingsView = {
   default_repository: "sFactory0/software-factory",
   org: "sFactory0",
   updated_at: "2026-11-30T10:00:00Z",
-  issue_improvement_prompt: "Be terse and specific.",
-  issue_improvement_default: "Default improvement prompt.",
   options: [
     {
       id: "antigravity-helium",
@@ -34,8 +32,8 @@ const settings: FactorySettingsView = {
         { id: "xhigh", label: "Extra High" },
       ],
       default_thought_level: "xhigh",
-      issues_ready: true,
-      issues_detail: "2 Antigravity account(s) configured",
+      provider_ready: true,
+      provider_detail: "2 Antigravity account(s) configured",
     },
     {
       id: "codex-luna",
@@ -51,8 +49,8 @@ const settings: FactorySettingsView = {
         { id: "max", label: "Max" },
       ],
       default_thought_level: "medium",
-      issues_ready: false,
-      issues_detail: "Codex profile B: signed out",
+      provider_ready: false,
+      provider_detail: "Codex profile B: signed out",
     },
   ],
 };
@@ -102,9 +100,11 @@ describe("Factory Settings General section", () => {
     expect(html).not.toContain('id="settings-subagent-model-select"');
     expect(html).toContain("Thinking Effort");
     expect(html).toContain("One model, no fallback");
+    expect(html).toContain("Provider readiness for the Writing Model");
     expect(html).toContain("Needs attention");
     expect(html).toContain("Codex profile B: signed out");
-    expect(html).toContain("Scratchpad Issues will fail with this model");
+    expect(html).toContain("The Writing Model cannot use this model yet: Codex profile B: signed out.");
+    expect(html).toContain("Sandbox launches can still use it where the provider is signed in.");
     expect(html).toContain("None — no preselection");
     expect(html).toContain("sFactory0/software-factory");
     expect(html).toContain('id="settings-writing-catalog"');
@@ -144,8 +144,8 @@ describe("Factory Settings General section", () => {
         reason: "removed_from_built_in_catalog",
       },
       options: [
-        { ...antigravity, label: "Antigravity · Team", issues_ready: false, issues_detail: "Antigravity signed out" },
-        { ...codex, label: "Codex · Mine", issues_ready: true, issues_detail: "Codex sign-in is ready" },
+        { ...antigravity, label: "Antigravity · Team", provider_ready: false, provider_detail: "Antigravity signed out" },
+        { ...codex, label: "Codex · Mine", provider_ready: true, provider_detail: "Codex sign-in is ready" },
       ],
     });
     const row = (label: string) => html.match(new RegExp(`<li\\b[^>]*>(?:(?!</li>).)*${label}(?:(?!</li>).)*</li>`, "s"))?.[0] ?? "";
@@ -153,46 +153,13 @@ describe("Factory Settings General section", () => {
     expect(row("Codex · Mine")).toContain(">Ready<");
     expect(row("Codex · Mine")).toContain("Codex sign-in is ready");
     expect(row("Antigravity · Team")).toContain(">Needs attention<");
-    expect(html).toContain("Scratchpad Issues will fail with this model until its credentials are ready");
+    expect(html).toContain("The Writing Model cannot use this model yet: Antigravity signed out.");
+    expect(html).toContain("Sandbox launches can still use it where the provider is signed in.");
   });
 
   it("explains defaults before anything is saved and keeps Save disabled until something changes", () => {
     const html = render({ ...settings, updated_at: null });
     expect(html).toContain("not saved yet — using defaults");
     expect(html).toMatch(/id="settings-save-btn"[^>]*disabled=""/);
-  });
-});
-
-describe("Factory Settings Prompts section", () => {
-  it("shows only Prompts controls when ?section=prompts is selected", () => {
-    const html = render(settings, [], "prompts");
-    expect(html).toContain('id="settings-prompts"');
-    expect(html).toContain('id="settings-prompts-save-btn"');
-    expect(html).toMatch(/id="settings-prompts-save-btn"[^>]*disabled=""/);
-    expect(html).not.toContain('id="settings-writing-model"');
-    expect(html).not.toContain('id="settings-host-defaults"');
-  });
-
-  it("no longer offers the retired Work on Issues Template (ADR 0239)", () => {
-    const html = render(settings, [], "prompts");
-    expect(html).not.toContain("settings-work-on-issues");
-    expect(html).not.toContain("Open in Builder");
-    expect(html).toContain('id="settings-issue-improvement-prompt"');
-  });
-
-  it("shows the shared Issue Improvement Prompt with its limit and Reset to default", () => {
-    const html = render(settings, [], "prompts");
-    expect(html).toContain("Issue Improvement Prompt");
-    expect(html).toMatch(/id="settings-issue-improvement-prompt"[^>]*>Be terse and specific\.<\/textarea>/);
-    expect(html).toMatch(/id="settings-issue-improvement-prompt"[^>]*maxLength="8000"/);
-    expect(html).toContain("22 / 8,000");
-    expect(html).toMatch(/JSON reply|reply format/i);
-    expect(html).toMatch(/id="settings-issue-improvement-reset"[^>]*>Reset to default/);
-    expect(html).not.toMatch(/id="settings-issue-improvement-reset"[^>]*disabled=""/);
-  });
-
-  it("disables the prompt's Reset to default when it already is the default", () => {
-    const html = render({ ...settings, issue_improvement_prompt: "Default improvement prompt." }, [], "prompts");
-    expect(html).toMatch(/id="settings-issue-improvement-reset"[^>]*disabled=""/);
   });
 });

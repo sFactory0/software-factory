@@ -30,8 +30,8 @@ export function showValue(value: unknown, missing = "Not set"): string {
 }
 
 function FieldRow({ field }: { field: SettingsTransferField }) {
-  // A prompt or template that is null follows the built-in default, so say that rather than "Not set".
-  const missing = field.key.endsWith("template") || field.key.endsWith("prompt") ? "Built-in default" : "Not set";
+  // A template that is null follows the built-in default, so say that rather than "Not set".
+  const missing = field.key.endsWith("template") ? "Built-in default" : "Not set";
   return (
     <li className="flex flex-wrap items-baseline gap-x-2 text-xs sm:text-sm break-words">
       <span className="font-medium text-ink">{field.label}</span>
@@ -128,8 +128,8 @@ export function BackupTransferSection() {
         <div>
           <h4 className="text-base font-semibold text-ink">Settings Export</h4>
           <p className="text-xs sm:text-sm text-muted">
-            Download your host defaults, Writing Model, Default Repository, prompts and Quota Refresher settings as one
-            file. It never contains a Connection or a Sign-in, so it is safe to share or attach to an issue.
+            Download your host defaults, Writing Model, Default Repository, and Quota Refresher settings as one file.
+            It never contains a Connection or a Sign-in, so it is safe to share or attach to an issue.
           </p>
         </div>
         <button

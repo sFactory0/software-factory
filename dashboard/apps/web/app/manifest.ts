@@ -8,7 +8,7 @@ export default function manifest(): MetadataRoute.Manifest {
     name: "Factory Dashboard",
     short_name: "Factory",
     description:
-      "Software Factory dashboard for sandboxes, snapshots, and Scratchpad",
+      "Software Factory dashboard for sandboxes and snapshots",
     start_url: "/",
     scope: "/",
     display: "standalone",

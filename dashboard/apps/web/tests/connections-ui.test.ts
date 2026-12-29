@@ -7,7 +7,6 @@ vi.mock("next/navigation", () => ({
   useRouter: () => ({ replace: vi.fn(), push: vi.fn() }),
 }));
 import type { GitHubConnectionView, HostConfigItem, ModalLoginAttempt, StoredModalProfile } from "@dashboard/types";
-import ScratchpadPage from "@/app/scratchpad/page";
 import SettingsPage from "@/app/settings/page";
 import SetupPage from "@/app/setup/page";
 import { createDashboard } from "@/lib/dashboard";
@@ -102,7 +101,13 @@ const render = (
 ) => {
   nav.search = page === SettingsPage ? `section=${section}` : "";
   return renderWithDashboard(createElement(page as never), createDashboard({ initial: {
-    hostConfig, connections, githubConnection: github,
+    hostConfig,
+    connections,
+    githubConnection: github,
+    factorySettings: {
+      settings: { writing_model: "codex-luna", default_repository: null, org: "acme", updated_at: null, options: [] },
+      catalog: { org: "acme", refreshed_at: null, repos: [] },
+    },
   } }));
 };
 const control = (html: string, id: string) =>
@@ -260,10 +265,11 @@ describe("gated features with nothing configured", () => {
     expect(html).toContain('href="/settings?section=connections"');
   });
 
-  it("the Scratchpad says GitHub is not connected", () => {
-    const html = render(ScratchpadPage, empty(), modal({ profiles: [profile("work", { default: true })] }), githubState("not_connected"));
-    expect(html).toContain('data-blocked-feature="scratchpad-issues"');
+  it("General says the Repository Catalog is blocked until GitHub is connected", () => {
+    const html = render(SettingsPage, empty(), modal({ profiles: [profile("work", { default: true })] }), githubState("not_connected"), "general");
+    expect(html).toContain('data-blocked-feature="repository-catalog"');
     expect(html).toMatch(/GitHub Organization Connection/);
+    expect(html).toContain('href="/settings?section=connections"');
   });
 
   it("nothing is gated, and no checklist item shows, once both Connections exist", () => {
@@ -274,7 +280,7 @@ describe("gated features with nothing configured", () => {
   });
 
   it("nothing is gated while the facts have not loaded", () => {
-    const html = render(ScratchpadPage, { status: "idle", settings: [], credentials: [] }, modal({ status: "idle" }), { status: "idle", view: null, manifestForm: null, notice: "" });
+    const html = render(SettingsPage, { status: "idle", settings: [], credentials: [] }, modal({ status: "idle" }), { status: "idle", view: null, manifestForm: null, notice: "" }, "general");
     expect(html).not.toContain("data-blocked-feature");
   });
 });

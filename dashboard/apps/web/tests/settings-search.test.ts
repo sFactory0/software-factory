@@ -110,18 +110,6 @@ const writingModelSchema: SectionSchema = {
   },
 };
 
-const promptsSchema: SectionSchema = {
-  name: "prompts",
-  title: "Prompts",
-  description: "Prompt spec.",
-  schema: {
-    type: "object",
-    properties: {
-      issue_improvement_prompt: { type: "string", title: "Improvement prompt body" },
-    },
-  },
-};
-
 describe("keyboard handling in the settings search field", () => {
   it.each([
     ["ArrowDown", 0, 3, { type: "move", index: 1 }],
@@ -208,7 +196,7 @@ describe("runtime search index", () => {
   it("groups moved schema fields under their owning sections and points them at real anchors", () => {
     const extras = settingsIndexExtras({
       hostItems: [],
-      schemas: [t3Schema, modelsSchema, writingModelSchema, promptsSchema, opencodeSchema],
+      schemas: [t3Schema, modelsSchema, writingModelSchema, opencodeSchema],
     });
     expect((extras.orchestration ?? []).every((entry) => entry.id.startsWith("settings-orchestration-field-t3-"))).toBe(true);
     expect(extras.general).toEqual(expect.arrayContaining([
@@ -226,12 +214,6 @@ describe("runtime search index", () => {
         targetId: "settings-writing-model",
       }),
     ]));
-    expect(extras.prompts).toEqual([
-      expect.objectContaining({
-        id: "settings-orchestration-field-prompts-issue_improvement_prompt",
-        targetId: "settings-issue-improvement",
-      }),
-    ]);
     expect(extras.opencode).toEqual([
       expect.objectContaining({
         id: "settings-orchestration-field-opencode-settings",
@@ -247,12 +229,24 @@ describe("runtime search index", () => {
     expect(searchSettings("selected writing model", extras).map((result) => result.href)).toContain(
       "/settings?section=general#settings-writing-model",
     );
-    expect(searchSettings("improvement prompt body", extras).map((result) => result.href)).toContain(
-      "/settings?section=prompts#settings-issue-improvement",
-    );
     expect(searchSettings("opencode deep settings map", extras).map((result) => result.href)).toContain(
       "/settings?section=opencode#settings-orchestration-field-opencode-settings",
     );
+  });
+
+  it("ignores the retired prompts schema section", () => {
+    const retiredPromptsSchema: SectionSchema = {
+      name: "prompts",
+      title: "Prompts",
+      description: "Retired prompt spec.",
+      schema: {
+        type: "object",
+        properties: { issue_improvement_prompt: { type: "string", title: "Improvement prompt body" } },
+      },
+    };
+    const extras = settingsIndexExtras({ hostItems: [], schemas: [retiredPromptsSchema] });
+    expect(Object.keys(extras)).toEqual(["host-defaults"]);
+    expect(searchSettings("improvement prompt body", extras)).toEqual([]);
   });
 
   it("renders the OpenCode field ID the runtime index points to", () => {
