@@ -1,7 +1,7 @@
 """T3 Code container setup utilities.
 
 Starting T3 Serve never mints a Pairing URL. Pairing URLs are created only when the
-operator asks for one (the dashboard dialog or a Builder handoff).
+operator asks for one (the dashboard dialog).
 """
 
 from __future__ import annotations

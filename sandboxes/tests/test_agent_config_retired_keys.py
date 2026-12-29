@@ -101,15 +101,29 @@ def test_validate_and_save_ignore_the_retired_models_builder_catalog(tmp_path):
     assert "models" not in _stored(store).sections
 
 
-def test_the_first_import_ignores_the_retired_model_fallback_and_template(tmp_path):
-    store = FactoryStateStore(db_path=tmp_path / "factory.db")
+def _singleton_rows(store):
+    with store._tx(read_only=True) as conn:
+        return [tuple(row) for row in conn.execute("SELECT name, updated_at, data_json FROM singletons ORDER BY name")]
+
+
+def test_the_first_import_ignores_the_retired_template_and_a_restart_removes_model_fallback_once(tmp_path):
+    path = tmp_path / "factory.db"
+    store = FactoryStateStore(db_path=path)
     with store._tx() as conn:
         store._db_put_singleton(conn, "factory_settings", FactorySettings(
             issue_improvement_prompt="imported prompt", work_on_issues_template="legacy template {{issues}}",
         ))
         store._db_put_singleton(conn, "model_fallback", LegacyModelFallbackRow(enabled=True))
 
-    effective, _ = store.get_agent_config()
+    restarted = FactoryStateStore(db_path=path)  # a backend start removes the inert singleton (ADR 0239 decision 6)
+    with restarted._tx(read_only=True) as conn:
+        assert restarted._db_get_singleton(conn, "model_fallback", LegacyModelFallbackRow) is None
+
+    effective, _ = restarted.get_agent_config()
     assert effective["prompts"] == {"issue_improvement_prompt": "imported prompt"}
     assert "fallback" not in effective
-    assert set(_stored(store).sections) == {"prompts"}
+    assert set(_stored(restarted).sections) == {"prompts"}
+
+    rows = _singleton_rows(restarted)
+    FactoryStateStore(db_path=path)  # the next start finds nothing to remove and changes nothing
+    assert _singleton_rows(restarted) == rows

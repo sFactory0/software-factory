@@ -1,4 +1,4 @@
-"""The local Builder gate for Antigravity: a fresh boot needs an eligible Sign-in, read from the unified store."""
+"""The local gate for an Antigravity Factory App boot: a fresh boot needs an eligible Sign-in, read from the unified store."""
 
 import json
 from types import SimpleNamespace
@@ -10,7 +10,7 @@ from sandbox.apps import FactoryStateStore
 from sandbox.apps._hosting import _boot_new
 from sandbox.sign_ins import SignIns
 
-MESSAGE = "Antigravity sign-in is required. Sign in under Settings → Providers, then retry Builder."
+MESSAGE = "Antigravity sign-in is required. Sign in under Settings → Providers, then retry the launch."
 
 
 class _BootReached(Exception):

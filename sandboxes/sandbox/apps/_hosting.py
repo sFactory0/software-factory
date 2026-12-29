@@ -1,4 +1,4 @@
-"""Hosting a Builder Workspace: resume its sandbox, attach to the chosen one, or boot a new one (ADR 0121)."""
+"""Hosting a Factory App: resume its sandbox, attach to the chosen one, or boot a new one (ADR 0121)."""
 
 from __future__ import annotations
 
@@ -36,12 +36,12 @@ FRESH_SANDBOX_SECS = 600.0
 
 
 class SandboxChoiceError(ValueError):
-    """The sandbox picked for a Builder Workspace cannot host it."""
+    """The sandbox picked for a Factory App cannot host it."""
 
 
 @dataclass(frozen=True)
 class AcquiredSandbox:
-    """The running sandbox that hosts a Builder Workspace."""
+    """The running sandbox that hosts a Factory App."""
 
     sandbox: Any
     response: LaunchResponse
@@ -55,7 +55,7 @@ def check_sandbox_choice(store: FactoryStateStore, app: FactoryAppRecord | Any, 
     """Returns the recorded features of a chosen sandbox, or raises SandboxChoiceError if it cannot host `app`."""
     record = store.get_sandbox_features(sandbox_id)
     if record is None:
-        raise SandboxChoiceError(f"Sandbox {sandbox_id} has no recorded Sandbox Features, so the Builder cannot use it.")
+        raise SandboxChoiceError(f"Sandbox {sandbox_id} has no recorded Sandbox Features, so it cannot host this Factory App.")
     if record.status == "booting" and _stale(record.updated_at, SANDBOX_BOOT_STALE_SECS):
         raise SandboxChoiceError(f"Sandbox {sandbox_id} stopped responding while booting.")
     missing = unmet(FeatureRequirements.for_app(app), record)
@@ -224,7 +224,7 @@ def _boot_new(
     if app.provider == "antigravity" and os.environ.get("FACTORY_BACKEND_LOCAL") == "1":
         from sandbox.sign_ins import SignIns
         if not any(row["eligible"] for row in SignIns(store.database).eligibility("antigravity")):
-            raise ValueError("Antigravity sign-in is required. Sign in under Settings → Providers, then retry Builder.")
+            raise ValueError("Antigravity sign-in is required. Sign in under Settings → Providers, then retry the launch.")
 
     store.begin_booting_sandbox(launch.request_id, features_for_app(app))
     record_progress("launching_sandbox", stage("launching_sandbox").progress_label, "Starting a fresh Modal sandbox...")

@@ -1,4 +1,4 @@
-"""Adds Sandbox Features and workspace counts to the sandbox listing the Builder filters (ADR 0121)."""
+"""Adds Sandbox Features and workspace counts to the sandbox listing (ADR 0121)."""
 
 from __future__ import annotations
 
