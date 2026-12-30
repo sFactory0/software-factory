@@ -256,7 +256,7 @@ entries:
   - id: auth-staging-key
     name: "Staging Key"
     kind: secret-injection
-    summary: "The age key that encrypts and decrypts staging.env, held by the Factory Host and by sandboxes launched for the factory's own repository, and never delivered to project sandboxes."
+    summary: "The age key that encrypts and decrypts staging.env, held only by the Factory Host and Admin Sandboxes, and never delivered to a non-admin sandbox."
     code: [sandboxes/sandbox/staging_env.py, sandboxes/sandbox/host_key/_migrate_staging_key.py, sandboxes/sandbox/host_config/_registry.py, sandboxes/shared/startup.sh, sandboxes/shared/startup.d/credentials/10-sops.sh]
     docs: [docs/architecture/secrets.md, docs/guides/cli.md]
     adrs: ["0136", "0154", "0182", "0194", "0208", "0216", "0219", "0220", "0226", "0241", "0246", "0247", "0248", "0251"]

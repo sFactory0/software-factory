@@ -161,7 +161,7 @@ If a save cannot be confirmed, for example because a response was lost, the Sign
 
 ### Trusted Devices on another T3 Code computer
 
-**Factory Dashboard → Settings → Devices** gives a computer that runs its own T3 Code Server — such as a spare workstation at home — the Factory Host SSH access and GitHub Organization Connection access a `software-factory` Development Sandbox receives, without storing a broad GitHub token on that computer. It is separate from Device Sign-ins: a Trusted Device can reach the Factory Host and fetch short-lived GitHub tokens through the Factory, while a Device Sign-in manages a Codex login on that computer (ADR 0219).
+**Factory Dashboard → Settings → Devices** gives a computer that runs its own T3 Code Server — such as a spare workstation at home — the same Factory Host SSH access as an Admin Sandbox, plus Factory-brokered GitHub Organization Connection access, without storing a broad GitHub token on that computer. It is separate from Device Sign-ins: a Trusted Device can reach the Factory Host and fetch short-lived GitHub tokens through the Factory, while a Device Sign-in manages a Codex login on that computer (ADR 0219).
 
 #### Join and scan Tailscale
 

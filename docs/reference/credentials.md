@@ -107,4 +107,4 @@ These variables belong to the Core Secrets Stack ([ADR 0241](../adr/0241-core-se
 
 ## Where a credential may be used
 
-Never copy a Factory Host credential into a project's sandbox, repository or deployed runtime. `deploy-app` and Staged and Live deploys run only on the Factory Host or from an Admin Sandbox through the Factory Host ([ADR 0220](../adr/0220-live-verification-runs-from-factory-repository-sandboxes-through-the-factory-host.md)); project sandboxes remain refused.
+Never copy a Factory Host credential into a project's sandbox, repository or deployed runtime. `deploy-app` and Staged and Live deploys run only on the Factory Host or from an Admin Sandbox through the Factory Host ([ADR 0220](../adr/0220-live-verification-runs-from-factory-repository-sandboxes-through-the-factory-host.md)); non-admin sandboxes remain refused.

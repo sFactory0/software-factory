@@ -101,12 +101,20 @@ def test_run_project_skill_has_the_sandbox_gates_and_local_environment_rules():
 
 def test_admin_sandbox_skill_and_doc_contracts():
     checks = {
-        "sandboxes/shared/skills/deploy-project/SKILL.md": ("ADMIN_SANDBOX", "Admin Sandbox", "Is this admin sandbox?"),
+        "sandboxes/shared/skills/deploy-project/SKILL.md": ("ADMIN_SANDBOX", "Admin Sandbox", "Is this admin sandbox?", "non-admin project sandbox"),
+        "sandboxes/shared/skills/create-project/SKILL.md": ("A non-admin project sandbox never holds",),
         "sandboxes/shared/skills/modify-project/SKILL.md": ("Admin Sandbox", "non-admin sandbox"),
+        "sandboxes/shared/skills/report-bug/SKILL.md": ("Non-admin sandboxes are refused",),
         "sandboxes/shared/skills/run-project/SKILL.md": ("ADMIN_SANDBOX=1", "Admin Sandbox"),
         "sandboxes/shared/skills/run-project/signal-ownership.md": ("Admin Sandbox", "factory-test-user"),
-        "docs/reference/credentials.md": ("Admin Sandbox", "Never an Admin Sandbox"),
+        "docs/architecture/secrets.md": ("Admin Sandbox", "non-admin sandboxes", "Fresh dashboard Admin Sandbox launches"),
+        "docs/architecture/runtimes.md": ("Admin Sandbox", "non-admin launch gets neither default"),
+        "docs/architecture/snapshots.md": ("`admin`", "restores non-admin rather than becoming frozen"),
+        "docs/guides/deploying-documentation.md": ("Fresh Admin Sandbox launches targeting the Software Factory repository",),
+        "docs/guides/resource-plane-deployment.md": ("non-admin project sandboxes never receive",),
+        "docs/reference/credentials.md": ("Admin Sandbox", "Never an Admin Sandbox", "non-admin sandboxes remain refused"),
         "docs/reference/environment.md": ("Admin Sandboxes", "factory-test-user"),
+        "system-map/auth.yaml": ("Admin Sandboxes", "never delivered to a non-admin sandbox"),
     }
     for relative, phrases in checks.items():
         text = (ROOT / relative).read_text()
@@ -135,7 +143,7 @@ def test_report_bug_skill_states_the_safety_rules():
         "Never paste",
         "Should we modify the codebase?",
         "It never files an issue on its own",
-        "Project sandboxes are refused",
+        "Non-admin sandboxes are refused",
     ):
         assert phrase in skill, f"report-bug skill lost the rule: {phrase}"
 

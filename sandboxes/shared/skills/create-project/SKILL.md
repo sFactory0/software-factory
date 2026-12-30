@@ -56,7 +56,7 @@ Report these separately, never as one success claim:
 ## Boundaries
 
 - The App Template blueprint is `app-template/`; sandboxes receive `/opt/app-template`.
-- The project sandbox never holds the Resource Plane admin token, the Staging Key or `staging.env`; never ask for them or pull them for project code.
+- A non-admin project sandbox never holds the Resource Plane admin token, the Staging Key or `staging.env`; never ask for them or pull them for project code.
 - Repository environment records are private data on the Factory Host. Local development uses untracked `.env` and local services; use `push-repo-env`/`pull-repo-env` for repository environments.
 - Cloud operations run in sequence. After a failure:
   - inspect what completed and use the printed continuation command;

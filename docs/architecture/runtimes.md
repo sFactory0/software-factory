@@ -139,7 +139,7 @@ New Factory launches set a 24-hour maximum lifetime and a 24-hour idle timeout f
 
 ## Python dependency installation
 
-The base image includes Python 3.12. `--modal` enables workspace virtualenv creation, Modal Profile setup, and installation from the target repository's `requirements.txt`; it requires valid `MODAL_TOKENS`. A fresh Software Factory repository launch installs `.[dev,docs]` through that requirements file, including Zensical. Ordinary standalone launches do not automatically create a virtualenv.
+The base image includes Python 3.12. `--modal` enables workspace virtualenv creation, Modal Profile setup, and installation from the target repository's `requirements.txt`; it requires valid `MODAL_TOKENS`. A fresh Admin Sandbox launch defaults to Modal SDK and SOPS tooling where supported, regardless of repository or standalone target, unless the request explicitly overrides them or the operator unchecks **Is this admin sandbox?**; a non-admin launch gets neither default. An Admin Sandbox launch targeting the Software Factory repository installs `.[dev,docs]` through that requirements file, including Zensical. Ordinary standalone launches do not automatically create a virtualenv unless a fresh Admin Sandbox default enables Modal tooling.
 
 Repository dependency installation is declared once in `sandboxes/shared/repo_bootstrap.py` and installed as `repo-bootstrap`. Development Sandbox startup always runs the Node pnpm/npm commands, but runs the Python `.venv`/`requirements.txt` commands only when `ENABLE_MODAL=1`; a selected install failure aborts startup. Host verification requests the same Python command explicitly with `repo-bootstrap --directory /workspace --include python`.
 

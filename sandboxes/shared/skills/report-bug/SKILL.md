@@ -23,7 +23,7 @@ Report a problem that should not have failed:
 
 Do not report a normal gate. These are expected outcomes, not bugs:
 
-- "Project sandboxes are refused";
+- "Non-admin sandboxes are refused";
 - "awaiting operator approval";
 - a closed sign-up;
 - a user choice to stop.

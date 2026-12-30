@@ -111,6 +111,8 @@ describe("Trusted Devices section", () => {
     mock.state = state();
     const html = render();
     expect(html).toContain("Devices");
+    expect(html).toContain("same Factory Host SSH access as an Admin Sandbox");
+    expect(html).not.toContain("software-factory Development Sandbox");
     expect(html).toContain("Add a device");
     expect(html).toContain("T3 Pairing URL");
     expect(html).toContain("Connect device");
