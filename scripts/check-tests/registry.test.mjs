@@ -441,6 +441,7 @@ test("shared paths contain no test files and declared no-check paths are disjoin
       assert.equal(isNoCheckPath(file), true, `${file} must match its no-check entry`);
       assert.equal(isShared(file), false, `${file} must not be shared configuration`);
       assert.equal(subsystemOf(file), null, `${file} must not be owned by a subsystem`);
+      assert.equal(EXPLICIT_DEPENDENCIES.some(({paths}) => paths.includes(file)), false, `${file} must not also be an explicit test dependency`);
     }
     for (const other of NO_CHECK_PATHS.slice(index + 1)) {
       assert.equal(pattern.startsWith(other) || other.startsWith(pattern), false, `${pattern} and ${other} overlap`);
