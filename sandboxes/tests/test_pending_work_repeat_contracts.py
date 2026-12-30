@@ -46,7 +46,7 @@ def test_two_skills_reference_repeat_rules_and_drop_the_old_stop_contradiction()
         assert "a run never starts another" not in text, f"{name} kept the old stop contradiction"
         assert "a run stops when a walk claims nothing" not in text, f"{name} kept the old walk stop rule"
     for phrase in (
-        "An explicit `count` is one bounded pass",
+        "an explicit `count` is one bounded pass",
         "Never re-ask an unanswered or declined operator decision and never re-handle an unchanged item",
         "release every claim this run made across every pass once",
     ):

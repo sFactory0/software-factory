@@ -264,17 +264,18 @@ def claim_ids(
         for item, members in plans:
             if item.number in taken:
                 continue
-            if any(member.number in failed_members for member in members):
+            to_claim = [member for member in members if member.number not in taken]
+            if any(member.number in failed_members for member in to_claim):
                 failed.append({"number": item.number, "error": "shared linked group failed"})
                 continue
             try:
-                claim_group(gh, members, thread_id, claimed_at)
+                claim_group(gh, to_claim, thread_id, claimed_at)
             except Exception as error:
                 failed.append({"number": item.number, "error": str(error)})
-                failed_members.update(member.number for member in members)
+                failed_members.update(member.number for member in to_claim)
                 continue
-            claimed.append(_summary(item, members[1:]))
-            taken.update(member.number for member in members)
+            claimed.append(_summary(item, to_claim[1:]))
+            taken.update(member.number for member in to_claim)
     return {
         "select": select,
         "ids": list(ids),

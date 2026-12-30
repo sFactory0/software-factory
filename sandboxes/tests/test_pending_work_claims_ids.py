@@ -332,3 +332,58 @@ def test_cli_claim_ids_rejects_missing_thread_id_and_bad_ids_without_calling_gh(
 
     assert code == 2
     assert capsys.readouterr().err
+
+
+def test_claim_ids_shared_open_issue_across_two_prs_is_claimed_once(tmp_path):
+    gh = FakeGitHub(
+        [
+            make_item(20, labels=("ready-for-agent",)),
+            make_item(22, labels=("ready-for-agent",)),
+            make_item(50, kind="pr", labels=("ready-for-agent",), body="Refs #20."),
+            make_item(51, kind="pr", labels=("ready-for-agent",), body="Refs #20 and #22."),
+        ]
+    )
+
+    result = run_claim_ids(gh, tmp_path, select="ready-for-agent", ids=(50, 51))
+
+    assert result["held"] == [] and result["failed"] == [] and result["refused"] == []
+    assert [(r["number"], r["linked_issues"], r["linked_prs"]) for r in result["claimed"]] == [
+        (50, [20], []),
+        (51, [22], []),
+    ]
+    assert gh.claimed_numbers() == {20, 22, 50, 51}
+    assert [body for _, body in gh.comments_by_number[20]] == [claim_comment("t-me", CLAIMED_AT)]
+
+
+def test_claim_ids_partial_failure_on_second_pr_preserves_shared_already_claimed_issue(tmp_path, capsys):
+    gh = FakeGitHub(
+        [
+            make_item(20, labels=("ready-for-agent",)),
+            make_item(22, labels=("ready-for-agent",)),
+            make_item(50, kind="pr", labels=("ready-for-agent",), body="Refs #20."),
+            make_item(51, kind="pr", labels=("ready-for-agent",), body="Refs #20 and #22."),
+            make_item(53, kind="pr", labels=("ready-for-agent",), body="Refs #20."),
+        ],
+        comment_errors={22: RuntimeError("boom")},
+    )
+
+    code = main(
+        ["claim-ids", "--repo", "o/r", "--select", "ready-for-agent", "--ids", "50,51,53"],
+        environ={"T3CODE_THREAD_ID": "t-cli"},
+        gh_factory=lambda _repo: gh,
+        lock_dir=tmp_path,
+    )
+
+    result = json.loads(capsys.readouterr().out)
+    assert code == 1
+    assert [(r["number"], r["linked_issues"], r["linked_prs"]) for r in result["claimed"]] == [
+        (50, [20], []),
+        (53, [], []),
+    ]
+    assert result["failed"] == [{"number": 51, "error": "boom"}]
+    assert result["held"] == [] and result["refused"] == []
+    assert gh.claimed_numbers() == {20, 50, 53}
+    assert len(gh.comments_by_number[20]) == 1
+    assert "<!-- pending-work:claim thread=t-cli " in gh.comments_by_number[20][0][1]
+    assert CLAIM_LABEL not in gh.items[51].labels and gh.comments_by_number[51] == []
+    assert CLAIM_LABEL not in gh.items[22].labels and gh.comments_by_number[22] == []
