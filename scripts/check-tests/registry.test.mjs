@@ -6,10 +6,11 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import {fileURLToPath} from "node:url";
-import {DECLARED_READS, EXPLICIT_DEPENDENCIES, developerChecks, expandPattern, FROZEN_TESTS, ONDEMAND_MARKERS, PREREQUISITES, REGULAR_GUARDS, SHARED_ROOT_DOCS, SUBSYSTEM_ROOTS, SUBSYSTEMS} from "./registry.mjs";
-import {readMatcher} from "./graph.mjs";
-import {DEFAULT_STEP_TIMEOUT_MS} from "./runner.mjs";
-import {buildTestSuites, narrowCheck} from "./suites.mjs";
+import {DECLARED_READS, EXPLICIT_DEPENDENCIES, developerChecks, expandPattern, FROZEN_TESTS, NO_CHECK_PATHS, ONDEMAND_MARKERS, PREREQUISITES, REGULAR_GUARDS, SHARED_PATHS, SHARED_ROOT_DOCS, SUBSYSTEM_ROOTS, SUBSYSTEMS} from "../checks/registry.mjs";
+import {readMatcher} from "../checks/graph.mjs";
+import {DEFAULT_STEP_TIMEOUT_MS} from "../checks/runner.mjs";
+import {buildTestSuites, narrowCheck} from "../checks/suites.mjs";
+import {isNoCheckPath, isShared, subsystemOf} from "../checks/selection.mjs";
 
 const repoRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..", "..");
 const checks = developerChecks(repoRoot);
@@ -418,5 +419,31 @@ test("every Python step writes its bytecode under the check cache, never into th
   // The App Template steps run the factory CLI through pnpm, so every one of them carries the prefix in its environment instead.
   for (const step of byId.get("app-template:integration").steps) {
     assert.equal(step.env.PYTHONPYCACHEPREFIX, cacheRoot, "the factory CLI that the integration suite runs imports from the repository");
+  }
+});
+
+
+test("shared paths contain no test files and declared no-check paths are disjoint, unowned tracked files", () => {
+  const listed = spawnSync("git", ["ls-files"], {cwd: repoRoot, encoding: "utf8"});
+  assert.equal(listed.status, 0, "git ls-files must work in the test checkout");
+  const files = listed.stdout.split("\n").filter(Boolean);
+  const testFiles = files.filter((file) => file.endsWith(".test.mjs"));
+  assert.ok(testFiles.some((file) => file.startsWith("scripts/check-tests/")), "check-runner tests must live in scripts/check-tests/");
+  assert.deepEqual(files.filter((file) => file.startsWith("scripts/checks/") && file.endsWith(".test.mjs")), [], "no check-runner test may live under the shared scripts/checks/ path");
+  for (const file of testFiles) assert.equal(isShared(file), false, `${file} must not be shared configuration`);
+  assert.ok(NO_CHECK_PATHS.length > 0, "static repository paths need explicit no-check classification");
+  for (const [index, pattern] of NO_CHECK_PATHS.entries()) {
+    assert.equal(isShared(pattern.replace(/\/$/, "")), false, `${pattern} must not overlap shared configuration`);
+    assert.equal(subsystemOf(pattern.replace(/\/$/, "")), null, `${pattern} must stay outside owned subsystems`);
+    const matched = files.filter((file) => (pattern.endsWith("/") ? file.startsWith(pattern) : file === pattern));
+    assert.ok(matched.length > 0, `NO_CHECK_PATHS entry ${pattern} matches no tracked file`);
+    for (const file of matched) {
+      assert.equal(isNoCheckPath(file), true, `${file} must match its no-check entry`);
+      assert.equal(isShared(file), false, `${file} must not be shared configuration`);
+      assert.equal(subsystemOf(file), null, `${file} must not be owned by a subsystem`);
+    }
+    for (const other of NO_CHECK_PATHS.slice(index + 1)) {
+      assert.equal(pattern.startsWith(other) || other.startsWith(pattern), false, `${pattern} and ${other} overlap`);
+    }
   }
 });

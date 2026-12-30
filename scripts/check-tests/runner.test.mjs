@@ -17,7 +17,7 @@ import {
   stepEnvironment,
   UnknownSubsystemError,
   verdictFor,
-} from "./runner.mjs";
+} from "../checks/runner.mjs";
 
 const okProbe = () => ({ok: true, detail: "present"});
 const missingProbe = () => ({ok: false, detail: "absent"});
@@ -453,7 +453,7 @@ for (const signal of ["SIGINT", "SIGTERM"]) {
     const pidFile = path.join(root, "pids.json");
     const script = writeHangFixture(root, pidFile);
     const driver = path.join(root, "driver.mjs");
-    const runnerUrl = pathToFileURL(path.resolve(path.dirname(fileURLToPath(import.meta.url)), "runner.mjs")).href;
+    const runnerUrl = pathToFileURL(path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..", "checks", "runner.mjs")).href;
     fs.writeFileSync(driver, [
       `import {formatResult, runChecks, verdictFor} from ${JSON.stringify(runnerUrl)};`,
       "const [logDir, pidFile, script, root] = process.argv.slice(2);",
@@ -703,7 +703,7 @@ for (const signal of ["SIGINT", "SIGTERM"]) {
     const pidFile = path.join(root, "pids.json");
     const script = writeNonZeroExitFixture(root, pidFile);
     const driver = path.join(root, "driver.mjs");
-    const runnerUrl = pathToFileURL(path.resolve(path.dirname(fileURLToPath(import.meta.url)), "runner.mjs")).href;
+    const runnerUrl = pathToFileURL(path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..", "checks", "runner.mjs")).href;
     fs.writeFileSync(driver, [
       `import {formatResult, runChecks, verdictFor} from ${JSON.stringify(runnerUrl)};`,
       "const [logDir, pidFile, script, root] = process.argv.slice(2);",
@@ -761,7 +761,7 @@ test("SIGTERM to the runner during a non-zero step's descendant wait fails the s
   const marker = path.join(root, "later-step-ran");
   const script = writeNonZeroExitFixture(root, pidFile);
   const driver = path.join(root, "driver.mjs");
-  const runnerUrl = pathToFileURL(path.resolve(path.dirname(fileURLToPath(import.meta.url)), "runner.mjs")).href;
+  const runnerUrl = pathToFileURL(path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..", "checks", "runner.mjs")).href;
   fs.writeFileSync(driver, [
     `import {formatResult, runChecks, verdictFor} from ${JSON.stringify(runnerUrl)};`,
     "const [logDir, pidFile, script, root, marker] = process.argv.slice(2);",

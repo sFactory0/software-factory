@@ -1,14 +1,14 @@
-// Affected-check selection and test narrowing (ADR 0187 amendment "Affected checks").
+// Affected-check selection and test narrowing (ADR 0187 amendment "Affected checks", amended by ADR 0255).
 import {test} from "node:test";
 import assert from "node:assert/strict";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import {fileURLToPath} from "node:url";
-import {DECLARED_READS, developerChecks, SHARED_ROOT_DOCS} from "./registry.mjs";
-import {readMatcher} from "./graph.mjs";
-import {pythonTestMarkers} from "./suites.mjs";
-import {selectAffected, subsystemOf} from "./selection.mjs";
+import {DECLARED_READS, developerChecks, SHARED_ROOT_DOCS} from "../checks/registry.mjs";
+import {readMatcher} from "../checks/graph.mjs";
+import {pythonTestMarkers} from "../checks/suites.mjs";
+import {selectAffected, subsystemOf} from "../checks/selection.mjs";
 import {describeAffectedSelection} from "../check.mjs";
 
 const repoRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..", "..");
@@ -693,4 +693,49 @@ test("the six-file PR #604 change keeps startup and image coverage with no widen
   assert.ok(!regular.tests.includes("sandboxes/tests/test_age_passphrase.py"));
   const whole = [...plan.details].filter(([, detail]) => detail.full).map(([id]) => id);
   assert.deepEqual(whole, ["docs:build"], "only the docs build runs whole for the ADR change");
+});
+
+
+test("a check-runner test narrows affected tests instead of selecting every check", () => {
+  const checks = developerChecks(repoRoot);
+  const file = "scripts/check-tests/selection.test.mjs";
+  const plan = selectAffected(checks, [file], {repoRoot});
+  assert.deepEqual(plan.shared, []);
+  assert.deepEqual(plan.widened, []);
+  assert.ok(plan.details.get("scripts:node-tests")?.tests.includes(file), "the moved test must narrow scripts:node-tests to itself");
+  assert.equal(plan.details.get("scripts:node-tests").full, false);
+  assert.equal([...plan.details.values()].some((detail) => detail.full), false, "no check may run whole for a check-runner test change");
+  assert.ok(plan.selected.size < checks.length, "a check-runner test must not select every check");
+});
+
+test("production check-runner files still select every check", () => {
+  const checks = developerChecks(repoRoot);
+  const file = "scripts/checks/selection.mjs";
+  const plan = selectAffected(checks, [file], {repoRoot});
+  assert.deepEqual(plan.shared, [file]);
+  for (const check of checks) assert.equal(plan.details.get(check.id)?.full, true, `${check.id} must run in full for ${file}`);
+});
+
+test("declared static no-check paths select nothing and report as unowned", () => {
+  const checks = developerChecks(repoRoot);
+  const staticFiles = ["VISION.md", ".github/pr-assets/skills-page/desktop-skills-committed.png", "landing/styles.css"];
+  const staticPlan = selectAffected(checks, staticFiles, {repoRoot});
+  assert.deepEqual(staticPlan.shared, []);
+  assert.deepEqual(staticPlan.widened, []);
+  assert.equal(staticPlan.details.size, 0);
+  assert.deepEqual(staticPlan.unowned, [...staticFiles].sort());
+});
+
+test("a synthetic declared no-check path selects nothing while an unknown unowned code file widens to every check", () => {
+  const files = {...syntheticFiles, ".github/pr-assets/demo.png": "png", "loose-area/widget.js": "export {}\n"};
+  withRepo(files, (root, all) => {
+    const checks = syntheticChecks(root);
+    const staticPlan = selectAffected(checks, [".github/pr-assets/demo.png"], {repoRoot: root, allFiles: all, declaredReads});
+    assert.deepEqual(staticPlan.widened, []);
+    assert.equal(staticPlan.details.size, 0);
+    assert.deepEqual(staticPlan.unowned, [".github/pr-assets/demo.png"]);
+    const unknown = selectAffected(checks, ["loose-area/widget.js"], {repoRoot: root, allFiles: all, declaredReads});
+    assert.deepEqual(unknown.widened.map((item) => item.scope), ["every check"]);
+    for (const check of checks) assert.equal(unknown.details.get(check.id)?.full, true, `${check.id} must widen`);
+  });
 });

@@ -7,12 +7,12 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import {fileURLToPath, pathToFileURL} from "node:url";
-import {acquireCheckLock, CheckLockCancelled, CheckLockError, checkLockPath} from "./lock.mjs";
+import {acquireCheckLock, CheckLockCancelled, CheckLockError, checkLockPath} from "../checks/lock.mjs";
 
 const here = path.dirname(fileURLToPath(import.meta.url));
 const repoRoot = path.resolve(here, "..", "..");
 const checkCli = path.join(repoRoot, "scripts", "check.mjs");
-const lockModuleUrl = pathToFileURL(path.join(here, "lock.mjs")).href;
+const lockModuleUrl = pathToFileURL(path.join(here, "..", "checks", "lock.mjs")).href;
 const WAITING = "Waiting for another developer check run";
 
 function tempHome(t) {

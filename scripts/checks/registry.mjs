@@ -39,7 +39,7 @@ export const SUBSYSTEM_ROOTS = Object.freeze({
   "secrets-stack": ["secrets-stack/"],
 });
 
-/** Changes that can alter every check. A change to one of them selects every on-demand check (the complete check is the wider net). */
+/** Changes that can alter every check. A change to one of them selects every on-demand check (the complete check is the wider net). Check-runner tests live in scripts/check-tests/, outside this shared path (ADR 0255). */
 export const SHARED_PATHS = Object.freeze([
   "package.json",
   "pnpm-lock.yaml",
@@ -47,6 +47,22 @@ export const SHARED_PATHS = Object.freeze([
   "pyproject.toml",
   "scripts/check.mjs",
   "scripts/checks/",
+]);
+
+/**
+ * Static repository content outside every subsystem that no test reads. Changing one is reported as not covered by
+ * any subsystem but selects no check; unknown unowned files still widen to every check (ADR 0187, amended by ADR 0255).
+ */
+export const NO_CHECK_PATHS = Object.freeze([
+  ".claude/skills",
+  ".github/ISSUE_TEMPLATE/",
+  ".github/PULL_REQUEST_TEMPLATE.md",
+  ".github/pr-assets/",
+  "VISION.md",
+  "installer/.gitignore",
+  "installer/README.md",
+  "landing/favicon.svg",
+  "landing/styles.css",
 ]);
 
 /** Pytest markers of the on-demand Python sections. pyproject.toml declares them; the regular run leaves them out. */

@@ -4,7 +4,7 @@ import assert from "node:assert/strict";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
-import {runChecks, tierSummary} from "./runner.mjs";
+import {runChecks, tierSummary} from "../checks/runner.mjs";
 import {listChecks, parseArguments, tiersFor} from "../check.mjs";
 
 const delay = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
