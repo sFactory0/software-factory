@@ -47,9 +47,6 @@ except Exception:
         source /root/.config/opencode/opencode.env
         set +a
     fi
-    if [ -n "${OPENCODE_GO_API_KEY:-}" ]; then
-        export OPENCODE_API_KEY="$OPENCODE_GO_API_KEY"
-    fi
 
     # New launches carry a secret-free Provider Plan and use the shared interpreter. Older
     # snapshots and pinned images have no plan, so they keep the inline fallback below.

@@ -6,7 +6,9 @@ T3 server stage file that sits before the factory defaults. These tests run that
 
 from __future__ import annotations
 
+import os
 from pathlib import Path
+import subprocess
 
 STAGE = Path(__file__).resolve().parents[2] / "shared" / "startup.d" / "services" / "20-t3-server.sh"
 START = "# T3 Code 0.1.15 scans provider transcripts"
@@ -47,3 +49,28 @@ def test_an_operator_denial_is_kept():
 def test_an_absent_instance_is_not_created():
     settings = _apply({"providerInstances": {"opencode": {"driver": "opencode", "enabled": True}}})
     assert set(settings["providerInstances"]) == {"opencode"}
+
+
+def test_modal_startup_sources_opencode_env_without_exporting_global_opencode_api_key(tmp_path):
+    text = STAGE.read_text(encoding="utf-8")
+    start = '    if [ -f /root/.config/opencode/opencode.env ]; then'
+    end = '    # New launches carry a secret-free Provider Plan'
+    block = text[text.index(start):text.index(end)]
+    env_file = tmp_path / "opencode.env"
+    env_file.write_text(
+        "OPENCODE_GO_API_KEY=primary-key\nEXA_API_KEY=exa-key\nCONTEXT7_API_KEY=context7-key\n",
+        encoding="utf-8",
+    )
+    probe = block.replace("/root/.config/opencode/opencode.env", str(env_file))
+    env = {"PATH": os.environ.get("PATH", "/usr/bin:/bin"), "OPENCODE_GO_API_KEY": "primary-key"}
+    run = subprocess.run(
+        ["bash", "-c", probe + 'env | grep -E "^(OPENCODE_API_KEY|OPENCODE_GO_API_KEY|EXA_API_KEY|CONTEXT7_API_KEY)=" | sort'],
+        capture_output=True, text=True, check=True, env=env,
+    )
+    assert run.stdout.splitlines() == [
+        "CONTEXT7_API_KEY=context7-key",
+        "EXA_API_KEY=exa-key",
+        "OPENCODE_GO_API_KEY=primary-key",
+    ]
+    openshell = STAGE.parents[2] / "openshell-startup.sh"
+    assert "OPENCODE_API_KEY" not in openshell.read_text(encoding="utf-8")

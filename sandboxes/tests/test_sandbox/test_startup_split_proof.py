@@ -253,6 +253,10 @@ fi
      '    unset VAULT_ENV_BUNDLE_B64 2>/dev/null || true\n'),
     # Issue #1037: host Git defaults stay in global config and are never exported or persisted.
     HOST_GIT_IDENTITY_EXPORT,
+    # ADR 0214 (2026-12-30): per-account 0600 auth.json + XDG_DATA_HOME replaces the global export.
+    ('    if [ -n "${OPENCODE_GO_API_KEY:-}" ]; then\n'
+     '        export OPENCODE_API_KEY="$OPENCODE_GO_API_KEY"\n'
+     '    fi\n', ''),
 ]
 CURRENT = OLD
 for _before, _after in POST_SPLIT_DELTAS:

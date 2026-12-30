@@ -9,9 +9,9 @@ operator has denied it there. It runs as root on Modal and as the unprivileged s
 on OpenShell, so every path is relative to ``--home``/``HOME`` and no path outside it is
 written.
 
-Each extra account of a launch (``accounts`` in the plan) becomes one more provider instance. An extra OpenCode
-account reads its key from ``FACTORY_OPENCODE_ACCOUNTS`` into a 0600 file under the home, and runs through a wrapper
-that holds no key.
+Each extra account of a launch (``accounts`` in the plan) becomes one more provider instance. Every OpenCode
+account gets a ``0600`` ``auth.json`` under its own data home, and an extra account reads its key from
+``FACTORY_OPENCODE_ACCOUNTS`` into a ``0600`` file under the home and runs through a wrapper that holds no key.
 
 The plan never contains a credential value. Credentials arrive in the environment, which
 the launcher delivers; this module copies only the values T3's provider drivers need.
@@ -21,13 +21,16 @@ from __future__ import annotations
 
 import argparse
 import base64
+import contextlib
 import hashlib
 import json
 import os
 from pathlib import Path
 import re
+import sqlite3
 import sys
 from typing import Any
+from urllib.parse import quote
 
 
 def _secure_write(path: Path, text: str, mode: int = 0o600) -> None:
@@ -223,6 +226,34 @@ def _write_antigravity(plan: dict[str, Any], settings: dict[str, Any], env: dict
         _secure_write(t3_cache_dir / f"{instance_id}.json", _json(cache_data), mode=0o644)
 
 
+def _clear_stale_opencode_credentials(db_path: Path) -> None:
+    """Clear imported OpenCode Go rows so auth.json wins: T3 checks the credential table first.
+
+    Fail-safe: never creates a database where none exists and never fails provider setup.
+    """
+    if not db_path.is_file():
+        return
+    try:
+        uri = f"file:{quote(str(db_path.resolve()))}?mode=rw"
+        with contextlib.closing(sqlite3.connect(uri, uri=True, timeout=1.0)) as conn:
+            with conn:
+                columns = {str(row[1]) for row in conn.execute("PRAGMA table_info('credential')")}
+                if "integration_id" in columns:
+                    conn.execute("DELETE FROM credential WHERE integration_id IN (?, ?)", ("opencode", "opencode-go"))
+    except (sqlite3.Error, OSError, ValueError):
+        pass
+
+
+def _write_opencode_auth(data_home: Path, key: str | None) -> None:
+    """Write or remove a 0600 auth.json and clear stale OpenCode Go credential rows for that data home."""
+    auth_path = data_home / "opencode" / "auth.json"
+    if key:
+        _secure_write(auth_path, _json({"opencode-go": {"type": "api", "key": key}}))
+    else:
+        auth_path.unlink(missing_ok=True)
+    _clear_stale_opencode_credentials(data_home / "opencode" / "opencode.db")
+
+
 def _write_opencode(plan: dict[str, Any], settings: dict[str, Any], env: dict[str, str], home: Path) -> None:
     entry = (plan.get("providers") or {}).get("opencode") or {}
     key = env.get("OPENCODE_GO_API_KEY", "").strip()
@@ -232,6 +263,7 @@ def _write_opencode(plan: dict[str, Any], settings: dict[str, Any], env: dict[st
         _secure_write(env_path, "".join(f"{name}={value}\n" for name, value in values.items()))
     else:
         env_path.unlink(missing_ok=True)
+    _write_opencode_auth(home / ".local" / "share", key or None)
     enabled = key and bool(entry.get("enabled", True))
     if enabled:
         _put_instance(settings, "opencode", {
@@ -336,37 +368,45 @@ def _sh_double_quoted(text: str) -> str:
     return '"' + re.sub(r'(["\\$`])', r"\\\1", text) + '"'
 
 
-def _account_wrapper(key_file: Path, binary: str) -> str:
-    """An executable that loads one account's key file and runs the primary OpenCode binary with it."""
+def _account_wrapper(key_file: Path, data_home: Path, binary: str) -> str:
+    """An executable that loads one account's key file, selects its data home, and runs the primary binary."""
     return (
         "#!/bin/sh\n"
         "set -a\n"
         f". {_sh_double_quoted(str(key_file))}\n"
         "set +a\n"
+        f"export XDG_DATA_HOME={_sh_double_quoted(str(data_home))}\n"
+        'export OPENCODE_API_KEY="$OPENCODE_GO_API_KEY"\n'
         f'exec {_sh_double_quoted(binary)} "$@"\n'
     )
 
 
 def _write_extra_opencode(settings: dict[str, Any], plan: dict[str, Any], env: dict[str, str], home: Path) -> None:
-    """One OpenCode instance per extra account: a 0600 key file, and a wrapper that runs the primary binary with it."""
+    """One OpenCode instance per extra account: 0600 auth.json, a 0600 key file, and a keyless wrapper."""
     rows = _account_rows(plan, "opencode")
     keys = _opencode_account_keys(env) if rows else {}
     entry = (plan.get("providers") or {}).get("opencode") or {}
     binary = str(entry.get("binary") or home / ".opencode" / "bin" / "opencode")
     for row in rows:
         instance_id = row["instance_id"]
-        if instance_id not in keys:
-            continue
+        data_home = home / ".local" / "share" / "opencode-accounts" / instance_id
+        key = keys.get(instance_id)
+        _write_opencode_auth(data_home, key)
         key_file = home / _safe_relative(f".config/opencode/accounts/{instance_id}.env")
         wrapper = home / _safe_relative(f".config/opencode/accounts/{instance_id}.sh")
-        quoted = keys[instance_id].replace("'", "'\\''")
+        if key is None:
+            key_file.unlink(missing_ok=True)
+            wrapper.unlink(missing_ok=True)
+            continue
+        quoted = key.replace("'", "'\\''")
         _secure_write(key_file, f"OPENCODE_GO_API_KEY='{quoted}'\n")
-        _secure_write(wrapper, _account_wrapper(key_file, binary), mode=0o755)
+        _secure_write(wrapper, _account_wrapper(key_file, data_home, binary), mode=0o755)
         _put_instance(settings, instance_id, {
             "driver": "opencode",
             "enabled": True,
             "displayName": str(row.get("display_name") or instance_id),
             "binaryPath": str(wrapper),
+            "environment": {"XDG_DATA_HOME": str(data_home)},
         })
 
 
