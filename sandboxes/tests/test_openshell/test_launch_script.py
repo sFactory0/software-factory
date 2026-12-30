@@ -164,7 +164,7 @@ def test_the_first_launch_pulls_the_digest_and_a_second_launch_reuses_the_local_
 def test_openshell_receives_the_shared_policy_unchanged(tmp_path):
     harness = _Harness(tmp_path)
 
-    with patch("sandbox.openshell._launch._factory_host_environment", return_value={}):
+    with patch("sandbox.openshell._launch._admin_launch_environment", return_value={}):
         harness.launch()
 
     assert harness.policy_seen.read_text(encoding="utf-8") == policy_text()

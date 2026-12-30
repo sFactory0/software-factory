@@ -361,3 +361,28 @@ def files_of(signs, sign_in_id: str, filename: str) -> bytes:
         return lease.files[filename]
     finally:
         lease.release()
+
+
+def test_provider_environment_reads_provider_credentials_with_supported_arguments(tmp_path, monkeypatch):
+    from sandbox.openshell._launch_request import provider_environment
+
+    monkeypatch.delenv("FACTORY_BACKEND_LOCAL", raising=False)
+    monkeypatch.setattr("sandbox.openshell._launch_request.resolve_factory_root", lambda: tmp_path)
+    (tmp_path / ".env").write_text("EXA_API_KEY=exa-value\nCONTEXT7_API_KEY=context7-value\n")
+    log: list[str] = []
+
+    env = provider_environment(None, log.append)
+
+    assert env == {"EXA_API_KEY": "exa-value", "CONTEXT7_API_KEY": "context7-value"}
+    assert log == []
+
+
+def test_provider_environment_does_not_swallow_an_invalid_call(monkeypatch):
+    from sandbox.openshell._launch_request import provider_environment
+
+    def wrong_signature(**kwargs):
+        raise TypeError("unexpected keyword argument")
+
+    monkeypatch.setattr(_launcher_secrets, "provider_launch_env", wrong_signature)
+    with pytest.raises(TypeError):
+        provider_environment(None, lambda line: None)

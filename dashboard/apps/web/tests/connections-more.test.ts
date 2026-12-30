@@ -228,6 +228,7 @@ describe("gating the new features", () => {
             launch_config: {
               vm: false,
               memory: null,
+              admin: false,
               modal: true,
               sops: false,
               react_native: false,

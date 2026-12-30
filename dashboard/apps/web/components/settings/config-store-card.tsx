@@ -8,7 +8,7 @@ export function ConfigStoreCard() {
     <ConnectionCard
       id="settings-config-store"
       title="Configuration store"
-      description="The age secret key that decrypts the encrypted environment files in your Central Config Store, for new sandboxes and Hosted Apps. It is checked for shape and checksum only and is never shown again."
+      description="The age secret key that decrypts the encrypted environment files in your Central Config Store, delivered to new Admin Sandboxes and used for Hosted Apps. It is checked for shape and checksum only and is never shown again."
     >
       <SecretField
         itemKey="age_private_key"

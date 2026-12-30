@@ -12,7 +12,7 @@ Use the skill that matches the work you want to do. Skills guide an agent throug
 | Open or update a pull request | [`create-pr`](https://github.com/YoungMahesh/software-factory/blob/main/sandboxes/shared/skills/create-pr/SKILL.md) | `$create-pr` after a change | A GitHub pull request explains the change with Mermaid diagrams. |
 | Report a failed factory step | [`report-bug`](https://github.com/YoungMahesh/software-factory/blob/main/sandboxes/shared/skills/report-bug/SKILL.md) | Name the failing step and error | A short report with the error, cause and owner; the operator decides what to do. |
 
-`create-project` works in the current environment and uses `create-app`; it does not launch a Development Sandbox. A database-backed Local Environment needs Docker, so use a VM Sandbox or a machine with Docker. Repository environment records live on the Factory Host: `push-repo-env` and `pull-repo-env` manage them, and a Development Sandbox receives only its own launch bundle. Deployment runs on the Factory Host or from a factory-repository Development Sandbox through the Factory Host; a project sandbox receives the exact command handoff.
+`create-project` works in the current environment and uses `create-app`; it does not launch a Development Sandbox. A database-backed Local Environment needs Docker, so use a VM Sandbox or a machine with Docker. Repository environment records live on the Factory Host: `push-repo-env` and `pull-repo-env` manage them, and a Development Sandbox receives only its own launch bundle. Deployment runs on the Factory Host or from an Admin Sandbox through the Factory Host; a non-admin sandbox receives the exact command handoff.
 
 ```mermaid
 flowchart TD

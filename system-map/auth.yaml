@@ -14,7 +14,7 @@ entries:
   - id: auth-agent-session
     name: "Agent Session"
     kind: scoped-credential
-    summary: "A 30-minute, revocable dashboard credential issued through the Factory Host SSH connection for an authorized factory-repository agent workflow, with a one-time login code, automatic renewal capped at the workflow deadline (at most eight hours), normal dashboard permissions, and unchanged operator-confirmation checks."
+    summary: "A 30-minute, revocable dashboard credential issued through the Factory Host SSH connection for an authorized Admin Sandbox agent workflow, with a one-time login code, automatic renewal capped at the workflow deadline (at most eight hours), normal dashboard permissions, and unchanged operator-confirmation checks."
     code: ["sandboxes/sandbox/agent_sessions/", "sandboxes/sandbox/_auth.py", "dashboard/apps/web/lib/agent-session.ts", "dashboard/apps/web/lib/control-plane.ts", "dashboard/apps/web/app/api/agent-session/login/route.ts"]
     docs: ["docs/guides/cli.md", "docs/guides/ai-tooling.md", "docs/guides/control-plane.md", "docs/adr/0232-agent-sessions-for-autonomous-factory-dashboard-testing.md"]
     adrs: ["0111", "0112", "0131", "0156", "0169", "0185", "0199", "0200", "0203", "0208", "0211", "0215", "0216", "0218", "0219", "0220", "0221", "0225", "0226", "0232", "0233", "0241", "0242", "0244", "0246", "0247", "0248", "0249", "0251"]
@@ -246,7 +246,7 @@ entries:
   - id: auth-sops-age-key-injection
     name: "Age and SOPS key injection"
     kind: secret-injection
-    summary: "The configuration-store decryption key, passed as a launch variable only to factory-repository Development Sandboxes, which keep it for SOPS when SOPS retention is requested and otherwise scrub it at startup. Every sandbox receives AGE_RECIPIENT, the public half that push-repo-env encrypts to."
+    summary: "The configuration-store decryption key, passed as a launch variable only to Admin Sandboxes, which keep it for SOPS when SOPS retention is requested and otherwise scrub it at startup. Every sandbox receives AGE_RECIPIENT, the public half that push-repo-env encrypts to."
     code: [sandboxes/sandbox/env_store.py, sandboxes/sandbox/_launcher_secrets.py, sandboxes/sandbox/host_config/_registry.py, sandboxes/shared/startup.sh, sandboxes/shared/startup.d/credentials/10-sops.sh]
     docs: [docs/architecture/secrets.md, docs/reference/environment.md, docs/guides/cli.md]
     adrs: ["0004", "0022", "0194", "0208", "0216", "0219", "0220", "0226", "0241", "0246", "0247", "0248", "0251"]

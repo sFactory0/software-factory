@@ -179,7 +179,7 @@ def _staging_decrypt_error(name: str, repo: str, ciphertext: str, exc: Exception
     return StagingEnvError(
         f"{name} for {repo} is encrypted to {recipients[0][:12]}..., but this Staging Key is "
         f"{recipient[:12]}...; they differ. The Staging Key's public half is shown in the Factory Dashboard "
-        "under Settings (Host Configuration). A factory-repository sandbox launched before the key was set or "
+        "under Settings (Host Configuration). An Admin Sandbox launched before the key was set or "
         "rotated keeps its old environment until it is relaunched."
     )
 

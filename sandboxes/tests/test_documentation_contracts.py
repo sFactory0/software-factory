@@ -85,7 +85,7 @@ def test_run_project_skill_has_the_sandbox_gates_and_local_environment_rules():
     for phrase in (
         "never launches a sandbox",
         "SANDBOX_NAME",
-        "FACTORY_REPOSITORY_SANDBOX=1",
+        "ADMIN_SANDBOX=1",
         "FACTORY_API_TOKEN",
         "GET /api/factory-test-user",
         "local-dev-login --prepare-env",
@@ -97,6 +97,22 @@ def test_run_project_skill_has_the_sandbox_gates_and_local_environment_rules():
     assert "RUN_ORG_APP_LOGIN_" not in skill, "run-project still names the retired login variables (ADR 0234)"
     for removed in ("projects status", "projects detect", "Project Store", "adopt-project", "maintain-project", "current-state"):
         assert removed not in skill
+
+
+def test_admin_sandbox_skill_and_doc_contracts():
+    checks = {
+        "sandboxes/shared/skills/deploy-project/SKILL.md": ("ADMIN_SANDBOX", "Admin Sandbox", "Is this admin sandbox?"),
+        "sandboxes/shared/skills/modify-project/SKILL.md": ("Admin Sandbox", "non-admin sandbox"),
+        "sandboxes/shared/skills/run-project/SKILL.md": ("ADMIN_SANDBOX=1", "Admin Sandbox"),
+        "sandboxes/shared/skills/run-project/signal-ownership.md": ("Admin Sandbox", "factory-test-user"),
+        "docs/reference/credentials.md": ("Admin Sandbox", "Never an Admin Sandbox"),
+        "docs/reference/environment.md": ("Admin Sandboxes", "factory-test-user"),
+    }
+    for relative, phrases in checks.items():
+        text = (ROOT / relative).read_text()
+        for phrase in phrases:
+            assert phrase in text, f"{relative} lost Admin Sandbox wording: {phrase}"
+        assert "FACTORY_REPOSITORY_SANDBOX" not in text, f"{relative} still names retired marker"
 
 
 def test_three_workflow_skills_end_with_the_report_bug_pointer():

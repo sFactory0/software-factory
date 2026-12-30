@@ -4,15 +4,17 @@ from __future__ import annotations
 
 import base64
 import json
+import os
 import re
 from dataclasses import dataclass
 from typing import Any
 from uuid import uuid4
 
-from sandbox.config import TIMEOUT_SECS
+from sandbox.config import TIMEOUT_SECS, resolve_factory_credentials, resolve_factory_root
 from sandbox.core import LaunchRequest, LaunchResponse
 from sandbox.github_app import GitHubAppError, issue_for_launch, revoke_launch
 from sandbox.host_config import factory_host_delivered, sandbox_limits, workstation_resources
+from sandbox.sandbox_credentials import mint_launch_credential
 from sandbox.sign_in_consumers import AccountLease, release_all, settle_removed
 from sandbox.sign_ins import ProviderLeases
 from sandbox.trusted_devices import _state, _transport
@@ -22,9 +24,9 @@ from . import _control, _output, _providers, _scripts
 from ._errors import OpenShellCancelled, OpenShellError
 from ._image import local_image_tag, policy_text, published_repository, published_tag
 from ._launch_request import (
+    admin_launch_environment as _admin_launch_environment,
     default_name as _default_name,
     factory_access_host as _access_host,
-    factory_host_environment as _factory_host_environment,
     factory_host_ssh_policy as _factory_host_ssh_policy,
     layers as _layers,
     owner as _owner,
@@ -34,7 +36,7 @@ from ._launch_request import (
     sign_in_selections as _sign_in_selections,
     workstation_context,
 )
-from ._launch_store import LaunchRecorder, redact
+from ._launch_store import LaunchRecorder, _Recorder, redact
 from ._registry import RegistryError, published_digest
 
 T3_PORT = _scripts.T3_PORT
@@ -57,38 +59,6 @@ class OpenShellRunning:
 
     def __iter__(self):
         return iter((self, self.response))
-
-
-class _Recorder:
-    """The recorder interface when a launch is not tracked by the Dashboard."""
-
-    def __init__(self, log_cb=None) -> None:
-        self._log_cb = log_cb
-
-    def log(self, line: str) -> None:
-        if self._log_cb:
-            self._log_cb(redact(line))
-
-    def phase(self, phase: str, label: str, *, transport: str | None = None) -> None:
-        self.log(label)
-
-    def sandbox_id(self, sandbox_id: str) -> None:
-        return None
-
-    def sandbox(self, name: str, port: int | None = None, *, sandbox_id: str | None = None) -> None:
-        return None
-
-    def provider_leases(self, leases: list[dict[str, Any]]) -> None:
-        return None
-
-    def succeed(self, response: Any) -> None:
-        return None
-
-    def fail(self, detail: str) -> None:
-        return None
-
-    def cancelled(self, detail: str = "Launch cancelled.") -> None:
-        return None
 
 
 def _device(store, reference: str, *, require_ready: bool = True) -> DeviceRecord:
@@ -177,7 +147,11 @@ def launch(
             record_sandbox_id(response_id)
         access_env = _repository_access(repository_name, response_id, recorder)
         provider_env = _provider_environment(repository, recorder.log)
-        factory_env = _factory_host_environment(repository)
+        admin_env = _admin_launch_environment(req.admin)
+        creds = resolve_factory_credentials(repo_root=resolve_factory_root(), mutate_environ=True)
+        launch_api_env = mint_launch_credential(
+            repository_name, {**os.environ, **creds.extra_env}, admin=req.admin, warn=recorder.log,
+        )
         leases = _providers.acquire(
             store, consumer_kind=CONSUMER_KIND, label=f"OpenShell sandbox {response_id}",
             selections=_sign_in_selections(req), ttl_seconds=LEASE_TTL_SECONDS,
@@ -191,17 +165,17 @@ def launch(
         context = workstation_context(
             req, device, sandbox_name, repository_name,
             repository_access=bool(access_env), provider_access=_providers.attachments_for(leases),
-            factory_host_access=factory_host_delivered(factory_env), resources=workstation_resources(limits, backend="openshell"),
+            factory_host_access=factory_host_delivered(admin_env), resources=workstation_resources(limits, backend="openshell"),
         )
         provider_plan = _providers.build_plan(
             env_base=_providers.launch_environment(provider_env, leases), workstation=context, leases=leases,
         )
         env_args, labels = _create_arguments(
             context, req, repository_name, sandbox_name, device.id,
-            access_env=access_env, provider_env=provider_plan.env, factory_env=factory_env,
+            access_env=access_env, provider_env=provider_plan.env, admin_env=admin_env, launch_api_env=launch_api_env,
         )
         recorder.sandbox(sandbox_name, None, sandbox_id=response_id)
-        policy_kwargs = {"factory_host": _access_host(access_env), **_factory_host_ssh_policy(factory_env)}
+        policy_kwargs = {"factory_host": _access_host(access_env), **_factory_host_ssh_policy(admin_env)}
         command = _scripts.prepare(
             image_ref=f"{image_repository}@{digest}",
             local_image=local_image_tag(digest),
@@ -338,7 +312,8 @@ def _create_arguments(
     *,
     access_env: dict[str, str] | None = None,
     provider_env: dict[str, str] | None = None,
-    factory_env: dict[str, str] | None = None,
+    admin_env: dict[str, str] | None = None,
+    launch_api_env: dict[str, str] | None = None,
 ) -> tuple[str, str]:
     import shlex
 
@@ -360,8 +335,10 @@ def _create_arguments(
         env.update(access_env)
     if provider_env:
         env.update(provider_env)
-    if factory_env:
-        env.update(factory_env)
+    if admin_env:
+        env.update(admin_env)
+    if launch_api_env:
+        env.update(launch_api_env)
     if repository:
         env["GH_REPO"] = repository
         env["GITHUB_BRANCH"] = req.github_branch or "main"

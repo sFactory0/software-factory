@@ -66,7 +66,7 @@ def test_policy_keeps_the_factory_host_capability_tail():
     }
 
 
-def test_policy_allows_ssh_to_the_factory_host_for_a_factory_repository_launch():
+def test_policy_allows_ssh_to_the_factory_host_for_an_admin_launch():
     policy = yaml.safe_load(policy_text(
         factory_host="https://factory.example.com", ssh_host="factory.example.com", ssh_port=2222,
     ))

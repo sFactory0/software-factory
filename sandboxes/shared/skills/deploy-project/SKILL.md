@@ -11,11 +11,11 @@ For deployment options and what each stage does, read `docs/guides/applications.
 
 ## Where you run it
 
-- In a factory-repository Development Sandbox (`echo $FACTORY_REPOSITORY_SANDBOX` prints `1`), or on the Factory Host: run the steps yourself.
+- In an Admin Sandbox (`echo $ADMIN_SANDBOX` prints `1`), or on the Factory Host: run the steps yourself.
   - The sandbox receives the Factory Host SSH connection and runs the privileged steps on the Factory Host, where the deploy credentials stay.
   - The Factory Host needs nothing installed or copied.
 - In a project sandbox: do the local checks and push the commit, then give the operator the exact deploy command and stop. A project sandbox holds no deploy credentials by design.
-- A factory-repository sandbox launched before the marker existed has no marker; the operator relaunches it from outside.
+- A sandbox launched before the marker existed has no marker; relaunch it with `--admin` or "Is this admin sandbox?" checked to run the steps, or use the operator handoff from a non-admin sandbox.
 
 ## Steps
 

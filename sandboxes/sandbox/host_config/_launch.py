@@ -69,18 +69,19 @@ def modal_tokens() -> str | None:
 
 def apply_to_secrets(
     filtered: dict[str, str],
-    target_repository: str | None = None,
-    sources: dict[str, str] | None = None,
-    factory_repository: str | None = None,
     *,
+    admin: bool = False,
+    sources: dict[str, str] | None = None,
     modal_requested: bool = False,
 ) -> None:
     """Override the environment-derived launch secrets with the store, even when a value is unset.
 
-    ``sources`` records which launch variables came from Factory-managed settings so a
-    sandbox can explain where a copy of a credential came from (ADR 0190). Values are
-    never included: only the variable name and the owning surface. ``MODAL_TOKENS`` comes
-    from the stored Modal Profiles only for a launch that requests ``--modal`` (ADR 0208 decision 4).
+    ``admin`` selects the Admin Sandbox launch scopes; a non-admin launch resolves them to
+    ``None`` so the store removes any stale copy. ``sources`` records which launch variables came
+    from Factory-managed settings so a sandbox can explain where a copy of a credential came from
+    (ADR 0190). Values are never included: only the variable name and the owning surface.
+    ``MODAL_TOKENS`` comes from the stored Modal Profiles only for a launch that requests
+    ``--modal`` (ADR 0208 decision 4).
     """
     if tokens := (modal_tokens() if modal_requested else None):
         filtered["MODAL_TOKENS"] = tokens
@@ -90,9 +91,7 @@ def apply_to_secrets(
         filtered.pop("MODAL_TOKENS", None)
         if sources is not None:
             sources.pop("MODAL_TOKENS", None)
-    for variable, value in HostConfig().launch_env(
-        target_repository, factory_repository
-    ).items():
+    for variable, value in HostConfig().launch_env(admin=admin).items():
         if value:
             filtered[variable] = value
             if sources is not None:
@@ -108,5 +107,5 @@ def apply_to_secrets(
             filtered["RESOURCE_PLANE_DOMAIN"] = domain
     from ._factory_host import apply_launch_secrets
 
-    apply_launch_secrets(filtered, target_repository, factory_repository)
+    apply_launch_secrets(filtered, admin=admin)
     drop_stale_aliases(filtered)

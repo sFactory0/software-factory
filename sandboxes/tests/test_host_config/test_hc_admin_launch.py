@@ -1,11 +1,11 @@
-"""The scoped Factory Host Connection and marker a factory-repository launch receives (ADR 0220)."""
+"""The scoped Factory Host Connection and marker an Admin Sandbox launch receives (ADR 0220)."""
 
 from __future__ import annotations
 
-from sandbox._launcher_secrets import factory_repository_launch_env
+from sandbox._launcher_secrets import admin_launch_env
 
 
-def test_factory_repository_launch_env_delivers_only_the_host_connection_and_marker(tmp_path):
+def test_admin_launch_env_delivers_only_the_host_connection_and_marker(tmp_path):
     dotenv = tmp_path / ".env"
     dotenv.write_text(
         "FACTORY_HOST_SSH_HOST=factory.example.com\nFACTORY_HOST_SSH_USER=root\n"
@@ -14,11 +14,7 @@ def test_factory_repository_launch_env_delivers_only_the_host_connection_and_mar
         "WEB_UI_PASSWORD=private-password\nGH_TOKEN=token\nAGE_PRIVATE_KEY=age-key\n"
         "STAGING_AGE_PRIVATE_KEY=staging-key\nRESOURCE_PLANE_ADMIN_TOKEN=admin\nEXA_API_KEY=exa\n"
     )
-    data = factory_repository_launch_env(
-        dotenv,
-        target_repository_name="example-org/software-factory",
-        factory_repository="example-org/software-factory",
-    )
+    data = admin_launch_env(dotenv, admin=True)
     assert data == {
         "FACTORY_HOST_SSH_HOST": "factory.example.com",
         "FACTORY_HOST_SSH_USER": "root",
@@ -26,25 +22,20 @@ def test_factory_repository_launch_env_delivers_only_the_host_connection_and_mar
         "FACTORY_HOST_SSH_KEY": ".secrets/ssh",
         "FACTORY_HOST_SSH_PRIVATE_KEY": "key-material",
         "FACTORY_HOST_KNOWN_HOSTS": "pin",
-        "FACTORY_REPOSITORY_SANDBOX": "1",
+        "ADMIN_SANDBOX": "1",
     }
-    for target in ("example-org/my-project", None, "other-org/software-factory"):
-        assert factory_repository_launch_env(
-            dotenv, target_repository_name=target, factory_repository="example-org/software-factory"
-        ) == {}
+    assert admin_launch_env(dotenv, admin=False) == {}
 
 
-def test_factory_repository_launch_env_requires_gh_org_name_in_dotenv(tmp_path):
+def test_admin_launch_env_needs_no_repository_identity(tmp_path):
     dotenv = tmp_path / ".env"
-    dotenv.write_text("FACTORY_HOST_SSH_HOST=factory.example.com\nGH_ORG=example-org\n")
-    assert factory_repository_launch_env(dotenv, target_repository_name="example-org/software-factory") == {}
-    dotenv.write_text("FACTORY_HOST_SSH_HOST=factory.example.com\nGH_ORG_NAME=example-org\n")
-    data = factory_repository_launch_env(dotenv, target_repository_name="example-org/software-factory")
+    dotenv.write_text("FACTORY_HOST_SSH_HOST=factory.example.com\n")
+    data = admin_launch_env(dotenv, admin=True)
     assert data["FACTORY_HOST_SSH_HOST"] == "factory.example.com"
-    assert data["FACTORY_REPOSITORY_SANDBOX"] == "1"
+    assert data["ADMIN_SANDBOX"] == "1"
 
 
-def test_factory_repository_launch_env_uses_the_saved_connection_on_the_host(tmp_path, monkeypatch):
+def test_admin_launch_env_uses_the_saved_connection_on_the_host(tmp_path, monkeypatch):
     from sandbox.host_config._factory_host import Connection, HostKey
 
     connection = Connection(
@@ -62,12 +53,7 @@ def test_factory_repository_launch_env_uses_the_saved_connection_on_the_host(tmp
         "FACTORY_HOST_SSH_KEY=.secrets/old\n"
     )
 
-    data = factory_repository_launch_env(
-        dotenv,
-        target_repository_name="example-org/software-factory",
-        factory_repository="example-org/software-factory",
-        host_config=True,
-    )
+    data = admin_launch_env(dotenv, admin=True, host_config=True)
 
     assert data["FACTORY_HOST_SSH_HOST"] == "saved.example.com"
     assert data["FACTORY_HOST_SSH_USER"] == "deploy"
@@ -75,4 +61,4 @@ def test_factory_repository_launch_env_uses_the_saved_connection_on_the_host(tmp
     assert data["FACTORY_HOST_SSH_PRIVATE_KEY"] == "saved-key"
     assert "ssh-ed25519 AAAA" in data["FACTORY_HOST_KNOWN_HOSTS"]
     assert "FACTORY_HOST_SSH_KEY" not in data
-    assert data["FACTORY_REPOSITORY_SANDBOX"] == "1"
+    assert data["ADMIN_SANDBOX"] == "1"

@@ -1,6 +1,6 @@
 """Reaches the standalone Factory Host reservation ledger and runs commands under a reservation (ADR 0188, ADR 0247).
 
-A Factory Host process opens the ledger file directly. A factory-repository Development Sandbox, the operator
+A Factory Host process opens the ledger file directly. An Admin Sandbox, the operator
 machine, or a Factory Host shell before the directory exists sends one JSON request over the strict host-key-checked
 SSH path; the host runs the same stdlib-only ledger module against `/opt/factory-reservations`, creating the 0700
 directory and 0600 SQLite file on first use.

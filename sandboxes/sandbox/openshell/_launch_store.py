@@ -17,7 +17,7 @@ _SECRETS = (
     re.compile(r"(pair#token=|token=|secret=)[A-Za-z0-9_-]{4,}"),
     re.compile(r"(Bearer\s+)[A-Za-z0-9._~+/=-]{8,}", re.IGNORECASE),
     re.compile(r"\bgh[pousr]_[A-Za-z0-9]{20,}\b"),
-    re.compile(r"(FACTORY_GITHUB_TOKEN_URL=|FACTORY_GITHUB_CAPABILITY=)[^\s]+"),
+    re.compile(r"(FACTORY_GITHUB_TOKEN_URL=|FACTORY_GITHUB_CAPABILITY=|FACTORY_API_TOKEN=)[^\s]+"),
     re.compile(r"(\"credential\"\s*:\s*\")[^\"]+(\")"),
 )
 
@@ -36,6 +36,38 @@ def _replacement(match: re.Match[str]) -> str:
     if match.lastindex >= 2:
         return f"{match.group(1)}…{match.group(2)}"
     return f"{match.group(1)}…"
+
+
+class _Recorder:
+    """The recorder interface when a launch is not tracked by the Dashboard."""
+
+    def __init__(self, log_cb=None) -> None:
+        self._log_cb = log_cb
+
+    def log(self, line: str) -> None:
+        if self._log_cb:
+            self._log_cb(redact(line))
+
+    def phase(self, phase: str, label: str, *, transport: str | None = None) -> None:
+        self.log(label)
+
+    def sandbox_id(self, sandbox_id: str) -> None:
+        return None
+
+    def sandbox(self, name: str, port: int | None = None, *, sandbox_id: str | None = None) -> None:
+        return None
+
+    def provider_leases(self, leases: list[dict[str, Any]]) -> None:
+        return None
+
+    def succeed(self, response: Any) -> None:
+        return None
+
+    def fail(self, detail: str) -> None:
+        return None
+
+    def cancelled(self, detail: str = "Launch cancelled.") -> None:
+        return None
 
 
 class OpenShellLaunchRecord(BaseModel):

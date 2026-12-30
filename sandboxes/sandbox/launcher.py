@@ -22,10 +22,9 @@ from sandbox.env_store import (
 )
 from sandbox import host_config
 from sandbox.github_app._modal import bind_modal_access, guard_modal_access, issue_modal_access
-from sandbox.host_config._registry import factory_repository_launch_signal
 from sandbox.provenance import (
-    factory_repository_identity, normalize_factory_commit, resolve_host_git_identity,
-    resolve_host_software_factory_provenance, resolve_launch_creation_provenance, resolve_launch_repository,
+    normalize_factory_commit, resolve_host_git_identity, resolve_host_software_factory_provenance,
+    resolve_launch_creation_provenance, resolve_launch_repository,
 )
 from sandbox.config import (
     DEFAULT_T3_PORT, DEFAULT_WEB_PORT,
@@ -137,7 +136,6 @@ class SandboxLauncher:
             self._emit_log(f"ℹ️ {spec_note}")
         on_host = host_config.on_factory_host()
         default_org = (host_config.github_org() if on_host else creds.gh_org_name) or ""
-        factory_repository = factory_repository_identity(default_org)
 
         if req.modal:
             from sandbox.profiles import parse_modal_tokens_env
@@ -215,7 +213,7 @@ class SandboxLauncher:
         from sandbox.sandbox_credentials import mint_launch_credential
 
         launch_api_env = mint_launch_credential(
-            target_repo, {**os.environ, **creds.extra_env}, warn=self._emit_log
+            target_repo, {**os.environ, **creds.extra_env}, admin=req.admin, warn=self._emit_log
         )
         access_env = issue_modal_access(target_repo_name, sandbox_name)
         if access_env:
@@ -223,10 +221,7 @@ class SandboxLauncher:
             self._modal_access_id = sandbox_name
         launch_secrets = build_sandbox_secrets(
             dotenv_file,
-            target_repository_name=target_repo_name,
-            factory_repository=factory_repository or factory_repository_identity(
-                creds.gh_org_name
-            ),
+            admin=req.admin,
             launch_api_env=launch_api_env,
             modal_requested=req.modal, tunnel_requested=cloudflare_active,
             **secret_options,
@@ -238,7 +233,6 @@ class SandboxLauncher:
             "SSH_AUTHORIZED_KEY": pubkey_content, "PORT": str(DEFAULT_WEB_PORT),
             "HOSTNAME": "0.0.0.0", "APP_NAME": sandbox_name,
             "MODAL_APP_NAME": app_name, "SANDBOX_NAME": sandbox_name,
-            **factory_repository_launch_signal(target_repo_name, factory_repository),
             "TZ": target_tz, "DEFAULT_TIMEZONE": target_tz,
             "OPENCODE_ENV_PATH": "/root/.config/opencode/opencode.env",
         }

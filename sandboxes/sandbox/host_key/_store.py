@@ -1,7 +1,7 @@
 """The pinned key in the Factory Config Store: where it is, and how to reach that store. Public keys only (ADR 0211).
 
 On the Factory Host the store is the local `factory.db` table. Elsewhere it is the operator's Basic-auth
-`/api/config-records` API. A project sandbox has no access to it; a factory-repository sandbox gets its pin at launch.
+`/api/config-records` API. A non-admin sandbox has no access to it; an Admin Sandbox gets its pin at launch.
 """
 
 from __future__ import annotations

@@ -31,7 +31,7 @@ from sandbox.apps._store import get_default_store
 from sandbox.deployments._admission import enabled as maintenance_tracking
 from sandbox.config import DEFAULT_METRO_PORT, DEFAULT_SNAPSHOT_TIMEOUT, DEFAULT_XFCE_PORT
 from sandbox.core import LaunchRequest, LaunchResponse, SnapshotResponse
-from sandbox.launch_options import build_snapshot_launch_request, factory_tooling_defaults, launch_values
+from sandbox.launch_options import admin_tooling_defaults, build_snapshot_launch_request, launch_values
 from sandbox.lifecycle import get_sandboxes, profile_listing_status, terminate_sandbox
 from sandbox.profiles import get_available_profiles
 from sandbox.provenance import resolve_host_software_factory_provenance
@@ -60,6 +60,7 @@ class SnapshotCreatePayload(BaseModel):
 class SnapshotLaunchPayload(BaseModel):
     name: str = "resumed-sandbox"
     sign_ins: dict[str, str | list[str]] | None = None
+    admin: bool = False
     vm: bool = False
     memory: int | None = None
     no_cloudflare: bool = False
@@ -91,6 +92,7 @@ class FreshSandboxLaunchPayload(BaseModel):
     docker_size: str | None = None
     no_cloudflare: bool = False
     t3_connect: bool = True
+    admin: bool = False
     modal: bool = False
     sops: bool = False
     react_native: bool = False
@@ -200,8 +202,7 @@ def _build_fresh_launch_request(payload: FreshSandboxLaunchPayload) -> LaunchReq
 
     resolved_memory = None if (not payload.vm and "memory" not in payload.model_fields_set) else payload.memory
     values = launch_values(payload)
-    repository = payload.repo if payload.mode == "repo" else None
-    for name, default in factory_tooling_defaults(repository).items():
+    for name, default in admin_tooling_defaults(bool(values.get("admin"))).items():
         if name not in payload.model_fields_set and not (
             payload.backend in {"openshell", "docker"} and name == "sops"
         ):

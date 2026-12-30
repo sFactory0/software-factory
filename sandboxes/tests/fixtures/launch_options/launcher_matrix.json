@@ -1,4 +1,74 @@
 {
+  "admin": {
+    "encrypted_ports": [
+      3775
+    ],
+    "env": {
+      "ADMIN_SANDBOX": "1",
+      "ANTIGRAVITY_DATA_DIR": "/root/.t3-storage/conversations",
+      "ENABLE_BROWSER": "1",
+      "ENABLE_T3": "1",
+      "ENABLE_T3_PERSISTENCE": "1",
+      "FLAGS_enforce_kernel_ipv6_support": "false",
+      "NO_REPO": "1",
+      "T3_PORT": "3775",
+      "T3_SSH_HOST": "box-00000000",
+      "WORKSTATION_ACCESS_FACTORY_HOST": "none",
+      "WORKSTATION_ACCESS_GITHUB": "unavailable",
+      "WORKSTATION_BACKEND": "modal",
+      "WORKSTATION_BURST": "CPU and memory burst elastically from the request up to the hard limit. /proc/meminfo may show less than the burst limit, so do not read it as the sandbox cap.",
+      "WORKSTATION_CAPABILITIES": "browser,cloudflare,t3",
+      "WORKSTATION_CONTEXT_FILE": "/etc/factory/workstation.json",
+      "WORKSTATION_CONTEXT_MARKDOWN": "/etc/factory/workstation.md",
+      "WORKSTATION_CPU_LIMIT": "8",
+      "WORKSTATION_CPU_REQUEST": "0.125",
+      "WORKSTATION_ISOLATION": "gvisor",
+      "WORKSTATION_KIND": "modal-sandbox",
+      "WORKSTATION_LABEL": "Modal gVisor Sandbox",
+      "WORKSTATION_MANIFEST_VERSION": "1",
+      "WORKSTATION_MEMORY_LIMIT_MIB": "16384",
+      "WORKSTATION_MEMORY_REQUEST_MIB": "128",
+      "WORKSTATION_SANDBOX_ID": "box-00000000"
+    },
+    "image_args": {
+      "modal_tooling": false,
+      "react_native": false,
+      "xfce": false
+    },
+    "response": {
+      "backend": "modal",
+      "claude_profile": null,
+      "cloudflare_enabled": true,
+      "codex_profile": null,
+      "device_id": null,
+      "device_name": null,
+      "device_port": null,
+      "expires_at": null,
+      "is_vm": false,
+      "launch_config_recorded": true,
+      "launch_config_warning": null,
+      "memory_gb": null,
+      "metro_port": null,
+      "metro_url": null,
+      "providers": {},
+      "sign_ins": [],
+      "software_factory_commit": null,
+      "sops_enabled": false,
+      "ssh_command": null,
+      "ssh_info": null,
+      "t3_connect": null,
+      "t3_pair_url": null,
+      "t3_persist": true,
+      "t3_port": 3775,
+      "xfce_password": null,
+      "xfce_port": null
+    },
+    "runtime": "gvisor",
+    "unencrypted_ports": [
+      22
+    ],
+    "volumes": {}
+  },
   "everything": {
     "encrypted_ports": [
       3775,

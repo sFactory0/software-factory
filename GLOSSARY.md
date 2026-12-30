@@ -196,7 +196,7 @@ A short-lived HMAC token bound to one method and one allowlisted bulk route (bac
 _Avoid_: API key, host credential, signed URL (when a header is used)
 
 **Agent Session**:
-A short-lived, revocable browser session issued for a factory-repository agent's authorized dashboard testing. A one-time login code from `modal-sandbox agent-session start` exchanges for an HttpOnly cookie; the session lasts 30 minutes, renews automatically only until its Agent Workflow deadline (at most eight hours), and is revoked by `modal-sandbox agent-session end`. It carries normal dashboard permissions while operator confirmations remain in force (ADR 0232).
+A short-lived, revocable browser session issued for an Admin Sandbox agent's authorized dashboard testing. A one-time login code from `modal-sandbox agent-session start` exchanges for an HttpOnly cookie; the session lasts 30 minutes, renews automatically only until its Agent Workflow deadline (at most eight hours), and is revoked by `modal-sandbox agent-session end`. It carries normal dashboard permissions while operator confirmations remain in force (ADR 0232).
 _Avoid_: Dashboard password, Basic Auth session, sandbox credential
 
 **Agent Workflow**:
@@ -219,7 +219,7 @@ _Avoid_: Local Factory (the Factory Dashboard and Factory Backend on an operator
 The connection details for a Factory Project's Resource Plane resources, consumed only by its Staging Environment. They are kept in repository environment records as `staging.env`, not delivered to Development Sandboxes unless an operator explicitly pulls them, and a Local Environment never uses them.
 
 **Staging Key**:
-Retired by ADR 0241, which encrypts `staging.env` under the Secrets Store key. Until the cutover, it is the age key that encrypts and decrypts a Factory Project's `staging.env`, held only by the Factory Host and factory-repository sandboxes (ADR 0154).
+Retired by ADR 0241, which encrypts `staging.env` under the Secrets Store key. Until the cutover, it is the age key that encrypts and decrypts a Factory Project's `staging.env`, held only by the Factory Host and Admin Sandboxes (ADR 0154).
 
 **Resource Provisioning**:
 Creating the Resource Plane resources a project needs through `create-db` and `create-s3`, which print their connection details. The factory does not create resources on a project's behalf or store them automatically.
@@ -264,6 +264,10 @@ _Avoid_: Prime Sandbox, Persistent container
 **Sandbox Backend**:
 The system that executes a Development Sandbox: Modal (gVisor or VM), Docker Cloud, or OpenShell on a Trusted Device. The choice is a Launch Option; the same published environment image is shared, but access, isolation, and supported runtime features differ.
 _Avoid_: Sandbox provider, runtime
+
+**Admin Sandbox**:
+A Development Sandbox launched with the `admin` Launch Option (`--admin`, `ADMIN_SANDBOX=1`) that receives the Factory Host SSH connection and pin, admin-scoped Host Configuration launch secrets, and Modal SDK and SOPS defaults where supported; it is excluded from the `factory-test-user` credential action and `run-project` refuses it. Repository identity grants no sandbox capability: a non-admin Sandbox receives none of these, and the dashboard's **Is this admin sandbox?** checkbox starts checked for every fresh launch. A Filesystem Snapshot retains the setting read-only, and older snapshots without it restore non-admin (ADR 0161, 0185, 0194, 0220, 0234).
+_Avoid_: Factory repository sandbox, software-factory sandbox
 
 **OpenShell Sandbox**:
 A Development Sandbox created by OpenShell's Docker driver on a Linux x86_64 Trusted Device. It starts from the same published environment image as a Modal sandbox, runs its `/sandbox` home as a non-root user, starts T3 Code there, and reports the parent Trusted Device in its Workstation Context. A launch, its complete redacted log, and cancellation use Tailscale SSH from the Factory Host, so they do not depend on the parent device's T3 server. ARM64, MicroVMs, snapshots, Docker-in-sandbox, XFCE, and React Native are outside its initial scope.
@@ -621,7 +625,7 @@ One saved credential for an external service the factory uses, other than a Prov
 _Avoid_: Unqualified credential, secret setting
 
 **Factory Host Connection**:
-The address, SSH user, port, private key, and confirmed public host keys the operator verifies under Settings → Connections → Factory Host. It is one write-only Host Configuration record (ADR 0185); it is delivered only to sandboxes launched for the software-factory repository, and the Factory Host operations use it over the strict host-key-checked SSH boundary. `.env` remains the source for first installation and explicit recovery.
+The address, SSH user, port, private key, and confirmed public host keys the operator verifies under Settings → Connections → Factory Host. It is one write-only Host Configuration record (ADR 0185); it is delivered only to Admin Sandboxes, and the Factory Host operations use it over the strict host-key-checked SSH boundary. `.env` remains the source for first installation and explicit recovery.
 _Avoid_: Host SSH config, VPS connection
 
 **Docker Connection**:

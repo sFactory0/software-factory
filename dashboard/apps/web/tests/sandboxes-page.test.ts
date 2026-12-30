@@ -282,6 +282,7 @@ describe("Sandboxes page", () => {
         launch_config: {
           vm: true,
           memory: 1,
+          admin: false,
           modal: false,
           sops: false,
           react_native: false,

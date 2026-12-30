@@ -7,7 +7,7 @@ from pathlib import Path
 
 from shared.image import OPTIONAL_LAYER_IDS
 
-from ._defaults import FACTORY_REPOSITORY_TOOLING
+from ._defaults import ADMIN_TOOLING
 from ._hooks import HOOKS
 from ._option import LaunchOption, UnconditionalEffect
 from ._stages import STAGE_NAME, STARTUP_PHASES
@@ -136,11 +136,11 @@ def _validate_dashboard(options: Sequence[LaunchOption], names: set[str]) -> Non
             raise ValueError(f"launch option {option.name!r} dashboard applies_when refers to unknown option {dash.applies_when!r}")
         if dash.retained != (dash.snapshot == "readonly"):
             raise ValueError(f"launch option {option.name!r}: retained={dash.retained} must match snapshot='readonly'")
-        if option.name in FACTORY_REPOSITORY_TOOLING and (
+        if option.name in ADMIN_TOOLING and (
             dash.fresh != "hidden" or not dash.omit_when_hidden_in_fresh or dash.snapshot != "readonly"
         ):
             raise ValueError(
-                f"launch option {option.name!r}: repository tooling must stay hidden/omitted in fresh and readonly in snapshot"
+                f"launch option {option.name!r}: admin tooling must stay hidden/omitted in fresh and readonly in snapshot"
             )
         orders.append(dash.order)
     _unique("dashboard order", orders)

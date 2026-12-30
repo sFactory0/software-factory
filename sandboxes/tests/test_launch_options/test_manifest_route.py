@@ -74,7 +74,7 @@ def test_dashboard_manifest_projection_stays_in_sync_and_declares_dialog_metadat
     from pathlib import Path
     from sandbox.launch_options import (
         DASHBOARD_MANIFEST_REL_PATH,
-        FACTORY_REPOSITORY_TOOLING,
+        ADMIN_TOOLING,
         check_dashboard_manifest,
         render_dashboard_manifest_json,
     )
@@ -89,7 +89,7 @@ def test_dashboard_manifest_projection_stays_in_sync_and_declares_dialog_metadat
     assert drift is not None and "stale" in drift
 
     rows = {row["name"]: row for row in __import__("json").loads(render_dashboard_manifest_json())}
-    for tool in FACTORY_REPOSITORY_TOOLING:
+    for tool in ADMIN_TOOLING:
         assert rows[tool]["dashboard"]["fresh"] == "hidden"
         assert rows[tool]["dashboard"]["omit_when_hidden_in_fresh"] is True
         assert rows[tool]["dashboard"]["snapshot"] == "readonly"
@@ -98,3 +98,12 @@ def test_dashboard_manifest_projection_stays_in_sync_and_declares_dialog_metadat
     assert rows["full_clone"]["dashboard"]["snapshot"] == "omitted"
     assert rows["profile"]["dashboard"]["fresh"] == "editable"
     assert rows["profile"]["dashboard"]["snapshot"] == "editable"
+    admin = rows["admin"]
+    assert admin["flag"] == "--admin" and admin["default"] is False
+    assert admin["dashboard"]["label"] == "Is this admin sandbox?"
+    assert admin["dashboard"]["fresh"] == "editable"
+    assert admin["dashboard"]["fresh_default"] is True
+    assert admin["dashboard"]["fresh_scope"] == "all"
+    assert admin["dashboard"]["backends"] == []
+    assert admin["dashboard"]["snapshot"] == "readonly"
+    assert admin["dashboard"]["retained"] is True

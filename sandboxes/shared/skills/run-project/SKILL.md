@@ -17,7 +17,7 @@ Local login:
 
 ```mermaid
 flowchart TD
-  G{"0 Running sandbox, not factory-repository?"} -->|"no"| S["Stop"]
+  G{"0 Running sandbox, not Admin Sandbox?"} -->|"no"| S["Stop"]
   G -->|"yes"| R{"1 Owner and GitHub token resolved?"}
   R -->|"no"| S
   R -->|"yes"| V{"2 Repository exists?"}
@@ -37,7 +37,7 @@ flowchart TD
 This skill never launches a sandbox. It runs only where this file is already installed.
 
 1. **Inside a running sandbox.** Confirm `SANDBOX_NAME` is set. If it is not, stop and say: "`run-project` runs inside a running Development Sandbox. Select or launch a Standalone Sandbox in the Factory Dashboard, then invoke it there. This skill never launches one."
-2. **Not a factory-repository sandbox.** If `FACTORY_REPOSITORY_SANDBOX=1`, refuse and say: "This is a factory-repository sandbox. Project code would run beside the Staging Key, the Resource Plane admin token and the Factory Host SSH key. Use a Standalone Sandbox instead."
+2. **Not an Admin Sandbox.** If `ADMIN_SANDBOX=1`, refuse and say: "This is an Admin Sandbox. Project code would run beside the Staging Key, the Resource Plane admin token and the Factory Host SSH key. Use a non-admin Standalone Sandbox instead."
 
 Decide where a fix belongs before editing anything. Every file in the project checkout is project-owned. A fix to project code belongs in the project repository, changed through its own plan and pull-request process. This skill never edits project code.
 
@@ -212,4 +212,4 @@ This is how the next run gets faster without violating the project's ownership b
 
 ## Report a Problem
 
-When a step fails where it should not, or a workaround was needed, follow [`report-bug`](../report-bug/SKILL.md) before finishing: name the failing command and its error, say who owns the fix, never print a secret value, and never file an issue on your own. A normal gate, such as a refused factory-repository sandbox, is not a bug.
+When a step fails where it should not, or a workaround was needed, follow [`report-bug`](../report-bug/SKILL.md) before finishing: name the failing command and its error, say who owns the fix, never print a secret value, and never file an issue on your own. A normal gate, such as a refused Admin Sandbox, is not a bug.

@@ -53,7 +53,7 @@ CREDENTIALS: tuple[Credential, ...] = (
         names=host_ssh.names(host_ssh.HOST),
         purpose="Hostname or IP that `modal-sandbox infra` and `deploy-app` SSH to.",
         location="Factory-root `.env` for bootstrap; after activation, the Factory Host connection in Factory Settings.",
-        holders="Factory Host and factory-repository Development Sandboxes. Never a project sandbox.",
+        holders="Factory Host and Admin Sandboxes. Never a non-admin sandbox.",
         problem_when_missing=True,
     ),
     Credential(
@@ -61,7 +61,7 @@ CREDENTIALS: tuple[Credential, ...] = (
         names=host_ssh.names(host_ssh.USER),
         purpose="SSH user for Factory Host commands.",
         location="Factory-root `.env` for bootstrap; after activation, the Factory Host connection in Factory Settings. Defaults to `root`.",
-        holders="Factory Host and factory-repository Development Sandboxes. Never a project sandbox.",
+        holders="Factory Host and Admin Sandboxes. Never a non-admin sandbox.",
         default="root",
     ),
     Credential(
@@ -69,7 +69,7 @@ CREDENTIALS: tuple[Credential, ...] = (
         names=host_ssh.names(host_ssh.PORT),
         purpose="SSH port for Factory Host commands.",
         location="Factory-root `.env` for bootstrap; after activation, the Factory Host connection in Factory Settings. Defaults to `22`.",
-        holders="Factory Host and factory-repository Development Sandboxes. Never a project sandbox.",
+        holders="Factory Host and Admin Sandboxes. Never a non-admin sandbox.",
         default="22",
     ),
     Credential(
@@ -85,7 +85,7 @@ CREDENTIALS: tuple[Credential, ...] = (
         "material deployment commands read.",
         location="Factory-root `.env` for the bootstrap path, normally `.secrets/resource_plane_ssh`; after activation, "
         "the write-only Factory Host connection in Factory Settings.",
-        holders="The Factory Backend, Factory Host deployment commands and factory-repository Development Sandboxes. Never a project sandbox.",
+        holders="The Factory Backend, Factory Host deployment commands and Admin Sandboxes. Never a non-admin sandbox.",
         problem_when_missing=True,
     ),
     Credential(
@@ -93,8 +93,8 @@ CREDENTIALS: tuple[Credential, ...] = (
         label="Factory Host SSH host key",
         purpose="Public host key checked strictly on every SSH command; pin it once on the CLI or confirm it when activating the Factory Host connection.",
         location="Factory Config Store at `factory-host/known_hosts` on the Factory Host, or the Factory Host connection in Factory Settings; copied to "
-        "`~/.config/software-factory/known_hosts` and delivered to factory-repository sandboxes.",
-        holders="Public key only; the Factory Host and factory-repository Development Sandboxes that run SSH commands to it.",
+        "`~/.config/software-factory/known_hosts` and delivered to Admin Sandboxes.",
+        holders="Public key only; the Factory Host and Admin Sandboxes that run SSH commands to it.",
         check="host-key",
     ),
     Credential(
@@ -271,7 +271,7 @@ CREDENTIALS: tuple[Credential, ...] = (
         purpose="Bearer token for Resource Plane administration (`create-db`, `create-s3`).",
         location="Host Configuration key `resource_plane_admin_token`; an existing `.env` value seeds it once. "
         "The other names are retired aliases the doctor still recognises.",
-        holders="Factory Host and factory-repository Development Sandboxes only. Never a project sandbox.",
+        holders="Factory Host and Admin Sandboxes only. Never a non-admin sandbox.",
         check="admin-token",
         problem_when_missing=True,
     ),
@@ -281,7 +281,7 @@ CREDENTIALS: tuple[Credential, ...] = (
         label="AGE_PRIVATE_KEY",
         purpose="Configuration-store decryption key for repository environment files.",
         location="Host Configuration key `age_private_key`; an existing `.env` value seeds it once.",
-        holders="Factory Host and factory-repository Development Sandboxes only. Never a project sandbox.",
+        holders="Factory Host and Admin Sandboxes only. Never a non-admin sandbox.",
         note="optional; needed to read repository environments",
     ),
     Credential(
@@ -296,9 +296,8 @@ CREDENTIALS: tuple[Credential, ...] = (
         group=GROUPS[3],
         names=("STAGING_AGE_PRIVATE_KEY",),
         purpose="Staging Key that decrypts `staging.env`.",
-        location="Host Configuration key `staging_age_private_key`; delivered only to factory-repository "
-        "sandboxes.",
-        holders="Factory Host and factory-repository Development Sandboxes only. Never a project sandbox.",
+        location="Host Configuration key `staging_age_private_key`; delivered only to Admin Sandboxes.",
+        holders="Factory Host and Admin Sandboxes only. Never a non-admin sandbox.",
         note="needed for staging deploys",
     ),
     Credential(

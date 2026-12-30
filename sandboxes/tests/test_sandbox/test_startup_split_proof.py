@@ -177,7 +177,7 @@ POST_SPLIT_DELTAS = [
      '    if [ -s ~/.config/sops/age/keys.txt ]; then\n'
      '        echo "🔐 SOPS credentials retained in sandbox (~/.config/sops/age/keys.txt)."\n'
      '    else\n'
-     '        echo "🔐 SOPS enabled, but this sandbox holds no age key file: only factory-repository sandboxes receive the age private key."\n'
+     '        echo "🔐 SOPS enabled, but this sandbox holds no age key file: only Admin Sandboxes receive the age private key."\n'
      '    fi\n'),
     # ADR 0214: Sign-in status endpoints are retired, so the profile scripts carry no status URL or token.
     ('keys = ("CODEX_PROFILE", "CODEX_HOME", "CODEX_STATUS_URL", "CODEX_STATUS_TOKEN")\n',

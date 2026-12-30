@@ -92,6 +92,7 @@ describe("Snapshots page", () => {
       launch_config: {
         vm: true,
         memory: 2,
+        admin: true,
         modal: true,
         sops: false,
         react_native: false,
