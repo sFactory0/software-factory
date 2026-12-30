@@ -1,18 +1,19 @@
 ---
 name: create-pending-work
-description: Triage the newest work items, resolve conflicts among them, record operator decisions and actions, and mark each item an agent can start ready-for-agent; with no count, repeat only its own triage until no new free work it can progress on remains.
+description: Triage the newest work items, resolve conflicts, ask and record operator decisions, approvals and operator steps, verify operator-reported-done operator steps read-only, own needs-operator-decision and needs-operator-action labels, and mark each item an agent can start ready-for-agent; with no count, repeat only its own triage until no new free work it can progress on remains.
 disable-model-invocation: true
 ---
 
 # Create Pending Work
 
-Triage the newest `count` work items (PRs and issues), whether `blocked`, unlabeled or `ready-for-agent`, or every currently free eligible work item when `count` is omitted, in one repository and unblock them so [`complete-pending-work`](../complete-pending-work/SKILL.md) can implement every part an agent can start. With `count` omitted it repeats only its own procedure when a pass created or freed new free work it can make progress on now ([repeat rules](../../../docs/agents/pending-work.md#repeat-rules)); it never re-asks an unanswered or declined decision or re-handles an unchanged item in the same invocation. An explicit `count` is one bounded pass. Legacy [Live Verification Issues](../../../docs/agents/pending-work.md#live-verification-issues) are not work items; the claim helper skips them.
+Triage the newest `count` work items (PRs and issues), whether `blocked`, unlabeled or `ready-for-agent`, or every currently free eligible work item when `count` is omitted, in one repository and unblock them so [`complete-pending-work`](../complete-pending-work/SKILL.md) can implement or deploy every part an agent can start. This is the only operator-facing pending-work skill: it asks and records operator decisions, approvals and operator steps, verifies operator-reported-done operator steps read-only, and owns the lifecycle of `needs-operator-decision` and `needs-operator-action`. With `count` omitted it repeats only its own procedure when a pass created or freed new free work it can make progress on now ([repeat rules](../../../docs/agents/pending-work.md#repeat-rules)); it never re-asks an unanswered or declined decision or re-handles an unchanged item in the same invocation. An explicit `count` is one bounded pass.
 
 The shared [pending-work contract](../../../docs/agents/pending-work.md) holds the rules; this file holds the invocation, the steps and this skill's own limits.
 
 ## Limits
 
-- This skill records decisions, operator actions and labels (triage); it never implements code, changes repository files or branches, merges, or runs an [operator action](../../../docs/agents/pending-work.md#operator-actions). It asks each approval as an operator decision in the one [`detailed-questions`](../detailed-questions/SKILL.md) chat round (plain chat text) and records the answer on its item ([ADR 0250](../../../docs/adr/0250-approvals-are-decisions-and-operator-steps-are-the-only-operator-actions.md)); `complete-live-verification` asks nothing and runs only approved actions.
+- This skill records decisions, approvals, operator actions and labels (triage); it never implements code, changes repository files or branches, merges, or runs an approved [operator action](../../../docs/agents/pending-work.md#operator-actions). It asks each approval as an operator decision in the one [`detailed-questions`](../detailed-questions/SKILL.md) chat round (plain chat text) and records the answer on its item ([ADR 0250](../../../docs/adr/0250-approvals-are-decisions-and-operator-steps-are-the-only-operator-actions.md)). It verifies operator-reported-done operator steps read-only only after the operator reports them done; it never performs a step or an approved action.
+- It applies `approved-action-pending` when an approval is answered yes, and never clears `approved-action-pending`; clearing it belongs to `complete-pending-work` deploy mode after it runs the action or finds it obsolete. It owns and clears `needs-operator-decision` and `needs-operator-action`; neither `complete-pending-work` mode clears them.
 - Writes: issue bodies, comments, labels, closes and new decision issues; on PRs only labels, one evidence comment per change, and operator action and approval records in the body.
 - Follow the delegation rules in [`AGENTS.md`](../../../AGENTS.md):
   - Classify with read-only subagents.
@@ -37,7 +38,7 @@ flowchart TD
     A -->|Yes| B["1. Select and claim"]
     B --> C["2. Classify and check conflicts"]
     C -->|"Answerable operator decisions"| D["3. Ask"]
-    C -->|"No questions"| F["5. Label"]
+    C -->|"No questions"| F["5. Label and own operator labels"]
     D -->|"Clear answers"| E["4. Record"]
     D -->|"Partial or ambiguous: questions stay open"| F
     E --> F
@@ -65,10 +66,11 @@ What the helper claims and why the selection is then fixed: [Selection](../../..
 
 ## 3. Ask
 
-- Ask every answerable operator decision in one [`detailed-questions`](../detailed-questions/SKILL.md) round.
+- Ask every answerable operator decision in one [`detailed-questions`](../detailed-questions/SKILL.md) round, including every approval of an action an agent can perform.
 - The helper owns question formatting and answer interpretation, including `Yes`; this caller owns decision authority, scope, and any action authorization.
 - Channel and question format follow [`detailed-questions`](../detailed-questions/SKILL.md).
 - What may be asked: [Asking operator questions](../../../docs/agents/pending-work.md#asking-operator-questions). Partial or ambiguous replies leave their questions open.
+- When the operator reports an operator step done, verify it read-only; never perform the step or an approved action.
 
 ## 4. Record
 
@@ -77,11 +79,12 @@ What the helper claims and why the selection is then fixed: [Selection](../../..
 3. Follow the shared [skill handoffs](../../../docs/agents/pending-work.md#skill-handoffs); retain ownership of decisions, content, authorization, and existing issue maintenance.
 4. Do not create a second record for an existing canonical answer, or create an issue when no new PR-origin answer requires one.
 
-## 5. Label
+## 5. Label and own operator labels
 
-1. Record each exact [operator action](../../../docs/agents/pending-work.md#operator-actions) in the body of its selected item, updating a matching record instead of adding another. An approval of an action an agent can perform is recorded as an operator decision until answered: a yes sets `Result: approved` on the action, a no or no answer leaves it open. Move an open item labeled `needs-operator-action` whose step is an approval only to `needs-operator-decision` ([ADR 0250](../../../docs/adr/0250-approvals-are-decisions-and-operator-steps-are-the-only-operator-actions.md)); operator steps keep the label.
-2. Relabel each selected work item, the issue or PR it is paired with, and the direct origin of each decision answered or resolved in this run even if older than the selection, per [Labels](../../../docs/agents/pending-work.md#labels-and-live-gates): exactly one of `blocked` or `ready-for-agent`, plus its cause labels (`needs-operator-decision`, `needs-operator-action`, `approved-action-pending`, `waiting-on-issue`, `waiting-for-deployment`). Apply `approved-action-pending` to the item whose approved action has not run yet, and clear it once that action is `done` or `obsolete`. Apply `waiting-on-issue` when an open native blocker or remaining scope routed to an open origin issue gates any required part, naming the blocking issue(s) in the body, and clear it when no dependency or routed-scope gate remains.
-3. Comment each change with its evidence.
+1. Record each exact [operator action](../../../docs/agents/pending-work.md#operator-actions) in the body of its selected item, updating a matching record instead of adding another. An approval of an action an agent can perform is recorded as an operator decision until answered: a yes sets `Result: approved` on the action and applies `approved-action-pending`; a no or no answer leaves it open. Move an open item labeled `needs-operator-action` whose step is an approval only to `needs-operator-decision` ([ADR 0250](../../../docs/adr/0250-approvals-are-decisions-and-operator-steps-are-the-only-operator-actions.md)); operator steps keep the label.
+2. Relabel each selected work item, the issue or PR it is paired with, and the direct origin of each decision answered or resolved in this run even if older than the selection, per [Labels](../../../docs/agents/pending-work.md#labels-and-live-gates): exactly one of `blocked` or `ready-for-agent`, plus its cause labels (`needs-operator-decision`, `needs-operator-action`, `approved-action-pending`, `waiting-on-issue`, `waiting-for-deployment`). Apply `approved-action-pending` only when a yes answer approves an action that has not run; never clear it, because `complete-pending-work` deploy mode owns clearing it when the action is `done` or `obsolete`. Apply `waiting-on-issue` when an open native blocker or remaining scope routed to an open origin issue gates any required part, naming the blocking issue(s) in the body, and clear it when no dependency or routed-scope gate remains.
+3. Own the lifecycle of `needs-operator-decision` and `needs-operator-action`: apply each label while its gate exists and clear `needs-operator-decision` once every decision is `answered`, `resolved-by-agent`, or obsolete. Clear `needs-operator-action` only when no operator step is pending; when the operator reports a step done, verify it read-only and record the evidence in a comment before clearing the label. Never clear `approved-action-pending`, and never ask `complete-pending-work` to verify or clear an operator label.
+4. Comment each change with its evidence.
 
 ## 6. Repeat or finish
 
@@ -99,11 +102,11 @@ After the final pass's label changes, release every claim this run made across e
 **Report:**
 
 - claimed work items and held items across all passes;
-- label changes and agent resolutions;
+- label changes, verified operator steps and agent resolutions;
 - recorded operator actions;
 - questions asked or left open;
 - issues updated or closed;
 - decision issue URL or none;
 - blockers and released claims.
 
-Then stop; this skill implements nothing and starts no other skill's procedure. A later `complete-pending-work` invocation may implement ready items.
+Then stop; this skill implements nothing and starts no other skill's procedure. A later `complete-pending-work` invocation may implement ready items or, with `deploy`, run approved actions and live checks.

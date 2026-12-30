@@ -1,6 +1,6 @@
 # Each Agent-Skill Rule Has One Owner, and Skill Checks Are Mechanical
 
-**Status**: Accepted (operator design confirmation, 2026-12-25); implemented in the skills and `docs:agent-skills`. Amends [ADR 0187](0187-developer-checks-and-prepared-test-run-builds.md) (the agent-skill check's scope). Builds on [ADR 0087](0087-app-template-and-scaffolder-integration.md), [ADR 0237](0237-pending-work-counts-bound-the-queue-and-labels-are-the-handoff.md) and [ADR 0242](0242-complete-live-verification-deploys-and-verifies.md).
+**Status**: Accepted (operator design confirmation, 2026-12-25); implemented in the skills and `docs:agent-skills`. Amends [ADR 0187](0187-developer-checks-and-prepared-test-run-builds.md) (the agent-skill check's scope). Builds on [ADR 0087](0087-app-template-and-scaffolder-integration.md), [ADR 0237](0237-pending-work-counts-bound-the-queue-and-labels-are-the-handoff.md), [ADR 0242](0242-complete-live-verification-deploys-and-verifies.md) and [ADR 0252](0252-merge-complete-live-verification-into-complete-pending-work.md).
 
 Skill rules were copied between files and drifted apart. Some skills told the agent to invoke a skill that only the user may invoke, which Claude refuses. Codex ignored Claude's user-only flag, and links broke in the copies shipped to generated apps and sandboxes.
 

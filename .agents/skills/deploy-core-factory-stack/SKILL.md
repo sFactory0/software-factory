@@ -1,6 +1,6 @@
 ---
 name: deploy-core-factory-stack
-description: Deploy the Core Factory Stack at a pinned main commit with the modal-sandbox infra CLI, verify its Core Factory Stack Acceptance Checklist, repair checklist failures, and redeploy within a bounded attempt budget until the checklist passes or an operator action is required. Use directly or from complete-live-verification.
+description: Deploy the Core Factory Stack at a pinned main commit with the modal-sandbox infra CLI, verify its Core Factory Stack Acceptance Checklist, repair checklist failures, and redeploy within a bounded attempt budget until the checklist passes or an operator action is required. Use directly or from complete-pending-work with deploy.
 disable-model-invocation: true
 ---
 
@@ -18,7 +18,7 @@ This skill runs the CLI-only deployment and verification loop for the Core Facto
 ## Where it runs
 
 - From the Factory Host, or from a factory-repository Development Sandbox through the Factory Host ([ADR 0220](../../../docs/adr/0220-live-verification-runs-from-factory-repository-sandboxes-through-the-factory-host.md)). Any other sandbox stops with a blocker. Host credentials stay on the host.
-- Invoke it as `$deploy-core-factory-stack [--commit <40-character-sha>]`, or follow it from [complete-live-verification](../complete-live-verification/SKILL.md) with the commit its [rollout rules](../../../docs/agents/pending-work.md#running-live-verification) give. The default commit is the latest remote `main`, pinned once when the run starts.
+- Invoke it as `$deploy-core-factory-stack [--commit <40-character-sha>]`, or follow it from [complete-pending-work](../complete-pending-work/SKILL.md) in `deploy` mode with the commit its [rollout rules](../../../docs/agents/pending-work.md#running-live-verification) give. The default commit is the latest remote `main`, pinned once when the run starts.
 - Run one instance at a time per target repository and Factory Host.
 
 ## Flow
@@ -37,7 +37,7 @@ flowchart TD
     F -->|"Release regression with a known-good commit"| R["Redeploy the known-good commit"]
     R --> C
     F -->|"Software defect"| I["Repair through implement-work"]
-    F -->|"Transient failure, Complete Live Verification caller"| N["7. Retry or redeploy"]
+    F -->|"Transient failure, complete-pending-work deploy caller"| N["7. Retry or redeploy"]
     F -->|"Operator action, exhausted or uncertain"| S
     I -->|"Repair merged, attempts and budget remain"| N
     I -->|"Otherwise"| S
@@ -53,14 +53,14 @@ Before the first attempt, record these in the run ledger:
 2. The attempt limit: one initial forward rollout plus at most four repair redeployments or transient retries, five forward attempts in total.
 3. The elapsed-time deadline: eight hours from the declaration, or a shorter caller deadline.
 4. The provider-request budget: 300 calls to GitHub, Vercel, Modal, and Factory Host endpoints, or a smaller caller budget. Count every call, including reads.
-5. The target repository, the Factory Host, and, when a caller supplies one, its Pending Work Verification Batch (legacy Live Verification Issues, `waiting-for-deployment` issues and their tasks).
+5. The target repository, the Factory Host, and, when a caller supplies one, its deploy claim set (`waiting-for-deployment` issues, `approved-action-pending` items, and their checks and actions).
 
 Never extend the deadline or budget within a run. When either is exhausted, record the incomplete outcome in the ledger and stop. There is no stored accepted-deployment record and no automatic Core Deployment Stack rollback.
 
 ## Run ledger and resumption
 
 - The ledger is one machine-readable comment per run on the tracking issue the caller names:
-  - for Complete Live Verification, the oldest claimed item with a runnable task (legacy Live Verification Issues and waiting-for-deployment issues included), or else the oldest claimed item with one;
+  - for complete-pending-work deploy mode, the oldest claimed item with a runnable check (waiting-for-deployment issues included) or an approved action, or else the oldest claimed item with one;
   - for a direct run, the issue the operator names.
 - If no issue is named, the ledger is the run report, and the report says so.
 - Each attempt row records its number, requested commit, command exit status, each checklist result with evidence, any known-good redeploy command, the budget used, and the time.
@@ -92,8 +92,8 @@ Never extend the deadline or budget within a run. When either is exhausted, reco
      - Then go to step 7 only after the required repair merges.
    - **Software defect with no checklist result** (a failed command, or any other defect before the checklist is evaluated): hand the settled repair to [`implement-work`](../implement-work/SKILL.md) under the same handoff and preservation rules.
      - Direct invocation: stop with an incomplete outcome, record the merged PR and SHA in the ledger and go to step 8. Never go to step 7 from this branch; a redeploy belongs to a new run that declares fresh bounds and pins the repaired `main`.
-     - Complete Live Verification caller only: once the repair merges, go to step 7 within this run's attempts, deadline and budgets ([ADR 0244](../../../docs/adr/0244-operator-actions-are-approved-once-and-blocked-means-nothing-can-start.md)).
-   - **Transient failure, Complete Live Verification caller only:** go to step 7 and rerun the failed CLI command at the same commit without new approval ([ADR 0244](../../../docs/adr/0244-operator-actions-are-approved-once-and-blocked-means-nothing-can-start.md)).
+     - complete-pending-work deploy caller only: once the repair merges, go to step 7 within this run's attempts, deadline and budgets ([ADR 0244](../../../docs/adr/0244-operator-actions-are-approved-once-and-blocked-means-nothing-can-start.md)).
+   - **Transient failure, complete-pending-work deploy caller only:** go to step 7 and rerun the failed CLI command at the same commit without new approval ([ADR 0244](../../../docs/adr/0244-operator-actions-are-approved-once-and-blocked-means-nothing-can-start.md)).
    - **Operator action or credentials required:** stop with the blocker and the required action. Do not retry.
    - **Attempts or budget exhausted:** stop with an incomplete outcome.
 
@@ -130,7 +130,7 @@ The three items below are the authoritative Core Factory Stack Acceptance Checkl
 ## Failure classification
 
 - **Release regression:** the item passed on the known-good deployment and fails on the candidate, and the component identities differ. Redeploy the known-good commit with the CLI. There is no stored accepted deployment or automatic rollback.
-- **Software defect:** the failure does not depend on the candidate change, or no known-good commit exists. Repair through step 5. The run stops once the repair merges, except that a checklist failure goes on to step 7. A failed command with no checklist result redeploys in the same run only for a Complete Live Verification caller.
+- **Software defect:** the failure does not depend on the candidate change, or no known-good commit exists. Repair through step 5. The run stops once the repair merges, except that a checklist failure goes on to step 7. A failed command with no checklist result redeploys in the same run only for a complete-pending-work deploy caller.
 - **Transient failure:** a deployment failed for a known cause that can clear without a change, such as a network timeout or a provider 5xx. It is not transient when the cause is unknown, a deployment is still running or its outcome is uncertain, or an operator action or credential is required.
 - **Operator action or credentials:** any of these:
   - a missing token or authorization;
@@ -140,18 +140,18 @@ The three items below are the authoritative Core Factory Stack Acceptance Checkl
   - a provider outage that cannot finish within the budget;
   - any blocker in the [pending-work contract](../../../docs/agents/pending-work.md).
 
-  Stop and record the blocker, required operator action, and browser tab. When called by Complete Live Verification, return them to that caller without asking a chat question; a direct invocation uses [`detailed-questions`](../detailed-questions/SKILL.md) for any operator decision.
+  Stop and record the blocker, required operator action, and browser tab. When called by complete-pending-work deploy mode, return them to that caller without asking a chat question; a direct invocation uses [`detailed-questions`](../detailed-questions/SKILL.md) for any operator decision.
 - **Uncertain classification:** do not redeploy on a guess. Record recovery required and stop.
 
 ## Caller contract
 
-- Complete Live Verification follows this procedure at most once per run, for a runnable task or an approved operator action that needs a deployment ([ADR 0242](../../../docs/adr/0242-complete-live-verification-deploys-and-verifies.md)).
-- After each deployment that reaches the checklist, whether it passed or failed, the caller runs the eligible tasks of its Pending Work Verification Batch against the revision actually deployed and updates bug records.
-- The only repairs are [deployment bug fixes](../../../docs/agents/pending-work.md#approvals-and-action-execution) (step 5); the caller fixes no other failed task.
+- `complete-pending-work` deploy mode follows this procedure at most once per run, for a runnable check or an approved operator action that needs a deployment ([ADR 0242](../../../docs/adr/0242-complete-live-verification-deploys-and-verifies.md), [ADR 0252](../../../docs/adr/0252-merge-complete-live-verification-into-complete-pending-work.md)).
+- After each deployment that reaches the checklist, whether it passed or failed, the caller runs the eligible checks of its claimed deploy-set items against the revision actually deployed and updates bug records.
+- The only repairs are [deployment bug fixes](../../../docs/agents/pending-work.md#approvals-and-action-execution) (step 5); the caller fixes no other failed check.
 - For this caller, a deployment bug redeploys within ADR 0233's attempt and time budgets even when it produced no checklist result, and a transient failure is retried (step 5). A deployment an approved action performs counts as the run's rollout, and its redeployments and retries count against the same budgets.
-- A dependent task waits for its passing prerequisite.
-- A failed batch task never starts a deployment, and the batch never extends this skill's attempt limit.
-- A direct invocation runs no batch and stops after acceptance evidence or a blocker.
+- A dependent check waits for its passing prerequisite.
+- A failed check never starts a deployment, and the claimed deploy set never extends this skill's attempt limit.
+- A direct invocation runs no claimed deploy set and stops after acceptance evidence or a blocker.
 
 ## Evidence
 

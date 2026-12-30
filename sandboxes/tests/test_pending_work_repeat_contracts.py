@@ -7,6 +7,7 @@ CONTRACT = ROOT / "docs/agents/pending-work.md"
 SKILLS = ROOT / ".agents/skills"
 ADR_0237 = ROOT / "docs/adr/0237-pending-work-counts-bound-the-queue-and-labels-are-the-handoff.md"
 ADR_0242 = ROOT / "docs/adr/0242-complete-live-verification-deploys-and-verifies.md"
+ADR_0252 = ROOT / "docs/adr/0252-merge-complete-live-verification-into-complete-pending-work.md"
 INDEX = ROOT / "docs/adr/index.md"
 README = ROOT / "readme.md"
 
@@ -26,20 +27,20 @@ def test_repeat_rules_own_single_procedure_progress_and_singular_outcomes():
         "never re-asks an unanswered or declined operator decision and never re-handles an unchanged item",
         "With `count` omitted, another claim round runs in the same invocation before the final report, feedback and claim release only when the pass made durable progress — final work-item updates or closures directly unblocked, freed or created new ready work, or a walk claimed at least one item — and free ready work exists.",
         "A full pass that makes no durable progress stops even if a failed walk left a free ready item; it never repeats merely because an unclaimable free ready item remains, and reports failed and held items.",
-        "every operator invocation uses its no-count behavior and repeats its own procedure while another free item in its four claim sets can make progress now",
+        "With `count` omitted, it repeats its own procedure while another free item in its deploy claim sets can make progress now, within the invocation's one coordinated rollout and its declared deadline, request and retry budgets.",
+        "A pass whose remaining items only wait on operator steps, open bug fixes, missing prerequisites or exhausted budgets stops and reports them.",
         "A failed check's `ready-for-agent` bug issue waits for a later `complete-pending-work` run, not the same invocation.",
     ):
         assert phrase in text, f"pending-work.md lost repeat rule: {phrase}"
 
 
-def test_three_skills_reference_repeat_rules_and_drop_the_old_stop_contradiction():
+def test_two_skills_reference_repeat_rules_and_drop_the_old_stop_contradiction():
     create = (SKILLS / "create-pending-work/SKILL.md").read_text()
     complete = (SKILLS / "complete-pending-work/SKILL.md").read_text()
-    live = (SKILLS / "complete-live-verification/SKILL.md").read_text()
+    assert not (SKILLS / "complete-live-verification").exists()
     for text, name in (
         (create, "create-pending-work"),
         (complete, "complete-pending-work"),
-        (live, "complete-live-verification"),
     ):
         assert "../../../docs/agents/pending-work.md#repeat-rules" in text, f"{name} does not link repeat rules"
         assert "a run never starts another" not in text, f"{name} kept the old stop contradiction"
@@ -54,22 +55,18 @@ def test_three_skills_reference_repeat_rules_and_drop_the_old_stop_contradiction
         "bounded claim rounds",
         "Run-level outcomes remain singular across all claim rounds",
         "one final claim release",
-        "## 7. Update work items",
-        "## 8. Record run outcomes, report and release (once after the final pass)",
+        "## Default delivery mode",
+        "## Deploy mode",
+        "Record run outcomes, report and release (once after the final pass)",
         "starts no repeat pass beyond it",
         "never wait, sleep or poll for future ready items",
+        "while another free item in its deploy claim sets can make progress now",
+        "within the invocation's one coordinated rollout",
+        "asks nothing",
+        "never verifies or performs operator steps",
+        "waits for a later `complete-pending-work` run, not the same invocation",
     ):
         assert phrase in complete, f"complete-pending-work lost repeat rule: {phrase}"
-    for phrase in (
-        "Every invocation is argument-free",
-        "while another free item in its four claim sets can make progress now",
-        "within one coordinated rollout and its declared deadline, request and retry budgets",
-        "asks the operator nothing on any repeat pass",
-        "starts no other skill's procedure",
-        "waits for a later `complete-pending-work` run, not this invocation",
-        "## 9. Record run outcomes, release, report (once after the final pass)",
-    ):
-        assert phrase in live, f"complete-live-verification lost repeat rule: {phrase}"
 
 
 def test_repeat_amendments_and_status_summaries_agree():
@@ -77,7 +74,8 @@ def test_repeat_amendments_and_status_summaries_agree():
     for phrase in (
         "## Amendment: no-count repeat is per skill (2026-12-29)",
         "Q1 settled: each skill only repeats its own procedure.",
-        "Q2 settled: `complete-live-verification` stays argument-free, so every operator invocation uses its no-count behavior.",
+        "Q2 settled that the separate verification skill stayed argument-free",
+        "replaces it with `complete-pending-work` deploy mode, whose optional `count` and `deploy` flag are parsed together in either order.",
         "Explicit count stays bounded.",
         "Never wait, sleep or poll for future work. A pass that makes no durable progress ends the run.",
         "No skill starts another skill's procedure or reads and follows another skill's procedure as a repeat pass.",
@@ -85,33 +83,47 @@ def test_repeat_amendments_and_status_summaries_agree():
         assert phrase in adr_0237, f"ADR 0237 lost repeat amendment rule: {phrase}"
     adr_0242 = ADR_0242.read_text()
     for phrase in (
-        "## Amendment: every invocation repeats its own procedure (2026-12-29)",
-        "`complete-live-verification` stays argument-free",
-        "one coordinated rollout with its declared deadline, request and retry budgets covers the whole invocation across repeat passes",
-        "It asks nothing on any repeat pass",
-        "waits for a later `complete-pending-work` run, not the same invocation",
-        "no repeat pass starts another skill's procedure",
+        "## Amendment: merged into Complete Pending Work (ADR 0252)",
+        "supersedes decision 1 and retires the separate verification skill",
+        "deploy mode carries this ADR's operator-invoked verification procedure",
+        "never verifies or performs operator steps",
+        "Legacy verification issues, their body format and marker, `only-live-verification`, the legacy claim selection and linked-group skip are retired",
     ):
         assert phrase in adr_0242, f"ADR 0242 lost repeat amendment rule: {phrase}"
+    adr_0252 = ADR_0252.read_text()
+    for phrase in (
+        "Merge Complete Live Verification Into Complete Pending Work",
+        "`$complete-pending-work [count] [deploy]` accepts an optional positive integer `count` and optional flag `deploy`, in either order.",
+        "prints exactly `Usage: complete-pending-work [count] [deploy]` and changes nothing.",
+        "Claim only the combined deploy set: free open `waiting-for-deployment` issues and free open `approved-action-pending` PRs and issues, ready or blocked.",
+        "Never apply `approved-action-pending` itself.",
+        "`create-pending-work` is the only skill that asks the operator.",
+        "`only-live-verification`, legacy Live Verification Issues and their handling are completely retired",
+        "A linked group claimed together counts as one selected work item for the cap.",
+    ):
+        assert phrase in adr_0252, f"ADR 0252 lost settled rule: {phrase}"
     rows = {
         line.split(" | ")[0]: line
         for line in INDEX.read_text().splitlines()
-        if line.startswith("| **0237**") or line.startswith("| **0242**")
+        if line.startswith("| **0237**") or line.startswith("| **0242**") or line.startswith("| **0252**")
     }
     assert "Amended 2026-12-29" in rows["| **0237**"], "ADR 0237 index summary lost repeat amendment"
     assert "Amended 2026-12-29" in rows["| **0242**"], "ADR 0242 index summary lost repeat amendment"
+    assert "Merge Complete Live Verification Into Complete Pending Work" in rows["| **0252**"]
+    assert "Amended by" in rows["| **0252**"] or "Amends" in rows["| **0252**"]
     readme = README.read_text()
     for phrase in (
         "no cross-skill handoff",
         "when count is omitted it repeats only its own procedure when a pass created or freed new free work it can make progress on now",
-        "every invocation repeats only its own procedure while another free item in its four claim sets can make progress now",
+        "with deploy it repeats only its own procedure while another free item in its deploy claim sets can make progress now",
         "a failed check's ready bug issue waits for a later `complete-pending-work` run, not the same invocation",
     ):
         assert phrase in readme, f"readme lost repeat rule: {phrase}"
 
 
-def test_live_verification_flow_files_failures_before_updates():
-    flow = (SKILLS / "complete-live-verification/SKILL.md").read_text().split("```mermaid", 1)[1].split("```", 1)[0]
+def test_deploy_mode_flow_files_failures_before_updates():
+    skill = (SKILLS / "complete-pending-work/SKILL.md").read_text()
+    flow = skill.split("Deploy mode:\n\n```mermaid", 1)[1].split("```", 1)[0]
     assert 'D -->|"Neither"| H["7. File failures, approvals and decisions"]' in flow
     assert "H --> I" in flow
     assert 'D -->|"Neither"| I' not in flow
@@ -134,3 +146,63 @@ def test_complete_pending_work_repeat_requires_durable_progress():
         )
         assert "failed and held items" in text, f"{name} stopped reporting failed and held items"
         assert "full pass frees no further ready work" not in text
+
+
+def test_complete_pending_work_modes_arguments_and_operator_label_ownership():
+    skill = (ROOT / ".agents/skills/complete-pending-work/SKILL.md").read_text()
+    contract = (ROOT / "docs/agents/pending-work.md").read_text()
+    create = (ROOT / ".agents/skills/create-pending-work/SKILL.md").read_text()
+    labels = (ROOT / "docs/agents/triage-labels.md").read_text()
+    readme = (ROOT / "readme.md").read_text()
+    for phrase in (
+        "$complete-pending-work [count] [deploy]",
+        "in either order",
+        "Usage: complete-pending-work [count] [deploy]",
+        "walk --repo <owner/name> --select deploy",
+        "waiting-for-deployment",
+        "approved-action-pending",
+        "never clears `needs-operator-decision` or `needs-operator-action`",
+        "one coordinated rollout",
+        "one individual `ready-for-agent`",
+        "waits for a later `complete-pending-work` run, not the same invocation",
+        "never verify or perform operator steps",
+    ):
+        assert phrase in skill, f"complete-pending-work skill lost merged-mode rule: {phrase}"
+    for phrase in (
+        "$complete-pending-work [count] [deploy]",
+        "Usage: complete-pending-work [count] [deploy]",
+        "Only `create-pending-work` asks the operator",
+        "verifies an operator-reported-done operator step read-only",
+        "owns the lifecycle of `needs-operator-decision` and `needs-operator-action`",
+        "`walk --select deploy` claims the combined deploy claim set",
+        "run-wide cap across the combined deploy set",
+        "clears `approved-action-pending` once an approved action is `done` or `obsolete`",
+        "never applies `approved-action-pending` itself",
+        "never clears `needs-operator-decision` or `needs-operator-action`",
+        "clears `waiting-for-deployment` from each claimed issue after the rollout has run or failed with its blocker recorded",
+        "retires the separate verification issue and its label",
+    ):
+        assert phrase in contract, f"pending-work contract lost merged-mode rule: {phrase}"
+    for phrase in (
+        "only operator-facing pending-work skill",
+        "verifies operator-reported-done operator steps read-only",
+        "owns the lifecycle of `needs-operator-decision` and `needs-operator-action`",
+        "never clear it, because `complete-pending-work` deploy mode owns clearing it",
+        "never clears `approved-action-pending`",
+    ):
+        assert phrase in create, f"create-pending-work lost operator-label ownership rule: {phrase}"
+    for phrase in (
+        "`complete-pending-work` deploy mode",
+        "only `create-pending-work` verifies a reported-done step read-only and clears it",
+        "only `create-pending-work` clears it",
+        "never clears `approved-action-pending`",
+    ):
+        assert phrase in labels, f"triage-labels lost operator-label ownership rule: {phrase}"
+    for phrase in (
+        "$complete-pending-work [count] [deploy]",
+        "waiting-for-deployment",
+        "approved-action-pending",
+        "clears `approved-action-pending`",
+        "`create-pending-work` is the only operator-facing pending-work skill",
+    ):
+        assert phrase in readme, f"readme lost merged-mode rule: {phrase}"

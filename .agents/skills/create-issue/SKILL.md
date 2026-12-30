@@ -43,7 +43,7 @@ Publish caller-supplied work or decision content under [skill handoffs](../../..
    - For batched decisions, deduplicate each question block: return existing canonical references, and publish only the remaining new blocks within the caller's original batch limit.
    - If every block already exists, return **reused** without publication. One matching question never suppresses other new questions.
    - Preserve existing bodies, markers, author text and history; the caller performs any separately authorized update under its maintenance rules.
-   - Do not open another issue merely because a fix merged, a question was answered, or the caller changed skills; a post-merge check stays on its origin issue's `## Live checks` section, and no Live Verification Issue is created.
+   - Do not open another issue merely because a fix merged, a question was answered, or the caller changed skills; a post-merge check stays on its origin issue's `## Live checks` section.
 
 ## Prepare the record
 
@@ -56,11 +56,11 @@ Publish caller-supplied work or decision content under [skill handoffs](../../..
 
 - Include expected and observed behavior, reproduction steps or evidence, origin links, and fix status: fix PR plus merged SHA, remaining repair scope or blocker.
 - A live finding retains its exact observed deployed revision/component identity and explicit pending retest, including environment, steps, expected result and required revision/component. A merged fix does not satisfy that retest.
-- For Complete Pending Work and Complete Live Verification findings, follow [Bugs found during the run](../../../docs/agents/pending-work.md#bugs-found-during-the-run) for whether to publish; publish one ordinary individual bug issue per accepted defect, never batch bugs into one issue, and do not also submit it through Agent Feedback.
+- For Complete Pending Work findings in either mode, follow [Bugs found during the run](../../../docs/agents/pending-work.md#bugs-found-during-the-run) for whether to publish; publish one ordinary individual bug issue per accepted defect, never batch bugs into one issue, and do not also submit it through Agent Feedback.
 
 ### Live checks
 
-No Live Verification Issue is created ([ADR 0249](../../../docs/adr/0249-post-merge-checks-stay-on-their-issues-and-labels-have-categories.md)). A post-merge check stays in its origin issue's `## Live checks` section, written with the task records of [post-merge checks](../../../docs/agents/pending-work.md#post-merge-checks).
+A post-merge check stays in its origin issue's `## Live checks` section ([ADR 0249](../../../docs/adr/0249-post-merge-checks-stay-on-their-issues-and-labels-have-categories.md)), written with the task records of [post-merge checks](../../../docs/agents/pending-work.md#post-merge-checks).
 
 ### Decision issues
 
@@ -83,7 +83,7 @@ No Live Verification Issue is created ([ADR 0249](../../../docs/adr/0249-post-me
 
 - Derive labels from the body and [triage policy](../../../docs/agents/triage-labels.md).
 - Create with exactly one of `ready-for-agent` or `blocked`.
-- Choose the state and apply applicable cause labels among `needs-operator-decision`, `needs-operator-action`, `waiting-on-issue` and `waiting-for-deployment` per [Labels](../../../docs/agents/pending-work.md#labels-and-live-gates), and never `only-live-verification`, which marks only legacy issues. `approved-action-pending` is never applied at creation: `create-pending-work` applies it when an approval is answered yes. Name any blocking issue(s) in the body.
+- Choose the state and apply applicable cause labels among `needs-operator-decision`, `needs-operator-action`, `waiting-on-issue` and `waiting-for-deployment` per [Labels](../../../docs/agents/pending-work.md#labels-and-live-gates). `approved-action-pending` is never applied at creation: `create-pending-work` applies it when an approval is answered yes. Name any blocking issue(s) in the body.
 - Record each [operator action](../../../docs/agents/pending-work.md#operator-actions) in the body.
 - For each live check, record the check, environment/revision, expected result, clearing evidence, blocker and required action in the body.
 - Never infer completion from labels or a merge.

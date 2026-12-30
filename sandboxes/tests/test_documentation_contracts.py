@@ -229,9 +229,9 @@ def test_triage_labels_use_the_canonical_gate_vocabulary():
         "approved-action-pending",
         "waiting-on-issue",
         "waiting-for-deployment",
-        "only-live-verification",
     ):
         assert f"`{label}`" in triage, f"triage-labels.md does not name `{label}`"
+    assert "`only-live-verification`" not in triage, "triage-labels.md kept the retired legacy label"
     for phrase in (
         "may sit beside either state label",
         "open native blocker",
@@ -248,17 +248,17 @@ def test_triage_labels_use_the_canonical_gate_vocabulary():
         text = (ROOT / relative).read_text()
         for label in ("blocked", "needs-operator-decision", "needs-operator-action", "waiting-on-issue"):
             assert f"`{label}`" in text, f"{relative} does not name `{label}`"
-        assert "clear it when no dependency or routed-scope gate remains" in text, (
-            f"{relative} does not clear waiting-on-issue"
-        )
+        assert "clear it when no dependency or routed-scope gate remains" in text or (
+            relative.endswith("complete-pending-work/SKILL.md") and "no dependency or routed-scope gate remains" in text
+        ), f"{relative} does not clear waiting-on-issue"
     for relative in (
-        ".agents/skills/complete-live-verification/SKILL.md",
         ".agents/skills/create-issue/SKILL.md",
     ):
         text = (ROOT / relative).read_text()
         for label in ("blocked", "needs-operator-action", "approved-action-pending", "waiting-on-issue", "waiting-for-deployment"):
             assert f"`{label}`" in text, f"{relative} does not name `{label}`"
     assert_retired(ROOT / ".agents/skills/next-issue")
+    assert_retired(ROOT / ".agents/skills/complete-live-verification")
     active_docs = [
         *(ROOT / ".agents/skills").rglob("*.md"),
         *(ROOT / "docs/agents").glob("*.md"),
@@ -267,7 +267,8 @@ def test_triage_labels_use_the_canonical_gate_vocabulary():
         ROOT / "app-template/skills-starter/AGENTS.md",
     ]
     retired = re.compile(
-        r"(?<![\w-])(?:needs-info|next-issue|needs-live-verification|needs-decision|needs-operator)(?![\w-])"
+        r"(?<![\w-])(?:needs-info|next-issue|needs-live-verification|needs-decision|needs-operator|"
+        r"complete-live-verification|only-live-verification)(?![\w-])"
     )
     stale = [
         str(path.relative_to(ROOT))
@@ -299,7 +300,7 @@ def test_complete_pending_work_uses_optional_count_and_bounded_claim_rounds():
             "for this round: the round's newly claimed items",
             "Release each claim made only to relabel the item after relabeling and before the next walk",
             "remaining = count - total claimed",
-            "## 8. Record run outcomes, report and release (once after the final pass)",
+            "Record run outcomes, report and release (once after the final pass)",
             "one final claim release",
             "never wait, sleep or poll for future ready items",
         ),
@@ -345,14 +346,13 @@ def test_complete_pending_work_uses_optional_count_and_bounded_claim_rounds():
             "Usage: create-pending-work [count]",
         ),
         ".agents/skills/complete-pending-work/SKILL.md": (
-            "`count` is an optional run-wide hard cap on total selected work items",
-            "When `count` is omitted, each claim round claims every currently free ready item and the run repeats its own procedure only when a pass made durable progress and free ready work exists; a full pass that makes no durable progress stops even if a failed walk left a free ready item, reporting failed and held items.",
-            "With `count` omitted, each round claims every currently free ready item and the run repeats only on durable progress; a full pass that makes no durable progress stops even if a failed walk left a free ready item.",
+            "`count` is an optional run-wide hard cap on total claimed work items in either mode",
+            "With `count` omitted, each round claims every currently free ready item and the run repeats only on durable progress; a full pass that makes no durable progress stops even if a failed walk left a free ready item, reporting failed and held items.",
             "When `count` is omitted and a free ready item exists, start another claim round in step 1 with no `--count`",
-            "Usage: complete-pending-work [count]",
+            "Usage: complete-pending-work [count] [deploy]",
         ),
         "readme.md": (
-            "accepts an optional positive count as a run-wide hard cap",
+            "an optional positive count as a run-wide hard cap",
             "When count is omitted, each bounded claim round claims every currently free `ready-for-agent` PR and issue and repeats in the same run only when the pass made durable progress (updates or closures created or freed new ready work, or a walk claimed at least one item) and free ready work exists",
             "or every currently free one when count is omitted",
             "before refilling remaining count capacity when a count was given or before the next omitted-count round",

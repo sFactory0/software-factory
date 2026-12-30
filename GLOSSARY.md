@@ -238,17 +238,17 @@ A tracked provisioning attempt to create or relaunch a Builder Workspace. Reconn
 ### Developer checks
 
 **Live Verification Task**:
-One independently verifiable requirement that must be checked against a live environment before work is accepted. An issue may contain several tasks, and several issues may share one task.
+One independently verifiable post-merge check that must pass against a live environment before work is accepted. It is recorded as one `### Task <k>` entry in its origin issue's `## Live checks` section; several issues may share one check.
 
 **Live Verification Issue**:
-A legacy GitHub issue labeled `only-live-verification` that holds Live Verification Tasks for merged code, created before ADR 0249, including blocked ones and ones waiting on an Operator Action. No new ones are created: post-merge checks stay on their origin issue. Complete Live Verification, which only the operator invokes, runs a legacy issue's tasks and closes it once all pass.
+Retired (ADR 0252). The legacy separate issue for merged-code Live Verification Tasks was replaced by per-origin `## Live checks` sections (ADR 0249), and its label, selection, body format and marker were removed when live verification merged into `complete-pending-work` as deploy mode.
 
 **Operator Action**:
-A settled step that agent work or acceptance waits on. Either an agent carries it out after the operator approves it, where the approval is an operator decision that `create-pending-work` asks and records, or only the operator can perform it by hand, such as a sign-in. Complete Live Verification runs the approved ones. Distinct from an operator decision, which chooses between outcomes; an approval is one such decision ([ADR 0250](https://github.com/YoungMahesh/software-factory/blob/main/docs/adr/0250-approvals-are-decisions-and-operator-steps-are-the-only-operator-actions.md)).
+A settled step that agent work or acceptance waits on. Either an agent carries it out after the operator approves it, where the approval is an operator decision that `create-pending-work` asks and records, or only the operator can perform it by hand, such as a sign-in. `complete-pending-work` deploy mode runs the approved ones; `create-pending-work` verifies an operator step read-only once the operator reports it done. Distinct from an operator decision, which chooses between outcomes; an approval is one such decision ([ADR 0250](https://github.com/YoungMahesh/software-factory/blob/main/docs/adr/0250-approvals-are-decisions-and-operator-steps-are-the-only-operator-actions.md)).
 _Avoid_: operator decision (for this meaning)
 
 **Pending Work Verification Batch**:
-The Live Verification Tasks that one Complete Live Verification run selects, including retests of bug fixes. The run executes its eligible tasks against the deployed revision, dependent tasks wait for their passing prerequisites, and no batch failure authorizes another deployment.
+Retired (ADR 0252). The live checks and approved actions of a `complete-pending-work` deploy mode invocation are the claimed deploy claim set; checks stay on their origin issues and dependent checks wait for their passing prerequisites.
 _Avoid_: pending verification list
 
 **Developer Check**:

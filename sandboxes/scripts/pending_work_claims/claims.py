@@ -14,16 +14,14 @@ from typing import Any
 from .github import GhClient, check_named
 from .locks import LOCK_POLL_SECONDS, LOCK_WAIT_SECONDS, exclusive_lock
 from .model import (
-    CLAIM_ALL_SELECTIONS,
     CLAIM_LABEL,
     APPROVED_LABEL,
     DEPLOYMENT_LABEL,
-    OPERATOR_LABEL,
+    DEPLOY_SELECTION,
     ORDERINGS,
     READY_LABEL,
     SELECTIONS,
     USAGE,
-    VERIFICATION_LABEL,
     ClaimError,
     GhError,
     Item,
@@ -48,18 +46,16 @@ def walk(
 ) -> dict[str, Any]:
     """Claim the `order`-first `count` free work items, or every free match when `count` is omitted. Claimed items take no slot; held items are reported only.
 
-    `order` is `newest` (default) or `oldest`. Selecting legacy Live Verification Issues, issues labeled
-    `waiting-for-deployment`, the items labeled `needs-operator-action`, or the items labeled `approved-action-pending`
-    claims every free one, so it takes no `count`. An explicit `count` must be a positive integer.
+    `order` is `newest` (default) or `oldest`. `--select deploy` claims the combined deploy claim set: open
+    issues labeled `waiting-for-deployment` and open items labeled `approved-action-pending`, ready or blocked.
+    PRs are considered before issues so a labeled linked issue joins its PR's group. An explicit `count` must
+    be a positive integer for every selection and caps the selected grouped work items.
     """
     if select not in SELECTIONS:
         raise UsageError(f"--select must be one of {', '.join(SELECTIONS)}")
     if order not in ORDERINGS:
         raise UsageError(f"--order must be one of {', '.join(ORDERINGS)}")
-    if select in CLAIM_ALL_SELECTIONS:
-        if count is not None:
-            raise UsageError(f"--select {select} claims every free item; it takes no --count")
-    elif count is not None and count < 1:
+    if count is not None and count < 1:
         raise UsageError("--count must be a positive integer")
     lock = nullcontext() if dry_run else exclusive_lock(lock_path, wait_seconds=wait_seconds, poll_seconds=poll_seconds)
     with lock:
@@ -71,7 +67,7 @@ def walk(
             key=lambda row: row.created_at,
             reverse=order == "newest",
         )
-        if select in (OPERATOR_LABEL, APPROVED_LABEL):
+        if select == DEPLOY_SELECTION:
             eligible.sort(key=lambda row: row.kind != "pr")  # PRs first, so a labeled linked issue joins its PR's group
         held = [item.number for item in eligible if item.has_claim()]
         claimed: list[dict[str, Any]] = []
@@ -181,16 +177,13 @@ def _eligible(item: Item, select: str) -> bool:
         return False
     if item.kind == "pr" and (item.is_draft or item.base != "main"):
         return False
-    verification = item.kind == "issue" and VERIFICATION_LABEL in item.labels
-    if verification or select == VERIFICATION_LABEL:
-        return verification and select == VERIFICATION_LABEL
-    if select == DEPLOYMENT_LABEL:
+    if select == DEPLOY_SELECTION:
+        if APPROVED_LABEL in item.labels:
+            return True
         return item.kind == "issue" and DEPLOYMENT_LABEL in item.labels
-    if select == OPERATOR_LABEL:
-        return OPERATOR_LABEL in item.labels
-    if select == APPROVED_LABEL:
-        return APPROVED_LABEL in item.labels
-    return select != READY_LABEL or READY_LABEL in item.labels
+    if select == READY_LABEL:
+        return READY_LABEL in item.labels
+    return True
 
 
 def _summary(item: Item, linked: list[Item]) -> dict[str, Any]:

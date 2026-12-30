@@ -14,7 +14,7 @@ entries:
       - "docs/architecture/overview.md"
       - "docs/guides/control-plane.md"
       - "docs/architecture/secrets.md"
-    adrs: ["0111", "0112", "0130", "0131", "0145", "0156", "0169", "0172", "0173", "0175", "0185", "0199", "0200", "0203", "0211", "0215", "0217", "0218", "0219", "0220", "0221", "0225", "0226", "0233", "0241", "0242", "0244", "0246", "0247", "0248", "0249", "0251"]
+    adrs: ["0111", "0112", "0130", "0131", "0145", "0156", "0169", "0172", "0173", "0175", "0185", "0199", "0200", "0203", "0211", "0215", "0217", "0218", "0219", "0220", "0221", "0225", "0226", "0233", "0241", "0242", "0244", "0246", "0247", "0248", "0249", "0251", "0252"]
     terms: ["Factory State Store", "Production Factory", "Preview Factory", "Local Factory", "Connection", "Sandbox Termination Evidence"]
     related: ["store-repository-environment-records", "store-factory-reservations"]
 
@@ -24,7 +24,7 @@ entries:
     summary: "The agent_workflows, agent_session_bootstraps, and agent_sessions tables in factory.db: workflow deadlines and revocation, single-use login-code digests, and session token digests with 30-minute expiry capped at the workflow deadline (at most eight hours)."
     code: ["sandboxes/sandbox/agent_sessions/_store.py"]
     docs: ["docs/guides/cli.md", "docs/guides/control-plane.md", "docs/adr/0232-agent-sessions-for-autonomous-factory-dashboard-testing.md"]
-    adrs: ["0220", "0232", "0247", "0248"]
+    adrs: ["0220", "0232", "0247", "0248", "0252"]
     terms: ["Agent Session", "Agent Workflow", "Factory State Store"]
     related: ["store-factory-state-db", "auth-agent-session"]
 
@@ -47,7 +47,7 @@ entries:
     summary: "The `github_app_connection` and one-time `github_app_flows` tables in factory.db, plus launch capabilities and recorded installation tokens in the GitHub launch store; App ID, installation ID and write-only private key stay in Host Configuration while metadata, errors, expiry and cleanup_pending survive restarts."
     code: ["sandboxes/sandbox/github_app/_connection_store.py", "sandboxes/sandbox/github_app/_store.py"]
     docs: ["docs/guides/control-plane.md", "docs/reference/credentials.md"]
-    adrs: ["0130", "0145", "0172", "0173", "0185", "0194", "0202", "0208", "0211", "0216", "0219", "0220", "0226", "0241", "0246", "0247", "0248", "0251"]
+    adrs: ["0130", "0145", "0172", "0173", "0185", "0194", "0202", "0208", "0211", "0216", "0219", "0220", "0226", "0241", "0246", "0247", "0248", "0251", "0252"]
     terms: ["GitHub Organization Connection", "Launch Capability", "Factory State Store"]
     related: ["store-factory-state-db", "github-organization-connection"]
 
@@ -57,7 +57,7 @@ entries:
     summary: "The disposable local cache of verified Official Release manifests, checksummed source archives, and the applied-release marker used for downgrade protection under `FACTORY_RELEASE_CACHE_DIR` (default `<FACTORY_DATA_DIR>/release-cache`); it stores no credential."
     code: ["sandboxes/sandbox/release_channel/_channel.py", "sandboxes/sandbox/release_channel/_source.py"]
     docs: ["docs/guides/deployment-backend.md", "docs/guides/cli.md"]
-    adrs: ["0218", "0221", "0225", "0226", "0246", "0247", "0248"]
+    adrs: ["0218", "0221", "0225", "0226", "0246", "0247", "0248", "0252"]
     terms: ["Official Release Channel", "Consumer Deployment Mode"]
     related: ["store-factory-state-db", "official-release-channel"]
 
@@ -67,7 +67,7 @@ entries:
     summary: "The Factory Host's repository environment records under `env/<repo>/` in `factory.db` (table `factory_project_records`), holding repository `default.env`, `env.map`, `staging.env` and Git authorship; removed feature, comparison, adoption and per-app Vercel rows stay untouched and unread (ADR 0182, ADR 0241, ADR 0246)."
     code: ["sandboxes/sandbox/environment_records/_record_store.py", "sandboxes/sandbox/environment_records/_record_routes.py", "sandboxes/sandbox/secrets_store/_records.py"]
     docs: ["docs/architecture/secrets.md", "docs/guides/cli.md"]
-    adrs: ["0093", "0136", "0154", "0180", "0181", "0182", "0194", "0208", "0211", "0216", "0219", "0220", "0226", "0241", "0246", "0247", "0248", "0251"]
+    adrs: ["0093", "0136", "0154", "0180", "0181", "0182", "0194", "0208", "0211", "0216", "0219", "0220", "0226", "0241", "0246", "0247", "0248", "0251", "0252"]
     terms: ["Repository Environment Records", "Environment Mapping Manifest", "Staging Credentials"]
     related: ["store-factory-state-db", "store-central-config", "store-repository-environment-cache"]
 
@@ -81,7 +81,7 @@ entries:
     docs:
       - "docs/guides/control-plane.md"
       - "docs/guides/cli.md"
-    adrs: ["0180", "0181", "0182", "0185", "0194", "0208", "0211", "0216", "0219", "0220", "0226", "0241", "0246", "0247", "0248", "0251"]
+    adrs: ["0180", "0181", "0182", "0185", "0194", "0208", "0211", "0216", "0219", "0220", "0226", "0241", "0246", "0247", "0248", "0251", "0252"]
     terms: ["Factory Config Store"]
     related: ["store-factory-state-db", "store-repository-environment-records", "store-central-config", "store-pinned-host-key-copy"]
 
@@ -96,7 +96,7 @@ entries:
       - "docs/architecture/ingress.md"
       - "docs/guides/control-plane.md"
       - "docs/guides/cli.md"
-    adrs: ["0093", "0095", "0143", "0180", "0181", "0182", "0185", "0194", "0208", "0211", "0216", "0219", "0220", "0226", "0241", "0246", "0247", "0248", "0251"]
+    adrs: ["0093", "0095", "0143", "0180", "0181", "0182", "0185", "0194", "0208", "0211", "0216", "0219", "0220", "0226", "0241", "0246", "0247", "0248", "0251", "0252"]
     terms: ["Central Config Store"]
     related: ["store-factory-config", "store-host-ingress-config", "store-pinned-host-key-copy", "store-repository-environment-records"]
 
@@ -111,7 +111,7 @@ entries:
     docs:
       - "docs/guides/deployment-backend.md"
       - "docs/guides/control-plane.md"
-    adrs: ["0112", "0184", "0185", "0188", "0211", "0212", "0215", "0218", "0220", "0221", "0225", "0226", "0246", "0247", "0248", "0251"]
+    adrs: ["0112", "0184", "0185", "0188", "0211", "0212", "0215", "0218", "0220", "0221", "0225", "0226", "0246", "0247", "0248", "0251", "0252"]
     terms: ["Factory Reservation", "Production Factory", "Preview Factory", "Factory Host"]
     related: ["store-factory-state-db"]
 
@@ -128,7 +128,7 @@ entries:
     docs:
       - "docs/architecture/resource-plane.md"
       - "docs/guides/storage-recovery.md"
-    adrs: ["0081", "0101", "0107", "0247", "0248"]
+    adrs: ["0081", "0101", "0107", "0247", "0248", "0252"]
     terms: ["System Database", "Database", "Resources API", "Resource Plane"]
     related: ["store-resource-plane-app-databases", "store-resource-plane-object-storage"]
 
@@ -158,7 +158,7 @@ entries:
     docs:
       - "docs/architecture/resource-plane.md"
       - "docs/guides/storage-recovery.md"
-    adrs: ["0079", "0081", "0101", "0107", "0139", "0144", "0178", "0246", "0247", "0248"]
+    adrs: ["0079", "0081", "0101", "0107", "0139", "0144", "0178", "0246", "0247", "0248", "0252"]
     terms: ["Object Storage", "Storage Credentials", "Storage Lifecycle Operation", "Resource Plane Project"]
     related: ["store-resource-plane-system-db"]
 
@@ -186,7 +186,7 @@ entries:
     docs:
       - "docs/guides/cli.md"
       - "docs/architecture/snapshots.md"
-    adrs: ["0044", "0075", "0152", "0156", "0168", "0169", "0172", "0225", "0226", "0239", "0246", "0247", "0248", "0251"]
+    adrs: ["0044", "0075", "0152", "0156", "0168", "0169", "0172", "0225", "0226", "0239", "0246", "0247", "0248", "0251", "0252"]
     terms: ["T3 Code Server"]
     related: ["store-t3-usage-host"]
 
@@ -219,7 +219,7 @@ entries:
       - "docs/guides/deployment-backend.md"
       - "docs/guides/control-plane.md"
       - "docs/architecture/overview.md"
-    adrs: ["0130", "0145", "0169", "0172", "0173", "0185", "0211", "0219", "0220", "0241", "0246", "0247", "0248", "0251"]
+    adrs: ["0130", "0145", "0169", "0172", "0173", "0185", "0211", "0219", "0220", "0241", "0246", "0247", "0248", "0251", "0252"]
     terms: ["T3 Usage Backup", "Software Factory Backups Folder", "Recovery Passphrase"]
     related: ["store-t3-usage-host"]
 
@@ -259,7 +259,7 @@ entries:
     docs:
       - "docs/architecture/secrets.md"
       - "docs/architecture/snapshots.md"
-    adrs: ["0065", "0067", "0182", "0194", "0208", "0216", "0219", "0220", "0226", "0241", "0246", "0247", "0248", "0251"]
+    adrs: ["0065", "0067", "0182", "0194", "0208", "0216", "0219", "0220", "0226", "0241", "0246", "0247", "0248", "0251", "0252"]
     terms: ["Repository Environment Cache", "Target Repository", "Environment Mapping Manifest"]
     related: ["store-repository-environment-records", "store-development-sandbox-filesystem"]
 
@@ -288,7 +288,7 @@ entries:
     docs:
       - "docs/architecture/ingress.md"
       - "docs/architecture/resource-plane.md"
-    adrs: ["0085", "0093", "0109", "0211", "0251"]
+    adrs: ["0085", "0093", "0109", "0211", "0251", "0252"]
     terms: ["Host Ingress Proxy", "Central Config Store"]
     related: ["store-central-config"]
 
@@ -303,7 +303,7 @@ entries:
     docs:
       - "docs/guides/cli.md"
       - "docs/guides/deployment-backend.md"
-    adrs: ["0143", "0185", "0211", "0220", "0247", "0248", "0251"]
+    adrs: ["0143", "0185", "0211", "0220", "0247", "0248", "0251", "0252"]
     terms: ["Pinned Host Key", "Factory Host Connection", "Factory Config Store"]
     related: ["store-factory-config", "store-central-config"]
 
@@ -318,7 +318,7 @@ entries:
     docs:
       - "docs/architecture/secrets.md"
       - "docs/guides/cli.md"
-    adrs: ["0053", "0130", "0145", "0172", "0173", "0185", "0211", "0219", "0220", "0241", "0246", "0247", "0248", "0251"]
+    adrs: ["0053", "0130", "0145", "0172", "0173", "0185", "0211", "0219", "0220", "0241", "0246", "0247", "0248", "0251", "0252"]
     terms: ["Bootstrap Configuration", "Factory Host"]
     related: ["store-secrets-directory", "store-factory-state-db"]
 
@@ -370,7 +370,7 @@ entries:
     summary: "Versioned release directories, venv and checksum-verified pinned host CLI tools under /opt/factory-backend/<role>/releases/<version>-<commit[:12]>, each with a 0600 .env, rendered unit and tools/install.json metadata, plus the active/previous release pointers in <root>/<role>/state.json, the 0600 runtime environment file at current/.env, and the 0600 cutover snapshot/state at <root>/<role>/cutover.json. Update and rollback keep each release's own tools alongside its venv; cutover/undo keep the container route snapshot and target release for deterministic retry, and the role data directories stay outside and untouched by install, update, rollback, cutover, or undo."
     code: ["sandboxes/sandbox/host_service/_paths.py", "sandboxes/sandbox/host_service/_env.py", "sandboxes/sandbox/host_service/_installer.py", "sandboxes/sandbox/host_service/_cutover.py", "sandboxes/sandbox/host_service/_cutover_state.py", "sandboxes/sandbox/host_service/_routes.py", "sandboxes/sandbox/host_service/_render.py", "sandboxes/sandbox/host_service/_tools.py"]
     docs: ["docs/guides/deployment-backend.md", "docs/guides/cli.md"]
-    adrs: ["0111", "0112", "0218", "0247", "0248", "0131", "0156", "0169", "0200", "0185", "0215", "0221", "0225", "0199", "0203", "0241", "0211", "0220", "0226", "0233", "0242", "0244", "0246", "0249", "0251"]
+    adrs: ["0111", "0112", "0218", "0247", "0248", "0131", "0156", "0169", "0200", "0185", "0215", "0221", "0225", "0199", "0203", "0241", "0211", "0220", "0226", "0233", "0242", "0244", "0246", "0249", "0251", "0252"]
     terms: ["Factory Backend Host Service", "Production Factory", "Preview Factory"]
     related: ["store-factory-state-db", "store-root-env-file"]
 

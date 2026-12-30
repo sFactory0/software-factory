@@ -17,7 +17,6 @@ def test_omitted_count_claims_every_free_ready_item_and_reports_held(tmp_path):
             make_item(2, minutes=1, labels=("ready-for-agent", "claimed")),
             make_item(3, minutes=2),
             make_item(4, labels=("blocked",), minutes=3),
-            make_item(5, labels=("ready-for-agent", "only-live-verification", "claimed"), minutes=4),
             make_item(6, kind="pr", minutes=5),
             make_item(7, kind="pr", minutes=6, draft=True),
             make_item(8, kind="pr", minutes=7, base="release"),
@@ -31,18 +30,18 @@ def test_omitted_count_claims_every_free_ready_item_and_reports_held(tmp_path):
     assert result["count"] is None
     assert [row["number"] for row in result["claimed"]] == [10, 6, 3, 1]
     assert result["held"] == [2]
-    assert gh.claimed_numbers() == {1, 2, 3, 5, 6, 10}
+    assert gh.claimed_numbers() == {1, 2, 3, 6, 10}
 
 
-def test_omitted_count_open_selection_claims_every_free_item_and_skips_live_verification(tmp_path):
+def test_omitted_count_open_selection_claims_every_free_item(tmp_path):
     gh = FakeGitHub(
         [
             make_item(1, labels=("blocked",), minutes=0),
             make_item(2, labels=(), minutes=1),
             make_item(3, minutes=2),
             make_item(4, labels=("blocked", "claimed"), minutes=3),
-            make_item(5, labels=("ready-for-agent", "only-live-verification"), minutes=4),
-            make_item(6, kind="pr", minutes=5, body="Refs #5."),
+            make_item(5, labels=("ready-for-agent", "documentation"), minutes=4),
+            make_item(6, kind="pr", minutes=5),
             make_item(7, kind="pr", minutes=6, draft=True),
             make_item(8, kind="pr", minutes=7, base="release"),
         ]
@@ -51,10 +50,9 @@ def test_omitted_count_open_selection_claims_every_free_item_and_skips_live_veri
     result = run_walk(gh, tmp_path, select="open", count=None)
 
     assert result["count"] is None
-    assert [row["number"] for row in result["claimed"]] == [6, 3, 2, 1]
-    assert result["claimed"][0]["linked_issues"] == []
+    assert [row["number"] for row in result["claimed"]] == [6, 5, 3, 2, 1]
     assert result["held"] == [4]
-    assert gh.claimed_numbers() == {1, 2, 3, 4, 6}
+    assert gh.claimed_numbers() == {1, 2, 3, 4, 5, 6}
 
 
 def test_omitted_count_claims_linked_groups_whole_for_queue_selections(tmp_path):

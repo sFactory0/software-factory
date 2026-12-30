@@ -9,12 +9,10 @@ import re
 
 CLAIM_LABEL = "claimed"
 READY_LABEL = "ready-for-agent"
-VERIFICATION_LABEL = "only-live-verification"  # legacy: a Live Verification Issue created before ADR 0249
-OPERATOR_LABEL = "needs-operator-action"  # an operator step only the operator can perform, such as a sign-in
-APPROVED_LABEL = "approved-action-pending"  # an approved action that complete-live-verification has not run yet
-DEPLOYMENT_LABEL = "waiting-for-deployment"  # an issue whose part waits on a deployment complete-live-verification performs
-SELECTIONS = (READY_LABEL, "open", VERIFICATION_LABEL, OPERATOR_LABEL, DEPLOYMENT_LABEL, APPROVED_LABEL)
-CLAIM_ALL_SELECTIONS = (VERIFICATION_LABEL, OPERATOR_LABEL, DEPLOYMENT_LABEL, APPROVED_LABEL)  # claim every free match and refuse any --count, like omitted --count on queue selections
+APPROVED_LABEL = "approved-action-pending"  # an approved action that complete-pending-work deploy mode has not run yet
+DEPLOYMENT_LABEL = "waiting-for-deployment"  # an issue whose part waits on a deployment complete-pending-work deploy mode performs
+DEPLOY_SELECTION = "deploy"  # the combined deploy claim set: waiting-for-deployment issues and approved-action-pending items
+SELECTIONS = (READY_LABEL, "open", DEPLOY_SELECTION)
 ORDERINGS = ("newest", "oldest")
 THREAD_ID_MAX_LENGTH = 512
 # T3 thread ids join encodeURIComponent-encoded non-empty parts with `:`. Unreserved characters
@@ -102,8 +100,7 @@ def _linked_issues(item: Item, lookup: Callable[[int], Item | None]) -> list[Ite
         linked = lookup(number)
         if linked is None or linked.kind != "issue" or linked.state != "open":
             continue
-        if VERIFICATION_LABEL not in linked.labels:
-            issues.append(linked)
+        issues.append(linked)
     return issues
 
 
@@ -118,13 +115,12 @@ def group_members(
 ) -> list[Item]:
     """The linked group that travels together (ADR 0237 linked pair).
 
-    A PR travels with the open non-Live-Verification issues its title or body names as a whole #n.
-    An open non-Live-Verification issue travels with the open non-draft main-targeting PRs that name
-    it, each together with its linked issues. A Live Verification Issue never travels (ADR 0242).
+    A PR travels with the open issues its title or body names as a whole #n. An open issue travels
+    with the open non-draft main-targeting PRs that name it, each together with its linked issues.
     """
     if item.kind == "pr":
         return [item, *_linked_issues(item, lookup)]
-    if item.state != "open" or VERIFICATION_LABEL in item.labels:
+    if item.state != "open":
         return [item]
     prs = sorted(
         (pr for pr in linking_prs if _open_main_pr(pr) and item.number in referenced_numbers(pr)),
