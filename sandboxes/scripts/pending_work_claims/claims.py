@@ -20,6 +20,7 @@ from .model import (
     DEPLOY_SELECTION,
     ORDERINGS,
     READY_LABEL,
+    READY_OR_DEPLOY_SELECTION,
     SELECTIONS,
     USAGE,
     ClaimError,
@@ -46,10 +47,11 @@ def walk(
 ) -> dict[str, Any]:
     """Claim the `order`-first `count` free work items, or every free match when `count` is omitted. Claimed items take no slot; held items are reported only.
 
-    `order` is `newest` (default) or `oldest`. `--select deploy` claims the combined deploy claim set: open
-    issues labeled `waiting-for-deployment` and open items labeled `approved-action-pending`, ready or blocked.
-    PRs are considered before issues so a labeled linked issue joins its PR's group. An explicit `count` must
-    be a positive integer for every selection and caps the selected grouped work items.
+    `order` is `newest` (default) or `oldest`. `--select deploy` stays deploy-set-only: open issues labeled
+    `waiting-for-deployment` and open items labeled `approved-action-pending`, ready or blocked (never plain
+    `ready-for-agent`). `--select ready-or-deploy` is the union of `ready-for-agent` and `deploy`.
+    PRs are considered before issues so a labeled linked issue joins its PR's group for `--select deploy`. An explicit
+    `count` must be a positive integer for every selection and caps the selected grouped work items.
     """
     if select not in SELECTIONS:
         raise UsageError(f"--select must be one of {', '.join(SELECTIONS)}")
@@ -160,8 +162,18 @@ def _ineligibility_reason(item: Item, select: str) -> str:
                 f"run $create-pending-work #{item.number} first"
             )
         return (
-            f"not eligible for deploy mode (needs waiting-for-deployment issue or approved-action-pending item); "
+            f"not eligible for deploy phase (needs waiting-for-deployment issue or approved-action-pending item); "
             f"run $create-pending-work #{item.number} first"
+        )
+    if select == READY_OR_DEPLOY_SELECTION:
+        if item.kind == "pr" and DEPLOYMENT_LABEL in item.labels:
+            return (
+                f"waiting-for-deployment applies to issues only, not pull requests; "
+                f"run $create-pending-work #{item.number} first"
+            )
+        return (
+            f"not eligible for complete-pending-work with deploy (needs ready-for-agent, waiting-for-deployment issue, "
+            f"or approved-action-pending item); run $create-pending-work #{item.number} first"
         )
     return f"not eligible for selection '{select}'"
 
@@ -313,6 +325,8 @@ def _eligible(item: Item, select: str) -> bool:
         return False
     if item.kind == "pr" and (item.is_draft or item.base != "main"):
         return False
+    if select == READY_OR_DEPLOY_SELECTION:
+        return _eligible(item, READY_LABEL) or _eligible(item, DEPLOY_SELECTION)
     if select == DEPLOY_SELECTION:
         if APPROVED_LABEL in item.labels:
             return True

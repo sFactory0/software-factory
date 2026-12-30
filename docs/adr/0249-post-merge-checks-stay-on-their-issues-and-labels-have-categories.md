@@ -1,6 +1,6 @@
 # Post-Merge Checks Stay on Their Issues, and Labels Have Four Categories
 
-**Status**: Accepted (operator design confirmation through Align Design, 2026-12-28); implemented in the pending-work contract, the skills, the claim helper and the issue-creation paths. **Amends**: [ADR 0228](0228-blocked-issues-carry-a-blocked-label.md), [ADR 0237](0237-pending-work-counts-bound-the-queue-and-labels-are-the-handoff.md), [ADR 0242](0242-complete-live-verification-deploys-and-verifies.md) (decisions 1, 2 and 6) and [ADR 0244](0244-operator-actions-are-approved-once-and-blocked-means-nothing-can-start.md) (cause labels and the claim set). **Amended by** [ADR 0252](0252-merge-complete-live-verification-into-complete-pending-work.md): `complete-pending-work` deploy mode replaces the separate verification skill, and legacy verification issues and their label are retired.
+**Status**: Accepted (operator design confirmation through Align Design, 2026-12-28); implemented in the pending-work contract, the skills, the claim helper and the issue-creation paths. **Amends**: [ADR 0228](0228-blocked-issues-carry-a-blocked-label.md), [ADR 0237](0237-pending-work-counts-bound-the-queue-and-labels-are-the-handoff.md), [ADR 0242](0242-complete-live-verification-deploys-and-verifies.md) (decisions 1, 2 and 6) and [ADR 0244](0244-operator-actions-are-approved-once-and-blocked-means-nothing-can-start.md) (cause labels and the claim set). **Amended by** [ADR 0252](0252-merge-complete-live-verification-into-complete-pending-work.md): `complete-pending-work` deploy mode replaces the separate verification skill, and legacy verification issues and their label are retired. **Amended 2026-12-30** ([ADR 0252](0252-merge-complete-live-verification-into-complete-pending-work.md) additive deploy phase): `waiting-for-deployment` stays on items heading into Phase 2 and on items whose required code failed to merge in Phase 1.
 
 ## Context
 
@@ -28,3 +28,7 @@
 - `complete-pending-work` default delivery mode runs only non-destructive checks that need no deployment or operator action; anything else waits for `complete-pending-work` deploy mode.
 - Repositories without issue types get untyped issues, so the kind is optional there.
 - Labels change on GitHub only after the merged code is in place. An old label is deleted only after its replacement works, or after its last issue closes.
+
+## Amendment: `waiting-for-deployment` retention across phases (2026-12-30)
+
+Under the 2026-12-30 [ADR 0252](0252-merge-complete-live-verification-into-complete-pending-work.md) additive deploy phase, when `deploy` is passed, Phase 1 leaves `waiting-for-deployment` on items heading into Phase 2, and Phase 2 keeps `waiting-for-deployment` (with dependent checks marked `blocked`) on any item whose required code failed to merge in Phase 1.

@@ -53,16 +53,16 @@ Also identify who coordinates, how new decisions return, and when the caller's f
 By caller:
 
 - **Align Design:** implement the explicitly authorized design, return new design operator decisions to its discussion, and return merged PRs/evidence or open PR blockers. No automatic deployment or issue publication.
-- **Complete Pending Work default delivery mode:**
+- **Complete Pending Work Phase 1 (delivery):**
   - Consume each claim round's fixed selection and classification.
   - Return new operator decisions for its decision-issue recording; never ask in chat or with a question tool.
   - The caller retains the run-wide `count`, per-round selection, the bounded review/repair budget (at most two consolidated repair + focused re-review rounds per PR in this run), post-merge checks on their origin issues, final issue maintenance, and publication of bugs and decisions.
-  - It never deploys or verifies live, verifies or performs operator steps, or clears `needs-operator-decision` or `needs-operator-action`.
+  - Phase 1 never deploys or verifies live, never verifies or performs operator steps, and never clears `needs-operator-decision` or `needs-operator-action`.
   - Repairs and newly found work do not start another invocation or replenish a limit; another claim round may fill only unclaimed capacity under the caller's `count` when one is given, or claim every currently free ready item when `count` is omitted ([ADR 0237](../../../docs/adr/0237-pending-work-counts-bound-the-queue-and-labels-are-the-handoff.md), [ADR 0252](../../../docs/adr/0252-merge-complete-live-verification-into-complete-pending-work.md)).
-- **Complete Pending Work deploy mode:** only [deployment bug fixes](../../../docs/agents/pending-work.md#approvals-and-action-execution) reach this procedure, within that run's one coordinated rollout, attempt limit, deadline and request limits ([ADR 0233](../../../docs/adr/0233-core-factory-stack-acceptance-drives-redeployment-and-rollback.md), [ADR 0244](../../../docs/adr/0244-operator-actions-are-approved-once-and-blocked-means-nothing-can-start.md), [ADR 0252](../../../docs/adr/0252-merge-complete-live-verification-into-complete-pending-work.md)).
+- **Complete Pending Work Phase 2 (with `deploy`):** only [deployment bug fixes](../../../docs/agents/pending-work.md#approvals-and-action-execution) reach this procedure, within that run's one coordinated rollout, attempt limit, deadline and request limits ([ADR 0233](../../../docs/adr/0233-core-factory-stack-acceptance-drives-redeployment-and-rollback.md), [ADR 0244](../../../docs/adr/0244-operator-actions-are-approved-once-and-blocked-means-nothing-can-start.md), [ADR 0252](../../../docs/adr/0252-merge-complete-live-verification-into-complete-pending-work.md)).
 - **Direct request:** carry the user's authorized scope through the same gates.
   - Return any operator decision that exceeds it for discussion using [detailed-questions](../detailed-questions/SKILL.md).
-  - Do not adopt a backlog skill's publication authority, or Complete Pending Work deploy mode's deployment authority, merely by reading this procedure.
+  - Do not adopt a backlog skill's publication authority, or Complete Pending Work's Phase 2 deployment authority when invoked with `deploy`, merely by reading this procedure.
 
 ## PREPARE — writing child
 
@@ -126,7 +126,7 @@ Feedback:
 - Keep findings with the caller's run, including bounded repairs within the same run.
 - Follow [`save-changes`](../save-changes/SKILL.md) step 6 **exactly once after that run's final confirmed merge, including repair merges**. Preparations and intermediate merges never submit feedback.
 - Submit no empty batch and do not blindly resend a possibly partial submission.
-- Complete Pending Work in either mode publishes bugs accepted by the shared [bug-filing gate](../../../docs/agents/pending-work.md#bugs-found-during-the-run) through the target repository path, so exclude those from Agent Feedback; retain the established path for other feedback.
+- Complete Pending Work in either phase publishes bugs accepted by the shared [bug-filing gate](../../../docs/agents/pending-work.md#bugs-found-during-the-run) through the target repository path, so exclude those from Agent Feedback; retain the established path for other feedback.
 - Report submission failures without undoing a merge.
 
 Return the common handoff result:

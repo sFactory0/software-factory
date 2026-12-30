@@ -55,8 +55,8 @@ def test_two_skills_reference_repeat_rules_and_drop_the_old_stop_contradiction()
         "bounded claim rounds",
         "Run-level outcomes remain singular across all claim rounds",
         "one final claim release",
-        "## Default delivery mode",
-        "## Deploy mode",
+        "## Phase 1: Delivery",
+        "## Phase 2: Deploy and verify (only with `deploy`)",
         "Record run outcomes, report and release (once after the final pass)",
         "starts no repeat pass beyond it",
         "never wait, sleep or poll for future ready items",
@@ -117,18 +117,19 @@ def test_repeat_amendments_and_status_summaries_agree():
     for phrase in (
         "no cross-skill handoff",
         "when count is omitted it repeats only its own procedure when a pass created or freed new free work it can make progress on now",
-        "with deploy it repeats only its own procedure while another free item in its deploy claim sets can make progress now",
+        "Phase 2 repeats only Phase 2 while another free item in its deploy claim sets can make progress now",
         "a failed check's ready bug issue waits for a later `complete-pending-work` run, not the same invocation",
     ):
         assert phrase in readme, f"readme lost repeat rule: {phrase}"
 
 
-def test_deploy_mode_flow_files_failures_before_updates():
+def test_deploy_phase_flow_files_failures_before_updates():
     skill = (SKILLS / "complete-pending-work/SKILL.md").read_text()
-    flow = skill.split("Deploy mode:\n\n```mermaid", 1)[1].split("```", 1)[0]
-    assert 'D -->|"Neither"| H["7. File failures, approvals and decisions"]' in flow
-    assert "H --> I" in flow
-    assert 'D -->|"Neither"| I' not in flow
+    flow = skill.split("```mermaid", 1)[1].split("```", 1)[0]
+    assert 'P2D -->|"Neither"| P2H["Phase 2.7: file failures, approvals and decisions"]' in flow
+    assert "P2H --> P2I" in flow
+    assert 'P2D -->|"Neither"| P2I' not in flow
+    assert "Phase 2.8: update items; keep waiting-for-deployment on unmerged Phase 1 items" in flow
 
 
 def test_complete_pending_work_repeat_requires_durable_progress():
@@ -177,11 +178,11 @@ def test_complete_pending_work_modes_arguments_and_operator_label_ownership():
         "verifies an operator-reported-done operator step read-only",
         "owns the lifecycle of `needs-operator-decision` and `needs-operator-action`",
         "`walk --select deploy` claims the combined deploy claim set",
-        "run-wide cap across the combined deploy set",
+        "shared run-wide `count` cap across both phases",
         "clears `approved-action-pending` once an approved action is `done` or `obsolete`",
         "never applies `approved-action-pending` itself",
         "never clears `needs-operator-decision` or `needs-operator-action`",
-        "clears `waiting-for-deployment` from each claimed issue after the rollout has run or failed with its blocker recorded",
+        "clears `waiting-for-deployment` from each claimed issue after the rollout has run or failed with its blocker recorded (keeping it on any item whose required code failed to merge in Phase 1)",
         "retires the separate verification issue and its label",
     ):
         assert phrase in contract, f"pending-work contract lost merged-mode rule: {phrase}"
@@ -189,12 +190,12 @@ def test_complete_pending_work_modes_arguments_and_operator_label_ownership():
         "only operator-facing pending-work skill",
         "verifies operator-reported-done operator steps read-only",
         "owns the lifecycle of `needs-operator-decision` and `needs-operator-action`",
-        "never clear it, because `complete-pending-work` deploy mode owns clearing it",
+        "never clear it, because `complete-pending-work` with `deploy` owns clearing it",
         "never clears `approved-action-pending`",
     ):
         assert phrase in create, f"create-pending-work lost operator-label ownership rule: {phrase}"
     for phrase in (
-        "`complete-pending-work` deploy mode",
+        "`complete-pending-work` with `deploy`",
         "only `create-pending-work` verifies a reported-done step read-only and clears it",
         "only `create-pending-work` clears it",
         "never clears `approved-action-pending`",
