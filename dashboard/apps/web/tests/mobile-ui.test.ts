@@ -42,7 +42,7 @@ const dashboardWith = (loaded: boolean) =>
   });
 
 describe("mobile-friendly Factory Dashboard UI", () => {
-  it("renders labeled Modal Profile switcher, Services drawer, and 7 tabs without header Refresh", () => {
+  it("renders the Services drawer and 7 tabs without header Refresh or a Modal Profile selector on Settings", () => {
     mocks.pathname = "/settings";
     mocks.search = "section=general";
     const Shell = DashboardShell as unknown as ComponentType<{
@@ -61,8 +61,8 @@ describe("mobile-friendly Factory Dashboard UI", () => {
       ),
       dashboardWith(true),
     );
-    expect(html).toContain("Modal Profile:");
-    expect(html).toContain("All Profiles");
+    expect(html).not.toContain("Modal Profile:");
+    expect(html).not.toContain("All Profiles");
     expect(html).toContain("Services");
     expect(html).not.toContain("nav-tab-projects");
     expect(html).not.toContain("nav-tab-providers");
@@ -135,27 +135,98 @@ describe("mobile-friendly Factory Dashboard UI", () => {
     }
   });
 
-  it("hides the header Modal Profile selector on every Providers tab, and shows it everywhere else", () => {
+  it("renders the Modal Profile selector in the main toolbar only on /sandboxes and /snapshots", () => {
     const shell = () => renderWithDashboard(createElement(DashboardShell, null, "Body"), dashboardWith(true));
-    const cases: [string, string, boolean][] = [
-      ["/settings", "section=providers&provider=antigravity", false],
-      ["/settings", "section=providers&provider=opencode", false],
-      ["/settings", "section=providers&provider=codex", false],
-      ["/settings", "section=providers&provider=claude", false],
-      ["/settings", "section=providers", false],
-      ["/settings", "section=providers&provider=unknown", false],
-      ["/settings", "section=connections&provider=antigravity", true],
-      ["/providers", "provider=antigravity", false],
-      ["/sandboxes", "provider=antigravity", true],
-      ["/quotas", "", true],
+    const cases: [string, string][] = [
+      ["/quotas", ""],
+      ["/usage", ""],
+      ["/skills", ""],
+      ["/database", ""],
+      ["/setup", ""],
+      ["/providers", "provider=antigravity"],
+      ["/settings", "section=general"],
+      ["/settings", "section=connections&provider=antigravity"],
+      ["/settings", "section=providers&provider=antigravity"],
+      ["/settings", "section=providers&provider=opencode"],
+      ["/settings", "section=providers&provider=codex"],
+      ["/settings", "section=providers&provider=claude"],
+      ["/settings", "section=providers"],
+      ["/settings", "section=providers&provider=unknown"],
     ];
-    for (const [pathname, search, shown] of cases) {
+    for (const [pathname, search] of cases) {
       mocks.pathname = pathname;
       mocks.search = search;
       const html = shell();
-      expect(html.includes("Modal Profile:"), `${pathname}?${search}`).toBe(shown);
-      expect(html.includes("All Profiles"), `${pathname}?${search}`).toBe(shown);
+      const header = html.slice(html.indexOf("<header"), html.indexOf("</header>"));
+      expect(header, `${pathname}?${search}`).not.toContain("Modal Profile:");
+      expect(html, `${pathname}?${search}`).not.toContain("Modal Profile:");
+      expect(html, `${pathname}?${search}`).not.toContain("All Profiles");
     }
+    for (const pathname of ["/sandboxes", "/snapshots"]) {
+      mocks.pathname = pathname;
+      mocks.search = "";
+      const html = shell();
+      const header = html.slice(html.indexOf("<header"), html.indexOf("</header>"));
+      const main = html.slice(html.indexOf("<main"), html.indexOf("</main>"));
+      expect(header, pathname).not.toContain("Modal Profile:");
+      expect(main, pathname).toContain("Modal Profile:");
+      expect(main, pathname).toContain("All Profiles");
+    }
+  });
+
+  it("orders the main toolbar controls on /sandboxes and /snapshots", () => {
+    mocks.search = "";
+    mocks.pathname = "/sandboxes";
+    const sandboxesHtml = renderWithDashboard(createElement(DashboardShell, null, "Body"), dashboardWith(true));
+    const sandboxesMain = sandboxesHtml.slice(sandboxesHtml.indexOf("<main"), sandboxesHtml.indexOf("</main>"));
+    const selectorAt = sandboxesMain.indexOf("Modal Profile:");
+    const filterAt = sandboxesMain.indexOf("Filter apps, IDs, profiles...");
+    const launchAt = sandboxesMain.indexOf("Launch Sandbox");
+    expect(selectorAt).toBeGreaterThan(-1);
+    expect(filterAt).toBeGreaterThan(selectorAt);
+    expect(launchAt).toBeGreaterThan(filterAt);
+
+    mocks.pathname = "/snapshots";
+    const snapshotsHtml = renderWithDashboard(createElement(DashboardShell, null, "Body"), dashboardWith(true));
+    const snapshotsMain = snapshotsHtml.slice(snapshotsHtml.indexOf("<main"), snapshotsHtml.indexOf("</main>"));
+    const snapshotsSelectorAt = snapshotsMain.indexOf("Modal Profile:");
+    const snapshotsFilterAt = snapshotsMain.indexOf("Filter apps, IDs, profiles...");
+    expect(snapshotsSelectorAt).toBeGreaterThan(-1);
+    expect(snapshotsFilterAt).toBeGreaterThan(snapshotsSelectorAt);
+    expect(snapshotsMain).not.toContain("Launch Sandbox");
+  });
+
+  it("appends the selected Modal Profile name to Sandboxes and Snapshots sidebar tooltips only when named", () => {
+    const sandboxes = [
+      { id: "sb-1", name: "Running", running: true, profile: "alpha" },
+      { id: "sb-2", name: "Stopped", running: false, profile: "alpha" },
+    ] as never;
+    const snapshots = [
+      { image_id: "im-1", name: "one", profile: "alpha" },
+      { image_id: "im-2", name: "two", profile: "alpha" },
+    ] as never;
+    const render = (selected: string) => {
+      mocks.pathname = "/quotas";
+      mocks.search = "";
+      return renderWithDashboard(
+        createElement(DashboardShell, null, "Body"),
+        createDashboard({
+          initial: {
+            modalProfile: { selected, profiles, loaded: true },
+            inventory: { autoRefresh: true, sandboxes, snapshots },
+          },
+        }),
+      );
+    };
+    const all = render("all");
+    expect(all).toMatch(/id="nav-tab-sandboxes"[^>]*title="Sandboxes \(1\)"/);
+    expect(all).toMatch(/id="nav-tab-snapshots"[^>]*title="Snapshots \(2\)"/);
+    expect(all).toMatch(/id="nav-tab-quotas"[^>]*title="Quotas"/);
+
+    const named = render("alpha");
+    expect(named).toMatch(/id="nav-tab-sandboxes"[^>]*title="Sandboxes \(1\) — alpha"/);
+    expect(named).toMatch(/id="nav-tab-snapshots"[^>]*title="Snapshots \(2\) — alpha"/);
+    expect(named).toMatch(/id="nav-tab-quotas"[^>]*title="Quotas"/);
   });
 
   it("keeps the Settings tab active on /settings and hides the global app filter input", () => {

@@ -7,7 +7,6 @@ import {
   ArrowUpRight,
   Gauge,
   BookOpen,
-  Check,
   ChevronDown,
   Database,
   Image as ImageIcon,
@@ -24,7 +23,7 @@ import {
   X,
 } from "lucide-react";
 import { FactoryLinksProvider } from "@/components/factory-links-context";
-import { ModalProfileScope } from "@/components/provider-tabs";
+import { ModalProfileSelector } from "@/components/modal-profile-selector";
 import { useInstanceRole } from "@/components/instance-role";
 import { InstallAppButton } from "@/components/pwa/install-app-button";
 import { QuotaIndicator } from "@/components/quota-indicator";
@@ -90,11 +89,9 @@ function ShellFrame({ children, externalLinks = [] }: DashboardShellProps) {
   const { version, dashboardCommit } = useFactoryVersions();
   const { openFreshLaunch } = useDialogs();
   const { autoRefresh, setAutoRefresh, sandboxes, snapshots } = useInventory();
-  const { selected: selectedProfile, select: selectProfile, profiles } = useModalProfile();
+  const { selected: selectedProfile } = useModalProfile();
 
-  const [profileMenuOpen, setProfileMenuOpen] = useState(false);
   const [servicesMenuOpen, setServicesMenuOpen] = useState(false);
-  const profileMenuRef = useRef<HTMLDivElement | null>(null);
   const servicesMenuRef = useRef<HTMLDivElement | null>(null);
   // The mobile section drawer remembers the route it opened on, so following a link or using Back closes it.
   const [navOpenedPath, setNavOpenedPath] = useState<string | null>(null);
@@ -106,16 +103,12 @@ function ShellFrame({ children, externalLinks = [] }: DashboardShellProps) {
   useEffect(() => {
     function handleOutsidePointer(evt: PointerEvent) {
       const target = evt.target as Node;
-      if (profileMenuRef.current && !profileMenuRef.current.contains(target)) {
-        setProfileMenuOpen(false);
-      }
       if (servicesMenuRef.current && !servicesMenuRef.current.contains(target)) {
         setServicesMenuOpen(false);
       }
     }
     function handleKeyDown(evt: KeyboardEvent) {
       if (evt.key === "Escape") {
-        setProfileMenuOpen(false);
         setServicesMenuOpen(false);
         setNavOpenedPath(null);
       }
@@ -171,7 +164,8 @@ function ShellFrame({ children, externalLinks = [] }: DashboardShellProps) {
     { href: "/settings", label: "Settings", count: null, Icon: Settings, id: "nav-tab-settings" },
   ];
 
-  const showToolbar = !pathname.startsWith("/settings") || pathname.startsWith("/sandboxes");
+  const profileTitleSuffix = selectedProfile === "all" ? "" : ` — ${selectedProfile}`;
+  const showToolbar = !pathname.startsWith("/settings");
   const navClassName = [
     // Below md the sections are a slide-over drawer, shown only when opened from the header.
     "fixed top-[env(safe-area-inset-top)] bottom-0 left-0 z-50 w-[min(18rem,85vw)] flex flex-col gap-1 overflow-y-auto overscroll-contain bg-surface-soft border-r border-hairline p-3 shadow-xl transition-[transform,visibility] duration-200",
@@ -292,97 +286,6 @@ function ShellFrame({ children, externalLinks = [] }: DashboardShellProps) {
               </nav>
             )}
 
-            <ModalProfileScope><div ref={profileMenuRef} className="relative flex-1 md:flex-initial min-w-0">
-              <button
-                type="button"
-                aria-haspopup="menu"
-                aria-expanded={profileMenuOpen}
-                aria-label={`Modal Profile: ${selectedProfile === "all" ? "All Profiles" : selectedProfile}`}
-                onClick={() => {
-                  setServicesMenuOpen(false);
-                  setProfileMenuOpen((v) => !v);
-                }}
-                className="flex items-center justify-between gap-2 w-full md:w-auto bg-canvas hover:bg-surface-card border border-hairline px-2.5 sm:px-3 py-1.5 rounded-lg text-xs sm:text-sm font-medium text-ink transition-colors shadow-2xs min-w-0"
-              >
-                <span className="flex items-center gap-1.5 min-w-0">
-                  <span className="w-2 h-2 rounded-full bg-success flex-shrink-0" />
-                  <span className="text-muted flex-shrink-0">Modal Profile:</span>
-                  <span className="font-mono text-primary-active truncate">
-                    {selectedProfile === "all" ? "All Profiles" : selectedProfile}
-                  </span>
-                </span>
-                <ChevronDown
-                  className={`w-4 h-4 text-muted flex-shrink-0 transition-transform ${
-                    profileMenuOpen ? "rotate-180" : ""
-                  }`}
-                />
-              </button>
-
-              {profileMenuOpen && (
-                <div
-                  role="menu"
-                  aria-label="Modal Profiles"
-                  className="absolute left-0 md:left-auto md:right-0 mt-2 w-[min(18rem,calc(100vw-1.5rem))] md:w-64 rounded-xl bg-canvas border border-hairline shadow-xl py-1 z-40"
-                >
-                  <div className="px-4 py-1.5 text-[11px] font-semibold uppercase tracking-wider text-muted">
-                    Modal Profile
-                  </div>
-                  <button
-                    type="button"
-                    role="menuitemradio"
-                    aria-checked={selectedProfile === "all"}
-                    onClick={() => {
-                      selectProfile("all");
-                      setProfileMenuOpen(false);
-                    }}
-                    className={`w-full text-left px-4 py-2 text-sm hover:bg-surface-soft flex items-center justify-between ${
-                      selectedProfile === "all"
-                        ? "text-primary-active font-semibold"
-                        : "text-body"
-                    }`}
-                  >
-                    <span>All Profiles</span>
-                    {selectedProfile === "all" && <Check className="w-4 h-4 text-primary" />}
-                  </button>
-                  <div className="border-t border-hairline my-1" />
-                  {profiles.map((p) => (
-                    <button
-                      key={p.name}
-                      type="button"
-                      role="menuitemradio"
-                      aria-checked={selectedProfile === p.name}
-                      onClick={() => {
-                        selectProfile(p.name);
-                        setProfileMenuOpen(false);
-                      }}
-                      className={`w-full text-left px-4 py-2 text-sm hover:bg-surface-soft flex items-center justify-between gap-2 ${
-                        selectedProfile === p.name
-                          ? "text-primary-active font-semibold"
-                          : "text-body"
-                      }`}
-                    >
-                      <span className="font-mono flex items-center gap-1.5 min-w-0">
-                        <span className="truncate">{p.name}</span>
-                        {p.active && (
-                          <span className="text-[10px] px-1.5 py-0.5 rounded bg-success/15 text-success font-mono flex-shrink-0">
-                            active
-                          </span>
-                        )}
-                      </span>
-                      {selectedProfile === p.name && (
-                        <Check className="w-4 h-4 text-primary flex-shrink-0" />
-                      )}
-                    </button>
-                  ))}
-                  {profiles.length === 0 && (
-                    <div className="px-4 py-2 text-xs text-muted italic">
-                      No Modal Profiles configured
-                    </div>
-                  )}
-                </div>
-              )}
-            </div></ModalProfileScope>
-
             <InstallAppButton />
 
             {showServicesDrawer && (
@@ -391,10 +294,7 @@ function ShellFrame({ children, externalLinks = [] }: DashboardShellProps) {
                   type="button"
                   aria-haspopup="menu"
                   aria-expanded={servicesMenuOpen}
-                  onClick={() => {
-                    setProfileMenuOpen(false);
-                    setServicesMenuOpen((v) => !v);
-                  }}
+                  onClick={() => setServicesMenuOpen((v) => !v)}
                   className="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg bg-canvas hover:bg-surface-card border border-hairline text-xs sm:text-sm font-medium text-ink transition-colors"
                 >
                   <span>Services</span>
@@ -527,7 +427,7 @@ function ShellFrame({ children, externalLinks = [] }: DashboardShellProps) {
                   key={href}
                   id={id}
                   href={href}
-                  title={count !== null ? `${label} (${count})` : label}
+                  title={count !== null ? `${label} (${count})${profileTitleSuffix}` : label}
                   aria-current={active ? "page" : undefined}
                   onClick={() => setNavOpenedPath(null)}
                   className={`flex items-center gap-2.5 px-2.5 py-2 rounded-lg text-sm font-medium transition-colors min-w-0 whitespace-nowrap md:justify-center ${
@@ -564,28 +464,30 @@ function ShellFrame({ children, externalLinks = [] }: DashboardShellProps) {
         <main className="flex-1 min-w-0">
           {showToolbar && (
             <div className="flex flex-col sm:flex-row items-stretch sm:items-center sm:justify-end gap-2.5 sm:gap-3 w-full mb-5 sm:mb-6">
-              {!pathname.startsWith("/settings") && (
-                <div className="relative w-full sm:w-64">
-                  <Search className="w-4 h-4 absolute left-3 top-1/2 -translate-y-1/2 text-muted-soft pointer-events-none" />
-                  <input
-                    type="text"
-                    value={searchQuery}
-                    onChange={(e) => setSearchQuery(e.target.value)}
-                    placeholder="Filter apps, IDs, profiles..."
-                    className="w-full bg-surface-soft border border-hairline rounded-lg pl-9 pr-8 py-2 text-base sm:text-sm text-ink placeholder:text-muted-soft focus:outline-none focus:border-primary"
-                  />
-                  {searchQuery && (
-                    <button
-                      type="button"
-                      onClick={() => setSearchQuery("")}
-                      aria-label="Clear filter"
-                      className="absolute right-2.5 top-1/2 -translate-y-1/2 text-muted hover:text-ink p-0.5"
-                    >
-                      <X className="w-3.5 h-3.5" />
-                    </button>
-                  )}
-                </div>
+              {(pathname.startsWith("/sandboxes") || pathname.startsWith("/snapshots")) && (
+                <ModalProfileSelector />
               )}
+
+              <div className="relative w-full sm:w-64">
+                <Search className="w-4 h-4 absolute left-3 top-1/2 -translate-y-1/2 text-muted-soft pointer-events-none" />
+                <input
+                  type="text"
+                  value={searchQuery}
+                  onChange={(e) => setSearchQuery(e.target.value)}
+                  placeholder="Filter apps, IDs, profiles..."
+                  className="w-full bg-surface-soft border border-hairline rounded-lg pl-9 pr-8 py-2 text-base sm:text-sm text-ink placeholder:text-muted-soft focus:outline-none focus:border-primary"
+                />
+                {searchQuery && (
+                  <button
+                    type="button"
+                    onClick={() => setSearchQuery("")}
+                    aria-label="Clear filter"
+                    className="absolute right-2.5 top-1/2 -translate-y-1/2 text-muted hover:text-ink p-0.5"
+                  >
+                    <X className="w-3.5 h-3.5" />
+                  </button>
+                )}
+              </div>
 
               {pathname.startsWith("/sandboxes") && (
                 <button
