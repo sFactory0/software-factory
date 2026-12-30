@@ -17,7 +17,7 @@ import modal
 
 from sandbox.providers import titles
 from sandbox.sign_in_consumers import release_all
-from sandbox.sign_ins import ProviderLeases, Selection, validate_selections
+from sandbox.sign_ins import NONE, ProviderLeases, Selection, validate_selections
 
 from ._providers import (
     CONSUMER_KIND,
@@ -224,6 +224,8 @@ class ModalSignIns:
             entries = by_provider.get(provider)
             if entries:
                 rows.extend(entries)
+            elif selections.get(provider) is NONE:
+                rows.append(self._unused(provider, "not_selected"))
             elif provider in SHARED:
                 rows.append(self._unused(provider, REMOTE_SHARED_REASON))
             else:
@@ -289,11 +291,13 @@ class ModalSignIns:
 
 
 def _wire(selections: Mapping[str, Selection]) -> dict[str, str | list[str]]:
-    """The selections as JSON: ``automatic``, a Sign-in id, or the account ids in launch order."""
+    """The selections as JSON: ``automatic``, ``none``, a Sign-in id, or the account ids in launch order."""
     wire: dict[str, str | list[str]] = {}
     for provider, choice in selections.items():
         if choice is None:
             wire[provider] = "automatic"
+        elif choice is NONE:
+            wire[provider] = "none"
         elif isinstance(choice, tuple):
             wire[provider] = list(choice)
         else:

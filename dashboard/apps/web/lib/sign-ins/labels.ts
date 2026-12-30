@@ -24,6 +24,7 @@ const REASON_LABELS: Record<string, string> = {
   removal_pending: "Being removed",
   none_configured: "No Sign-in configured",
   not_found: "Sign-in not found",
+  not_selected: "Not selected",
 };
 
 /** A backend reason code in words. `state` tells `not_ready` apart: a Sign-in that needs sign-in or was never signed in. */

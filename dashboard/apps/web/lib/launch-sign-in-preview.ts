@@ -11,6 +11,11 @@ export interface SignInEligibilityView {
 
 export const emptySignInEligibility: SignInEligibilityView = { loading: true, error: "", byProvider: {} };
 
+/** Whether the launch form may launch: eligibility must finish without error before any selection is submitted. */
+export function signInEligibilityReady(view: SignInEligibilityView): boolean {
+  return !view.loading && !view.error;
+}
+
 /** Owns cancellation and late responses for the form's eligibility reads. A read never launches anything. */
 export function createSignInEligibilityObserver(
   request: RequestFn,

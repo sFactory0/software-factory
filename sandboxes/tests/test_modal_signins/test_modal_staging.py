@@ -108,6 +108,31 @@ def test_shared_sign_ins_reach_a_modal_secret_and_never_a_volume_or_file(tmp_pat
     assert next(row for row in rows if row["provider"] == "antigravity")["instance_id"] == "antigravity"
 
 
+def test_explicit_none_skips_leasing_and_logs_none_not_selected(tmp_path, monkeypatch):
+    h = Harness(tmp_path)
+    h.sign_in("antigravity", "subject-1", "Google")
+    secrets = []
+    monkeypatch.setattr(
+        modal.Secret, "from_dict", staticmethod(lambda values, **kwargs: secrets.append(values) or object())
+    )
+    logs: list[str] = []
+    request = SimpleNamespace(profile=None, sign_ins={"antigravity": "none"}, from_snapshot=None)
+    claims = ModalSignIns(
+        {}, request, None, logs.append, sandbox_name="sb-none", app_name="repo",
+        signs=h.signs, in_process=True,
+    )
+
+    claims.acquire()
+
+    assert "Antigravity Sign-in: none (not_selected)" in logs
+    row = next(item for item in claims.report() if item["provider"] == "antigravity")
+    assert (row["sign_in_id"], row["reason"]) == (None, "not_selected")
+    assert claims.plan.attachments["antigravity"] == "manual"
+    assert claims.plan.secrets == [] and secrets == []
+    assert h.lease_rows() == 0
+    assert h.signs.eligibility("antigravity")[0]["eligible"] is True
+
+
 def test_explicit_account_failure_rolls_back_every_lease(tmp_path):
     h = Harness(tmp_path)
     first = h.account_of(h.sign_in("codex", "a@example.test", "Work"))

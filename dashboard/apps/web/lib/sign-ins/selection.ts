@@ -6,6 +6,9 @@ import { LaunchSignInLineSchema, type LaunchSignInLine } from "./types";
 /** The `automatic` selection a launch sends for one Provider: one lease from its first eligible Sign-in (ADR 0214). */
 export const AUTOMATIC = "automatic";
 
+/** The explicit `none` selection a Shared Provider sends when zero accounts are checked: skip leasing (ADR 0214). */
+export const NONE = "none";
+
 const LaunchResponseSignInsSchema = z.object({ sign_ins: z.array(LaunchSignInLineSchema).default([]) });
 
 /** The per-Provider lines a launch response reports (spec section 15). An older response reports none. */

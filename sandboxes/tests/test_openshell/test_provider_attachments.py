@@ -12,6 +12,7 @@ from sandbox import _launcher_secrets
 from sandbox.openshell import _providers
 from sandbox.openshell._errors import OpenShellError
 from sandbox.openshell._launch_request import sign_in_selections
+from sandbox.sign_ins import NONE
 from sandbox.core import LaunchRequest
 from sandbox.trusted_devices._models import DeviceRecord
 
@@ -93,6 +94,24 @@ def test_an_explicit_selection_is_honoured_and_a_missing_one_is_recorded(store, 
     assert missing.reasons["claude"] == "not_found"
 
 
+def test_explicit_none_skips_leasing_and_records_not_selected(store, add_signed_in):
+    add_signed_in("codex")
+    add_signed_in("antigravity", identity="google-subject-1", name="Shared")
+
+    leases = _acquire(store, {"codex": NONE, "antigravity": NONE})
+
+    assert leases.leases == {}
+    assert leases.reasons["codex"] == "not_selected"
+    assert leases.reasons["antigravity"] == "not_selected"
+    assert "Codex Sign-in: none (not_selected)" in leases.lines()
+    assert "Antigravity Sign-in: none (not_selected)" in leases.lines()
+    records = {row["provider"]: row for row in _providers.attachment_records(leases)}
+    assert (records["codex"]["sign_in_id"], records["codex"]["reason"]) == (None, "not_selected")
+    assert (records["antigravity"]["sign_in_id"], records["antigravity"]["reason"]) == (None, "not_selected")
+    assert _providers.attachments_for(leases)["codex"] == "manual"
+    assert _providers.attachments_for(leases)["antigravity"] == "manual"
+
+
 def test_selected_accounts_each_hold_a_lease_and_every_row_describes_them(store, add_account):
     first_account, first = add_account("codex", identity="first@example.test", name="Work")
     second_account, second = add_account("codex", identity="second@example.test", name="Home")
@@ -113,12 +132,16 @@ def test_sign_in_selections_read_the_request_and_refuse_unknown_providers():
     automatic = LaunchRequest(backend="openshell", backend_device="device-1")
     assert sign_in_selections(automatic) == {}
 
-    chosen = SimpleNamespace(sign_ins={"codex": "automatic", "claude": " sign-in-2 ", "opencode": None})
-    assert sign_in_selections(chosen) == {"codex": None, "claude": "sign-in-2", "opencode": None}
+    chosen = SimpleNamespace(sign_ins={
+        "codex": "automatic", "claude": " sign-in-2 ", "antigravity": " none ", "opencode": None,
+    })
+    assert sign_in_selections(chosen) == {
+        "codex": None, "claude": "sign-in-2", "antigravity": NONE, "opencode": None,
+    }
 
     with pytest.raises(OpenShellError, match="Unknown Provider"):
         sign_in_selections(SimpleNamespace(sign_ins={"gemini": "x"}))
-    with pytest.raises(OpenShellError, match="Sign-in id or automatic"):
+    with pytest.raises(OpenShellError, match="Sign-in id, automatic, none"):
         sign_in_selections(SimpleNamespace(sign_ins={"codex": ""}))
 
 

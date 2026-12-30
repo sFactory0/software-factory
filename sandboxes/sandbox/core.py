@@ -18,8 +18,9 @@ from sandbox.launch_options import MEMORY_ERROR, active_options, launch_values, 
 
 
 class LaunchRequest(BaseModel):
-    # Per Provider (ADR 0214): "automatic" or absent (one automatic lease), a Sign-in id (one named lease), or a
-    # non-empty list of account ids (one lease per account, primary first; any failure stops the launch).
+    # Per Provider (ADR 0214): "automatic" or absent (one automatic lease), "none" (skip leasing for that Provider),
+    # a Sign-in id (one named lease), or a non-empty list of account ids (one lease per account, primary first; any
+    # failure stops the launch).
     sign_ins: dict[str, str | list[str]] | None = None
     repo: str | None = None
     testing: bool = False

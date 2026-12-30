@@ -5,6 +5,7 @@ import { LaunchSignInPreview } from "@/components/modals/launch-sign-in-preview"
 import {
   createSignInEligibilityObserver,
   emptySignInEligibility,
+  signInEligibilityReady,
   type SignInEligibilityView,
 } from "@/lib/launch-sign-in-preview";
 import type { LaunchSignInChoice } from "@/lib/sign-ins/launch-accounts";
@@ -217,12 +218,69 @@ describe("launch Sign-in selector", () => {
     const loading = render(emptySignInEligibility);
     expect(legendsOf(loading)).toEqual(EVERY_PROVIDER);
     expect(loading).toContain("Checking Sign-ins…");
+    expect(controlOf(loading, "launch-sign-in-codex")).toMatch(/<input(?=[^>]*type="radio")(?=[^>]*value="automatic")(?=[^>]*checked="")/);
+    expect(controlOf(loading, "launch-sign-in-antigravity")).not.toContain('type="radio"');
+    expect(controlOf(loading, "launch-sign-in-antigravity")).not.toContain('type="checkbox"');
 
     const failed = render({ loading: false, error: "Factory Host unreachable", byProvider: {} });
     expect(legendsOf(failed)).toEqual(EVERY_PROVIDER);
     expect(failed).toContain('role="alert"');
     expect(failed).toContain("Factory Host unreachable");
     expect(failed).toContain("Sign-ins unavailable");
+  });
+
+  it("gives Shared Providers direct checkboxes only, with eligible accounts pre-checked and ineligible accounts disabled", () => {
+    const view = loaded({
+      antigravity: [
+        eligibility({ id: "s-1", name: "One", account_id: "a-1", account_name: "One" }),
+        eligibility({
+          id: "s-2", name: "Two", account_id: "a-2", account_name: "Two",
+          eligible: false, reason: "all_in_use", account_reason: "all_in_use",
+        }),
+        eligibility({ id: "s-3", name: "Three", account_id: "a-3", account_name: "Three" }),
+      ],
+      opencode: [eligibility({ id: "o-1", name: "Go", account_id: "o-1", account_name: "Go" })],
+    });
+    const choices = {
+      antigravity: { mode: "accounts", accountIds: ["a-1", "a-3"] },
+      opencode: { mode: "accounts", accountIds: ["o-1"] },
+    } satisfies Record<string, LaunchSignInChoice>;
+    const html = render(view, choices);
+    const antigravity = controlOf(html, "launch-sign-in-antigravity");
+    expect(antigravity).not.toContain('type="radio"');
+    expect(antigravity).not.toContain("Automatic");
+    expect(antigravity).not.toContain("Select accounts");
+    expect(antigravity.match(/<input(?=[^>]*type="checkbox")(?=[^>]*checked="")/g)).toHaveLength(2);
+    expect(accountRows(html, "launch-sign-in-antigravity")).toEqual([
+      { text: "One Eligible Primary", disabled: false },
+      { text: "Two In use by a running sandbox or run", disabled: true },
+      { text: "Three Eligible", disabled: false },
+    ]);
+    const opencode = controlOf(html, "launch-sign-in-opencode");
+    expect(opencode).not.toContain('type="radio"');
+    expect(accountRows(html, "launch-sign-in-opencode")).toEqual([
+      { text: "Go Eligible Primary", disabled: false },
+    ]);
+  });
+
+  it("shows no Primary marker when the operator unchecks every Shared account", () => {
+    const view = loaded({
+      antigravity: [
+        eligibility({ id: "s-1", name: "One", account_id: "a-1", account_name: "One" }),
+        eligibility({ id: "s-2", name: "Two", account_id: "a-2", account_name: "Two" }),
+      ],
+    });
+    const html = render(view, { antigravity: { mode: "accounts", accountIds: [], edited: true } });
+    expect(controlOf(html, "launch-sign-in-antigravity")).not.toMatch(/<input(?=[^>]*type="checkbox")(?=[^>]*checked="")/);
+    expect(accountRows(html, "launch-sign-in-antigravity").map((row) => row.text)).toEqual(["One Eligible", "Two Eligible"]);
+    expect(controlOf(html, "launch-sign-in-antigravity")).not.toContain("Primary");
+  });
+
+  it("gates launch readiness on a loaded, error-free eligibility view", () => {
+    expect(signInEligibilityReady(emptySignInEligibility)).toBe(false);
+    expect(signInEligibilityReady({ loading: false, error: "Factory Host unreachable", byProvider: {} })).toBe(false);
+    expect(signInEligibilityReady({ loading: true, error: "", byProvider: {} })).toBe(false);
+    expect(signInEligibilityReady(loaded({ antigravity: [] }))).toBe(true);
   });
 });
 

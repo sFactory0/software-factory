@@ -108,15 +108,21 @@ class TestSelectedAccountRoutes(unittest.TestCase):
 
         res = self.client.post("/api/sandboxes", json={
             "mode": "standalone", "name": "demo", "t3_connect": False,
-            "sign_ins": {"codex": ["ca-personal", "ca-work"], "opencode": "automatic"},
+            "sign_ins": {"codex": ["ca-personal", "ca-work"], "antigravity": "none", "opencode": "automatic"},
         })
 
         self.assertEqual(res.status_code, 200)
-        self.assertEqual(mock_launch.call_args.args[0].sign_ins, {"codex": ["ca-personal", "ca-work"], "opencode": "automatic"})
+        self.assertEqual(mock_launch.call_args.args[0].sign_ins, {
+            "codex": ["ca-personal", "ca-work"], "antigravity": "none", "opencode": "automatic",
+        })
 
 
 class TestSignInRequestTypes(unittest.TestCase):
-    def test_a_launch_request_takes_automatic_a_sign_in_id_or_several_accounts_per_provider(self):
-        req = LaunchRequest(name="demo", sign_ins={"codex": "automatic", "claude": "sign-in-1", "opencode": ["a", "b"]})
+    def test_a_launch_request_takes_automatic_none_a_sign_in_id_or_several_accounts_per_provider(self):
+        req = LaunchRequest(name="demo", sign_ins={
+            "codex": "automatic", "claude": "sign-in-1", "antigravity": "none", "opencode": ["a", "b"],
+        })
 
-        self.assertEqual(req.sign_ins, {"codex": "automatic", "claude": "sign-in-1", "opencode": ["a", "b"]})
+        self.assertEqual(req.sign_ins, {
+            "codex": "automatic", "claude": "sign-in-1", "antigravity": "none", "opencode": ["a", "b"],
+        })

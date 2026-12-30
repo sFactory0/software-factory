@@ -8,6 +8,7 @@ import {
   PROVIDER_UI_LIST,
   providerLabel,
   providerLabelsFor,
+  providerSharing,
   providersFor,
 } from "@/lib/provider-ui";
 
@@ -16,7 +17,7 @@ import {
 const manifest = ProviderManifestSchema.parse(JSON.parse(readFileSync(new URL("./fixtures/provider-manifest.json", import.meta.url), "utf8")));
 
 describe("PROVIDER_UI_DATA agrees with the Provider manifest", () => {
-  it("declares one row per manifest id, in dashboard order, with matching titles and capabilities", () => {
+  it("declares one row per manifest id, in dashboard order, with matching titles, sharing modes and capabilities", () => {
     const manifestIds = manifest.map((entry) => entry.id);
     expect(Object.keys(PROVIDER_UI_DATA)).toEqual(manifestIds);
     expect(PROVIDER_UI_LIST.map((entry) => entry.id)).toEqual(manifestIds);
@@ -25,7 +26,9 @@ describe("PROVIDER_UI_DATA agrees with the Provider manifest", () => {
       const data = PROVIDER_UI_DATA[entry.id as keyof typeof PROVIDER_UI_DATA];
       expect(data.id).toBe(entry.id);
       expect(data.tabLabel).toBe(entry.title);
+      expect(data.sharing).toBe(entry.sharing);
       expect(data.quota).toBe(entry.quota);
+      expect(providerSharing(entry.id)).toBe(entry.sharing);
     }
   });
 
@@ -41,6 +44,7 @@ describe("PROVIDER_UI_DATA agrees with the Provider manifest", () => {
     }
     for (const fallback of ["custom", "toString", "valueOf", "constructor", "__proto__"]) {
       expect(providerLabel(fallback)).toBe(fallback);
+      expect(providerSharing(fallback)).toBe("exclusive");
     }
   });
 });
