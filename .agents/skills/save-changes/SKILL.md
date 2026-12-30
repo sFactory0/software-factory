@@ -71,9 +71,7 @@ flowchart TD
    - Standalone, ask each operator-decision conflict with [`detailed-questions`](../detailed-questions/SKILL.md), and stop dependent work until answered.
 
 3. **Verify.**
-   - During implementation and repairs, run focused tests or affected `pnpm check` per [ADR 0187](../../../docs/adr/0187-developer-checks-and-prepared-test-run-builds.md). Final required verification on each PR's final reviewed and synced head before merge is affected `pnpm check`.
-   - Run `pnpm check --all` only when the change is broad or uncertain, shared configuration changes, or the check runner changes; do not run `--all` after every repair or clean sync.
-   - Reuse a passing verification result when a later follow-up changes only docs or screenshots and invalidates no code; run the affected docs check when a docs-only follow-up needs verification.
+   - During implementation and repairs, run focused tests or affected `pnpm check` per [ADR 0187](../../../docs/adr/0187-developer-checks-and-prepared-test-run-builds.md). Final required verification on each PR's final reviewed and synced head before merge is affected `pnpm check`; `--all` criteria and docs-only reuse follow [`testing.md#verify-and-report`](../../../testing.md#verify-and-report).
    - Fix a failure this change caused, commit the fix (identity preflight from step 1 first), and re-run.
    - A failed or incomplete run (missing prerequisite or skipped test) still opens the PR but never merges.
    - Report the on-demand time line the run prints, or `On-demand tests: none (0s).`
@@ -98,7 +96,7 @@ flowchart TD
    - Otherwise report the gap and leave the PR unmerged.
 
 6. **Feedback.**
-   - After a confirmed merge into `main`, submit the Agent Feedback batch collected during this run once, as the `agent-feedback` skill (`sandboxes/shared/skills/agent-feedback/SKILL.md`) describes.
+   - After a confirmed merge into `main`, submit the Agent Feedback batch collected during this run once, as the `agent-feedback` skill describes (`config/skills/agent-feedback/SKILL.md`, injected at `.agents/skills/agent-feedback/SKILL.md` on fresh launches; `sandboxes/shared/skills/agent-feedback/SKILL.md` is only the Built-in Default seed, per [ADR 0253](../../../docs/adr/0253-shared-agent-skills-live-in-the-config-repository.md)).
    - In a coordinated run, only the caller submits it after the final merge, including repairs.
    - The API files one GitHub issue per report. Report each created issue URL, or the failure and the batch file path.
    - Do not submit an empty batch or blindly resend a possibly partial submission.

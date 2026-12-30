@@ -159,7 +159,7 @@ A reply of `1` selects **Create GitHub issue**; a reply of `2` selects **Impleme
 - **Implement now:** use [implement-work](../implement-work/SKILL.md).
   - Pass the agreed design and acceptance criteria, relevant evidence, explicit implementation authorization, and this caller's run context.
   - The coordinator delegates preparation and completes review, merge and final feedback through the shared [merge gate](../../../docs/agents/pending-work.md#merge-gate).
-  - When the agreed work targets an existing issue or PR, claim it first with `python3 sandboxes/scripts/pending_work_claims claim --repo <owner/name> --issues <n,...> --prs <n,...>`; if the claim is held, stop and report the holder instead of implementing. Release that claim with `release-own` when the run finishes, as [work claims](../../../docs/agents/pending-work.md#work-claims) describes. A new issue needs no claim.
+  - When the agreed work targets an existing issue or PR, claim it first with `python3 sandboxes/scripts/pending_work_claims claim-ids --repo <owner/name> --select open --ids <n,...>`. If it exits `2` (`refused`, including held items or held linked partners) or exits `1` (`failed` with nothing claimed), stop and report each failing/held ID and reason instead of implementing. Keep the JSON output and pass every claimed item (by its `kind`) plus every `linked_issues` and `linked_prs` entry to `release-own` when the run finishes, as [work claims](../../../docs/agents/pending-work.md#work-claims) describes. A new issue needs no claim.
   - Return merged PRs and evidence, or open PRs and their blockers.
   - Do not deploy automatically.
 

@@ -9,9 +9,6 @@ from typing import Any
 
 from .model import CLAIM_LABEL, GhError, Item, UsageError
 
-ISSUE_FIELDS = "number,title,body,labels,createdAt,url,state"
-PR_FIELDS = ISSUE_FIELDS + ",isDraft,baseRefName"
-
 
 def _instant(text: str) -> datetime:
     return datetime.fromisoformat(text.replace("Z", "+00:00"))
@@ -21,18 +18,24 @@ def _label_names(raw: list[dict[str, Any]]) -> frozenset[str]:
     return frozenset(label["name"] for label in raw)
 
 
-def _list_item(row: dict[str, Any], kind: str) -> Item:
+def _rest_item(
+    row: dict[str, Any],
+    *,
+    kind: str,
+    base: str = "",
+    is_draft: bool = False,
+) -> Item:
     return Item(
         number=row["number"],
         kind=kind,
         title=row.get("title") or "",
         body=row.get("body") or "",
         labels=_label_names(row.get("labels", [])),
-        created_at=_instant(row["createdAt"]),
-        url=row["url"],
-        state=str(row.get("state", "OPEN")).lower(),
-        base=row.get("baseRefName", ""),
-        is_draft=bool(row.get("isDraft", False)),
+        created_at=_instant(row["created_at"]),
+        url=row["html_url"],
+        state=str(row.get("state", "open")).lower(),
+        base=base,
+        is_draft=is_draft,
     )
 
 
@@ -73,22 +76,31 @@ class GhClient:
             return [row for page in data or [] for row in page]
         return data
 
-    def _list(self, kind: str, fields: str, *flags: str) -> list[dict[str, Any]]:
-        command = ["gh", kind, "list", "--repo", self.repo, "--limit", "1000", "--json", fields, *flags]
-        proc = subprocess.run(command, capture_output=True, text=True, check=False)
-        if proc.returncode != 0:
-            raise GhError(f"gh {kind} list failed: {proc.stderr.strip()}")
-        return json.loads(proc.stdout)
-
     def open_items(self) -> list[Item]:
-        issues = [_list_item(row, "issue") for row in self._list("issue", ISSUE_FIELDS, "--state", "open")]
-        prs = [_list_item(row, "pr") for row in self._list("pr", PR_FIELDS, "--state", "open")]
+        issue_rows = self._api("GET", f"repos/{self.repo}/issues?state=open&per_page=100", paginate=True) or []
+        issues = [_rest_item(row, kind="issue") for row in issue_rows if "pull_request" not in row]
+        pr_rows = self._api("GET", f"repos/{self.repo}/pulls?state=open&per_page=100", paginate=True) or []
+        prs = [
+            _rest_item(
+                row,
+                kind="pr",
+                base=(row.get("base") or {}).get("ref") or "",
+                is_draft=bool(row.get("draft", False)),
+            )
+            for row in pr_rows
+        ]
         return issues + prs
 
     def items_with_claim(self) -> list[Item]:
-        issues = self._list("issue", ISSUE_FIELDS, "--label", CLAIM_LABEL, "--state", "all")
-        prs = self._list("pr", PR_FIELDS, "--label", CLAIM_LABEL, "--state", "all")
-        return [_list_item(row, "issue") for row in issues] + [_list_item(row, "pr") for row in prs]
+        rows = self._api(
+            "GET",
+            f"repos/{self.repo}/issues?state=all&labels={CLAIM_LABEL}&per_page=100",
+            paginate=True,
+        ) or []
+        return [
+            _rest_item(row, kind="pr" if "pull_request" in row else "issue")
+            for row in rows
+        ]
 
     def get_item(self, number: int) -> Item | None:
         data = self._api("GET", f"repos/{self.repo}/issues/{number}", missing_ok=True)
@@ -103,18 +115,7 @@ class GhClient:
                 return None
             base = (pr_data.get("base") or {}).get("ref") or ""
             is_draft = bool(pr_data.get("draft", False))
-        return Item(
-            number=number,
-            kind="pr" if is_pr else "issue",
-            title=data.get("title") or "",
-            body=data.get("body") or "",
-            labels=_label_names(data.get("labels", [])),
-            created_at=_instant(data["created_at"]),
-            url=data["html_url"],
-            state=data["state"],
-            base=base,
-            is_draft=is_draft,
-        )
+        return _rest_item(data, kind="pr" if is_pr else "issue", base=base, is_draft=is_draft)
 
     def comments(self, number: int) -> list[tuple[int, str]]:
         rows = self._api("GET", f"repos/{self.repo}/issues/{number}/comments", paginate=True) or []

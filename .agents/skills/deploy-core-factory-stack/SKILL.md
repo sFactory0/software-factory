@@ -104,7 +104,7 @@ Never extend the deadline or budget within a run. When either is exhausted, reco
    - After a transient failure, keep the commit, take the next attempt number, and rerun the failed CLI command at step 2.
 
 8. **Report and clean up.**
-   - Terminate every verification sandbox this run launched and confirm it is gone ([ADR 0238](../../../docs/adr/0238-agents-never-terminate-sandboxes-they-did-not-create.md)).
+   - Terminate every verification sandbox this run launched, or a sandbox an approval names after re-checking that exact target immediately before termination, and confirm it is gone ([ADR 0250](../../../docs/adr/0250-approvals-are-decisions-and-operator-steps-are-the-only-operator-actions.md), amending [ADR 0238](../../../docs/adr/0238-agents-never-terminate-sandboxes-they-did-not-create.md)).
    - End any Agent Workflow started for the checklist with `modal-sandbox agent-session end <workflow_id>`.
    - Report the ledger, each attempt's commit and command results, each checklist outcome, any known-good redeploy, the acceptance evidence or the blocker, the required operator action, and the budget used.
 
