@@ -42,7 +42,7 @@ const dashboardWith = (loaded: boolean) =>
   });
 
 describe("mobile-friendly Factory Dashboard UI", () => {
-  it("renders labeled Modal Profile switcher, Services drawer, and 6 tabs without header Refresh", () => {
+  it("renders labeled Modal Profile switcher, Services drawer, and 7 tabs without header Refresh", () => {
     mocks.pathname = "/settings";
     mocks.search = "section=general";
     const Shell = DashboardShell as unknown as ComponentType<{
@@ -76,12 +76,14 @@ describe("mobile-friendly Factory Dashboard UI", () => {
     expect(html).toContain("Snapshots");
     expect(html).not.toContain("Scratchpad");
     expect(html).not.toContain("nav-tab-scratchpad");
+    expect(html).toContain("Skills");
+    expect(html).toContain("nav-tab-skills");
     expect(html).toContain("Settings");
     expect(html).toContain("nav-tab-settings");
     expect(html).toContain("overflow-x-clip");
     expect(html).not.toContain("overflow-x-hidden");
     expect(html).not.toContain("Refresh All");
-    expect(html.match(/id="nav-tab-/g)).toHaveLength(6);
+    expect(html.match(/id="nav-tab-/g)).toHaveLength(7);
   });
 
   it("marks a Preview Factory and renders its service links", () => {

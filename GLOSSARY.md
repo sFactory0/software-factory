@@ -528,7 +528,7 @@ A section of the Orchestration Spec that the operator has saved and that therefo
 _Avoid_: Overridden section, Forked section
 
 **Shared Agent Skills**:
-Factory-maintained agent skills available across workspaces in a fresh Development Sandbox. A sandbox resumed from a Filesystem Snapshot retains the skills captured in that snapshot.
+Factory-maintained agent skills available across workspaces in a fresh Development Sandbox. Their runtime home is `skills/` in the GitHub `config` repository, seeded once from the public `sandboxes/shared/skills/` Built-in Default when absent, edited from the Factory Dashboard **Skills** page and injected host-side before agent services start on every fresh launch. A fresh launch fails before creating a sandbox when `config/skills/` cannot be read or is invalid. A sandbox resumed from a Filesystem Snapshot retains the skills captured in that snapshot, and a running sandbox keeps its copy.
 
 **Home Egress**:
 Use of the operator's home internet connection for outgoing provider requests from their Factory-managed coding sessions.

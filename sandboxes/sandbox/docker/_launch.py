@@ -24,6 +24,7 @@ from sandbox.openshell._launch_request import admin_launch_environment
 from sandbox.sandbox_credentials import mint_launch_credential
 from sandbox.openshell._launch_store import redact
 from sandbox.sign_in_consumers import AccountLease, release_all
+from sandbox.skills import SkillsError, launch_files, load_skills_for_launch
 from sandbox.sign_ins import ProviderLeases
 from shared.image._registry import RegistryError, published_digest
 
@@ -220,6 +221,10 @@ def launch(
     leases: ProviderLeases | None = None
     repository_name: str | None = None
     try:
+        try:
+            skills = load_skills_for_launch()
+        except SkillsError as exc:
+            raise DockerError(str(exc)) from None
         repository = _repository(req)
         repository_name = repository.full_name if repository is not None else None
         base = (req.name or _default_name(repository) or "sandbox").strip()
@@ -280,18 +285,24 @@ def launch(
         provider_plan = _providers.build_plan(
             env_base=_providers.launch_environment(provider_env, leases), workstation=context, leases=leases,
         )
+        if skills.files:
+            provider_plan.env["FACTORY_PROVIDER_STAGE"] = "1"
         _check(control)
         startup_env = _startup.startup_environment(
             context, req, repository_name, t3_url,
             access_env=access_env, provider_env=provider_plan.env,
             admin_env=admin_env, launch_api_env=launch_api_env,
         )
-        if provider_plan.waits_for_staging:
+        if provider_plan.waits_for_staging or skills.files:
             # The startup script waits for /sandbox/.factory-providers-ready before it starts
             # T3, so staging must complete before the script begins.
-            recorder.phase("providers", "Staging Provider credentials")
+            label = "Staging Provider credentials and Shared Agent Skills" if skills.files else "Staging Provider credentials"
+            recorder.phase("providers", label)
             stage_attempted = True  # a failure from here on saves the Sign-ins back before the removal
-            _providers.stage_signins(client, sandbox, provider_plan, log=recorder.log)
+            _providers.stage_signins(
+                client, sandbox, provider_plan, log=recorder.log,
+                extra_files=launch_files(skills) if skills.files else None,
+            )
         recorder.phase("startup", "Starting T3 Code inside the sandbox")
         _startup.start(client, sandbox, startup_env)
         recorder.phase("ready", "Waiting for T3 Code to become ready")
