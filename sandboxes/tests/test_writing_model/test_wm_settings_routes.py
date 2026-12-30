@@ -290,13 +290,11 @@ def test_cli_launch_fetches_settings_and_uses_the_default_when_unreachable(monke
 
 def test_apply_on_launch_never_fails_the_launch():
     logs = []
-    with patch("sandbox.antigravity._warmup.warm_up_on_launch"), \
-         patch.object(_apply, "resolve_launch_entry", side_effect=RuntimeError("boom")):
+    with patch.object(_apply, "resolve_launch_entry", side_effect=RuntimeError("boom")):
         _apply.apply_on_launch(MagicMock(), {}, logs.append)
     assert logs and "not applied" in logs[0]
     logs.clear()
-    with patch("sandbox.antigravity._warmup.warm_up_on_launch"), \
-         patch.object(_apply, "resolve_launch_entry", return_value=("codex-luna", "note")), \
+    with patch.object(_apply, "resolve_launch_entry", return_value=("codex-luna", "note")), \
          patch.object(_apply, "apply_to_sandbox", return_value={"message": "Writing Model Codex selected"}) as apply:
         _apply.apply_on_launch(MagicMock(), {}, logs.append)
     assert apply.call_args.kwargs == {"wait_secs": 30}
