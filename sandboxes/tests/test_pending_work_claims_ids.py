@@ -187,17 +187,17 @@ def test_claim_ids_deploy_allows_deploy_set_and_refuses_waiting_pr_or_plain_item
         {
             "number": 4,
             "kind": "pr",
-            "reason": "waiting-for-deployment applies to issues only, not pull requests; run $create-pending-work #4 first",
+            "reason": "waiting-for-deployment applies to issues only, not pull requests",
         },
         {
             "number": 5,
             "kind": "issue",
-            "reason": "not eligible for deploy phase (needs waiting-for-deployment issue or approved-action-pending item); run $create-pending-work #5 first",
+            "reason": "not eligible for deploy phase (needs waiting-for-deployment issue or approved-action-pending item)",
         },
         {
             "number": 6,
             "kind": "issue",
-            "reason": "not eligible for deploy phase (needs waiting-for-deployment issue or approved-action-pending item); run $create-pending-work #6 first",
+            "reason": "not eligible for deploy phase (needs waiting-for-deployment issue or approved-action-pending item)",
         },
     ]
     assert bad_gh.writes() == []
@@ -233,14 +233,14 @@ def test_claim_ids_ready_or_deploy_accepts_union_and_refuses_waiting_pr_or_plain
         {
             "number": 7,
             "kind": "pr",
-            "reason": "waiting-for-deployment applies to issues only, not pull requests; run $create-pending-work #7 first",
+            "reason": "waiting-for-deployment applies to issues only, not pull requests",
         },
         {
             "number": 8,
             "kind": "issue",
             "reason": (
-                "not eligible for complete-pending-work with deploy (needs ready-for-agent, waiting-for-deployment "
-                "issue, or approved-action-pending item); run $create-pending-work #8 first"
+                "not eligible for ready-or-deploy selection (needs ready-for-agent, waiting-for-deployment issue, "
+                "or approved-action-pending item)"
             ),
         },
     ]
@@ -266,8 +266,8 @@ def test_cli_claim_ids_ready_or_deploy_refuses_plain_blocked_with_exit_two_and_z
             "number": 2,
             "kind": "issue",
             "reason": (
-                "not eligible for complete-pending-work with deploy (needs ready-for-agent, waiting-for-deployment "
-                "issue, or approved-action-pending item); run $create-pending-work #2 first"
+                "not eligible for ready-or-deploy selection (needs ready-for-agent, waiting-for-deployment issue, "
+                "or approved-action-pending item)"
             ),
         }
     ]
@@ -307,7 +307,7 @@ def test_claim_ids_fail_all_pre_claim_check_writes_nothing_and_cli_exits_two(tmp
         {"number": 3, "kind": "pr", "reason": "draft pull request"},
         {"number": 4, "kind": "pr", "reason": "pull request targets 'release', not 'main'"},
         {"number": 5, "kind": "issue", "reason": "already claimed"},
-        {"number": 6, "kind": "issue", "reason": "missing label ready-for-agent; run $create-pending-work #6 first"},
+        {"number": 6, "kind": "issue", "reason": "missing label ready-for-agent"},
         {"number": 7, "kind": "issue", "reason": "linked #70 already claimed"},
     ]
     assert gh.writes() == []

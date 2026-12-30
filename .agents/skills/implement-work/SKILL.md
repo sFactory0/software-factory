@@ -55,9 +55,9 @@ By caller:
 - **Align Design:** implement the explicitly authorized design, return new design operator decisions to its discussion, and return merged PRs/evidence or open PR blockers. No automatic deployment or issue publication.
 - **Complete Pending Work Phase 1 (delivery):**
   - Consume each claim round's fixed selection and classification.
-  - Return new operator decisions for its decision-issue recording; never ask in chat or with a question tool.
-  - The caller retains the run-wide `count`, per-round selection, the bounded review/repair budget (at most two consolidated repair + focused re-review rounds per PR in this run), post-merge checks on their origin issues, final issue maintenance, and publication of bugs and decisions.
-  - Phase 1 never deploys or verifies live, never verifies or performs operator steps, and never clears `needs-operator-decision` or `needs-operator-action`.
+  - Return new operator decisions, approvals, and operator steps for recording in item bodies; never ask in chat or with a question tool.
+  - The caller retains the run-wide `count`, per-round selection, the bounded review/repair budget (at most two consolidated repair + focused re-review rounds per PR in this run), post-merge checks on their origin issues, final issue maintenance, operator request recording, and every label change.
+  - Phase 1 never deploys or verifies live and never performs an operator step; the caller verifies a reported-done operator step read-only and owns every state and cause label.
   - Repairs and newly found work do not start another invocation or replenish a limit; another claim round may fill only unclaimed capacity under the caller's `count` when one is given, or claim every currently free ready item when `count` is omitted ([ADR 0237](../../../docs/adr/0237-pending-work-counts-bound-the-queue-and-labels-are-the-handoff.md), [ADR 0252](../../../docs/adr/0252-merge-complete-live-verification-into-complete-pending-work.md)).
 - **Complete Pending Work Phase 2 (with `deploy`):** only [deployment bug fixes](../../../docs/agents/pending-work.md#approvals-and-action-execution) reach this procedure, within that run's one coordinated rollout, attempt limit, deadline and request limits ([ADR 0233](../../../docs/adr/0233-core-factory-stack-acceptance-drives-redeployment-and-rollback.md), [ADR 0244](../../../docs/adr/0244-operator-actions-are-approved-once-and-blocked-means-nothing-can-start.md), [ADR 0252](../../../docs/adr/0252-merge-complete-live-verification-into-complete-pending-work.md)).
 - **Direct request:** carry the user's authorized scope through the same gates.
@@ -105,7 +105,7 @@ A writing subagent may read and execute **this PREPARE portion only** as its ass
 - Do not replace the original PR to bypass review history.
 - Record a review verdict.
 - Operator decisions, incompatible ADR changes, unresolved checks, external blockers or exhausted limits keep the affected work open.
-- Route new decisions to the caller: Align Design discussion, or Complete Pending Work's decision-issue collection.
+- Route new decisions to the caller: Align Design discussion, or Complete Pending Work's operator request recording in item bodies.
 - Never infer approval from a routine-choice record or from a PR label.
 
 ## MERGE — caller coordinator

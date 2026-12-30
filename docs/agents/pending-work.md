@@ -1,10 +1,12 @@
 # Pending Work
 
-Shared handoff, decision, labeling, acceptance, and merge policy for the pending-work workflow within the eleven **Work-Item Lifecycle Skills** defined in [`GLOSSARY.md`](../reference/glossary.md) — specifically `align-design`, `create-pending-work`, `complete-pending-work`, `implement-work`, and `create-issue` ([ADR 0237](../adr/0237-pending-work-counts-bound-the-queue-and-labels-are-the-handoff.md), [ADR 0242](../adr/0242-complete-live-verification-deploys-and-verifies.md), [ADR 0244](../adr/0244-operator-actions-are-approved-once-and-blocked-means-nothing-can-start.md), [ADR 0252](../adr/0252-merge-complete-live-verification-into-complete-pending-work.md)).
+Shared handoff, decision, labeling, acceptance, and merge policy for the pending-work workflow within the eleven **Work-Item Lifecycle Skills** defined in [`GLOSSARY.md`](../reference/glossary.md) — specifically `align-design`, `complete-pending-work`, `list-operator-decisions`, `implement-work`, and `create-issue` ([ADR 0237](../adr/0237-pending-work-counts-bound-the-queue-and-labels-are-the-handoff.md), [ADR 0242](../adr/0242-complete-live-verification-deploys-and-verifies.md), [ADR 0244](../adr/0244-operator-actions-are-approved-once-and-blocked-means-nothing-can-start.md), [ADR 0250](../adr/0250-approvals-are-decisions-and-operator-steps-are-the-only-operator-actions.md), [ADR 0252](../adr/0252-merge-complete-live-verification-into-complete-pending-work.md), [ADR 0254](../adr/0254-merge-create-pending-work-into-complete-pending-work.md)).
 
-- Backlog selection applies only to the two pending-work entry points.
-- Only `complete-pending-work` with `deploy` (Phase 2) deploys or verifies live; Phase 1 delivery never does.
-- Only `create-pending-work` asks the operator and owns the lifecycle of `needs-operator-decision` and `needs-operator-action`; `complete-pending-work` never asks, verifies or performs operator steps, or clears those labels in either phase.
+- Backlog selection applies only to `complete-pending-work`.
+- Only `complete-pending-work` with `deploy` (Phase 2) deploys or verifies live; Phase 1 never does.
+- `complete-pending-work` never asks the operator and owns every state and cause label lifecycle, including verifying reported-done operator steps read-only and clearing operator-related labels when their gates are gone.
+- Only `list-operator-decisions` asks the operator, in one `detailed-questions` chat round, and saves answers and step reports in item bodies. It changes no labels, verifies nothing, implements nothing, runs no action, and never merges or deploys.
+- New operator questions, approvals, and operator steps are recorded in the body of the item they gate; no new separate decision issues are created. Existing decision issues remain valid until their outcomes close.
 
 **Contents**
 
@@ -15,13 +17,11 @@ Shared handoff, decision, labeling, acceptance, and merge policy for the pending
 - [Decision authority](#decision-authority)
 - [Operator actions](#operator-actions)
 - [Selection](#selection)
-- [Recorded answers, pending questions, and routing](#recorded-answers-pending-questions-and-routing)
+- [Recorded answers, operator requests, and routing](#recorded-answers-operator-requests-and-routing)
 - [Conflict check](#conflict-check)
 - [Classification brief](#classification-brief)
 - [Issue maintenance](#issue-maintenance)
-- [Asking operator questions](#asking-operator-questions)
-- [Pending-question issues](#pending-question-issues)
-- [Answer recording](#answer-recording)
+- [Operator requests and list-operator-decisions](#operator-requests-and-list-operator-decisions)
 - [Labels and live gates](#labels-and-live-gates)
 - [Live verification](#live-verification)
     - [Post-merge checks](#post-merge-checks)
@@ -31,18 +31,20 @@ Shared handoff, decision, labeling, acceptance, and merge policy for the pending
 - [Work claims](#work-claims)
 - [Merge gate](#merge-gate)
 
-The two pending-work skills (distinct from the full eleven-skill **Work-Item Lifecycle Skills** group defined in [`GLOSSARY.md`](../reference/glossary.md)):
+The pending-work entry points (distinct from the full eleven-skill **Work-Item Lifecycle Skills** group defined in [`GLOSSARY.md`](../reference/glossary.md)):
 
-- **`create-pending-work` records decisions, approvals and operator steps.**
-    - `$create-pending-work [count | #<id> ...]` takes an optional positive integer `count` or explicit `#<positive-integer>` IDs (mutually exclusive); invalid, mixed, duplicate, or malformed (`#0`, `#abc`) input prints exactly `Usage: create-pending-work [count | #<id> ...]` and changes nothing. It selects the newest `count` free items, exact `#<id>` items, or every currently free eligible item when `count` is omitted (`blocked`, unlabeled, or `ready-for-agent`; [Selection](#selection)).
-    - Omitted `count` repeats only its own procedure when a pass creates or frees new work ([repeat rules](#repeat-rules)); explicit `count` or `#<id> ...` is one bounded pass.
-    - It is the only operator-facing pending-work skill: it settles routine choices, resolves [conflicts](#conflict-check), asks decisions and approvals, records answers and [operator actions](#operator-actions), verifies an operator-reported-done operator step read-only, owns the lifecycle of `needs-operator-decision` and `needs-operator-action`, applies `approved-action-pending` on a yes, and sets state labels ([Labels and live gates](#labels-and-live-gates)).
-    - It writes issues, and only labels and one evidence comment on PRs; it changes no repository files or branches, runs no approved action and never merges.
-- **`complete-pending-work` coordinates delivery and optional live verification.**
-    - `$complete-pending-work [count | #<id> ...] [deploy]` accepts optional positive `count` or explicit `#<positive-integer>` IDs (mutually exclusive) and optional additive `deploy` in either order; invalid input prints exactly `Usage: complete-pending-work [count | #<id> ...] [deploy]` and changes nothing.
-    - **Phase 1: Delivery (always runs when arguments are valid).** Claims `ready-for-agent` PRs and issues (oldest first, FIFO) in bounded claim rounds, or exact `#<id>` items (one bounded round, failing closed with redirect to `$create-pending-work #<id> ...` first; `--select ready-for-agent` without `deploy`, `--select ready-or-deploy` with `deploy`; [Selection](#selection)). Runs [conflict checks](#conflict-check) per round, delivers via `implement-work`, applies [Bugs found during the run](#bugs-found-during-the-run), keeps post-merge checks in origin `## Live checks` and runs eligible [post-merge checks](#post-merge-checks), relabels directly unblocked items before the next round, and collects new decisions/actions for `create-pending-work`. Repeats on omitted `count` only under [repeat rules](#repeat-rules). Never deploys, verifies live, asks, verifies or performs operator steps, or clears `needs-operator-decision` or `needs-operator-action`. When `deploy` is passed, selected-item claims stay held into Phase 2 and `waiting-for-deployment` stays on items heading into Phase 2.
-    - **Phase 2: Deploy and verify (additive, only with `deploy`).** Runs once after Phase 1 completes, sharing the same run-wide `count` cap (carried-over Phase 1 items consume no second slot; targeted deploy-set-only items skip Phase 1 implementation and enter Phase 2 directly). On queue runs, if `count` is omitted or `total_claimed < count`, claims remaining free deploy-set items (`waiting-for-deployment` issues and `approved-action-pending` PRs/issues, ready or blocked) via `walk --select deploy` ([Selection](#selection)). Runs approved [operator actions](#operator-actions), pins remote `main` once after Phase 1's merges (marking dependent checks `blocked` and keeping `waiting-for-deployment` on any item whose required code failed to merge in Phase 1, with no useless rollout for it), runs one coordinated rollout through `deploy-core-factory-stack` when needed, runs pending live checks, fixes only [deployment bugs](#approvals-and-action-execution), and files one `ready-for-agent` bug issue per failed non-deployment check ([repeat rules](#repeat-rules)). Label ownership follows [Labels and live gates](#labels-and-live-gates): it clears `approved-action-pending` once done/obsolete and `waiting-for-deployment` after rollout/recorded failure (except unmerged Phase 1 items), never applies `approved-action-pending`, and never asks, verifies or performs operator steps, or clears `needs-operator-decision` or `needs-operator-action`.
-    - Run-level outcomes stay singular across all rounds, passes and both phases: one final report, at most one pending decision issue batch, one Agent Feedback submission after the final merge across both phases, and one final claim release ([repeat rules](#repeat-rules)).
+- **`complete-pending-work` is the single backlog entry point.**
+    - `$complete-pending-work [count | #<id> ...] [deploy]` accepts optional positive `count` or explicit `#<positive-integer>` IDs (mutually exclusive) and optional additive `deploy` in either order; invalid input prints exactly `Usage: complete-pending-work [count | #<id> ...] [deploy]` and changes nothing. It selects the oldest `count` free open work items, exact `#<id>` open items, or every currently free open item when `count` is omitted (`blocked`, unlabeled, or `ready-for-agent`; [Selection](#selection)).
+    - Omitted `count` repeats only its own active phase under [repeat rules](#repeat-rules); explicit `count` or `#<id> ...` is bounded.
+    - It settles routine choices, resolves [conflicts](#conflict-check), consumes recorded answers, verifies reported-done operator steps read-only, records new operator questions, approvals, and operator steps in item bodies, owns every state and cause label lifecycle, implements through `implement-work`, runs post-merge checks, and with `deploy` runs approved actions and live verification. It never asks the operator and never performs an operator step.
+    - It writes issues, item bodies, comments, labels, checklist ticks and closures; repository files and branches change only through writing subagents in `implement-work`.
+- **`list-operator-decisions` is the operator-invoked request skill.**
+    - `$list-operator-decisions` takes no arguments; any argument prints exactly `Usage: list-operator-decisions` and changes nothing.
+    - It scans every open work item and existing open decision issue, extracts pending operator questions, approvals, and operator steps, presents them in one `detailed-questions` chat round, and saves clear answers and step reports in the item bodies.
+    - It changes no labels, verifies nothing, implements nothing, creates or closes nothing, runs no approved action, and never merges or deploys. Each invocation is one bounded pass.
+- **Phase 1: Triage and delivery (always runs when arguments are valid).** Claims free open work items in any state (oldest first, FIFO) in bounded claim rounds, or exact `#<id>` items (one bounded round, `--select open`; [Selection](#selection)). Reconciles recorded operator state, runs [conflict checks](#conflict-check) per round, implements through `implement-work`, applies [Bugs found during the run](#bugs-found-during-the-run), keeps post-merge checks in origin `## Live checks` and runs eligible [post-merge checks](#post-merge-checks), records new operator requests in item bodies, assigns or replaces labels, and relabels directly unblocked items before the next round. Repeats on omitted `count` only under [repeat rules](#repeat-rules). Never deploys or verifies live or performs an operator step. When `deploy` is passed, selected-item claims stay held into Phase 2 and `waiting-for-deployment` stays on items heading into Phase 2.
+- **Phase 2: Deploy and verify (additive, only with `deploy`).** Runs once after Phase 1 completes, sharing the same run-wide `count` cap (carried-over Phase 1 items consume no second slot). On queue runs, if `count` is omitted or `total_claimed < count`, claims remaining free deploy-set items (`waiting-for-deployment` issues and `approved-action-pending` PRs/issues, ready or blocked) via `walk --select deploy` ([Selection](#selection)). Runs approved [operator actions](#operator-actions), pins remote `main` once after Phase 1's merges (marking dependent checks `blocked` and keeping `waiting-for-deployment` on any item whose required code failed to merge in Phase 1, with no useless rollout for it), runs one coordinated rollout through `deploy-core-factory-stack` when needed, runs pending live checks, fixes only [deployment bugs](#approvals-and-action-execution), records new operator requests in item bodies, and files one `ready-for-agent` bug issue per failed non-deployment check ([repeat rules](#repeat-rules)). It labels items and maintains all labels per [Labels and live gates](#labels-and-live-gates): it clears `approved-action-pending` once done/obsolete, clears `waiting-for-deployment` after rollout/recorded failure (except unmerged Phase 1 items), verifies reported-done operator steps read-only, clears `needs-operator-decision` and `needs-operator-action` when their gates are gone, and never asks the operator.
+- Run-level outcomes stay singular across all rounds, passes and both phases: one final report, one Agent Feedback submission after the final merge across both phases, and one final claim release ([repeat rules](#repeat-rules)). No new decision issues are published.
 
 Target repository and overlap:
 
@@ -52,14 +54,14 @@ Target repository and overlap:
 
 ## Repeat rules
 
-When `count` is omitted and no `#<id>` is given (`create-pending-work`, and `complete-pending-work` with or without `deploy`), each skill repeats only its own active procedure until no GitHub work item it can make progress on remains. Targeted `#<id> ...` invocations run one bounded pass/round with no backlog refill and no repeat pass. Repeat passes have no cross-skill handoff: no skill starts another skill's procedure or reads and follows another skill's procedure as a repeat pass; a later run is a separate invocation. A repeat pass belongs to the same invocation and never resets run-level limits or budgets.
+When `count` is omitted and no `#<id>` is given, `complete-pending-work` repeats only its own active procedure until no GitHub work item it can make progress on remains. Targeted `#<id> ...` invocations run one bounded pass/round with no backlog refill and no repeat pass. `list-operator-decisions` always runs one bounded pass and never repeats. Repeat passes have no cross-skill handoff: no skill starts another skill's procedure or reads and follows another skill's procedure as a repeat pass; a later run is a separate invocation. A repeat pass belongs to the same invocation and never resets run-level limits or budgets.
 
-- **One run, repeated passes.** A repeat pass is part of the same run. It never resets run-level limits or budgets or repeats a run-level outcome: the at most two consolidated repair and focused re-review rounds per PR, the single coordinated rollout and its declared deadline, request and retry budgets, one final report, at most one pending-decision issue batch, one Agent Feedback submission after the final merge, and one final claim release stay singular across passes.
+- **One run, repeated passes.** A repeat pass is part of the same run. It never resets run-level limits or budgets or repeats a run-level outcome: the at most two consolidated repair and focused re-review rounds per PR, the single coordinated rollout and its declared deadline, request and retry budgets, one final report, one Agent Feedback submission after the final merge, and one final claim release stay singular across passes.
 - **Claims stay held.** Selected-item and conflict-check claims stay held across repeat passes and release once at the final claim release. A claim made only to relabel a directly unblocked item still releases after relabeling and before the next walk.
 - **No waiting.** Never wait, sleep or poll for future work. A pass that makes no durable progress ends the run.
-- **`create-pending-work`.** One pass already claims every free eligible work item when `count` is omitted. It starts another pass only when the previous pass created or freed new free work this skill can make progress on now, such as by recording an answer or resolution, settling a routine choice or conflict, or closing an issue. Within one invocation it never re-asks an unanswered or declined operator decision and never re-handles an unchanged item; remaining unanswered or declined operator decisions, operator steps and blockers end that item and are reported. A pass with no new progress ends the run. An explicit `count` is one bounded pass capped at `count`.
-- **`complete-pending-work` Phase 1 (delivery).** Existing bounded claim rounds stay. With `count` omitted, another claim round runs in the same invocation before the final report, feedback and claim release only when the pass made durable progress — final work-item updates or closures directly unblocked, freed or created new ready work, or a walk claimed at least one item — and free ready work exists. A full pass that makes no durable progress stops even if a failed walk left a free ready item; it never repeats merely because an unclaimable free ready item remains, and reports failed and held items. An explicit `count` keeps its bounded claim rounds under the run-wide hard cap and starts no repeat pass beyond the cap or after a walk claims nothing.
-- **`complete-pending-work` Phase 2 (with `deploy`).** Runs once after Phase 1 completes, sharing the same run-wide `count` cap (carried-over Phase 1 items consume no second slot). With `count` omitted, it repeats its own procedure while another free item in its deploy claim sets can make progress now, within the invocation's one coordinated rollout and its declared deadline, request and retry budgets. Phase 2 repeats only Phase 2 and never loops back into Phase 1 for failed-check bug issues. A pass whose remaining items only wait on operator steps, open bug fixes, missing prerequisites or exhausted budgets stops and reports them. Items whose required code failed to merge in Phase 1 also keep `waiting-for-deployment` with dependent checks `blocked` and trigger no useless rollout. It asks nothing, never verifies or performs operator steps and never clears `needs-operator-decision` or `needs-operator-action`, fixes only deployment bugs, and its one coordinated rollout and declared deadline, request and retry budgets cover the whole invocation across repeat passes. A failed check's `ready-for-agent` bug issue waits for a later `complete-pending-work` run, not the same invocation. An explicit `count` stops at the shared cap or when a walk claims nothing and starts no repeat beyond the cap.
+- **`complete-pending-work` Phase 1 (triage and delivery).** Bounded claim rounds use the all-state `--select open` queue. With `count` omitted, another claim round runs in the same invocation before the final report, feedback and claim release only when the pass made durable progress — final work-item updates, label changes, closures or recorded requests directly unblocked, freed or created new ready work, a recorded answer or resolution changed an item's state, or a walk claimed at least one item — and free open work exists. A full pass that makes no durable progress stops even if a failed walk left a free open item; it never repeats merely because an unclaimable free open item remains, and reports failed and held items. An explicit `count` keeps its bounded claim rounds under the run-wide hard cap and starts no repeat pass beyond the cap or after a walk claims nothing. An unchanged pending operator request is not durable progress.
+- **`complete-pending-work` Phase 2 (with `deploy`).** Runs once after Phase 1 completes, sharing the same run-wide `count` cap (carried-over Phase 1 items consume no second slot). With `count` omitted, it repeats its own procedure while another free item in its deploy claim sets can make progress now, within the invocation's one coordinated rollout and its declared deadline, request and retry budgets. Phase 2 repeats only Phase 2 and never loops back into Phase 1 for failed-check bug issues. A pass whose remaining items only wait on operator steps, open bug fixes, missing prerequisites or exhausted budgets stops and reports them. Items whose required code failed to merge in Phase 1 also keep `waiting-for-deployment` with dependent checks `blocked` and trigger no useless rollout. It asks nothing, never performs an operator step, verifies a reported-done operator step read-only, fixes only deployment bugs, and clears operator labels only when their recorded gates are gone; its one coordinated rollout and declared deadline, request and retry budgets cover the whole invocation across repeat passes. A failed check's `ready-for-agent` bug issue waits for a later `complete-pending-work` run, not the same invocation. An explicit `count` stops at the shared cap or when a walk claims nothing and starts no repeat beyond the cap.
+- **`list-operator-decisions`.** One bounded pass over open work items: extract pending requests, ask once, record clear answers and reports, report pending and routine items, and stop. It never repeats automatically, waits, polls, or changes labels.
 
 ## Skill handoffs
 
@@ -68,10 +70,10 @@ Each procedure has one owner; callers supply scope and authority rather than cop
 | Skill | Responsibility | Handoff |
 | --- | --- | --- |
 | [align-design](https://github.com/YoungMahesh/software-factory/blob/main/.agents/skills/align-design/SKILL.md) | Discuss and confirm the design; obtain the next-action choice; split a multi-item design into proposed issues | Pass the confirmed design to `create-issue` (once per item in dependency order for a multi-item design) or `implement-work` |
-| [create-pending-work](https://github.com/YoungMahesh/software-factory/blob/main/.agents/skills/create-pending-work/SKILL.md) | Select work items, classify, resolve decisions, record answers, and update readiness | Use `create-issue` for required new decision issues or ordinary PR-origin routine-choice records; update existing records in place |
-| [complete-pending-work](https://github.com/YoungMahesh/software-factory/blob/main/.agents/skills/complete-pending-work/SKILL.md) | Phase 1 selects ready work in bounded claim rounds, coordinates delivery, keeps post-merge checks on their origin issues, runs the checks it can and maintains final records and the labels of items its merges or closures unblock; when `deploy` is passed, Phase 2 runs once after Phase 1 for carried-over items plus remaining free deploy-set items, runs approved actions, pins `main` once after Phase 1 merges, deploys once when needed, runs live checks and records results | Use `implement-work` for delivery, repairs and deployment bug fixes; use `create-issue` for accepted bugs and decisions; follow `deploy-core-factory-stack` for the Phase 2 rollout |
+| [complete-pending-work](https://github.com/YoungMahesh/software-factory/blob/main/.agents/skills/complete-pending-work/SKILL.md) | Single backlog entry point: Phase 1 selects all free open states in bounded claim rounds, classifies and resolves, records operator requests in item bodies, updates every state and cause label, implements and merges settled work, keeps post-merge checks on their origin issues and runs the checks it can; when `deploy` is passed, Phase 2 runs once after Phase 1 for carried-over items plus remaining free deploy-set items, runs approved actions, pins `main` once after Phase 1 merges, deploys once when needed, runs live checks and records results | Use `implement-work` for delivery, repairs and deployment bug fixes; use `create-issue` for accepted bugs and ordinary work records; follow `deploy-core-factory-stack` for the Phase 2 rollout |
+| [list-operator-decisions](https://github.com/YoungMahesh/software-factory/blob/main/.agents/skills/list-operator-decisions/SKILL.md) | Scan open work items, present pending operator questions, approvals and operator steps, and save clear answers and reports in item bodies | None; the next `complete-pending-work` run consumes recorded answers and reports. `detailed-questions` owns question format and answer interpretation |
 | [implement-work](https://github.com/YoungMahesh/software-factory/blob/main/.agents/skills/implement-work/SKILL.md) | Implement or repair, check, review, and merge assigned settled work | Use `pr` and follow `save-changes`; return evidence and remaining work to the caller |
-| [create-issue](https://github.com/YoungMahesh/software-factory/blob/main/.agents/skills/create-issue/SKILL.md) | Deduplicate and publish ordinary or decision issues with the appropriate schema and labels | Return the created or matching issue and its state; leave existing-record maintenance to the caller |
+| [create-issue](https://github.com/YoungMahesh/software-factory/blob/main/.agents/skills/create-issue/SKILL.md) | Deduplicate and publish ordinary work and bug issues with the appropriate schema and labels | Return the created or matching issue and its state; leave existing-record maintenance, including legacy decision issues, to the caller |
 
 **Inputs.**
 
@@ -101,7 +103,8 @@ Each procedure has one owner; callers supply scope and authority rather than cop
 - Return branch, issue/PR URLs and head/merge commits, check verdicts and on-demand timing, review findings, routine choices with rationale, classified defect findings, operator decisions, external blockers, and remaining acceptance work. Complete Pending Work also returns its [progress report](#progress-report).
 - Distinguish merged implementation from satisfied live checks.
 - Stop dependent work on a failed gate or missing decision/prerequisite, and continue independently safe settled work within the original limits.
-- Helpers return decisions to the caller: Align Design resumes discussion for a design decision; `complete-pending-work` in either phase records pending decisions without asking in chat. Only `create-pending-work` asks decisions and approvals; `complete-pending-work` asks nothing in either phase and leaves operator steps to `create-pending-work` ([operator actions](#operator-actions)).
+- Helpers return decisions to the caller: Align Design resumes discussion for a design decision; `complete-pending-work` in either phase records pending operator requests in item bodies without asking in chat. Only `list-operator-decisions` asks the operator, in a separate invocation; `complete-pending-work` asks nothing in either phase and never performs operator steps ([operator actions](#operator-actions)).
+- A `complete-pending-work` run records a request on the item it gates and continues with every independently safe part; the next `list-operator-decisions` invocation presents it, and a later `complete-pending-work` run consumes the answer.
 - Report missing prerequisites as blockers, not design questions.
 - Issue publication still needs the caller's authority.
 
@@ -125,7 +128,7 @@ Each procedure has one owner; callers supply scope and authority rather than cop
 - **Ordinary design issue:** the problem and desired behavior, scope and exclusions, agreed decisions with truthful confirmation evidence, final Mermaid diagram, relevant code/ADR links, unchecked observable acceptance criteria, and deferred details/dependencies/live checks. A design agreement is settled scope; do not invent an operator quotation or add the decision-issue follow-up marker to an ordinary issue.
 - **Multi-item design:** `align-design` splits when items are independently implementable, reviewable, or mergeable, or have different readiness states or blockers; a single cohesive change keeps one issue. Before the numbered menu, list each proposed issue with its title, concise scope, expected state (`ready-for-agent`, or `blocked` with its cause), and dependencies. Choosing publication passes each item to `create-issue` once in dependency order. A free-text request for one combined issue becomes one ordinary design issue; an edited split is restated before publication.
 - **New bug issue:** carries the [bug evidence](#bugs-found-during-the-run).
-- **Decision issue:** uses the existing [pending decision issue](#pending-question-issues) or [answer-recording](#answer-recording) schema, including its hidden marker, status and explicit origins.
+- **Decision issue:** new operator questions live in item bodies under [Operator requests and list-operator-decisions](#operator-requests-and-list-operator-decisions); existing decision issues keep their hidden marker, status, and explicit origins and remain valid until their outcomes close.
 
 Publication by `create-issue`:
 
@@ -143,7 +146,7 @@ Publication by `create-issue`:
 `complete-pending-work`'s final report covers both phases (when `deploy` is passed), all claimed items, claim rounds and repeat passes and also states:
 
 - pre-existing work items closed by the run;
-- follow-up issues filed by the run by kind: bug, decision;
+- follow-up bug issues filed by the run;
 - net issue change attributable to the run: issues closed minus issues opened by the run, including follow-ups;
 - current open counts by workflow label: ready (`ready-for-agent`), blocked (`blocked`), operator decision (`needs-operator-decision`), operator action (`needs-operator-action`), approved action (`approved-action-pending`), waiting on issue (`waiting-on-issue`), and waiting for deployment (`waiting-for-deployment`), across open PRs and issues.
 
@@ -178,8 +181,7 @@ Approving a step whose outcome is already settled, such as an authorized irrever
 - Preserve real operator answers and rejections; never relabel them as agent choices or silently override them.
 - Missing credentials, authorization, infrastructure, or required live evidence remain non-decision blockers.
 - This authority changes neither task scope nor operational safety, checks, review and merge gates, attempt limits, budgets, or role permissions.
-- `create-pending-work` still only triages and writes issues.
-- `complete-pending-work` implements agent-settled work, including reasonable discoveries during writing or repair, in the same invocation under its existing limits.
+- `complete-pending-work` triages and implements agent-settled work, including reasonable discoveries during writing or repair, in the same invocation under its existing limits. `list-operator-decisions` only presents and records operator answers; it settles nothing.
 - When a run discovers an operator decision or external prerequisite in a selected work item, independently safe settled slices still proceed and dependent work waits; no implementation or merge may assume missing approval.
 - A work item already known to need one is still `ready-for-agent` while an agent can start another part of it ([Labels](#labels-and-live-gates)); only that part is delivered.
 
@@ -190,14 +192,14 @@ Approving a step whose outcome is already settled, such as an authorized irrever
 
 ## Operator actions
 
-An **operator action** is a step that needs the operator's approval or the operator's own hands before agent work or acceptance can proceed. It differs from an operator decision, which chooses between outcomes: an action carries out a settled outcome, and the operator's approval of it is an operator decision until answered ([ADR 0250](../adr/0250-approvals-are-decisions-and-operator-steps-are-the-only-operator-actions.md)). While a choice is open, record the [decision](#pending-question-issues); record the action once it is answered.
+An **operator action** is a step that needs the operator's approval or the operator's own hands before agent work or acceptance can proceed. It differs from an operator decision, which chooses between outcomes: an action carries out a settled outcome, and the operator's approval of it is an operator decision until answered ([ADR 0250](../adr/0250-approvals-are-decisions-and-operator-steps-are-the-only-operator-actions.md)). While a choice is open, record the [decision](#operator-requests-and-list-operator-decisions); record the action once it is answered.
 
-- **Approval:** an agent runs the commands after the operator approves them, such as a purge or a secret cutover. The approval is an operator decision (`needs-operator-decision`) that `create-pending-work` asks and records; a yes adds `approved-action-pending` ([ADR 0250](../adr/0250-approvals-are-decisions-and-operator-steps-are-the-only-operator-actions.md)).
-- **Operator steps:** only the operator can perform them, such as an OAuth sign-in or saving a credential. They carry `needs-operator-action`. A step an agent could perform is an approval, not an operator step: terminating a sandbox the run did not launch needs an approval that names that sandbox ([ADR 0250](../adr/0250-approvals-are-decisions-and-operator-steps-are-the-only-operator-actions.md), amending [ADR 0238](../adr/0238-agents-never-terminate-sandboxes-they-did-not-create.md)).
+- **Approval:** an agent runs the commands after the operator approves them, such as a purge or a secret cutover. The approval is an operator decision (`needs-operator-decision`) that `list-operator-decisions` asks and records in the item body; the next `complete-pending-work` run applies `approved-action-pending` on a recorded yes ([ADR 0250](../adr/0250-approvals-are-decisions-and-operator-steps-are-the-only-operator-actions.md)).
+- **Operator steps:** only the operator can perform them, such as an OAuth sign-in or saving a credential. They carry `needs-operator-action`. `complete-pending-work` records the step in the item body; `list-operator-decisions` presents it and records the operator's report that it is done; `complete-pending-work` verifies that report read-only and clears the label when no operator step remains. It never performs the step. A step an agent could perform is an approval, not an operator step: terminating a sandbox the run did not launch needs an approval that names that sandbox ([ADR 0250](../adr/0250-approvals-are-decisions-and-operator-steps-are-the-only-operator-actions.md), amending [ADR 0238](../adr/0238-agents-never-terminate-sandboxes-they-did-not-create.md)).
 - **Not an action:** work an agent is already authorized to do. The only deployment in it is `complete-pending-work`'s Phase 2 [rollout](#running-live-verification) when invoked with `deploy`, which the operator's `deploy` invocation authorizes.
 - **Other deployments and production records:** any deployment outside that rollout, such as of a recorded commit, and any production record edit, is an action that needs approval. Such a deployment is not operator-only: after approval an agent runs it through the Factory Host ([ADR 0220](../adr/0220-live-verification-runs-from-factory-repository-sandboxes-through-the-factory-host.md)). Reclassify an issue body that says it is.
 
-Record each action in the body of the item it gates. Label the item `needs-operator-decision` while an approval is open, `approved-action-pending` once it is approved, and `needs-operator-action` for an operator step:
+Record each action in the body of the item it gates. Label the item `needs-operator-decision` while an approval is open, `approved-action-pending` once `complete-pending-work` applies a recorded yes, and `needs-operator-action` for an operator step:
 
 ```markdown
 ### Action <k>: <action name>
@@ -213,70 +215,67 @@ Record each action in the body of the item it gates. Label the item `needs-opera
 ```
 
 - `Action state` is `pending`, `done` or `obsolete`. Action numbers never change.
-- A run adds `Result:` with the date and evidence: approved, declined, unanswered, skipped, failed or done. A declined, unanswered, skipped or failed action stays `pending`.
+- `list-operator-decisions` adds `Result: approved` or `Result: declined` with the date and operator scope; `complete-pending-work` records execution `Result:` values and evidence: done, failed, skipped or obsolete, and an operator step report. A declined, unanswered, skipped or failed action stays `pending`; a reported-done operator step stays `pending` until `complete-pending-work` verifies it read-only and records completion.
 - Find exact targets and commands from the code and environment before recording them; say what is still unknown, never guess. A record lives in an issue or PR body, so it holds no secret value and no private project or operator detail ([VISION](https://github.com/YoungMahesh/software-factory/blob/main/VISION.md) principle 1); use a placeholder or configuration name instead.
-- Label lifecycle and verification ownership follow [Labels and live gates](#labels-and-live-gates).
+- Label lifecycle and verification ownership follow [Labels and live gates](#labels-and-live-gates): `complete-pending-work` owns every label change; `list-operator-decisions` changes no label.
 
 ## Selection
 
 When given, `count` is a hard limit on the selected work items (PRs and issues), never a count of qualifying work. When `count` is omitted, every currently free eligible work item is selected. With an explicit `count` no repeat pass runs beyond the cap; omitted-count repeats follow [repeat rules](#repeat-rules).
 
-**Targeted `#<id>` selection:** both pending-work skills also accept one or more explicit `#<positive-integer>` GitHub IDs instead of `count` (`count` and `#<id>` are mutually exclusive). A targeted run claims through `pending_work_claims claim-ids --select open|ready-for-agent|ready-or-deploy --ids <n,...>` with a fail-all pre-claim check across every requested ID before any write: missing, closed, draft PR, non-`main` PR, already-claimed, claimed-linked-partner, or ineligible items refuse the whole request with zero writes.
-
-- `create-pending-work #<id> ...` uses `--select open` (accepts `blocked`, unlabeled, or `ready-for-agent`) and runs one bounded pass.
-- `complete-pending-work #<id> ...` uses `--select ready-for-agent` (requires `ready-for-agent`); `complete-pending-work #<id> ... deploy` uses `--select ready-or-deploy` (the union of `ready-for-agent` items and deploy-set items: `waiting-for-deployment` issues or `approved-action-pending` issues/PRs, ready or blocked). Plain `blocked` items lacking deploy-set eligibility and PRs carrying `waiting-for-deployment` without `ready-for-agent` or `approved-action-pending` refuse the whole request with zero writes (exit `2`), and any ineligible ID directs the operator to run `$create-pending-work #<id> ...` first. Eligible targeted runs execute **one bounded round** on only those named items and their open linked groups, with no backlog refill and no repeat pass. With `deploy`, claimed items carrying `ready-for-agent` run Phase 1 delivery; deploy-set-only claimed items skip Phase 1 implementation and enter Phase 2 directly.
+**Targeted `#<id>` selection:** `complete-pending-work` accepts one or more explicit `#<positive-integer>` GitHub IDs instead of `count` (`count` and `#<id>` are mutually exclusive). A targeted run claims through `pending_work_claims claim-ids --select open --ids <n,...>` with a fail-all pre-claim check across every requested ID before any write: missing, closed, draft PR, non-`main` PR, already-claimed, or claimed-linked-partner items refuse the whole request with zero writes. Any open state label (`blocked`, unlabeled, or `ready-for-agent`) is eligible, with or without `deploy`. Eligible targeted runs execute **one bounded round** on only those named items and their open linked groups, with no backlog refill and no repeat pass. Every claimed item goes through Phase 1 classification, request reconciliation, labelling, and any startable implementation; an item whose only remaining work is deployment or an approved action carries into Phase 2 when `deploy` is passed.
 
 1. Build one list of open non-draft PRs targeting `main` and open issues.
-2. Order it per skill and phase:
-    - `create-pending-work` orders newest `createdAt` first for triage.
-    - `complete-pending-work` Phase 1 orders oldest `createdAt` first (FIFO, `walk --order oldest`), so newly filed items cannot preempt older ready backlog.
+2. Order it per phase:
+    - `complete-pending-work` Phase 1 orders oldest `createdAt` first (FIFO, `walk --order oldest`), so newly filed items cannot preempt older backlog.
     - `complete-pending-work` Phase 2 queue refill orders remaining free deploy-set items newest `createdAt` first (`walk --select deploy`, `--order newest` default), with PRs before issues so a labeled linked issue joins its PR's group.
-3. Apply each skill's phase label filter:
-    - `create-pending-work` keeps every work item: `blocked`, unlabeled and `ready-for-agent`. An unlabeled item is new and needs triage, and a ready one can conflict with another selected item.
-    - `complete-pending-work` Phase 1 keeps `ready-for-agent` work items only.
-    - `complete-pending-work` Phase 2 queue refill (`walk --select deploy`) stays deploy-set-only: open issues labeled `waiting-for-deployment` and open PRs and issues labeled `approved-action-pending`, ready or blocked, so Phase 2 never accidentally grabs an undelivered `ready-for-agent` item.
-4. `create-pending-work` takes the first `count`, or every free eligible item when `count` is omitted. `complete-pending-work` uses one shared run-wide `count` cap across both phases: in Phase 1, each round takes the first `remaining` free `ready-for-agent` items, where `remaining` is `count` minus the selected work items already claimed in earlier rounds; when `count` is omitted, each round takes every currently free item in that set. When `deploy` is passed, Phase 1 items stay held into Phase 2 without taking a second slot, and Phase 2 claims only remaining free deploy-set items (`remaining = count - total_claimed` when `count` is given; every free deploy-set item when omitted). Claimed items are removed from the candidate list before the count is taken, so they take no slot ([work claims](#work-claims)). A linked group claimed together counts as one selected work item for `count`, and every member travels with it.
+3. Apply each phase's label filter:
+    - `complete-pending-work` Phase 1 keeps every open work item regardless of label: `blocked`, unlabeled and `ready-for-agent`.
+    - `complete-pending-work` Phase 2 queue refill (`walk --select deploy`) stays deploy-set-only: open issues labeled `waiting-for-deployment` and open PRs and issues labeled `approved-action-pending`, ready or blocked, so Phase 2 never grabs an undelivered ready item.
+4. `complete-pending-work` uses one shared run-wide `count` cap across both phases: in Phase 1, each round takes the first `remaining` free open items, where `remaining` is `count` minus the selected work items already claimed in earlier rounds; when `count` is omitted, each round takes every currently free item in that set. When `deploy` is passed, Phase 1 items stay held into Phase 2 without taking a second slot, and Phase 2 claims only remaining free deploy-set items (`remaining = count - total_claimed` when `count` is given; every free deploy-set item when omitted). Claimed items are removed from the candidate list before the count is taken, so they take no slot ([work claims](#work-claims)). A linked group claimed together counts as one selected work item for `count`, and every member travels with it.
 
 The selection is fixed per claim round:
 
 - Each round's selection is fixed once claimed, before any inspection; all rounds' selected items are the run's selection.
 - With an explicit `count`, every selected work item counts toward `count`, including one that turns out to be fixed, outdated, duplicate, already settled, or blocked by something found later, and no other item replaces it. A later round claims only remaining capacity; it never replaces an item selected in an earlier round. When `count` is omitted, each round selects every currently free eligible item instead.
 - Never search, reconcile labels for, classify, or update work items outside the selection, apart from the exceptions below.
-- After a round's merges, closures and unblocked-item relabeling, Phase 1 starts another claim round while a free ready item exists and either `count` is omitted or total claimed is below `count` (claiming only `remaining`); once Phase 1 finishes and `deploy` was passed, Phase 2 claims only remaining free deploy-set items under the same shared cap. Continuation, no-durable-progress stopping, explicit-`count` caps, and Phase 2 budget limits follow [repeat rules](#repeat-rules). A walk claiming nothing ends the claim rounds for the pass and is not durable progress, even if it lists free items in `failed`. It never waits, sleeps or polls for future ready items. Each claiming round adds at least one claimed item, so rounds are finite. Held or failed items take no count slot and are never inspected; report them.
+- After a round's merges, closures and unblocked-item relabeling, Phase 1 starts another claim round while a free open item exists and either `count` is omitted or total claimed is below `count` (claiming only `remaining`); once Phase 1 finishes and `deploy` was passed, Phase 2 claims only remaining free deploy-set items under the same shared cap. Continuation, no-durable-progress stopping, explicit-`count` caps, and Phase 2 budget limits follow [repeat rules](#repeat-rules). A walk claiming nothing ends the claim rounds for the pass and is not durable progress, even if it lists free items in `failed`. It never waits, sleeps or polls for future items. Each claiming round adds at least one claimed item, so rounds are finite. Held or failed items take no count slot and are never inspected; report them.
 
 Exceptions:
 
-- **Conflict check.** [The conflict check](#conflict-check) lets `complete-pending-work` Phase 1 read every open ready item and maintain the ones that conflict with a claimed item.
+- **Conflict check.** [The conflict check](#conflict-check) lets `complete-pending-work` Phase 1 read every open work item and maintain the ones that conflict with a claimed item.
 - **Linked context.** Read a work item directly linked from a selected one (a decision issue, origin, or blocker) only as needed for context. Do not search from it, classify it, or update it.
-- **Answered origins.** `create-pending-work` may change only the labels, with an evidence comment, of the direct origin of a block it answers or resolves, even outside the selection ([Labels](#labels-and-live-gates)).
+- **Answered origins.** `complete-pending-work` may change only the labels, with an evidence comment, of the direct origin of a block it answers or resolves, even outside the selection ([Labels](#labels-and-live-gates)).
 - **Unblocked items.** After a round's merges and closures, `complete-pending-work` Phase 1 may relabel (with an evidence comment) open items whose recorded blocker (native `blocked_by`, `Blocked by: #<n>`, or a body gate) names a PR it merged or an item it closed in that round. It claims each first (leaving another run's held item unchanged), clears `waiting-on-issue` when no dependency or routed-scope gate remains, applies `ready-for-agent` only when nothing else gates the item (else `blocked` with remaining causes), and releases a claim made only to relabel the item after relabeling and before the next walk. Selected-item claims stay held across both phases until the run's single final release.
 
 What counts as one work item:
 
-- **One work item.** A decision issue and its open origin PR or issue are one work item, ordered by the newer of the two.
+- **One work item.** A legacy decision issue and its open origin PR or issue are one work item, ordered by the newer of the two.
     - An issue referenced by a selected PR's title or body as the whole reference `#<n>` is still its own work item; handle it together with that PR, which carries the implementation.
-    - [Skill-created decision issues](#recorded-answers-pending-questions-and-routing) carry the hidden body marker `<!-- complete-pending-work:follow-up -->`.
+    - Legacy follow-up decision issues carry the hidden body marker `<!-- complete-pending-work:follow-up -->`.
 - **Closed origin.** A decision issue whose origin is closed or absent is a work item of its own.
 
-Reconcile existing pending blocks first, per [decision reconciliation](#recorded-answers-pending-questions-and-routing), for the selected records and their linked origins only. A stale `blocked` label outside the selection stays until a later run's walk selects it.
+Reconcile existing pending blocks first, per [recorded answers, operator requests, and routing](#recorded-answers-operator-requests-and-routing), for the selected records and their linked origins only. A stale `blocked` label outside the selection stays until a later run's walk selects it.
 
-## Recorded answers, pending questions, and routing
+## Recorded answers, operator requests, and routing
 
-Read and reconcile decision state before backlog exclusions, routing, selection, labels, or asking. Decision state is:
+Read and reconcile operator state before backlog exclusions, routing, selection, labels, or asking. Decision state is:
 
-- The `Recorded operator decisions` section marked by `<!-- complete-pending-work:recorded-answer -->` in an issue body; those answers apply to that issue.
+- Operator request blocks in an issue or PR body: decision blocks that state `Status: pending`, `Status: answered`, or `Status: resolved-by-agent`, and action records that state `Action state` and `Result`. These are the canonical records for new requests and their answers; the body of the item they gate holds them under [Operator requests and list-operator-decisions](#operator-requests-and-list-operator-decisions).
+- The legacy `Recorded operator decisions` section marked by `<!-- complete-pending-work:recorded-answer -->` in an issue body; those answers apply to that issue.
 - Compact agent-choice records in the originating or normal work issue body; those choices are settled work, with their recorded rationale/evidence and remaining outcomes.
-- Open decision issues, whose blocks each state `Status: pending`, `Status: answered`, or `Status: resolved-by-agent`. A legacy block without a status is treated as answered; preserve its actual answer.
+- Existing open decision issues, whose blocks each state `Status: pending`, `Status: answered`, or `Status: resolved-by-agent`. A legacy block without a status is treated as answered; preserve its actual answer. Existing decision issues remain valid until their outcomes close.
 
-**Reconciling pending blocks** (both skills):
+**Reconciling pending blocks** (`complete-pending-work`):
 
-- Investigate existing pending blocks under [decision authority](#decision-authority), including their linked open PRs and issues even when normal backlog exclusions or prior pending routing would skip them.
+- Investigate existing pending blocks and pending operator requests under [decision authority](#decision-authority), including their linked open PRs and issues even when normal backlog exclusions or prior routing would skip them.
 - Resolve genuinely routine questions in place before routing:
     - Preserve the original question, origin fields, history, and every real operator answer or rejection.
     - Set `Status: resolved-by-agent` and add the chosen outcome, resolving agent/run attribution and date, brief rationale/evidence, and required remaining outcomes.
     - Do not use `answered`, invent an operator answer, or infer that implementation or acceptance is complete.
 - Questions that are still operator decisions stay `pending` and retain their canonical question record.
 - If evidence cannot establish a compatible choice, investigate further or record the actual blocker; uncertainty alone does not establish operator ownership.
+- `list-operator-decisions` does not resolve routine questions; it reports them for `complete-pending-work`.
 
 **New routine choices:**
 
@@ -284,15 +283,15 @@ Read and reconcile decision state before backlog exclusions, routing, selection,
 - For backlog PR-origin work, reuse a linked normal issue, or create an ordinary work issue through `create-issue` if none exists.
 - Direct design delivery without an issue records these choices in the PR and returns them to Align Design; it does not require publishing a new issue.
 - Never create an extra decision issue for a new routine choice.
-- Existing pending blocks keep their decision-issue location when resolved in place.
+- Existing pending blocks keep their original location when resolved in place.
 - Decision reconciliation adds only the decision records and linked origins it touches to the run's updates, never other work items.
 
 **Block contents:**
 
-- Each decision-issue block has an explicit `Originating PR: #<n>` or `Originating issue: #<n>` field with links.
+- Each decision block has an explicit `Originating PR: #<n>` or `Originating issue: #<n>` field with links; a conflict block names every affected item.
 - An answered block contains the complete numbered question (with recommended answer, consequences, and Mermaid diagram), origin, unambiguous operator answer, and required outcomes: ADR change, implementation change, both, revert/cleanup, or rejection.
 - A resolved-by-agent block retains that question material and origin, plus the agent-resolution fields above.
-- A pending block contains the same question material and origin without an answer; `create-pending-work` asks it, and `complete-pending-work` never asks it in chat or creates a duplicate.
+- A pending block contains the same question material and origin without an answer; `complete-pending-work` records it and `list-operator-decisions` asks it. `complete-pending-work` never asks in chat or creates a duplicate.
 
 **Settled records:**
 
@@ -305,12 +304,12 @@ Read and reconcile decision state before backlog exclusions, routing, selection,
 
 - A block whose `Originating PR` or `Originating issue` names an open work item belongs to that item.
     - Pass `answered` and `resolved-by-agent` blocks into its classification as settled; a `pending` block gates the work that depends on it, and the item's state follows [Labels](#labels-and-live-gates).
-    - The decision issue and its open origin are one work item under [Selection](#selection), so neither is asked or implemented twice.
-- `create-pending-work` asks and updates the canonical block in the decision issue, never a duplicate from the origin.
-- A decision issue whose origin is closed or absent is its own work item, and `complete-pending-work` applies its settled blocks. In Phase 2 (with `deploy`) it also reads the settled blocks of the items it carries over or claims.
+    - A legacy decision issue and its open origin are one work item under [Selection](#selection), so neither is asked or implemented twice.
+- New requests live in the body of the item they gate, so no routing is needed; the canonical block is updated in place in that item's body.
+- A legacy decision issue whose origin is closed or absent is its own work item, and `complete-pending-work` applies its settled blocks. In Phase 2 (with `deploy`) it also reads the settled blocks of the items it carries over or claims.
 - Existing open follow-up decision issues created under earlier routing remain valid and follow these rules.
 
-`complete-pending-work` consumes agent-resolved outcomes in the same invocation when the originating work item is selected, within its normal selection (the count cap when given, or every free item when omitted) and scope. It never asks settled blocks again.
+`complete-pending-work` consumes recorded operator answers and agent-resolved outcomes in the same invocation when the originating work item is selected, within its normal selection (the count cap when given, or every free item when omitted) and scope. It never asks settled blocks again. `list-operator-decisions` reads pending blocks from item bodies and existing open decision issues, and saves answers in place.
 
 ## Conflict check
 
@@ -318,14 +317,13 @@ Work items **conflict** when their requested outcomes cannot both hold, one dupl
 
 **When and how:**
 
-- `create-pending-work` and `complete-pending-work` Phase 1 check after selection and before recording answers or implementing. `complete-pending-work` Phase 1 checks each claim round's newly claimed items after selection and before recording answers or implementing that round. Phase 2 (with `deploy`) does not run the conflict check: it handles deferred actions and checks, not new implementation work.
+- `complete-pending-work` Phase 1 checks after selection and before recording answers or implementing. It checks each claim round's newly claimed items after selection and before recording answers or implementing that round. Phase 2 (with `deploy`) does not run the conflict check: it handles deferred actions and checks, not new implementation work.
 - One read-only subagent compares titles and bodies, reading linked records and code only to confirm a suspected conflict.
-- Every run, every repeat pass and every `complete-pending-work` Phase 1 claim round checks again; no "already checked" marker is kept.
+- Every run, every repeat pass and every Phase 1 claim round checks again; no "already checked" marker is kept.
 
 **Scope:**
 
-- `create-pending-work` compares its selected items with each other, so a `count` of `1` (or a single targeted `#<id>`) compares nothing, and an omitted `count` compares every currently free item.
-- `complete-pending-work` Phase 1 compares each round's newly claimed items (including targeted `#<id>` items) with each other and with every other open `ready-for-agent` PR and issue, including items claimed in earlier rounds, listed with `gh issue list` and `gh pr list --label ready-for-agent`.
+- `complete-pending-work` Phase 1 compares each round's newly claimed items (including targeted `#<id>` items) with each other and with every other open work item in any state, including items claimed in earlier rounds.
 
 **Routine conflicts** are settled by the agent under [decision authority](#decision-authority):
 
@@ -336,10 +334,9 @@ Work items **conflict** when their requested outcomes cannot both hold, one dupl
 **Conflicts that need the operator** are never guessed:
 
 - Each affected item gets `needs-operator-decision` and links to the question, and the conflicting work is neither implemented nor merged. Its [state label](#labels-and-live-gates) is `blocked` unless an agent can start a part the conflict does not touch.
-- Each conflict gets **its own decision issue**, using the [pending decision issue](#pending-question-issues) schema with one `Originating PR:` or `Originating issue:` line per affected item. This is the exception to one pending decision issue per run.
+- Each conflict gets one canonical question block recorded in one affected item body, with one `Originating PR:` or `Originating issue:` line per affected item, and the other affected items link to it. One conflict gets its own block, separate from unrelated questions.
 - Reuse an existing block for the same conflict.
-- `complete-pending-work` files the issue and continues with every unaffected item.
-- `create-pending-work` asks in its question round and records a clear answer in one affected issue body, linked from the others (PR-only conflicts follow [answer recording](#answer-recording)); an unanswered conflict gets the decision issue.
+- `complete-pending-work` records the block, labels the affected items, and continues with every unaffected item; `list-operator-decisions` presents it to the operator and saves a clear answer in place.
 
 **Items outside the selection:**
 
@@ -376,7 +373,7 @@ A triage report with settled work, recorded answers, agent resolutions, or non-d
 
 **Evidence:**
 
-- Apply these rules in both skills, using current `main`, accepted ADR amendments, and settled decision records as evidence.
+- Apply these rules in `complete-pending-work`, using current `main`, accepted ADR amendments, and settled decision records as evidence.
 - A decision record establishes the chosen outcome, not its delivery.
 - Ordinary code classification verifies against `main` only: never scan merged PRs.
 - Accepting a live check separately requires the evidence described under [Running live verification](#running-live-verification).
@@ -390,87 +387,45 @@ A triage report with settled work, recorded answers, agent resolutions, or non-d
 
 **Checklist reconciliation:**
 
-- Only the `complete-pending-work` coordinator, in Phase 1 delivery's work-item update pass (step 7) for the items it handled, may reconcile an ordinary implementation checklist on a selected issue. It reconciles each selected issue once, after the last claim round that handled it and before the run's final report.
+- Only the `complete-pending-work` coordinator, in Phase 1's work-item update pass (step 7) for the items it handled, may reconcile an ordinary implementation checklist on a selected issue. It reconciles each selected issue once, after the last claim round that handled it and before the run's final report.
 - It may tick a `- [ ]` item to `- [x]` or append a `(merged #<PR>, <sha>)` annotation only when `origin/main` verifies that item and it can cite the merged PR and delivering commit.
 - No merge ticks a live checklist item; a [post-merge check](#post-merge-checks) stays unticked until it passes.
 - These limited edits preserve all other author text and never treat a follow-up decision body or PR body as an issue checklist.
 - A body rewrite covers only scope a checklist cannot express.
-- `create-pending-work` never ticks or annotates, and writing subagents stay forbidden from editing issues.
+- Writing subagents stay forbidden from editing issues; `list-operator-decisions` does not tick or annotate checklists or maintain issue bodies beyond request answer records.
 
 **Scope and reversions:**
 
 - Apply these rules only to the [selected work items](#selection) from every claim round and repeat pass, their linked decision issues and origins, items in a [conflict](#conflict-check), bug issues the run files or updates, items a `complete-pending-work` Phase 2 run carries over or claims (with `deploy`), and the labels of [unblocked items](#selection).
 - Decision reconciliation permits only decision and label updates outside the usual implementation scope.
-- Leave every other issue untouched.
+- Leave every other issue untouched; `list-operator-decisions` writes only operator request answers and reports in item bodies.
 - Already-merged work is never reverted automatically.
 
-## Asking operator questions
+## Operator requests and list-operator-decisions
 
-**Who asks:**
+**Records in item bodies:**
 
-- Of the two pending-work skills, only `create-pending-work` asks the operator.
-- `complete-pending-work` in either phase never asks, verifies or performs operator steps, or clears operator-owned labels ([Labels and live gates](#labels-and-live-gates)); it records new decisions as pending decision issues and new operator steps with handoff cause labels, and skips the affected work.
-- Align Design also uses the question helper for design decisions while retaining its own agreement and next-action flow.
-- Shared helpers and writing subagents return new decisions to their caller rather than starting a conversation.
+- Each new operator question, approval request, or operator step is recorded in the body of the item it gates (issue or PR), in one canonical block per request:
+    - **Question block:** `Status: pending`, the complete numbered question with origin, Mermaid diagram, recommended answer, consequences and links, the explicit `Originating PR: #<n>` or `Originating issue: #<n>` field, and required outcomes when answered. Update it in place to `Status: answered` with the unambiguous operator answer and outcomes, or `Status: resolved-by-agent` with attribution, date, rationale/evidence, and remaining outcomes.
+    - **Action record:** the `### Action <k>` format of [Operator actions](#operator-actions), with target, exact commands or operator steps, preconditions, effect, undo, unblocks, `Action state: pending`, and a `Result:` once observed. Never change action numbers.
+- Record a conflict's canonical question in one affected item and link it from the other affected items.
+- Do not create a new decision issue for a new question, approval, or step. Existing open decision issues remain valid and are maintained in place under [Recorded answers, operator requests, and routing](#recorded-answers-operator-requests-and-routing); preserve their hidden markers, statuses, origins and answers.
+- Never duplicate a request already recorded for the item; report the existing block instead.
+- Include no secret values or private project/operator details; use a placeholder or configuration name, omit sensitive material, and report the omission.
 
-**How to ask:**
+**Recording requests and answers:**
 
-- Use [detailed-questions](https://github.com/YoungMahesh/software-factory/blob/main/.agents/skills/detailed-questions/SKILL.md) for question channel and formatting, the answerable frontier, and interpretation of replies.
-
-**What to ask:**
-
-- Only operator decisions under [decision authority](#decision-authority) go to the operator; look up every fact the environment or codebase can answer.
-- Identify the concrete consequence or rule requiring judgment in each question.
-- Record only unambiguous answers.
-- Never turn external blockers or credentials that cannot be supplied in chat into questions.
-
-## Pending-question issues
-
-**Collecting questions:**
-
-- When `complete-pending-work` in either phase encounters an unanswered operator decision and no open decision issue already has a pending block for it, it collects the question for the run ([conflicts](#conflict-check) get one issue each).
-- At the end of the run, after all repeat passes, it creates **one pending decision issue** in the target repository containing all newly collected questions, or creates no issue when there are none.
-- Never duplicate a question already recorded in an open decision issue; report that block instead.
-
-**Publishing:**
-
-- Publish through `create-issue` with a concise title naming the questions, the hidden marker `<!-- complete-pending-work:follow-up -->`, and one block per question separated by a horizontal rule (`---`).
-- Each block has `Status: pending`, the complete numbered question with origin, Mermaid diagram, recommended answer, consequences, and links, and its explicit `Originating PR: #<n>` or `Originating issue: #<n>` field.
-- The caller supplies the complete canonical question records, origins, required outcomes, relevant deduplication context and labels, and maintains existing canonical records in place.
-- Include no secrets or private project details; omit sensitive material and report the omission.
-- The publisher applies `blocked` and `needs-operator-decision` to the new issue; the caller applies `needs-operator-decision` and the correct state label to each open origin, per [Labels and live gates](#labels-and-live-gates).
-
-**Afterwards:**
-
-- Leave the affected PR or issue open and stop only dependent work; the run never asks the operator.
-- A live check that can never run is such a decision: waive the check, or build a way to run it. `complete-pending-work` Phase 2 (with `deploy`) collects it.
-- A later `create-pending-work` run reconciles authority first, asks each remaining operator-decision pending block, and updates that same block to `Status: answered` only for an unambiguous operator answer.
-- Leave unanswered or ambiguous operator-decision blocks `Status: pending`.
-- Either skill can resolve a routine pending block as `Status: resolved-by-agent` under the reconciliation rules.
-- Close a decision issue only once no block is pending and every outcome from `answered` or `resolved-by-agent` blocks has merged, verified, or is rejected with nothing left.
-
-## Answer recording
-
-`create-pending-work` records only clear operator answers from the current run. If no answer is clear, make no operator-answer edits and create no answer issue. This does not undo or prohibit earlier routine decision reconciliation, issue maintenance, or label updates.
-
-**Where each answer goes:**
-
-Each recorded block uses the [pending decision issue](#pending-question-issues) fields (complete numbered question, Mermaid diagram, recommended answer, consequences, origin, required outcomes, links; blocks separated by `---`):
-
-- **Existing pending block:** update the block in the decision issue in place to `Status: answered` with the unambiguous answer and required outcomes. Never create a second decision issue for it.
-- **New issue-origin answer:** add or extend a `Recorded operator decisions` section in the originating issue body, introduced by `<!-- complete-pending-work:recorded-answer -->`, with each `answered` block. Do not create a decision issue when no pending block exists.
-- **New PR-origin answer:** publish through `create-issue` one decision issue with `<!-- complete-pending-work:follow-up -->` holding all clear new PR-origin `Status: answered` blocks (with explicit `Originating PR: #<n>`). Create no issue when there are none.
-
-**Rules:**
-
-- A mixed run updates existing pending blocks in place, writes new issue-origin answers in their issue bodies, and batches only new PR-origin answers in one decision issue.
-- The issue body or decision issue is the durable record; do not write answers to repository files or the Factory State Store, and create no duplicates.
-- `create-pending-work` never implements operator answers or agent resolutions. A later `complete-pending-work` run applies them; agent choices settled within a completion run need no intervening question run.
-- After recording, relabel per [Labels and live gates](#labels-and-live-gates).
+- `complete-pending-work` records each new request it discovers in its item body during its update pass, including a live check that can never run (waive it or build a way to run it), and applies the cause and state labels per [Labels and live gates](#labels-and-live-gates). It never asks the operator.
+- Only `list-operator-decisions` asks the operator. It scans every open issue, open non-draft `main`-targeting PR, and existing open decision issue for pending questions, approval requests and operator steps; presents them in one [`detailed-questions`](https://github.com/YoungMahesh/software-factory/blob/main/.agents/skills/detailed-questions/SKILL.md) chat round; and saves clear answers and reports in the item bodies. Ambiguous or partial replies leave the request pending; never infer an answer.
+- `list-operator-decisions` records no labels, verification, implementation, actions, issues, or closures. It reports routine pending questions for `complete-pending-work` to resolve.
+- A recorded approval is `Result: approved` or `Result: declined` with its date and scope; a declined approval stays pending and is shown again by a later list run. A reported-done operator step records the operator's report and date while `Action state` stays `pending` until verified.
+- The next `complete-pending-work` run consumes clear answers and reports: decision answers become required outcomes; a recorded approval yes applies `approved-action-pending`; a reported-done operator step is verified read-only and only verified evidence sets it done. An approval is executed only by Phase 2 with `deploy`, under [Approvals and action execution](#approvals-and-action-execution); a declined or unanswered approval keeps `needs-operator-decision`.
+- Routine pending blocks are resolved in place as `Status: resolved-by-agent` by `complete-pending-work` under the reconciliation rules; a later `list-operator-decisions` run never asks a routine question.
+- Close an existing decision issue only once no block is pending and every outcome from `answered` or `resolved-by-agent` blocks has merged, verified, or is rejected with nothing left. Leave the affected PR or issue open and stop only dependent work while a request is pending; independently safe parts continue.
 
 ## Labels and live gates
 
-The labels and live check rules come from [`triage-labels.md`](triage-labels.md), and [ADR 0237](../adr/0237-pending-work-counts-bound-the-queue-and-labels-are-the-handoff.md) amends [ADR 0228](../adr/0228-blocked-issues-carry-a-blocked-label.md) to record the contract; [ADR 0244](../adr/0244-operator-actions-are-approved-once-and-blocked-means-nothing-can-start.md) (amended 2026-12-27) owns startable work, operator actions and the cause-label names, [ADR 0249](../adr/0249-post-merge-checks-stay-on-their-issues-and-labels-have-categories.md) adds `waiting-for-deployment`, the four label categories and checks kept on their issues, and [ADR 0252](../adr/0252-merge-complete-live-verification-into-complete-pending-work.md) (amended 2026-12-30 for the additive `deploy` phase) merges live verification into `complete-pending-work` with `deploy` and retires legacy verification issues and their label.
+The labels and live check rules come from [`triage-labels.md`](triage-labels.md), and [ADR 0237](../adr/0237-pending-work-counts-bound-the-queue-and-labels-are-the-handoff.md) amends [ADR 0228](../adr/0228-blocked-issues-carry-a-blocked-label.md) to record the contract; [ADR 0244](../adr/0244-operator-actions-are-approved-once-and-blocked-means-nothing-can-start.md) (amended 2026-12-27) owns startable work, operator actions and the cause-label names, [ADR 0249](../adr/0249-post-merge-checks-stay-on-their-issues-and-labels-have-categories.md) adds `waiting-for-deployment`, the four label categories and checks kept on their issues, [ADR 0250](../adr/0250-approvals-are-decisions-and-operator-steps-are-the-only-operator-actions.md) defines approvals and operator steps, [ADR 0252](../adr/0252-merge-complete-live-verification-into-complete-pending-work.md) (amended 2026-12-30 for the additive `deploy` phase) merges live verification into `complete-pending-work` with `deploy` and retires legacy verification issues and their label, and [ADR 0254](../adr/0254-merge-create-pending-work-into-complete-pending-work.md) makes `complete-pending-work` the sole label owner with `list-operator-decisions` recording answers only.
 
 - The issue or PR body is the source of truth: pending questions, the live check record, blocker links, and the checklist explain a label; labels mirror them.
 - Record each change in a comment with its evidence.
@@ -478,7 +433,7 @@ The labels and live check rules come from [`triage-labels.md`](triage-labels.md)
 
 **The labels:**
 
-- **Exactly one state.** Every open PR and issue carries `blocked` or `ready-for-agent`, never both. An unlabeled item is new and awaiting triage by `create-pending-work`. Whoever opens an issue or PR applies one at creation.
+- **Exactly one state.** Every open PR and issue carries `blocked` or `ready-for-agent`, never both. An unlabeled item is new and awaiting triage by `complete-pending-work`. Whoever opens an issue or PR applies one at creation.
 - **`ready-for-agent`** means an agent can start at least one part of the item now: implement, repair or merge settled work, run a [post-merge check](#post-merge-checks), or with `deploy` run an approved action or live check in Phase 2.
     - For a PR it does not mean ready to merge; checks, review and ADR alignment still gate the merge.
     - A pending post-merge check does not block the merge; `complete-pending-work` runs it when it can, and otherwise it stays on its issue with the cause that gates it ([post-merge checks](#post-merge-checks)).
@@ -487,10 +442,10 @@ The labels and live check rules come from [`triage-labels.md`](triage-labels.md)
     - Name the cause with a cause label and record it in the body.
 - **Linked pair.** A PR and an issue it references as the whole `#<n>` share one state: both are `blocked` only when no agent can start any part of either, and otherwise both are `ready-for-agent`, so a waiting PR never blocks its own prerequisite. Apply each change to both, even when one is outside the selection.
 - **Cause labels** may sit beside either state label; an item can carry more than one. Each gate that holds a part back carries its label, on a blocked or a ready item, and a blocked item carries at least one:
-    - **`needs-operator-decision`:** at least one unanswered operator decision, including the open origin of a pending block (its body links to the decision issue) and an approval of an action an agent can perform that is not yet answered. `create-pending-work` asks and records each decision and owns this label's lifecycle: it applies the label while a decision is open and clears it once every decision is `answered`, `resolved-by-agent`, or obsolete. `complete-pending-work` may apply it as handoff for a newly recorded decision and never clears it. These states clear only the decision gate.
-    - **`needs-operator-action`:** an operator step waits on the operator's own hands, a step no agent can perform even when asked, such as a sign-in. The body records the step. `create-pending-work` records it, verifies an operator-reported-done step read-only, and clears the label when no operator step is pending; `complete-pending-work` may apply it as handoff for a newly recorded step and never verifies, performs or clears it.
-    - **`approved-action-pending`:** an approved [operator action](#operator-actions) has not run yet. `create-pending-work` applies it when an approval is answered yes; only `complete-pending-work` with `deploy` (Phase 2) runs the action and clears the label when the action is `done` or `obsolete`, so the item is `blocked` while it holds the label. A failed action keeps the label for a retry. `complete-pending-work` never applies it in either phase.
-    - **`waiting-on-issue`:** an open native blocker (`blocked_by` or `Blocked by: #<n>`) or remaining scope routed to an open origin issue gates any required part of the item. The body names the blocking issue(s). Apply it in both skills' label reconciliation and whenever a [conflict check](#conflict-check) adds a native blocker or `Blocked by:` line; clear it when no dependency or routed-scope gate remains.
+    - **`needs-operator-decision`:** at least one unanswered operator decision is open, including an approval of an action an agent can perform that is not yet answered. The request is recorded in the item body (a block or action record), or in a legacy decision issue linked from the origin. `complete-pending-work` owns this label's lifecycle: it applies the label while a decision is open and clears it once every decision is `answered`, `resolved-by-agent`, or obsolete. `list-operator-decisions` records answers in the body and changes no label. These states clear only the decision gate.
+    - **`needs-operator-action`:** an operator step waits on the operator's own hands, a step no agent can perform even when asked, such as a sign-in. The body records the step. `complete-pending-work` records it, verifies an operator-reported-done step read-only after `list-operator-decisions` saves the report, and clears the label when no operator step is pending. `list-operator-decisions` changes no label and never verifies or performs a step.
+    - **`approved-action-pending`:** an approved [operator action](#operator-actions) has not run yet. `complete-pending-work` applies it when a recorded approval is yes; `complete-pending-work` with `deploy` (Phase 2) runs the action and clears the label when the action is `done` or `obsolete`, so the item is `blocked` while it holds the label. A failed action keeps the label for a retry. `list-operator-decisions` records `Result: approved` but applies no label.
+    - **`waiting-on-issue`:** an open native blocker (`blocked_by` or `Blocked by: #<n>`) or remaining scope routed to an open origin issue gates any required part of the item. The body names the blocking issue(s). `complete-pending-work` applies it in label reconciliation and whenever a [conflict check](#conflict-check) adds a native blocker or `Blocked by:` line; it clears it when no dependency or routed-scope gate remains.
     - **`waiting-for-deployment`:** a required part of an issue waits for a deployment that only `complete-pending-work` with `deploy` (Phase 2) performs. Triage and `complete-pending-work` Phase 1 add it. Phase 2 carries over or claims the issue and clears the label once its rollout has finished, or once the rollout has failed and its blocker is recorded — except an item whose required code failed to merge in Phase 1 keeps `waiting-for-deployment` with its dependent checks marked `blocked` — and then sets the status. A pull request never carries it, because a deployment of `main` cannot test a pre-merge check.
 - **Claim marker.** `claimed` is a process marker, not a state. It sits beside the state label, never changes `blocked` or `ready-for-agent`, and is not described by the body. Its claim comment names the holding thread ([work claims](#work-claims)).
 - **Kind.** A GitHub issue type (`Bug`, `Feature` or `Task`) names what an item is, and it is optional.
@@ -504,10 +459,10 @@ The labels and live check rules come from [`triage-labels.md`](triage-labels.md)
 - `create-issue` applies labels at creation for its caller.
 - `implement-work` prepares PR labels and returns discovered state changes; the coordinator updates the handled records within the caller's scope.
 - Direct design delivery uses the same state and live check meanings without selecting backlog work or modifying unrelated records.
-- `create-pending-work` labels selected items and the direct origin of any block it answers or resolves (even outside the selection), applying the state and cause-label ownership rules above. It never clears `approved-action-pending`.
+- `list-operator-decisions` changes no state or cause label.
 - `complete-pending-work` labels items it creates and handles under the ownership rules above:
-    - **Phase 1 (delivery):** opens PRs and accepted bug issues as `ready-for-agent` (`blocked` when nothing can start), applies handoff cause labels for recorded gates, clears `waiting-on-issue` when no dependency or routed-scope gate remains (and `waiting-for-deployment` when gone, while keeping it on items heading into Phase 2 when `deploy` is passed), and sets `blocked` once nothing remains to start. Outside the selection it relabels only [conflict-check](#conflict-check) items and [unblocked items](#selection).
-    - **Phase 2 (with `deploy`):** labels carried-over and claimed items, their linked pairs (claiming an unclaimed partner first), and the bug/decision issues it files with their open origins. It never applies `approved-action-pending` itself, clears `approved-action-pending` once an approved action is `done` or `obsolete`, clears `waiting-for-deployment` from each claimed issue after the rollout has run or failed with its blocker recorded (keeping it on any item whose required code failed to merge in Phase 1), clears `waiting-on-issue` when no dependency or routed-scope gate remains, and sets each item's status from what remains. It relabels nothing else.
+    - **Phase 1 (triage and delivery):** labels every handled item, its paired item, the direct origin of any block it answers or resolves (even outside the selection), and [conflict-check](#conflict-check) items. It assigns or replaces `ready-for-agent` or `blocked`, applies and clears `needs-operator-decision` and `needs-operator-action` when their gates exist or are gone (verifying a reported-done operator step read-only before clearing), applies `approved-action-pending` when a recorded approval is yes, clears `waiting-on-issue` when no dependency or routed-scope gate remains, keeps `waiting-for-deployment` on items heading into Phase 2 when `deploy` is passed and clears it when gone, and sets `blocked` once nothing remains to start. It opens PRs and accepted bug issues as `ready-for-agent` (`blocked` when nothing can start). Outside the selection it relabels only conflict-check items, unblocked items, and the direct origin of an answered or resolved block.
+    - **Phase 2 (with `deploy`):** labels carried-over and claimed items, their linked pairs (claiming an unclaimed partner first), and bug issues it files with their open origins. It runs an approved action whose `approved-action-pending` applies, clears `approved-action-pending` once the action is `done` or `obsolete`, clears `waiting-for-deployment` from each claimed issue after the rollout has run or failed with its blocker recorded (keeping it on any item whose required code failed to merge in Phase 1), clears `waiting-on-issue` when no dependency or routed-scope gate remains, clears `needs-operator-decision` once no decision gate remains, clears `needs-operator-action` after read-only verification that no operator step remains, and sets each item's status from what remains. It relabels nothing else.
 - A `blocked` item outside every selection keeps its label until a later walk selects it, unless a merge or closure unblocks it, or Phase 2 (with `deploy`) clears a waiting label after handling it.
 
 **Clearing a required live check:**
@@ -522,14 +477,14 @@ The labels and live check rules come from [`triage-labels.md`](triage-labels.md)
 
 [ADR 0242](../adr/0242-complete-live-verification-deploys-and-verifies.md) split delivery from verification, [ADR 0249](../adr/0249-post-merge-checks-stay-on-their-issues-and-labels-have-categories.md) keeps post-merge checks on their issues, and [ADR 0252](../adr/0252-merge-complete-live-verification-into-complete-pending-work.md) (amended 2026-12-30) merges that operator-invoked verification procedure into `complete-pending-work` as its additive Phase 2 when invoked with `deploy` and retires the separate verification issue and its label:
 
-- `complete-pending-work` Phase 1 always runs when arguments are valid: it implements, checks and merges, then runs each post-merge check it can run without a deployment or an operator action.
+- `complete-pending-work` Phase 1 always runs when arguments are valid: it triages, records operator requests, labels, implements, checks and merges, then runs each post-merge check it can run without a deployment or an operator action.
 - `complete-pending-work` Phase 2 runs once after Phase 1 completes, only when the operator invokes it with `deploy`: it carries over Phase 1 items heading into Phase 2, claims remaining free deploy-set items, runs approved operator actions, pins remote `main` once after Phase 1's merges, deploys when a runnable check or rollout-dependent approved action needs it, and runs the live checks.
-- Repeat passes of Phase 2 stay within the invocation's one coordinated rollout and its declared deadline, request and retry budgets, ask nothing, never verify or perform operator steps, never loop back into Phase 1 for failed-check bug issues, and never hand off to another skill's procedure ([repeat rules](#repeat-rules)).
-- No scheduler, Dashboard surface, automatic workflow or state store is added: issue bodies hold the tasks, results and retry conditions, and deployment evidence is recorded in the run report.
+- Repeat passes of Phase 2 stay within the invocation's one coordinated rollout and its declared deadline, request and retry budgets, ask nothing, never perform an operator step (a reported-done step is verified read-only), never loop back into Phase 1 for failed-check bug issues, and never hand off to another skill's procedure ([repeat rules](#repeat-rules)).
+- No scheduler, Dashboard surface, automatic workflow or state store is added: issue bodies hold the tasks, results, operator requests and retry conditions, and deployment evidence is recorded in the run report.
 
 ```mermaid
 flowchart TD
-    A[complete-pending-work Phase 1: delivery] --> B[Implement, check, merge]
+    A[complete-pending-work Phase 1: triage and delivery] --> B[Implement, check, merge]
     B --> C[Run each post-merge check that needs no deployment, action or decision]
     C -->|Passes| D[Record the pass; close the item when nothing else remains]
     C -->|Fails| E[File ready bug issue and block the check on it]
@@ -537,8 +492,8 @@ flowchart TD
     F --> G{deploy passed?}
     G -->|No| Z[Stop and report]
     G -->|Yes| S[Phase 2: carry over Phase 1 items, claim remaining waiting-for-deployment issues and approved-action-pending items]
-    S --> Q[Approvals already recorded by create-pending-work; ask nothing]
-    Q --> R[Run approved actions; never verify or perform operator steps]
+    S --> Q[Approvals recorded in item bodies; ask nothing]
+    Q --> R[Run approved actions; never perform operator steps]
     R --> H[Pin main once after Phase 1 merges, deploy once when needed, then run live checks]
     H -->|Passes| J[Record the pass; clear waiting-for-deployment and set the status]
     H -->|Fails| I[File ready bug issue and block the check on it]
@@ -586,13 +541,13 @@ After each merge, for every check of the round's items:
 **Claim and classify:**
 
 - Phase 2 (with `deploy`) carries over Phase 1 items heading into Phase 2 (consuming no second slot) and on queue runs claims remaining free deploy-set items with `walk --select deploy` under [Selection](#selection) (shared run-wide `count` cap across both phases; omitted-count repeats follow [repeat rules](#repeat-rules)). Earlier claims stay held. If the Phase 2 items hold neither a check nor an action, it updates their labels and items and stops without deploying, reporting held items.
-- Read-only subagents classify every check and every action before anything runs, reading the settled blocks of decision issues that originate from a Phase 2 item. A check is runnable, blocked or deferred, with its required targets and prerequisites. Any item whose required code failed to merge in Phase 1 has its dependent checks marked `blocked` and keeps `waiting-for-deployment` (no useless rollout is started for it).
-- Deduplicate actions with the same target and commands or steps. Order approved actions by how many items each unblocks, most first; an action never runs before something it depends on, including the rollout and any required operator step. Operator steps are never performed or verified by Phase 2; they stay recorded for `create-pending-work`.
+- Read-only subagents classify every check and every action before anything runs, reading settled decision blocks and recorded answers in item bodies and any existing decision issues that originate from a Phase 2 item. A check is runnable, blocked or deferred, with its required targets and prerequisites. Any item whose required code failed to merge in Phase 1 has its dependent checks marked `blocked` and keeps `waiting-for-deployment` (no useless rollout is started for it).
+- Deduplicate actions with the same target and commands or steps. Order approved actions by how many items each unblocks, most first; an action never runs before something it depends on, including the rollout and any required operator step. Operator steps are never performed; a reported-done step is verified read-only by `complete-pending-work` and recorded.
 - One pending check, or one approved action that depends on the rollout, is enough to deploy.
 - A blocker that names an issue clears when that issue closes, and the required revision then includes its merged fix.
 - Never repeat an unchanged failed check: retry only after a relevant fix merged, a recorded blocker cleared, or an explicit retest request.
 - Unanswered decisions, missing credentials or authentication, pending operator steps, and actions that are not approved remain blockers.
-- A check that can never run becomes a pending operator decision ([pending-question issues](#pending-question-issues)). Its record stays `blocked` and links it; a recorded waiver makes it `obsolete`.
+- A check that can never run becomes a pending operator question recorded in its item body under [Operator requests and list-operator-decisions](#operator-requests-and-list-operator-decisions). Its record stays `blocked` and links it; a recorded waiver makes it `obsolete`.
 - If no check can run and no action is approved, record the blockers and do not deploy.
 
 **One pinned rollout.**
@@ -633,19 +588,19 @@ After each merge, for every check of the round's items:
 
 - For each carried-over or claimed issue labeled `waiting-for-deployment`, record each check's result. Remove the label once the rollout has run, or has failed with its blocker recorded — except keep `waiting-for-deployment` on any item whose required code failed to merge in Phase 1 (its dependent checks stay `blocked`) — and set the status from what remains: `ready-for-agent` when an agent can start a part, else `blocked` with its cause labels. Close the issue only when every check is passed or obsolete.
 - Close another claimed item only when every requirement it records is satisfied, with evidence.
-- Otherwise rewrite it to the remaining checks and actions, move finished ones with their evidence to a short `Completed / outdated` section, keep every other record, and relabel. The run implements none of the item's remaining work, and never clears `needs-operator-decision` or `needs-operator-action`.
-- Each pass records its updates and then checks the [repeat rules](#repeat-rules); the run's final report, pending decision issue batch, feedback and claim release happen once after the final pass.
+- Otherwise rewrite it to the remaining checks and actions, move finished ones with their evidence to a short `Completed / outdated` section, keep every other record, and relabel. The run implements none of the item's remaining work. It clears `needs-operator-decision` when no decision gate remains, clears `needs-operator-action` after read-only verification that no operator step remains, and never performs an operator step.
+- Each pass records its updates and then checks the [repeat rules](#repeat-rules); the run's final report, feedback and claim release happen once after the final pass.
 - A check that an issue linking to this one ties to a merge outside the pinned revision stays pending.
 
 ### Approvals and action execution
 
 **Approvals are decisions, asked before the run** ([ADR 0250](../adr/0250-approvals-are-decisions-and-operator-steps-are-the-only-operator-actions.md)):
 
-- `create-pending-work` asks each approval on its item as an operator decision, one question per deduplicated action, in the [detailed-questions](https://github.com/YoungMahesh/software-factory/blob/main/.agents/skills/detailed-questions/SKILL.md) format. Each shows the target, exact commands, effect and how to undo it, and marks an irreversible action "Irreversible: cannot be undone". A question for a sandbox termination names that sandbox.
-- Only a clear yes approves, and only that target and effect. `create-pending-work` applies `approved-action-pending` on a yes. A no or an unanswered question keeps `needs-operator-decision`, and a later `create-pending-work` run asks again; unaffected work continues. There is no second confirmation.
+- `list-operator-decisions` asks each approval on its item as an operator decision, one question per deduplicated action, in the [detailed-questions](https://github.com/YoungMahesh/software-factory/blob/main/.agents/skills/detailed-questions/SKILL.md) format. Each shows the target, exact commands, effect and how to undo it, and marks an irreversible action "Irreversible: cannot be undone". A question for a sandbox termination names that sandbox.
+- Only a clear yes approves, and only that target and effect. `list-operator-decisions` records `Result: approved` or `Result: declined` in the item body; `complete-pending-work` applies `approved-action-pending` on a recorded yes. A no or an unanswered question keeps `needs-operator-decision`, and a later `list-operator-decisions` run asks again; unaffected work continues. There is no second confirmation.
 - A question for an action that deploys shows the commit and says it may move forward to include deployment bug fixes.
 - `complete-pending-work` asks nothing in either phase; operator-step verification and operator-label ownership follow [Labels and live gates](#labels-and-live-gates).
-- When nothing needs approval, nothing is asked. A need found later in the run, including a later repeat pass, is recorded with its handoff cause label for a later `create-pending-work` run.
+- When nothing needs approval, nothing is asked. A need found later in the run, including a later repeat pass, is recorded in its item body with its cause label for `list-operator-decisions` to present.
 
 This chat answer path is a stopgap until the Factory Dashboard can take approvals ([VISION](https://github.com/YoungMahesh/software-factory/blob/main/VISION.md) principle 11, [ADR 0244](../adr/0244-operator-actions-are-approved-once-and-blocked-means-nothing-can-start.md)).
 
@@ -666,12 +621,12 @@ This chat answer path is a stopgap until the Factory Dashboard can take approval
 - **Evidenced, actionable defect outside repair scope.** Publish one ordinary individual bug issue through `create-issue`, or update the matching one, even if nothing merged. Include origin or check links, expected and observed behavior, reproduction steps or evidence, fix status (remaining repair scope or blocker, with the fix PR and merged SHA when one exists), and the label: `ready-for-agent`, or `blocked` with its cause when something external prevents progress. Never batch bugs into one issue.
 - **Observations.** Incidental, unconfirmed, not-reproduced, one-off flake or cleanup observations create no issue; record them on the origin issue or PR comment or in the run report.
 - **Failed live checks.** Keep one individual `ready-for-agent` bug issue per failed check of `complete-pending-work` in either phase, or reuse the matching one, because the check records `Blocker: #<bug>`. A live bug includes the exact deployed SHA, component identity and pending retest. A deployment bug that was repaired and whose redeployment then passed needs no issue; the ledger and PR record it.
-- **Batching.** Decision issues keep their at-most-one-per-run batch rule across all repeat passes; bugs are never batched.
+- **No batching.** Each bug issue holds one defect; no new decision issues are created for operator questions.
 - **No duplicate feedback.** Do not duplicate published bugs through the [Agent Feedback API (ADR 0222)](../adr/0222-agent-feedback-api-files-github-issues.md); other Agent Feedback keeps its path.
 
 Per phase:
 
-- **Phase 1 (delivery)** also applies the gate while classifying, implementing or testing. A selected bug whose fix merged and only needs a live retest keeps that retest in its own `## Live checks` section ([post-merge checks](#post-merge-checks)) and closes only when that check passes.
+- **Phase 1 (triage and delivery)** also applies the gate while classifying, implementing or testing. A selected bug whose fix merged and only needs a live retest keeps that retest in its own `## Live checks` section ([post-merge checks](#post-merge-checks)) and closes only when that check passes.
 - **Phase 2 (with `deploy`)** fixes only [deployment bugs](#approvals-and-action-execution); every failed non-deployment check's bug issue waits for a later `complete-pending-work` run, not this invocation or a repeat pass (Phase 2 never loops back into Phase 1).
 
 ## Work claims
@@ -680,11 +635,11 @@ Claims let parallel runs in one sandbox take disjoint work ([ADR 0237](../adr/02
 
 - **Record.** A claim is the `claimed` label on a PR or issue, plus one claim comment that names the holding T3 thread and the claim time. The label is the held state. The comment names the holder.
 - **Claim.**
-    - `walk --select deploy` claims the combined deploy claim set defined in [Selection](#selection) (`--order` defaults to `newest`, with PRs before issues; explicit `--count` caps grouped work items) and stays deploy-set-only so Phase 2 of queue runs never grabs an undelivered `ready-for-agent` item.
-    - `walk --select open` and `walk --select ready-for-agent` claim every free match when `--count` is omitted; an explicit `--count` must be a positive integer and caps the selection at the newest or oldest matches.
-    - `claim-ids --repo <owner/name> --select open|ready-for-agent|ready-or-deploy --ids <n,...>` (plus `--select deploy` when called directly) validates non-empty unique comma-separated positive integers, runs a fail-all pre-claim check across every requested ID under the claim lock before any write (existence, open state, PR non-draft/`main` base, claim status, label eligibility, linked-partner claim status), and claims each eligible linked group in request order while deduplicating overlapping requested IDs in the same group. `ready-or-deploy` is the union of `ready-for-agent` and `deploy`. Prints JSON with `select`, `ids`, `claimed` (each with `linked_issues` and `linked_prs`), `held`, `failed` and `refused`; exits `0` on success, `1` on claim failure, or `2` on usage error or refusal (zero writes). For `ready-for-agent`, `deploy`, and `ready-or-deploy`, ineligible reasons redirect to `$create-pending-work #<id> first` (and PRs carrying `waiting-for-deployment` are rejected explicitly with the issues-only message).
+    - `walk --select deploy` claims the combined deploy claim set defined in [Selection](#selection) (`--order` defaults to `newest`, with PRs before issues; explicit `--count` caps grouped work items) and stays deploy-set-only so Phase 2 of queue runs never grabs an undelivered ready item.
+    - `walk --select open` and the helper-only `walk --select ready-for-agent` claim every free match when `--count` is omitted; an explicit `--count` must be a positive integer and caps the selection at the newest or oldest matches.
+    - `claim-ids --repo <owner/name> --select open|ready-for-agent|ready-or-deploy --ids <n,...>` (plus `--select deploy` when called directly) validates non-empty unique comma-separated positive integers, runs a fail-all pre-claim check across every requested ID under the claim lock before any write (existence, open state, PR non-draft/`main` base, claim status, label eligibility, linked-partner claim status), and claims each eligible linked group in request order while deduplicating overlapping requested IDs in the same group. `complete-pending-work` uses `--select open`, which accepts any open state label. `ready-or-deploy` is the helper-only union of `ready-for-agent` and `deploy`. Prints JSON with `select`, `ids`, `claimed` (each with `linked_issues` and `linked_prs`), `held`, `failed` and `refused`; exits `0` on success, `1` on claim failure, or `2` on usage error or refusal (zero writes). Ineligible reasons name the missing label or eligibility rule; no redirect to a retired skill is printed (and PRs carrying `waiting-for-deployment` are rejected explicitly with the issues-only message).
     - `walk --order newest|oldest` selects the order (default `newest`); `complete-pending-work` Phase 1 passes `oldest`, Phase 2 uses `newest` ([Selection](#selection)).
-    - `complete-pending-work` Phase 1 calls `walk --select ready-for-agent --count <remaining> --order oldest` with explicit `count`, or omits `--count` when `count` is omitted, claiming every currently free ready item each round and starting another round in the same invocation only when the pass made durable progress (updates or closures created or freed new ready work, or a walk claimed at least one item) and free ready work exists ([repeat rules](#repeat-rules)).
+    - `complete-pending-work` Phase 1 calls `walk --select open --count <remaining> --order oldest` with explicit `count`, or omits `--count` when `count` is omitted, claiming every currently free open item each round and starting another round in the same invocation only when the pass made durable progress (updates, labels, closures or recorded requests created or freed new ready work, or a walk claimed at least one item) and free open work exists ([repeat rules](#repeat-rules)).
     - When `deploy` is passed on a queue run, Phase 2 calls `walk --select deploy --count <remaining>` (where `remaining = count - total_claimed`) with explicit `count` when capacity remains, or omits `--count` when `count` is omitted; carried-over Phase 1 items consume no second slot ([repeat rules](#repeat-rules)).
     - **Thread identity prerequisite.** `pending_work_claims` requires `T3CODE_THREAD_ID` to be set to the calling thread's own valid ID and exits `2` (refused, zero writes) when missing or malformed. Callers in non-T3 shells stop and report instead of passing, inventing, or guessing another thread's ID ([ADR 0237](../adr/0237-pending-work-counts-bound-the-queue-and-labels-are-the-handoff.md)). Exporting `T3CODE_THREAD_ID` in T3 Code's runtime shell remains an external prerequisite tracked in `#1085` (refusal wording and validation already merged in `#1093` and `#1109`).
     - A run claims under the sandbox claim lock, an exclusive `flock` on an empty file in `~/.config/software-factory/`.
@@ -710,7 +665,7 @@ Claims let parallel runs in one sandbox take disjoint work ([ADR 0237](../adr/02
 - `implement-work` owns delivery through merging for Complete Pending Work in either phase, an authorized Align Design implementation, and deployment bug fixes during `complete-pending-work` Phase 2 (with `deploy`).
 - The coordinator performs that procedure's review and merge portion; writing subagents only prepare PRs.
 - The coordinator edits no code, branch or PR itself, so even a one-line review fix goes to a writing child's PREPARE.
-- Create Pending Work never merges.
+- `list-operator-decisions` never merges, edits code, or changes labels.
 - Keep independent review required: one independent review round per PR (parallel slice reviewers count as one round), then at most two consolidated repair + focused re-review rounds per PR in the same Complete Pending Work or implementation run. Do not routinely defer work to another run.
 - Only blocking findings require repair or re-review: correctness, security or privacy, data loss, an accepted ADR or recorded operator decision, or a required check or evidence gate. Record non-blocking findings (wording, style, optional test coverage, incidental cleanup) on the PR or issue; they never block merge or trigger another round.
 - After the second repair/re-review round, remaining blocking findings leave the PR open as a rare exception with a concrete blocker; normal work finishes in the same run.
@@ -731,7 +686,7 @@ Claims let parallel runs in one sandbox take disjoint work ([ADR 0237](../adr/02
 
 - Never ask the user once the merge gate passes.
 - Leave a PR open and report the gap when checks are failed/incomplete, an ADR or semantic conflict needs an operator answer, a blocking review finding remains after the two repair/re-review rounds, or an external blocker remains.
-- `complete-pending-work` in either phase collects new questions per [pending decision issues](#pending-question-issues); Align Design resumes discussion without assuming publication authority.
+- `complete-pending-work` in either phase records new operator requests in item bodies per [Operator requests and list-operator-decisions](#operator-requests-and-list-operator-decisions); Align Design resumes discussion without assuming publication authority.
 - A live check blocks the merge only as [Labels and live gates](#labels-and-live-gates) states.
 
 **After the run's final merge,** including bounded repairs, follow `save-changes` step 6 once; do not submit ordinary backlog-run bugs again through Agent Feedback.
