@@ -7,6 +7,8 @@ from pydantic import BaseModel, Field, field_validator, model_validator
 
 from ._policy import PROVIDER_TITLES, QuotaPolicy
 
+HISTORY_PAGE_SIZE = 3
+
 
 def utc_now() -> datetime:
     return datetime.now(timezone.utc)
@@ -109,7 +111,7 @@ class QuotaState(BaseModel):
 class QuotaPage(QuotaState):
     next_scheduled_at: datetime | None = None
     history_page: int = 1
-    history_page_size: int = 20
+    history_page_size: int = HISTORY_PAGE_SIZE
     history_total: int = 0
 
 

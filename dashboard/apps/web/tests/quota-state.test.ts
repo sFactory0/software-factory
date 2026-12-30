@@ -34,7 +34,7 @@ function saved(overrides: Partial<QuotaState> = {}): QuotaState {
     profiles: [],
     history: [],
     history_page: 1,
-    history_page_size: 20,
+    history_page_size: 3,
     history_total: 0,
     settings_history: [],
     ...overrides,
