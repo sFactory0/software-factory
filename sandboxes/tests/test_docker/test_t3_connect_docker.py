@@ -1,5 +1,5 @@
 """T3 Connect for Docker Cloud sandboxes: the Docker adapter's contract, per-sandbox dispatch, the link routes and the
-launch's default link (ADR 0114, ADR 0210)."""
+launch's opt-in link (ADR 0114, ADR 0210)."""
 
 from __future__ import annotations
 
@@ -238,7 +238,7 @@ def integration(monkeypatch):
     return requested
 
 
-def test_a_docker_launch_requests_its_link_with_no_modal_profile_when_signed_in(integration):
+def test_a_docker_launch_requests_its_link_with_no_modal_profile_when_requested(integration):
     response = SimpleNamespace(sandbox_id=SANDBOX, sandbox_name="n")
 
     _integration.auto_link_launch(response, enabled=True, profile=None, backend="docker")

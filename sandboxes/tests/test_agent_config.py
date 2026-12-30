@@ -4,7 +4,7 @@ import pytest
 from fastapi import FastAPI
 from fastapi.testclient import TestClient
 
-from sandbox.agent_config._core import load_default, section_hash, validate_document
+from sandbox.agent_config._core import load_default, normalize_legacy_writing_model, section_hash, validate_document
 from sandbox.apps._store import FactoryStateStore
 from sandbox.agent_config._routes import get_schema, validate_agent_config, YamlDocument
 from sandbox.agent_config._core import yaml_text
@@ -44,7 +44,7 @@ def test_builtin_default_characterizes_every_migrated_source():
     assert default["writing_model"] == {"selected": "antigravity-helium", "effort": "low"}
     assert set(default["models"]) == {"writing"}
     assert [entry["id"] for entry in default["models"]["writing"]] == [
-        "antigravity-helium", "codex-luna", "claude-haiku", "opencode-go-deepseek",
+        "antigravity-helium", "codex-luna", "claude-haiku", "opencode-go-deepseek", "opencode-go-hy4-flash",
     ]
     efforts_by_id = {entry["id"]: entry for entry in default["models"]["writing"]}
     assert efforts_by_id["antigravity-helium"]["efforts"] == ["low", "medium", "high", "xhigh"]
@@ -52,6 +52,8 @@ def test_builtin_default_characterizes_every_migrated_source():
     assert efforts_by_id["claude-haiku"]["efforts"] == ["low", "medium", "high", "xhigh", "max", "ultrathink"]
     assert efforts_by_id["opencode-go-deepseek"]["efforts"] == ["low", "high", "max"]
     assert efforts_by_id["opencode-go-deepseek"]["default_effort"] == "high"
+    assert efforts_by_id["opencode-go-hy4-flash"]["efforts"] == ["none", "high"]
+    assert efforts_by_id["opencode-go-hy4-flash"]["default_effort"] == "none"
     assert "prompts" not in default
     assert "exa" not in default["opencode"]["settings"]["mcp"]
     assert default["opencode"]["settings"]["mcp"]["context7"]["headers"]["CONTEXT7_API_KEY"] == "{env:CONTEXT7_API_KEY}"
@@ -434,3 +436,18 @@ def test_stored_t3_with_only_retired_differences_returns_to_following_default(tm
     assert "t3" not in _stored_record(store).sections
     store.get_agent_config()
     assert "t3" not in _stored_record(store).sections
+
+
+@pytest.mark.parametrize(("saved", "effort", "expected_effort"), [
+    ("antigravity-hydrogen", "high", "high"),           # saved Hydrogen keeps the saved effort
+    ("antigravity-hydrogen-low", None, "low"),          # the retired -low id maps to Helium at low effort
+])
+def test_saved_hydrogen_writing_model_normalizes_to_helium(saved, effort, expected_effort):
+    entries = [{"id": "antigravity-helium"}, {"id": "codex-luna"}]
+    cfg = {"selected": saved, **({"effort": effort} if effort else {})}
+    assert normalize_legacy_writing_model(cfg, entries) == {"selected": "antigravity-helium", "effort": expected_effort}
+
+
+def test_helium_selection_is_not_rewritten():
+    cfg = {"selected": "antigravity-helium", "effort": "low"}
+    assert normalize_legacy_writing_model(cfg, [{"id": "antigravity-helium"}]) == cfg

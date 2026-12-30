@@ -100,7 +100,7 @@ The Sandboxes page manages one shared **T3 Connect Account** per Factory Host. F
 
 Use the **T3 Connect** toggle on a sandbox row or in its T3Code modal to link or unlink the entire sandbox. Sign in to the same account in the T3 Code Android app to discover linked sandboxes. Signing in to Factory does not link already-running sandboxes automatically.
 
-New T3 sandboxes launched from Sandboxes request linking by default when the account is signed in; clear the launch option to opt out. Snapshots and CLI launch paths do not automatically link. A snapshot-restored sandbox can be linked later through its normal toggle. Before the snapshot's startup script runs, Factory removes copied T3 Connect credentials and identity so it cannot reuse the source sandbox's registration; conversation and provider data remain intact.
+New T3 sandboxes launched from Sandboxes request linking only when **Link to T3 Connect** is checked while the account is signed in; the checkbox starts unchecked. Snapshots and CLI launch paths do not automatically link. A snapshot-restored sandbox can be linked later through its normal toggle. Before the snapshot's startup script runs, Factory removes copied T3 Connect credentials and identity so it cannot reuse the source sandbox's registration; conversation and provider data remain intact.
 
 ### Capacity and failed linking
 
@@ -128,7 +128,7 @@ These Basic-Auth management endpoints use the existing dashboard proxy:
 | POST | `/api/t3-connect/disconnect` | Disconnect all Factory-managed links and then remove the account |
 | POST | `/api/sandboxes/{sandbox_id}/t3-connect` | Request linking/unlinking with `enabled` and the sandbox's owning `profile` |
 
-The fresh Sandboxes launch payload accepts `t3_connect` (default `true`), effective when an account is signed in. Launch responses may include a separate `t3_connect` status; provisioning success and Connect success are independent. Snapshot and CLI launch payloads do not add this option.
+The fresh Sandboxes launch payload accepts `t3_connect` (default `false`), effective when an account is signed in and the launch requests it. Launch responses may include a separate `t3_connect` status; provisioning success and Connect success are independent. Snapshot and CLI launch payloads do not add this option.
 
 ## Factory App records
 

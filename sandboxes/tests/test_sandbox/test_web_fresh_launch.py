@@ -38,6 +38,7 @@ class TestWebFreshLaunch(unittest.TestCase):
         self.assertFalse(fresh.admin)
         self.assertFalse(fresh.sops)
         self.assertFalse(fresh.modal)
+        self.assertFalse(fresh.t3_connect)
         self.assertNotIn("t3", FreshSandboxLaunchPayload.model_fields)
 
         snap = SnapshotLaunchPayload()
@@ -45,6 +46,7 @@ class TestWebFreshLaunch(unittest.TestCase):
         self.assertFalse(snap.sops)
         self.assertFalse(snap.modal)
         self.assertNotIn("t3", SnapshotLaunchPayload.model_fields)
+        self.assertNotIn("t3_connect", SnapshotLaunchPayload.model_fields)
 
     def _launch_request(self, payload: dict) -> LaunchRequest:
         with patch("sandbox.launcher.launch_sandbox") as mock_launch:
@@ -170,6 +172,52 @@ class TestWebFreshLaunch(unittest.TestCase):
         self.assertIn("done", types)
         done_evt = next(e for e in events if e["type"] == "done")
         self.assertEqual(done_evt["response"]["sandbox_id"], "sb-stream-ok")
+
+    def test_fresh_launch_auto_links_only_when_t3_connect_is_requested(self):
+        seen = []
+
+        def fake_launch(req, **kwargs):
+            return MagicMock(), LaunchResponse(
+                sandbox_id=f"sb-link-{len(seen)}", app_name="app", sandbox_name="app-1",
+            )
+
+        def auto_link(response, *, enabled, profile):
+            seen.append(enabled)
+            return response
+
+        with patch("sandbox.launcher.launch_sandbox", side_effect=fake_launch), \
+                patch("sandbox.web.auto_link_launch", side_effect=auto_link):
+            for extra in ({}, {"t3_connect": False}, {"t3_connect": True}):
+                res = self.client.post("/api/sandboxes", json={"mode": "standalone", "name": "demo", **extra})
+                self.assertEqual(res.status_code, 200)
+        self.assertEqual(seen, [False, False, True])
+
+    def test_launch_stream_auto_links_only_when_t3_connect_is_requested(self):
+        seen = []
+
+        def fake_launch(req, **kwargs):
+            return MagicMock(), LaunchResponse(
+                sandbox_id=f"sb-stream-link-{len(seen)}", app_name="app", sandbox_name="app-1",
+            )
+
+        def auto_link(response, *, enabled, profile, log_cb=None):
+            seen.append(enabled)
+            return response
+
+        with patch("sandbox.launcher.launch_sandbox", side_effect=fake_launch), \
+                patch("sandbox.t3_connect.auto_link_launch", side_effect=auto_link):
+            for extra in ({}, {"t3_connect": False}, {"t3_connect": True}):
+                res = self.client.post(
+                    "/api/sandboxes/stream", json={"mode": "standalone", "name": "demo", **extra},
+                )
+                self.assertEqual(res.status_code, 200)
+                events = [
+                    json.loads(line[6:])
+                    for raw in res.text.split("\n\n") if raw.strip()
+                    for line in raw.split("\n") if line.startswith("data: ")
+                ]
+                self.assertEqual(events[-1]["type"], "done")
+        self.assertEqual(seen, [False, False, True])
 
     def test_launch_stream_validation_error(self):
         res = self.client.post("/api/sandboxes/stream", json={"mode": "repo", "repo": ""})
