@@ -250,7 +250,7 @@ export const SETTINGS_SECTIONS: readonly SettingsSectionMeta[] = [
       {
         id: "settings-staging-key",
         label: "Staging key",
-        description: "The age secret key for staging.env, delivered only to new sandboxes launched for the software-factory repository.",
+        description: "The age secret key for staging.env, delivered only to new Admin Sandboxes.",
         keywords: ["staging", "staging.env", "age", "decryption", "secret", "sops", "private key"],
       },
       {

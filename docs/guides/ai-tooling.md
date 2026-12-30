@@ -133,7 +133,7 @@ The Built-in Default sets OpenCode's `formatter` setting to `false`, disabling a
 
 ### Testing the Factory Dashboard as an agent
 
-A factory-repository Development Sandbox can check the Factory Dashboard in the T3 Code shared browser without holding the dashboard's Basic Auth password ([ADR 0232](../adr/0232-agent-sessions-for-autonomous-factory-dashboard-testing.md)). Run `modal-sandbox agent-session start` in the sandbox; it uses the delivered Factory Host SSH connection to create an Agent Workflow and prints JSON containing a one-time `login_url`. Open that URL in the shared browser, then run `modal-sandbox agent-session end <workflow_id>` when the test completes or is cancelled. Sessions expire after 30 minutes, renew automatically while the dashboard is open only within the workflow deadline (at most eight hours), and are revoked by `end`. The command never reads or prints `WEB_UI_USERNAME` or `WEB_UI_PASSWORD`, and operator confirmations still apply. The Workstation Context lists this path when the launch delivered `factory_host=available`.
+An Admin Sandbox can check the Factory Dashboard in the T3 Code shared browser without holding the dashboard's Basic Auth password ([ADR 0232](../adr/0232-agent-sessions-for-autonomous-factory-dashboard-testing.md)). Run `modal-sandbox agent-session start` in the sandbox; it uses the delivered Factory Host SSH connection to create an Agent Workflow and prints JSON containing a one-time `login_url`. Open that URL in the shared browser, then run `modal-sandbox agent-session end <workflow_id>` when the test completes or is cancelled. Sessions expire after 30 minutes, renew automatically while the dashboard is open only within the workflow deadline (at most eight hours), and are revoked by `end`. The command never reads or prints `WEB_UI_USERNAME` or `WEB_UI_PASSWORD`, and operator confirmations still apply. The Workstation Context lists this path when the launch delivered `factory_host=available`.
 
 ### Delegated tasks in T3 Code
 
@@ -167,7 +167,7 @@ If a save cannot be confirmed, for example because a response was lost, the Sign
 
 ### Trusted Devices on another T3 Code computer
 
-**Factory Dashboard → Settings → Devices** gives a computer that runs its own T3 Code Server — such as a spare workstation at home — the Factory Host SSH access and GitHub Organization Connection access a `software-factory` Development Sandbox receives, without storing a broad GitHub token on that computer. It is separate from Device Sign-ins: a Trusted Device can reach the Factory Host and fetch short-lived GitHub tokens through the Factory, while a Device Sign-in manages a Codex login on that computer (ADR 0219).
+**Factory Dashboard → Settings → Devices** gives a computer that runs its own T3 Code Server — such as a spare workstation at home — the same Factory Host SSH access as an Admin Sandbox, plus Factory-brokered GitHub Organization Connection access, without storing a broad GitHub token on that computer. It is separate from Device Sign-ins: a Trusted Device can reach the Factory Host and fetch short-lived GitHub tokens through the Factory, while a Device Sign-in manages a Codex login on that computer (ADR 0219).
 
 #### Join and scan Tailscale
 

@@ -2,7 +2,7 @@
 
 `modal-sandbox infra` is the only deployment CLI. It deploys the **Core Factory Stack** (Factory Backend and Vercel Factory Dashboard), the Resource Plane, Factory Docs, Preview Factory, Host Ingress Proxy and Factory Host T3 directly from a pinned commit. The former **Core Deployment Stack** — Deployment Backend at `/opt/deployment-backend`, Deployment Dashboard at `deploy.<APPS_BASE_DOMAIN>`, deployment job queues, waiting checkpoints and `modal-sandbox deployment` — was removed (ADR 0247).
 
-Run deployment commands from the Factory Host or from a factory-repository Development Sandbox through the Factory Host over strict host-key-checked SSH. No host credential is copied into a sandbox.
+Run deployment commands from the Factory Host or from an Admin Sandbox through the Factory Host over strict host-key-checked SSH. No host credential is copied into a sandbox.
 
 ## Commands
 
@@ -21,7 +21,7 @@ Run deployment commands from the Factory Host or from a factory-repository Devel
 
 The removed command groups are `modal-sandbox deployment`, `modal-sandbox infra deployment-backend`, and the retired `modal-sandbox infra deployer`.
 
-`modal-sandbox infra dashboards` and `modal-sandbox infra docs` execute through the running Factory Backend using the host-side Vercel connection stored in `factory.db`; from a factory-repository sandbox they reach the installed Factory Backend host-service release directly over strict SSH (`sandbox.host_service._runtime`), or from the Factory Host they run directly against that database and a connected Vercel account in Factory Settings. The Vercel connection stays on the host and is never copied into a sandbox (ADR 0248).
+`modal-sandbox infra dashboards` and `modal-sandbox infra docs` execute through the running Factory Backend using the host-side Vercel connection stored in `factory.db`; from an Admin Sandbox they reach the installed Factory Backend host-service release directly over strict SSH (`sandbox.host_service._runtime`), or from the Factory Host they run directly against that database and a connected Vercel account in Factory Settings. The Vercel connection stays on the host and is never copied into a sandbox (ADR 0248).
 
 ## Factory Backend host service (transition, ADR 0248)
 
@@ -124,7 +124,7 @@ A conflicting holder is reported with its id, owner, purpose and heartbeat age; 
 
 ## Vercel Factory Dashboard
 
-The single Vercel Factory Dashboard project (`FACTORY_DASHBOARD_VERCEL_PROJECT_ID`) releases from one pinned commit with `modal-sandbox infra dashboards --deploy --commit <sha>`, records an externally made release with `--record`, and verifies production with `--refresh`. The release exports tracked files from the commit and runs `vercel deploy --prod`; the project stays disconnected from GitHub (ADR 0203). The `--status`, `--deploy`, `--record`, `--refresh` and `--recover` options work from the Factory Host or from a factory-repository Development Sandbox through the Factory Host. The Deployment Dashboard and its `deployer` release kind are retired; there is no `--kind` option or deployer input marker. See [Vercel dashboard releases](vercel-dashboards.md).
+The single Vercel Factory Dashboard project (`FACTORY_DASHBOARD_VERCEL_PROJECT_ID`) releases from one pinned commit with `modal-sandbox infra dashboards --deploy --commit <sha>`, records an externally made release with `--record`, and verifies production with `--refresh`. The release exports tracked files from the commit and runs `vercel deploy --prod`; the project stays disconnected from GitHub (ADR 0203). The `--status`, `--deploy`, `--record`, `--refresh` and `--recover` options work from the Factory Host or from an Admin Sandbox through the Factory Host. The Deployment Dashboard and its `deployer` release kind are retired; there is no `--kind` option or deployer input marker. See [Vercel dashboard releases](vercel-dashboards.md).
 
 ## Docker Hub environment image publication
 
@@ -142,7 +142,7 @@ The current CI authentication contract is:
 
 ### Operator-run live probe
 
-This procedure is operator-run for future Docker Hub backend changes; recording it here is not a claim that a live probe has passed. Run it on the Factory Host, or from a factory-repository Development Sandbox through the Factory Host (ADR 0220); project and standalone sandboxes are not authorized. The owning repository needs `DOCKERHUB_USERNAME` and `DOCKERHUB_TOKEN` Actions secrets with push access to `docker.io/<namespace>/software-factory-environment`, the repository must be public, and the operator or factory-repository sandbox needs manual workflow dispatch access (`workflow_dispatch` only, ADR 0179). Never place a Docker Hub token in a sandbox, a Connection, a command line, or recorded evidence.
+This procedure is operator-run for future Docker Hub backend changes; recording it here is not a claim that a live probe has passed. Run it on the Factory Host, or from an Admin Sandbox through the Factory Host (ADR 0220); non-admin sandboxes are not authorized. The owning repository needs `DOCKERHUB_USERNAME` and `DOCKERHUB_TOKEN` Actions secrets with push access to `docker.io/<namespace>/software-factory-environment`, the repository must be public, and the operator or Admin Sandbox needs manual workflow dispatch access (`workflow_dispatch` only, ADR 0179). Never place a Docker Hub token in a sandbox, a Connection, a command line, or recorded evidence.
 
 1. **Choose an unpublished fingerprint tag and commit.** Use a full 40-character commit whose `env-<fingerprint>` tag is not yet on Docker Hub. From a clean checkout at that commit, print the expected references with `modal-sandbox openshell reference --owner <namespace>` and `--layer modal_tooling`, and confirm the tag is absent with an anonymous digest lookup or `docker manifest inspect`.
 2. **Dispatch the workflow and let CI push and smoke-check.**

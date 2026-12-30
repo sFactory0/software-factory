@@ -398,14 +398,16 @@ describe("@dashboard/types Zod contracts", () => {
   });
 
   it("derives fresh and snapshot dialog options and validates SnapshotLaunchConfig restorability", () => {
-    expect(FRESH_DIALOG_OPTIONS.map((o) => o.name)).toEqual(["backend", "backend_device", "docker_size", "profile", "full_clone", "vm", "memory"]);
+    expect(FRESH_DIALOG_OPTIONS.map((o) => o.name)).toEqual(["backend", "backend_device", "docker_size", "profile", "admin", "full_clone", "vm", "memory"]);
     expect(SNAPSHOT_EDITABLE_OPTIONS.map((o) => o.name)).toEqual(["profile"]);
     expect(SNAPSHOT_READONLY_OPTIONS.map((o) => o.name)).toEqual(RETAINED_LAUNCH_OPTION_NAMES);
     expect(SNAPSHOT_READONLY_OPTIONS.map((o) => o.name)).toContain("modal");
     expect(SNAPSHOT_READONLY_OPTIONS.map((o) => o.name)).toContain("sops");
 
     const init = initialFreshOptionValues();
+    expect(init.admin).toBe(true);
     const repoPayload = buildFreshOptionPayload({ ...init, full_clone: true, profile: "work" }, "repo");
+    expect(repoPayload.admin).toBe(true);
     expect(repoPayload).not.toHaveProperty("modal");
     expect(repoPayload).not.toHaveProperty("sops");
     expect(repoPayload.vm).toBe(true);
@@ -435,6 +437,10 @@ describe("@dashboard/types Zod contracts", () => {
       github_branch: "main",
     });
     expect(isSnapshotRestorable({ launch_config: validConfig, restorable: true })).toBe(true);
+    const legacyConfig = { ...validConfig } as Record<string, unknown>;
+    delete legacyConfig.admin;
+    expect(SandboxLaunchConfigSchema.parse(legacyConfig).admin).toBe(false);
+    expect(isSnapshotRestorable({ launch_config: legacyConfig, restorable: true })).toBe(true);
     expect(isSnapshotRestorable({ launch_config: null, restorable: false })).toBe(false);
     expect(isSnapshotRestorable({ launch_config: validConfig, restorable: false })).toBe(false);
     expect(isSnapshotRestorable({})).toBe(false);

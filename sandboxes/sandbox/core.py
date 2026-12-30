@@ -36,6 +36,7 @@ class LaunchRequest(BaseModel):
     no_cloudflare: bool = False
     react_native: bool = False
     metro_port: int = DEFAULT_METRO_PORT
+    admin: bool = False
     modal: bool = False
     profile: str | None = None
     sops: bool = False

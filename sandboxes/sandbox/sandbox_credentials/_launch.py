@@ -10,21 +10,20 @@ import urllib.request
 from collections.abc import Callable
 
 from sandbox.config import resolve_factory_endpoint
-from sandbox.provenance import factory_repository_identity, is_factory_repository
 
 # Contract section 1: every Modal Development Sandbox may submit Agent Feedback, and a repository launch also reads
 # its repository environment records. A standalone launch has no Target Repository, so its credential is feedback-only.
 _REPOSITORY_ACTIONS: tuple[str, ...] = ("project-records", "agent-feedback")
 _FEEDBACK_ACTIONS: tuple[str, ...] = ("agent-feedback",)
-# ADR 0234: run-project reads the Factory Test User through this action. Factory-repository sandboxes never run
-# run-project, so they receive no such action.
+# ADR 0234: run-project reads the Factory Test User through this action. Admin Sandboxes never run run-project,
+# so they receive no such action; every non-admin launch (repository or standalone) keeps it.
 _FACTORY_TEST_USER_ACTION = "factory-test-user"
 
 
-def _launch_actions(repository: str | None, config: dict[str, str]) -> tuple[str, ...]:
-    if repository and is_factory_repository(repository, factory_repository_identity(config.get("GH_ORG_NAME"))):
-        return _REPOSITORY_ACTIONS
+def _launch_actions(repository: str | None, *, admin: bool) -> tuple[str, ...]:
     base = _REPOSITORY_ACTIONS if repository else _FEEDBACK_ACTIONS
+    if admin:
+        return base
     return (*base, _FACTORY_TEST_USER_ACTION)
 
 
@@ -80,17 +79,22 @@ def _unissued(warn: Callable[[str], None] | None, scope: str, reason: str) -> di
 
 
 def mint_launch_credential(
-    repository: str | None, config: dict[str, str], *, warn: Callable[[str], None] | None = None
+    repository: str | None,
+    config: dict[str, str],
+    *,
+    admin: bool = False,
+    warn: Callable[[str], None] | None = None,
 ) -> dict[str, str]:
     """Return the launch variables for this sandbox's Factory API credential, or an empty map.
 
     A repository launch passes its resolved ``owner/name``; a standalone launch passes None and receives a
-    feedback-only credential. A launch never fails because a credential could not be issued: it proceeds without
+    feedback-only credential. An Admin Sandbox launch omits the ``factory-test-user`` action. A launch never fails
+    because a credential could not be issued: it proceeds without
     the variables, and ``warn`` receives one line naming what is missing. The sandbox then cannot use the Project
     Record API or submit Agent Feedback, which is safer than falling back to the operator's Dashboard password.
     """
     scope = "project records and agent feedback" if repository else "agent feedback"
-    actions = _launch_actions(repository, config)
+    actions = _launch_actions(repository, admin=admin)
     try:
         endpoint = resolve_factory_endpoint(config)
     except Exception:  # noqa: BLE001 - a launch never fails for want of a credential

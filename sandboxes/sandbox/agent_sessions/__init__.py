@@ -1,4 +1,4 @@
-"""Short-lived, revocable browser sessions for factory-repository agents (ADR 0232).
+"""Short-lived, revocable browser sessions for Admin Sandbox agents (ADR 0232).
 
 A workflow is started on the Factory Host with a deadline of at most eight hours. A one-time login code
 exchanges for a browser session whose lifetime is 30 minutes and can be refreshed only until that deadline.

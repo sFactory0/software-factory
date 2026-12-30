@@ -9,7 +9,7 @@ import pytest
 from sandbox.host_config import REGISTRY, Key, Registry
 from sandbox.host_config import _connections, _pools
 from sandbox.host_config._docs import render_host_config_keys
-from sandbox.host_config._registry import factory_repository_launch_signal, validate_registry
+from sandbox.host_config._registry import admin_launch_signal, validate_registry
 from sandbox.host_config._pool_prefix import DEFAULT_PREFIXES
 from sandbox.host_config import HostConfig, Rejected
 from sandbox._launcher_secrets import build_sandbox_secrets
@@ -22,12 +22,9 @@ def _pool_keys():
     )
 
 
-def test_factory_repository_launch_signal_uses_declared_factory_scope():
-    factory = "example-org/software-factory"
-    assert factory_repository_launch_signal(factory, factory) == {"FACTORY_REPOSITORY_SANDBOX": "1"}
-    assert factory_repository_launch_signal("other-org/software-factory", factory) == {}
-    assert factory_repository_launch_signal("example-org/my-app", factory) == {}
-    assert factory_repository_launch_signal(None, factory) == {}
+def test_admin_launch_signal_follows_the_admin_flag_only():
+    assert admin_launch_signal(True) == {"ADMIN_SANDBOX": "1"}
+    assert admin_launch_signal(False) == {}
 
 
 def test_a_registry_with_a_repeated_key_name_is_refused():
@@ -86,11 +83,11 @@ def test_exa_and_context7_are_host_wide_secret_connections():
             key.validate("two words")
 
 
-def test_the_configuration_store_age_key_is_delivered_only_to_factory_repository_sandboxes():
+def test_the_configuration_store_age_key_is_delivered_only_to_admin_sandboxes():
     key = REGISTRY.get("age_private_key")
 
     assert key.launch_env == "AGE_PRIVATE_KEY"
-    assert key.launch_scope == "factory-repository"  # ADR 0208 decision 1
+    assert key.launch_scope == "admin"  # ADR 0208 decision 1, amended 2026-12-30
 
 
 def test_staging_key_is_a_scoped_secret_and_does_not_seed_from_the_default_age_key():
@@ -98,7 +95,7 @@ def test_staging_key_is_a_scoped_secret_and_does_not_seed_from_the_default_age_k
 
     assert key.secret and not key.exportable and key.type == "age-private-key"
     assert key.launch_env == "STAGING_AGE_PRIVATE_KEY"
-    assert key.launch_scope == "factory-repository"
+    assert key.launch_scope == "admin"
     assert key.seed_env == ()
 
 
@@ -122,24 +119,21 @@ def test_the_rendered_key_table_never_carries_a_value_or_a_default():
 
 
 def test_launch_scope_is_interpreted_from_any_registry_key_declaration(config):
-    scoped = Key("scoped_value", "Scoped value", launch_env="SCOPED_VALUE", default="present", launch_scope="factory-repository")
+    scoped = Key("scoped_value", "Scoped value", launch_env="SCOPED_VALUE", default="present", launch_scope="admin")
     host = HostConfig(store=config.store, registry=Registry((scoped,)))
 
-    factory = "example-org/software-factory"
-    assert host.launch_env(factory, factory) == {"SCOPED_VALUE": "present"}
-    assert host.launch_env("other-org/software-factory", factory) == {"SCOPED_VALUE": None}
-    assert host.launch_env("example-org/some-project", factory) == {"SCOPED_VALUE": None}
+    assert host.launch_env(admin=True) == {"SCOPED_VALUE": "present"}
+    assert host.launch_env(admin=False) == {"SCOPED_VALUE": None}
 
 
 def test_secret_composition_honors_a_scope_on_an_unrelated_registry_key(tmp_path, monkeypatch):
     monkeypatch.setattr("modal.Secret.from_dict", lambda raw: raw)
     monkeypatch.setattr(
         "sandbox.host_config.REGISTRY",
-        Registry((Key("unrelated", "Unrelated", launch_env="UNRELATED_SCOPED_VALUE", launch_scope="factory-repository"),)),
+        Registry((Key("unrelated", "Unrelated", launch_env="UNRELATED_SCOPED_VALUE", launch_scope="admin"),)),
     )
     dotenv = tmp_path / ".env"
     dotenv.write_text("UNRELATED_SCOPED_VALUE=present\n")
 
-    factory = "example-org/software-factory"
-    assert build_sandbox_secrets(dotenv, target_repository_name="example-org/some-project", factory_repository=factory).secrets == []
-    assert build_sandbox_secrets(dotenv, target_repository_name=factory, factory_repository=factory).env == {"UNRELATED_SCOPED_VALUE": "present"}
+    assert build_sandbox_secrets(dotenv).secrets == []
+    assert build_sandbox_secrets(dotenv, admin=True).env == {"UNRELATED_SCOPED_VALUE": "present"}

@@ -10,14 +10,11 @@ from uuid import uuid4
 
 from shared.image import manifest_digest, playwright_reference
 
-from sandbox._launcher_secrets import factory_repository_launch_env, provider_launch_env
+from sandbox import _launcher_secrets
+from sandbox._launcher_secrets import admin_launch_env
 from sandbox.config import resolve_factory_root
 from sandbox.core import LaunchRequest
-from sandbox.provenance import (
-    LaunchRepository,
-    factory_repository_identity,
-    resolve_launch_repository,
-)
+from sandbox.provenance import LaunchRepository, resolve_launch_repository
 from sandbox.sign_ins import Selection, validate_selections
 from sandbox.trusted_devices._models import DeviceRecord
 from sandbox.workstation import Resources, WorkstationContext
@@ -140,14 +137,9 @@ def sign_in_selections(req: LaunchRequest) -> dict[str, Selection]:
         raise OpenShellError(str(exc)) from None
 
 
-def factory_host_environment(repository: LaunchRepository | None) -> dict[str, str]:
-    """The marker and Factory Host Connection a factory-repository launch receives (ADR 0220)."""
-    return factory_repository_launch_env(
-        resolve_factory_root() / ".env",
-        target_repository_name=repository.full_name if repository is not None else None,
-        factory_repository=factory_repository_identity(default_org()),
-        host_config=True,
-    )
+def admin_launch_environment(admin: bool) -> dict[str, str]:
+    """The marker and Factory Host Connection an Admin Sandbox launch receives (ADR 0220)."""
+    return admin_launch_env(resolve_factory_root() / ".env", admin=admin, host_config=True)
 
 
 def factory_access_host(access_env: dict[str, str]) -> str | None:
@@ -159,15 +151,15 @@ def factory_access_host(access_env: dict[str, str]) -> str | None:
     return f"{parsed.scheme}://{parsed.netloc}" if parsed.scheme and parsed.netloc else None
 
 
-def factory_host_ssh_policy(factory_env: dict[str, str]) -> dict[str, Any]:
+def factory_host_ssh_policy(admin_env: dict[str, str]) -> dict[str, Any]:
     """The ``policy_text`` SSH keyword arguments from a delivered Factory Host Connection, if valid."""
     from sandbox import host_ssh
 
-    host = host_ssh.read(factory_env, host_ssh.HOST).strip()
+    host = host_ssh.read(admin_env, host_ssh.HOST).strip()
     if not host:
         return {}
     try:
-        port = int(host_ssh.read(factory_env, host_ssh.PORT, "22").strip() or "22")
+        port = int(host_ssh.read(admin_env, host_ssh.PORT, "22").strip() or "22")
     except ValueError:
         return {}
     return {"ssh_host": host, "ssh_port": port} if 1 <= port <= 65535 else {}
@@ -179,16 +171,14 @@ def provider_environment(
 ) -> dict[str, str]:
     """Read the Host-held Provider credentials once, with the same sources Modal uses."""
     try:
-        return provider_launch_env(
+        return _launcher_secrets.provider_launch_env(
             resolve_factory_root() / ".env",
-            target_repository_name=repository.full_name if repository is not None else None,
-            factory_repository=factory_repository_identity(default_org()),
-            host_antigravity=True,
-            host_opencode=True,
             host_config=True,
             provider_only=True,
-            log_cb=log,
         )
+    except TypeError:
+        # A bad call shape is a defect, never a missing optional credential.
+        raise
     except Exception as exc:  # noqa: BLE001 - a missing optional credential must not block the launch
         log(f"factory: Provider credentials could not be resolved; manual sign-in will be used ({exc})")
         return {}

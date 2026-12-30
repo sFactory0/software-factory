@@ -1,5 +1,7 @@
 # Agent Sessions Let Authorized Agents Test the Factory Dashboard Without the Basic Auth Password
 
+> **Dated note, 2026-12-30 (#1119):** Agent Sessions are available to an authorized Admin Sandbox agent through the delivered Factory Host SSH connection; a non-admin sandbox has none. See the 2026-12-30 amendments to [ADR 0194](0194-sandbox-access-is-repository-scoped.md) and [ADR 0220](0220-live-verification-runs-from-factory-repository-sandboxes-through-the-factory-host.md).
+
 **Status**: Accepted (operator decisions, 2026-12-22); implemented in the repository on 2026-12-22. Builds on [ADR 0185](0185-factory-host-connection-in-the-factory-dashboard.md), [ADR 0194](0194-sandbox-access-is-repository-scoped.md), [ADR 0200](0200-dashboards-use-an-authenticated-host-api-and-saved-provider-snapshots.md), and [ADR 0220](0220-live-verification-runs-from-factory-repository-sandboxes-through-the-factory-host.md).
 
 The Factory Dashboard keeps its shared Basic Auth login, but autonomous browser testing by an agent in a factory-repository Development Sandbox stopped at that login. The agent either asked for `WEB_UI_PASSWORD`, which a sandbox must never receive, or needed the operator to sign in and then rotate the password because it had been exposed to the agent. A one-off password copy is not a safe test credential: it is reusable, long-lived, and carries every operator permission.

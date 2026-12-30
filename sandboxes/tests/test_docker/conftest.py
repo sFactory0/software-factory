@@ -36,3 +36,9 @@ def repository_fingerprint() -> RepositoryFingerprint:
 @pytest.fixture(autouse=True)
 def _published_tags_use_the_session_fingerprint(monkeypatch, repository_fingerprint):
     monkeypatch.setattr(_dockerfile, "environment_fingerprint", repository_fingerprint)
+
+
+@pytest.fixture(autouse=True)
+def _stub_launch_credential(monkeypatch):
+    """Backend launch tests replace this with a scripted mint; the wiring test overrides it."""
+    monkeypatch.setattr("sandbox.docker._launch.mint_launch_credential", lambda *args, **kwargs: {})

@@ -1,5 +1,6 @@
 {
   "--name box": {
+    "admin": false,
     "backend": "modal",
     "backend_device": null,
     "docker_size": null,
@@ -29,6 +30,7 @@
     "xfce_port": 3000
   },
   "--name box --from-snapshot im-1": {
+    "admin": false,
     "backend": "modal",
     "backend_device": null,
     "docker_size": null,
@@ -58,6 +60,7 @@
     "xfce_port": 3000
   },
   "--name box --react-native --metro-port 9000": {
+    "admin": false,
     "backend": "modal",
     "backend_device": null,
     "docker_size": null,
@@ -87,6 +90,7 @@
     "xfce_port": 3000
   },
   "--name box --testing": {
+    "admin": false,
     "backend": "modal",
     "backend_device": null,
     "docker_size": null,
@@ -116,6 +120,7 @@
     "xfce_port": 3000
   },
   "--name box --vm --memory 3 --no-cloudflare --sops --modal --profile p": {
+    "admin": false,
     "backend": "modal",
     "backend_device": null,
     "docker_size": null,
@@ -145,6 +150,7 @@
     "xfce_port": 3000
   },
   "--name box --xfce --xfce-port 6080 --xfce-password pw --no-ssh-config": {
+    "admin": false,
     "backend": "modal",
     "backend_device": null,
     "docker_size": null,
@@ -176,6 +182,7 @@
   "--snapshot sb-1 --terminate --snapshot-ttl 7 --snapshot-timeout 9": {
     "_snapshot_timeout_specified": true,
     "_snapshot_ttl_specified": true,
+    "admin": false,
     "backend": "modal",
     "backend_device": null,
     "docker_size": null,
@@ -205,6 +212,7 @@
     "xfce_port": 3000
   },
   "-r o/r -b dev --full-clone --test --remote --endpoint-url https://x": {
+    "admin": false,
     "backend": "modal",
     "backend_device": null,
     "docker_size": null,

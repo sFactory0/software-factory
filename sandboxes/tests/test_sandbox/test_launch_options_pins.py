@@ -44,6 +44,7 @@ CASES: dict[str, dict] = {
     "xfce_web_port_password": {"xfce": True, "xfce_password": "pw"},
     "react_native": {"react_native": True},
     "react_native_port": {"react_native": True, "metro_port": 9000},
+    "admin": {"admin": True},
     "modal": {"modal": True},
     "sops": {"sops": True},
     "modal_sops": {"modal": True, "sops": True},
@@ -152,7 +153,7 @@ def test_a_delivered_factory_host_connection_is_declared_as_workstation_access()
         env={"FACTORY_HOST_SSH_HOST": "factory.example.com", "FACTORY_HOST_SSH_PRIVATE_KEY": "key"},
         secrets=[],
     )
-    computed = run_case({"repo": "owner/software-factory"}, launch_secrets=delivered)
+    computed = run_case({"admin": True}, launch_secrets=delivered)
     assert computed["env"]["WORKSTATION_ACCESS_FACTORY_HOST"] == "available"
 
 

@@ -53,7 +53,7 @@ def policy_text(
     """The policy applied when a sandbox is created.
 
     ``factory_host`` optionally allows the Factory's token endpoint; the GitHub credential helper reaches only the
-    Factory Host's public origin. When a factory-repository launch receives the Factory Host Connection, ``ssh_host``
+    Factory Host's public origin. When an Admin Sandbox launch receives the Factory Host Connection, ``ssh_host``
     and ``ssh_port`` add one native-TCP rule for ``ssh`` and ``scp`` to that endpoint (ADR 0220). The App private key
     and the GitHub token never enter the policy or the image.
     """

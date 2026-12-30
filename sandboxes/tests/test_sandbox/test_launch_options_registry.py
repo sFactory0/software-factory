@@ -11,14 +11,14 @@ from sandbox.apps._features import FEATURE_FLAGS, FeatureRequirements, SandboxFe
 from sandbox.cli import create_parser
 from sandbox.core import LaunchRequest, validate_launch_request
 from sandbox.launch_options import (
-    FACTORY_REPOSITORY_TOOLING,
+    ADMIN_TOOLING,
     LAUNCH_OPTIONS,
     UNCONDITIONAL_EFFECTS,
     EnvVar,
     Tunnel,
     active_options,
+    admin_tooling_defaults,
     apply_launch_options,
-    factory_tooling_defaults,
     launch_values,
     image_layers,
     option_error,
@@ -47,26 +47,28 @@ def _add(option):
     return (*LAUNCH_OPTIONS, option)
 
 
-def test_the_factory_repository_tooling_names_are_real_switches():
-    assert set(FACTORY_REPOSITORY_TOOLING) <= set(BY_NAME)
-    for name in FACTORY_REPOSITORY_TOOLING:
+def test_the_admin_tooling_names_are_real_switches():
+    assert set(ADMIN_TOOLING) <= set(BY_NAME)
+    for name in ADMIN_TOOLING:
         assert BY_NAME[name].kind == "switch"
         assert BY_NAME[name].default is False
 
 
-@pytest.mark.parametrize(
-    ("repository", "expected"),
-    [
-        ("software-factory", True),
-        ("sFactory0/software-factory", True),
-        ("Software-Factory/", True),
-        ("test-software-factory", False),
-        ("another-project", False),
-        (None, False),
-    ],
-)
-def test_factory_tooling_defaults_follow_the_bare_repository_name(repository, expected):
-    assert factory_tooling_defaults(repository) == {"modal": expected, "sops": expected}
+@pytest.mark.parametrize(("admin", "expected"), [(True, True), (False, False)])
+def test_admin_tooling_defaults_follow_the_admin_flag(admin, expected):
+    assert admin_tooling_defaults(admin) == {"modal": expected, "sops": expected}
+
+
+def test_the_admin_launch_option_declaration():
+    option = BY_NAME["admin"]
+    assert option.flag == "--admin" and option.kind == "switch" and option.default is False
+    assert option.env == (EnvVar("ADMIN_SANDBOX", "1"),)
+    dashboard = option.dashboard
+    assert dashboard is not None
+    assert dashboard.label == "Is this admin sandbox?"
+    assert dashboard.fresh == "editable" and dashboard.fresh_default is True
+    assert dashboard.fresh_scope == "all" and dashboard.backends == ()
+    assert dashboard.snapshot == "readonly" and dashboard.retained is True
 
 
 @pytest.mark.parametrize(
@@ -163,6 +165,8 @@ def test_apply_sets_plain_environment_ports_and_runs_hooks():
     assert effects.encrypted_ports == [3775, 8081]  # T3 Code, then Metro
     assert effects.t3_persist is True and effects.memory_gb is None
     assert apply_launch_options({**_values(), "testing": True}).t3_persist is True
+    assert apply_launch_options(_values(admin=True)).env["ADMIN_SANDBOX"] == "1"
+    assert "ADMIN_SANDBOX" not in apply_launch_options(_values()).env
 
 
 def test_an_unset_option_with_a_variable_leaves_it_out():
@@ -216,7 +220,7 @@ def test_volumes_are_listed_by_mount_path_gradle_only():
 def test_retained_launch_configuration_matches_registry_and_cli_tracks_explicit_flags():
     from sandbox.cli import create_parser
     from sandbox.launch_options import (
-        FACTORY_REPOSITORY_TOOLING,
+        ADMIN_TOOLING,
         LAUNCH_OPTIONS,
         RETAINED_OPTION_NAMES,
         SandboxLaunchConfiguration,
@@ -227,7 +231,7 @@ def test_retained_launch_configuration_matches_registry_and_cli_tracks_explicit_
     for name in RETAINED_OPTION_NAMES:
         assert name in retained_fields
     assert set(retained_fields) == {*RETAINED_OPTION_NAMES, "testing", "repo", "github_branch"}
-    for tool in FACTORY_REPOSITORY_TOOLING:
+    for tool in ADMIN_TOOLING:
         option = next(opt for opt in LAUNCH_OPTIONS if opt.name == tool)
         assert option.dashboard is not None
         assert option.dashboard.fresh == "hidden"
@@ -241,3 +245,8 @@ def test_retained_launch_configuration_matches_registry_and_cli_tracks_explicit_
     assert {"from_snapshot", "vm", "profile"} <= explicit
     assert "sops" not in explicit
     assert "modal" not in explicit
+    assert "admin" not in explicit
+    assert vars(args)["admin"] is False
+    admin_args = parser.parse_args(["--name", "box", "--admin"])
+    assert vars(admin_args)["admin"] is True
+    assert "admin" in (explicit_cli_fields(admin_args) or frozenset())

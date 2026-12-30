@@ -10,6 +10,7 @@ import { renderWithDashboard } from "./support/render";
 const sampleConfig: SandboxLaunchConfig = {
   vm: true,
   memory: 2,
+  admin: true,
   modal: false,
   sops: true,
   react_native: false,
@@ -64,6 +65,22 @@ describe("snapshot launch controls", () => {
     expect(html).toContain("Retained Launch Configuration (read-only)");
     expect(html).toContain("software-factory");
     expect(html).toContain("2 GB");
+    expect(html).toContain("Is this admin sandbox?");
+    expect(html).toContain("Enabled");
+  });
+
+  it("shows admin read-only as disabled for a non-admin snapshot and accepts a legacy config without the field", () => {
+    const legacyConfig = { ...sampleConfig } as unknown as SandboxLaunchConfig;
+    delete (legacyConfig as { admin?: boolean }).admin;
+    const html = renderWithDashboard(createElement(SnapshotLaunchModal, {
+      target: { image_id: "im-legacy-admin", name: "legacy", launch_config: legacyConfig },
+      profiles: [], selectedProfile: "all",
+      onClose: vi.fn(), onToast: vi.fn(), onLaunched: vi.fn(),
+    }));
+    expect(html).toContain("Is this admin sandbox?");
+    expect(html).toContain("Disabled");
+    expect(html).not.toContain("Frozen Legacy Snapshot");
+    expect(html).toMatch(/<button(?![^>]*disabled)[^>]*>.*Launch Sandbox/s);
   });
 
   it("blocks launch on frozen legacy snapshots lacking launch_config", () => {

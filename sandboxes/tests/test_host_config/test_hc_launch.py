@@ -166,21 +166,24 @@ def test_host_launches_ask_for_host_configuration_and_local_cli_launches_do_not(
     assert bool(options.get("host_config")) is expected
 
 
-def test_testing_launch_for_factory_baseline_keeps_factory_repository_scope(monkeypatch, tmp_path):
-    monkeypatch.setenv("GH_TOKEN", "not-a-real-token")
+def test_testing_launch_for_factory_baseline_keeps_its_repository_name():
+    from sandbox.provenance import resolve_launch_repository
 
-    options = launch_options(
-        monkeypatch, tmp_path, on_host=False, gh_org_name="example-org",
-        repo="example-org/software-factory", testing=True,
+    baseline = resolve_launch_repository(
+        "example-org/software-factory", default_org="example-org", testing=True,
     )
+    other = resolve_launch_repository("example-org/my-project", default_org="example-org", testing=True)
 
-    assert options["target_repository_name"] == "example-org/software-factory"
+    assert baseline is not None and baseline.testing_baseline is True
+    assert baseline.full_name == "example-org/software-factory"
+    assert other is not None and other.testing_baseline is False
+    assert other.full_name == "example-org/test-my-project"
 
 
 def test_snapshot_launch_without_a_repository_fails_closed(monkeypatch, tmp_path):
     options = launch_options(monkeypatch, tmp_path, on_host=True, from_snapshot="im-snapshot")
 
-    assert options["target_repository_name"] is None
+    assert options["admin"] is False
 
 
 @pytest.mark.parametrize("identity, expected_repository, expected_owner", [
@@ -188,49 +191,47 @@ def test_snapshot_launch_without_a_repository_fails_closed(monkeypatch, tmp_path
     ("example-org/another-project", "another-project", "example-org"),
     (None, None, None),
 ])
-def test_snapshot_launch_scope_uses_saved_repository_or_fails_closed(
+def test_snapshot_launch_repository_identity_uses_saved_owner_or_fails_closed(
     monkeypatch, tmp_path, identity, expected_repository, expected_owner,
 ):
     monkeypatch.setattr("sandbox.launcher._snapshot_repository_identity", lambda _: identity)
     captured_tags = []
 
-    options = launch_options(
+    launch_options(
         monkeypatch, tmp_path, on_host=True, captured_tags=captured_tags, from_snapshot="im-snapshot",
     )
 
-    assert options["target_repository_name"] == identity
     assert captured_tags[0].get("repository") == expected_repository
     assert captured_tags[0].get("repository_owner") == expected_owner
 
 
-def test_factory_repository_launch_gets_the_saved_resource_plane_token(host, dotenv):
+def test_admin_launch_gets_the_saved_resource_plane_token(host, dotenv):
     host.save("resource_plane_admin_token", SECRET)
 
-    data = secrets(dotenv, host_config=True, target_repository_name="example-org/software-factory", factory_repository="example-org/software-factory")
+    data = secrets(dotenv, host_config=True, admin=True)
 
     assert data["RESOURCE_PLANE_ADMIN_TOKEN"] == SECRET
 
 
-def test_factory_repository_launch_gets_both_saved_age_keys(host, dotenv):
+def test_admin_launch_gets_both_saved_age_keys(host, dotenv):
     from connection_support import age_key
 
     host.save("age_private_key", age_key(5))
     host.save("staging_age_private_key", age_key(11))
 
-    data = secrets(dotenv, host_config=True, target_repository_name="example-org/software-factory", factory_repository="example-org/software-factory")
+    data = secrets(dotenv, host_config=True, admin=True)
 
     assert data["AGE_PRIVATE_KEY"] == age_key(5)
     assert data["STAGING_AGE_PRIVATE_KEY"] == age_key(11)
 
 
-@pytest.mark.parametrize("target_repository_name", ["example-org/my-project", None])
-def test_project_and_standalone_launches_drop_staging_age_key(host, dotenv, target_repository_name):
+def test_non_admin_launches_drop_staging_age_key(host, dotenv):
     from connection_support import age_key
 
     host.save("staging_age_private_key", age_key(11))
     dotenv.write_text(dotenv.read_text() + f"STAGING_AGE_PRIVATE_KEY={age_key(11)}\n")
 
-    data = secrets(dotenv, host_config=True, target_repository_name=target_repository_name)
+    data = secrets(dotenv, host_config=True)
 
     assert "STAGING_AGE_PRIVATE_KEY" not in data
 
@@ -239,7 +240,7 @@ def test_missing_staging_age_key_is_simply_absent(host, dotenv):
     from connection_support import age_key
 
     dotenv.write_text(dotenv.read_text() + f"STAGING_AGE_PRIVATE_KEY={age_key(11)}\n")
-    data = secrets(dotenv, host_config=True, target_repository_name="example-org/software-factory", factory_repository="example-org/software-factory")
+    data = secrets(dotenv, host_config=True, admin=True)
 
     assert "STAGING_AGE_PRIVATE_KEY" not in data
 
@@ -259,28 +260,27 @@ def test_saved_exa_and_context7_keys_replace_captured_values_and_removal_clears_
     assert "EXA_API_KEY" not in data and "CONTEXT7_API_KEY" not in data
 
 
-@pytest.mark.parametrize("target_repository_name", ["example-org/my-project", None])
-def test_project_and_standalone_launches_drop_resource_plane_token(host, dotenv, target_repository_name):
+def test_non_admin_launches_drop_resource_plane_token(host, dotenv):
     host.save("resource_plane_admin_token", SECRET)
 
-    data = secrets(dotenv, host_config=True, target_repository_name=target_repository_name)
+    data = secrets(dotenv, host_config=True)
 
     assert "RESOURCE_PLANE_ADMIN_TOKEN" not in data
 
 
-def test_scratch_builder_launch_drops_token_from_dotenv(host, tmp_path):
+def test_non_admin_launch_drops_token_from_dotenv(host, tmp_path):
     host.save("resource_plane_admin_token", SECRET)
     dotenv = tmp_path / ".env"
     dotenv.write_text(f"RESOURCE_PLANE_ADMIN_TOKEN={SECRET}\n")
 
-    assert "RESOURCE_PLANE_ADMIN_TOKEN" not in secrets(dotenv, host_config=True, target_repository_name=None)
+    assert "RESOURCE_PLANE_ADMIN_TOKEN" not in secrets(dotenv, host_config=True)
 
 
-def test_local_project_launch_filters_scoped_values_without_host_config(tmp_path):
+def test_local_non_admin_launch_filters_scoped_values_without_host_config(tmp_path):
     dotenv = tmp_path / ".env"
     dotenv.write_text(f"RESOURCE_PLANE_ADMIN_TOKEN={SECRET}\n")
 
-    assert "RESOURCE_PLANE_ADMIN_TOKEN" not in secrets(dotenv, target_repository_name="example-org/my-project")
+    assert "RESOURCE_PLANE_ADMIN_TOKEN" not in secrets(dotenv)
 
 
 def test_the_dashboard_login_is_never_delivered_to_a_sandbox(dotenv, tmp_path, monkeypatch):
@@ -292,11 +292,7 @@ def test_the_dashboard_login_is_never_delivered_to_a_sandbox(dotenv, tmp_path, m
         "GH_TOKEN=token\n"
     )
 
-    data = secrets(
-        dotenv,
-        target_repository_name="example-org/software-factory",
-        factory_repository="example-org/software-factory",
-    )
+    data = secrets(dotenv, admin=True)
 
     assert "GH_TOKEN" not in data and "GITHUB_TOKEN" not in data
     assert not set(data) & {
@@ -322,24 +318,19 @@ def test_a_repository_environment_cannot_smuggle_operator_credentials(dotenv):
     assert filtered == {"APP_SETTING": "kept"}
 
 
-def test_a_lookalike_owner_never_receives_the_factory_scoped_credentials(host, dotenv):
+def test_non_admin_launch_never_receives_factory_scoped_credentials(host, dotenv):
     from connection_support import age_key
 
     host.save("resource_plane_admin_token", SECRET)
     host.save("staging_age_private_key", age_key(11))
 
-    data = secrets(
-        dotenv,
-        host_config=True,
-        target_repository_name="other-org/software-factory",
-        factory_repository="example-org/software-factory",
-    )
+    data = secrets(dotenv, host_config=True)
 
     assert "RESOURCE_PLANE_ADMIN_TOKEN" not in data
     assert "STAGING_AGE_PRIVATE_KEY" not in data
 
 
-def test_project_and_standalone_launches_never_inherit_the_bootstrap_factory_host_credentials(tmp_path, monkeypatch):
+def test_non_admin_launches_never_inherit_the_bootstrap_factory_host_credentials(tmp_path, monkeypatch):
     monkeypatch.setattr("modal.Secret.from_dict", lambda raw: raw)
     dotenv = tmp_path / ".env"
     dotenv.write_text(
@@ -348,36 +339,20 @@ def test_project_and_standalone_launches_never_inherit_the_bootstrap_factory_hos
         "FACTORY_HOST_SSH_PRIVATE_KEY=key-material\nFACTORY_HOST_KNOWN_HOSTS=pin\n"
         "DEPLOYMENT_HOST_SSH_KEY=also-key-material\nRESOURCE_PLANE_SSH_PRIVATE_KEY=legacy-key-material\n"
     )
-    for target in ("example-org/my-project", None):
-        data = secrets(
-            dotenv,
-            target_repository_name=target,
-            factory_repository="example-org/software-factory",
-        )
-        assert not set(data) & {
-            "FACTORY_HOST_SSH_HOST", "FACTORY_HOST_SSH_USER", "FACTORY_HOST_SSH_PORT",
-            "FACTORY_HOST_SSH_KEY", "FACTORY_HOST_SSH_PRIVATE_KEY", "FACTORY_HOST_KNOWN_HOSTS",
-            "DEPLOYMENT_HOST_SSH_KEY", "RESOURCE_PLANE_SSH_PRIVATE_KEY",
-        }
-    factory = secrets(
-        dotenv,
-        target_repository_name="example-org/software-factory",
-        factory_repository="example-org/software-factory",
-    )
-    assert factory["FACTORY_HOST_SSH_HOST"] == "factory.example.com"
-    assert factory["FACTORY_HOST_SSH_PRIVATE_KEY"] == "key-material"
-    lookalike = secrets(
-        dotenv,
-        target_repository_name="other-org/software-factory",
-        factory_repository="example-org/software-factory",
-    )
-    assert "FACTORY_HOST_SSH_HOST" not in lookalike
+    data = secrets(dotenv)
+    assert not set(data) & {
+        "FACTORY_HOST_SSH_HOST", "FACTORY_HOST_SSH_USER", "FACTORY_HOST_SSH_PORT",
+        "FACTORY_HOST_SSH_KEY", "FACTORY_HOST_SSH_PRIVATE_KEY", "FACTORY_HOST_KNOWN_HOSTS",
+        "DEPLOYMENT_HOST_SSH_KEY", "RESOURCE_PLANE_SSH_PRIVATE_KEY",
+    }
+    admin = secrets(dotenv, admin=True)
+    assert admin["FACTORY_HOST_SSH_HOST"] == "factory.example.com"
+    assert admin["FACTORY_HOST_SSH_PRIVATE_KEY"] == "key-material"
 
 
 # -- ADR 0208: a project sandbox holds no age private key, and each launch secret follows its request ----------------
 
 PROJECT = "example-org/my-project"
-FACTORY = "example-org/software-factory"
 
 
 def _recipient(private_key: str) -> str:
@@ -397,7 +372,7 @@ def test_a_project_sandbox_on_a_host_gets_the_recipient_and_no_age_key_or_modal_
     host.save("age_private_key", age_key(5))
     _local_key_material(dotenv)
 
-    data = secrets(dotenv, host_config=True, target_repository_name=PROJECT, factory_repository=FACTORY)
+    data = secrets(dotenv, host_config=True)
 
     assert not set(data) & {"AGE_PRIVATE_KEY", "SOPS_AGE_KEY", "MODAL_TOKENS"}
     assert data["AGE_RECIPIENT"] == _recipient(age_key(5))
@@ -408,18 +383,18 @@ def test_a_project_sandbox_from_a_local_cli_gets_the_recipient_and_no_age_key(tm
     dotenv = tmp_path / ".env"
     _local_key_material(dotenv)
 
-    data = secrets(dotenv, target_repository_name=PROJECT, factory_repository=FACTORY)
+    data = secrets(dotenv)
 
     assert not set(data) & {"AGE_PRIVATE_KEY", "SOPS_AGE_KEY", "MODAL_TOKENS"}
     assert data["AGE_RECIPIENT"] == _recipient(age_key(5))
 
 
-def test_a_factory_repository_sandbox_keeps_both_age_keys_and_the_recipient(tmp_path, monkeypatch):
+def test_an_admin_sandbox_keeps_both_age_keys_and_the_recipient(tmp_path, monkeypatch):
     monkeypatch.setattr("modal.Secret.from_dict", lambda raw: raw)
     dotenv = tmp_path / ".env"
     dotenv.write_text(f"AGE_PRIVATE_KEY={age_key(5)}\nSOPS_AGE_KEY={age_key(5)}\nSTAGING_AGE_PRIVATE_KEY={age_key(11)}\n")
 
-    data = secrets(dotenv, target_repository_name=FACTORY, factory_repository=FACTORY)
+    data = secrets(dotenv, admin=True)
 
     assert data["AGE_PRIVATE_KEY"] == age_key(5) and data["SOPS_AGE_KEY"] == age_key(5)
     assert data["STAGING_AGE_PRIVATE_KEY"] == age_key(11)
@@ -427,7 +402,7 @@ def test_a_factory_repository_sandbox_keeps_both_age_keys_and_the_recipient(tmp_
 
 
 def test_no_recipient_is_sent_without_a_configured_key(host, dotenv):
-    data = secrets(dotenv, host_config=True, target_repository_name=PROJECT, factory_repository=FACTORY)
+    data = secrets(dotenv, host_config=True)
 
     assert "AGE_RECIPIENT" not in data
 
@@ -437,7 +412,7 @@ def test_a_malformed_configured_key_omits_the_recipient_and_the_key_itself(tmp_p
     dotenv = tmp_path / ".env"
     dotenv.write_text("AGE_PRIVATE_KEY=AGE-SECRET-KEY-1NOTAREALKEY\n")
 
-    assert secrets(dotenv, target_repository_name=PROJECT, factory_repository=FACTORY) == {}
+    assert secrets(dotenv) == {}
 
 
 def test_a_repository_cannot_redirect_the_recipient_by_its_own_environment_file(dotenv):
@@ -452,28 +427,24 @@ def test_modal_profiles_reach_only_a_launch_that_requests_modal(tmp_path, monkey
     tokens = json.dumps([{"name": "work", "token_id": "ak-123", "token_secret": "as-456"}])
     dotenv.write_text(f"MODAL_TOKENS={tokens}\n")
 
-    assert "MODAL_TOKENS" not in secrets(dotenv, target_repository_name=PROJECT, factory_repository=FACTORY)
-    requested = secrets(dotenv, target_repository_name=PROJECT, factory_repository=FACTORY, modal_requested=True)
+    assert "MODAL_TOKENS" not in secrets(dotenv)
+    requested = secrets(dotenv, modal_requested=True)
     assert requested["MODAL_TOKENS"] == tokens
 
 
 def test_a_host_launch_hands_the_stored_modal_profiles_only_when_it_requests_modal(host, dotenv, monkeypatch):
     monkeypatch.setattr("sandbox.host_config._launch.modal_tokens", lambda: '[{"name": "stored"}]')
 
-    assert "MODAL_TOKENS" not in secrets(dotenv, host_config=True, target_repository_name=PROJECT, factory_repository=FACTORY)
-    requested = secrets(
-        dotenv, host_config=True, target_repository_name=PROJECT, factory_repository=FACTORY, modal_requested=True,
-    )
+    assert "MODAL_TOKENS" not in secrets(dotenv, host_config=True)
+    requested = secrets(dotenv, host_config=True, modal_requested=True)
     assert requested["MODAL_TOKENS"] == '[{"name": "stored"}]'
 
 
 def test_the_tunnel_token_reaches_only_a_launch_that_enables_the_tunnel(host, dotenv):
     host.save("tunnel_token", TUNNEL_TOKEN)
 
-    enabled = secrets(dotenv, host_config=True, target_repository_name=PROJECT, factory_repository=FACTORY)
-    disabled = secrets(
-        dotenv, host_config=True, target_repository_name=PROJECT, factory_repository=FACTORY, tunnel_requested=False,
-    )
+    enabled = secrets(dotenv, host_config=True)
+    disabled = secrets(dotenv, host_config=True, tunnel_requested=False)
 
     assert enabled["CLOUDFLARE_TUNNEL_TOKEN"] == TUNNEL_TOKEN
     assert "CLOUDFLARE_TUNNEL_TOKEN" not in disabled
@@ -484,8 +455,8 @@ def test_a_local_launch_with_the_tunnel_disabled_gets_no_tunnel_token(tmp_path, 
     dotenv = tmp_path / ".env"
     dotenv.write_text("CLOUDFLARE_TUNNEL_TOKEN=captured-tunnel\n")
 
-    assert secrets(dotenv, target_repository_name=PROJECT, tunnel_requested=False) == {}
-    assert secrets(dotenv, target_repository_name=PROJECT)["CLOUDFLARE_TUNNEL_TOKEN"] == "captured-tunnel"
+    assert secrets(dotenv, tunnel_requested=False) == {}
+    assert secrets(dotenv)["CLOUDFLARE_TUNNEL_TOKEN"] == "captured-tunnel"
 
 
 def test_the_launcher_passes_the_modal_and_tunnel_requests_to_the_secrets(monkeypatch, tmp_path):

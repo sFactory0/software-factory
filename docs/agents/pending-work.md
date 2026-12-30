@@ -626,7 +626,7 @@ After each merge, for every check of the round's items:
 
 - Dependent checks wait for a healthy, verified deployment; independent ones proceed only with truthful evidence for their actual live revision.
 - Record the pinned release separately from component identities: reused images or unchanged Vercel releases can legitimately have older source commits, so verify their fingerprints and digests and never retag them.
-- Privileged verification and deployment run on the Factory Host, or from a factory-repository Development Sandbox through strict host-key-checked SSH ([ADR 0220](../adr/0220-live-verification-runs-from-factory-repository-sandboxes-through-the-factory-host.md)); host credentials stay on the host.
+- Privileged verification and deployment run on the Factory Host, or from an Admin Sandbox through strict host-key-checked SSH ([ADR 0220](../adr/0220-live-verification-runs-from-factory-repository-sandboxes-through-the-factory-host.md)); host credentials stay on the host.
 - Browser checks **must use the T3 Code shared `preview_*` browser**:
     - Call `preview_status` first, use an automatable tab or `preview_open`, and prefer snapshot locators.
     - Obtain dashboard authentication with `modal-sandbox agent-session start`, open the one-time `login_url` there, and end it with `modal-sandbox agent-session end <workflow_id>`; never ask for or print `WEB_UI_PASSWORD` ([ADR 0232](../adr/0232-agent-sessions-for-autonomous-factory-dashboard-testing.md)).

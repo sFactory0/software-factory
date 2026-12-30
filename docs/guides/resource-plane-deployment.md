@@ -188,7 +188,7 @@ create-db app-db
 create-s3 app-assets
 ```
 
-`create-db` and `create-s3` print the connection details and write no file. Store repository credentials in `env/<repo>/staging.env` through the repository environment records or Secrets Store; `deploy-app` reads that file on the Factory Host, and project sandboxes never receive the Resource Plane admin token or Staging Credentials.
+`create-db` and `create-s3` print the connection details and write no file. Store repository credentials in `env/<repo>/staging.env` through the repository environment records or Secrets Store; `deploy-app` reads that file on the Factory Host, and non-admin project sandboxes never receive the Resource Plane admin token or Staging Credentials.
 
 ---
 

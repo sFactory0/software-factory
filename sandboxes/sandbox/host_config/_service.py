@@ -131,20 +131,14 @@ class HostConfig:
                 return removed
             _state.modify(self.store, record_key, drop)
 
-    def launch_env(
-        self,
-        target_repository: str | None = None,
-        factory_repository: str | None = None,
-    ) -> dict[str, str | None]:
+    def launch_env(self, *, admin: bool = False) -> dict[str, str | None]:
         """Launch variable -> resolved value (``None`` when unset or outside its declared scope)."""
         values = {}
         for key in self.registry.keys:
             if not key.launch_env:
                 continue
             values[key.launch_env] = (
-                self.resolve(key.name)
-                if launch_scope_allows(key, target_repository, factory_repository)
-                else None
+                self.resolve(key.name) if launch_scope_allows(key, admin) else None
             )
         return values
 

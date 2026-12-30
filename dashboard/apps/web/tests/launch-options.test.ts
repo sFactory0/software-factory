@@ -37,6 +37,7 @@ describe("the dashboard's Launch Options manifest", () => {
     expect(freshHtml).not.toContain("Integrated Tooling");
     expect(freshHtml).not.toContain("Modal SDK");
     expect(freshHtml).not.toContain("SOPS");
+    expect(freshHtml).toContain("Is this admin sandbox?");
 
     const { SandboxBackendSelect } = await import("@/components/modals/launch-option-controls");
     const openShellHtml = renderWithDashboard(
@@ -137,7 +138,9 @@ describe("the dashboard's Launch Options manifest", () => {
       vm: false,
       memory: null,
       profile: null,
+      admin: true,
     });
+    expect(buildBackendOptionPayload({ ...initialFreshOptionValues(), admin: false }, "repo", "docker", "").admin).toBe(false);
   });
 
   it("offers the Docker Cloud size choice to Docker launches only, labelled with its CPU and memory", async () => {

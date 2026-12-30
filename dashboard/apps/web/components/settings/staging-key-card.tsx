@@ -2,13 +2,13 @@
 
 import { ConnectionCard, SecretField } from "./connection-fields";
 
-/** Staging Key (ADR 0154): only sandboxes launched for the factory repository receive this age identity. */
+/** Staging Key (ADR 0154): only Admin Sandboxes receive this age identity. */
 export function StagingKeyCard() {
   return (
     <ConnectionCard
       id="settings-staging-key"
       title="Staging key"
-      description="The age secret key for staging.env. It is delivered only to new sandboxes launched for the software-factory repository, alongside the configuration-store key."
+      description="The age secret key for staging.env. It is delivered only to new Admin Sandboxes, alongside the configuration-store key."
     >
       <SecretField
         itemKey="staging_age_private_key"
