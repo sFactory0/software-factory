@@ -28,7 +28,7 @@ DASHBOARD_MODAL_LAUNCH = {
     "github_branch": "main",
     "testing": False,
     "name": "image-check",
-    "t3_connect": True,
+    "t3_connect": False,
     "launch_id": None,
     "backend": "modal",
     "profile": None,

@@ -76,13 +76,13 @@ def _delta_writing() -> list:
     return [*writing, {**writing[0], "id": "custom", "model": "custom-model"}]
 
 
-def test_a_version_6_export_carries_only_the_delta_and_round_trips_exactly(store, target, make_transfer):
+def test_a_version_7_export_carries_only_the_delta_and_round_trips_exactly(store, target, make_transfer):
     store.save_agent_config({"models": {"writing": _delta_writing()}})
 
     exported = make_transfer(store).export()
     spec = exported["sections"][ORCHESTRATION]
 
-    assert exported["schema_version"] == 6
+    assert exported["schema_version"] == 7
     assert spec["writing_delta"]["hidden"] == ["opencode-go-deepseek"]
     assert [row["id"] for row in spec["writing_delta"]["overrides"]] == ["claude-haiku"]
     assert [row["id"] for row in spec["writing_delta"]["additions"]] == ["custom"]
@@ -104,7 +104,7 @@ def test_a_current_export_applies_the_delta_without_hiding_anything_else(store, 
     make_transfer(target).apply(exported, [ORCHESTRATION])
 
     ids = [row["id"] for row in target.get_agent_config()[0]["models"]["writing"]]
-    assert ids == ["antigravity-helium", "codex-luna", "claude-haiku", "custom"]
+    assert ids == ["antigravity-helium", "codex-luna", "claude-haiku", "opencode-go-hy4-flash", "custom"]
 
 
 def test_a_version_4_import_drops_builder_catalog_and_models_bookkeeping(target, make_transfer):

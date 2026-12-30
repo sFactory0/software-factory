@@ -98,18 +98,10 @@ Saving changes the defaults used by future launches. **Apply to running sandboxe
 | Section | Field | Description |
 | --- | --- | --- |
 | **T3** (`t3`) | `default_thread_env_mode` | Default environment mode for new T3 threads. |
-| **T3** (`t3`) | `driver_order` | Ordered T3 provider drivers. |
 | **T3** (`t3`) | `auto_settle` | T3 Code's automatic settling of inactive and merged sidebar threads. Omit it to leave T3 Code's own defaults (7 days and settle on merge). |
 | **T3** (`t3`) | `auto_settle.inactive_days` | Days without activity before a sidebar thread settles automatically; null never settles inactive threads. |
 | **T3** (`t3`) | `auto_settle.on_merge` | Settle a thread when its pull request merges. |
 | **T3** (`t3`) | `auto_settle.keep_pull_requests` | While inactivity settling is on, keep threads that have a pull request. |
-| **T3** (`t3`) | `models` | Curated model choices and effort defaults. |
-| **T3** (`t3`) | `models.*.provider` | Configured provider value. |
-| **T3** (`t3`) | `models.*.model` | Configured model value. |
-| **T3** (`t3`) | `models.*.label` | Configured label value. |
-| **T3** (`t3`) | `models.*.option_key` | Configured option key value. |
-| **T3** (`t3`) | `models.*.options` | Configured options value. |
-| **T3** (`t3`) | `models.*.default_option` | Configured default option value. |
 | **T3** (`t3`) | `favorites` | Models starred in the T3 Code model menu of a new sandbox. |
 | **T3** (`t3`) | `favorites.*.provider` | T3 provider instance, such as opencode. |
 | **T3** (`t3`) | `favorites.*.model` | Model identifier as T3 lists it, such as opencode-go/deepseek-v4.1-flash. |
@@ -283,6 +275,6 @@ The controls live in the **Quota Refresher** section of Factory Settings (`/sett
 
 The Quotas tab shows the saved settings read-only, with a **Change in Settings** link and the next scheduled run time. Stored settings from before this change migrate automatically: a refresher that was paused starts with all four Ping Settings off, and anything else starts with all four on. The weekly 3% guard is fixed and is not a setting.
 
-**Check Quotas** fetches numbers without sending a prompt, for OpenCode as well. **Run Refresher Now** bypasses the No-ping Period but still honors each Provider's Ping Setting, the unused five-hour window, the weekly guard, and cooldowns. Missing, malformed or failed quota reads produce a visible per-Sign-in error and prevent pings; weekly values are never substituted for five-hour values. Recent runs appear as a responsive card grid, retain every run (including skips) from the past 72 hours, and fetch 20 runs per page. Expired history is hidden by read-only requests and deleted during scheduled run updates. A separate log on the Quotas tab records the last 10 changes to the Ping Settings, Ping Interval, and No-ping Period with timestamps and a short summary, independently of run retention. Entries from before this change appear as summaries such as "Automatic Refresher turned off". Earlier runs may still show the retired `skipped_quiet_hours` and `skipped_paused` results. See [ADR 0104](../adr/0104-quota-refresher-and-vps-cron.md) and [ADR 0127](../adr/0127-configurable-quota-refresher-settings.md).
+**Check Quotas** fetches numbers without sending a prompt, for OpenCode as well. **Run Refresher Now** bypasses the No-ping Period but still honors each Provider's Ping Setting, the unused five-hour window, the weekly guard, and cooldowns. Missing, malformed or failed quota reads produce a visible per-Sign-in error and prevent pings; weekly values are never substituted for five-hour values. Recent runs appear as a responsive card grid, retain every run (including skips) from the past 48 hours, and fetch 3 runs per page. Expired history is hidden by read-only requests without committing a write and deleted on the next mutating quota-state write (saving policy, claiming or finishing a run, or recording an observation); ping reservations leave history untouched. A separate log on the Quotas tab records the last 10 changes to the Ping Settings, Ping Interval, and No-ping Period with timestamps and a short summary, independently of run retention. Entries from before this change appear as summaries such as "Automatic Refresher turned off". Earlier runs may still show the retired `skipped_quiet_hours` and `skipped_paused` results. See [ADR 0104](../adr/0104-quota-refresher-and-vps-cron.md) and [ADR 0127](../adr/0127-configurable-quota-refresher-settings.md).
 
 After a successful Quota Ping, a missing provider reset time shows **Ping sent; reset pending**. The worker publishes that observation and rechecks quota after waits of 15, 30, 60, and 120 seconds, stopping as soon as a reset is reported or the run approaches its time budget. These follow-up reads send no further pings. If a reset is still absent, the result remains pending until a later quota check confirms it; reset times are never inferred from the ping timestamp. The durable five-hour duplicate-ping cooldown is preserved.

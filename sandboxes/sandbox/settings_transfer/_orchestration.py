@@ -1,8 +1,9 @@
-"""Portable, secret-free transfer of customized and default-following spec sections (schema version 6).
+"""Portable, secret-free transfer of customized and default-following spec sections (schema version 7).
 
-Version 6 drops the retired Prompts section. Version 5 carries ``models.writing`` only as its stored per-entry delta
-(ADR 0235 decision 7); the retired ``models.builder`` catalog and the ``models`` section bookkeeping are gone. A
-version 5 or older file is converted by the format migration.
+Version 7 drops the retired ``t3.driver_order`` and ``t3.models`` fields. Version 6 drops the retired Prompts
+section. Version 5 carries ``models.writing`` only as its stored per-entry delta (ADR 0235 decision 7); the retired
+``models.builder`` catalog and the ``models`` section bookkeeping are gone. An older file is converted by the format
+migrations.
 """
 
 from sandbox.agent_config._core import (

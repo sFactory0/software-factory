@@ -99,13 +99,20 @@ def test_gating_and_issue_readiness_come_from_the_eligible_sign_ins(client):
         signs.set_credentials(card["sign_ins"][0]["id"], SIGN_IN_FILES[provider], identity=f"{provider}@example.test")
 
     options = {o["id"]: o for o in client.get("/api/settings").json()["options"]}
-    assert set(options) == {"antigravity-helium", "codex-luna", "claude-haiku", "opencode-go-deepseek"}
+    assert set(options) == {
+        "antigravity-helium", "codex-luna", "claude-haiku", "opencode-go-deepseek", "opencode-go-hy4-flash",
+    }
     assert options["codex-luna"]["provider"] == "codex" and options["claude-haiku"]["provider"] == "claudeAgent"
     assert options["codex-luna"]["provider_ready"] is True and options["codex-luna"]["provider_detail"] == "Codex sign-in is ready"
     assert options["opencode-go-deepseek"]["provider_ready"] is True
     assert options["opencode-go-deepseek"]["provider_detail"] == "OpenCode sign-in is ready"
     assert [l["id"] for l in options["opencode-go-deepseek"]["thought_levels"]] == ["low", "high", "max"]
     assert options["opencode-go-deepseek"]["default_thought_level"] == "high"
+    hy4 = options["opencode-go-hy4-flash"]
+    assert hy4["provider"] == "opencode"
+    assert hy4["provider_ready"] is True and hy4["provider_detail"] == "OpenCode sign-in is ready"
+    assert [l["id"] for l in hy4["thought_levels"]] == ["none", "high"]
+    assert hy4["default_thought_level"] == "none"
 
     # A Codex Sign-in that needs signing in again stops offering Codex, unless it is the saved choice.
     codex_sign_in = signs.accounts("codex")[0]["sign_ins"][0]["id"]
@@ -115,6 +122,16 @@ def test_gating_and_issue_readiness_come_from_the_eligible_sign_ins(client):
     codex = {o["id"]: o for o in client.get("/api/settings").json()["options"]}["codex-luna"]
     assert codex["provider_ready"] is False
     assert codex["provider_detail"] == "No Codex sign-in is ready; sign in again under Settings → Providers"
+
+    # The OpenCode Go entries are hidden without an eligible OpenCode Sign-in unless one is the saved choice.
+    opencode_sign_in = signs.accounts("opencode")[0]["sign_ins"][0]["id"]
+    signs.mark_sign_in_required(opencode_sign_in)
+    available = {o["id"] for o in client.get("/api/settings").json()["options"]}
+    assert "opencode-go-deepseek" not in available and "opencode-go-hy4-flash" not in available
+    client.store.save_factory_settings("opencode-go-hy4-flash", None, writing_effort="none")
+    saved_hy4 = {o["id"]: o for o in client.get("/api/settings").json()["options"]}["opencode-go-hy4-flash"]
+    assert saved_hy4["provider_ready"] is False
+    assert saved_hy4["provider_detail"] == "No OpenCode sign-in is ready; sign in again under Settings → Providers"
 
 
 def test_save_validates_persists_and_allows_clearing_the_default_repository(client):
@@ -290,13 +307,11 @@ def test_cli_launch_fetches_settings_and_uses_the_default_when_unreachable(monke
 
 def test_apply_on_launch_never_fails_the_launch():
     logs = []
-    with patch("sandbox.antigravity._warmup.warm_up_on_launch"), \
-         patch.object(_apply, "resolve_launch_entry", side_effect=RuntimeError("boom")):
+    with patch.object(_apply, "resolve_launch_entry", side_effect=RuntimeError("boom")):
         _apply.apply_on_launch(MagicMock(), {}, logs.append)
     assert logs and "not applied" in logs[0]
     logs.clear()
-    with patch("sandbox.antigravity._warmup.warm_up_on_launch"), \
-         patch.object(_apply, "resolve_launch_entry", return_value=("codex-luna", "note")), \
+    with patch.object(_apply, "resolve_launch_entry", return_value=("codex-luna", "note")), \
          patch.object(_apply, "apply_to_sandbox", return_value={"message": "Writing Model Codex selected"}) as apply:
         _apply.apply_on_launch(MagicMock(), {}, logs.append)
     assert apply.call_args.kwargs == {"wait_secs": 30}

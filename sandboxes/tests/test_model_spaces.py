@@ -1,7 +1,7 @@
-"""Characterize the model spaces that deliberately do not share ``t3.models``.
+"""Characterize the Writing Model catalog space after retiring ``t3.models``.
 
 The Writing Model catalog is its own space: its harness provider and thought
-levels differ from the T3 catalog, so it stays on its own contract.
+levels differ from T3's thread defaults, so it stays on its own contract.
 """
 
 from __future__ import annotations
@@ -27,10 +27,10 @@ def test_writing_model_is_selected_by_writing_catalog_id_and_provider(tmp_path):
         "max",
         "ultrathink",
     ]
-    # ``claudeAgent`` is the Writing Model catalog's harness provider; the
-    # Automation catalog's Provider literal and provider/model pairs differ.
-    t3_pairs = {
-        (row["provider"], row["model"])
-        for row in store.get_agent_config()[0]["t3"]["models"]
-    }
-    assert ("claudeAgent", "claude-haiku-5-5") not in t3_pairs
+    document = store.get_agent_config()[0]
+    assert "driver_order" not in document["t3"] and "models" not in document["t3"]
+    # ``claudeAgent`` stays the Writing Model catalog's harness provider.
+    writing = {entry["id"]: entry for entry in document["models"]["writing"]}
+    assert (writing["claude-haiku"]["provider"], writing["claude-haiku"]["model"]) == (
+        "claudeAgent", "claude-haiku-5-5",
+    )

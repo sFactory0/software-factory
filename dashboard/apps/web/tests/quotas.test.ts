@@ -40,7 +40,7 @@ describe("quota observations and errors", () => {
   it("shows independent windows alongside per-profile fetch errors", () => {
     context.error = null;
     context.state = { ...schedule, active_run: null, last_run: null, history: [],
-      history_page: 1, history_page_size: 20, history_total: 0, settings_history: [], profiles: [
+      history_page: 1, history_page_size: 3, history_total: 0, settings_history: [], profiles: [
       { provider: "antigravity", profile: "custom", checked_at: "2026-11-27T15:00:00Z",
         quota: { five_hour: { remaining_pct: 80, reset_at: null }, weekly: { remaining_pct: 7, reset_at: null } },
         last_ping_at: null, action: "check_only", error: null },
@@ -77,7 +77,7 @@ describe("quota observations and errors", () => {
         monthly: { remaining_pct: 8.5, reset_at: "2099-01-02T00:00:00Z" } },
       last_ping_at: null, action: "monthly_below_3_percent", error: null };
     context.state = { ...schedule, active_run: null, last_run: null, profiles: [opencode],
-      history_page: 1, history_page_size: 20, history_total: 1, settings_history: [], history: [
+      history_page: 1, history_page_size: 3, history_total: 1, settings_history: [], history: [
         { id: "run", source: "manual", started_at: "2026-11-30T01:43:58Z", finished_at: null,
           status: "ok", profiles: [opencode], error: null }] };
     const page = renderWithDashboard(createElement(QuotasPage));
@@ -101,7 +101,7 @@ describe("quota observations and errors", () => {
       quota: { five_hour: { remaining_pct: 90, reset_at: null }, weekly: { remaining_pct: 70, reset_at: null } },
       last_ping_at: null, action: "check_only", error: null };
     context.state = { ...schedule, active_run: null, last_run: null, profiles: [legacy],
-      history_page: 1, history_page_size: 20, history_total: 1, settings_history: [], history: [
+      history_page: 1, history_page_size: 3, history_total: 1, settings_history: [], history: [
         { id: "run", source: "cron", started_at: "2026-11-30T01:43:58Z", finished_at: null,
           status: "ok", profiles: [legacy], error: null }] };
     const page = renderWithDashboard(createElement(QuotasPage));
@@ -114,7 +114,7 @@ describe("quota observations and errors", () => {
   it("shows an OpenCode error row without numbers", () => {
     context.error = null;
     context.state = { ...schedule, active_run: null, last_run: null, history: [], history_page: 1,
-      history_page_size: 20, history_total: 0, settings_history: [], profiles: [
+      history_page_size: 3, history_total: 0, settings_history: [], profiles: [
         { provider: "opencode", profile: "Sign-in", checked_at: null, quota: null, last_ping_at: null,
           action: "error", error: "OpenCode usage is temporarily unavailable" }] };
     const page = renderWithDashboard(createElement(QuotasPage));
@@ -146,7 +146,7 @@ describe("quota observations and errors", () => {
     context.state = { ...schedule, active_run: null, last_run: null, history: [], profiles: [],
       policy: { ping: { antigravity: true, codex: false, claude: true, opencode: false }, interval_minutes: 60,
         no_ping: { enabled: false, start: "22:00", end: "06:00", timezone: "UTC" } },
-      history_page: 1, history_page_size: 20, history_total: 0,
+      history_page: 1, history_page_size: 3, history_total: 0,
       settings_history: [{ changed_at: "2026-11-30T01:00:00Z", summary: "Codex pings off; interval 60 min" }] };
     const page = renderWithDashboard(createElement(QuotasPage));
     expect(page).toContain("Every 60 minutes · No-ping period Off · Weekly guard 3%");
@@ -170,7 +170,7 @@ describe("quota observations and errors", () => {
   it("lists only the ping side that has providers", () => {
     context.error = null;
     const base: QuotaState = { ...schedule, active_run: null, last_run: null, history: [], profiles: [],
-      history_page: 1, history_page_size: 20, history_total: 0, settings_history: [] };
+      history_page: 1, history_page_size: 3, history_total: 0, settings_history: [] };
     context.state = base;
     const allOn = renderWithDashboard(createElement(QuotasPage));
     expect(allOn).toContain("Pings on: Codex, Claude, Antigravity, OpenCode");
@@ -184,7 +184,7 @@ describe("quota observations and errors", () => {
   it("shows the next scheduled run, or that it is due at the next check", () => {
     context.error = null;
     const base: QuotaState = { ...schedule, active_run: null, last_run: null, history: [], profiles: [],
-      history_page: 1, history_page_size: 20, history_total: 0, settings_history: [] };
+      history_page: 1, history_page_size: 3, history_total: 0, settings_history: [] };
     context.state = { ...base, last_scheduled_at: "2099-01-01T00:00:00Z", next_scheduled_at: "2099-01-01T00:30:00Z" };
     expect(renderWithDashboard(createElement(QuotasPage))).toContain(`Next scheduled run: ${formatDate("2099-01-01T00:30:00Z")}`);
     context.state = { ...base, next_scheduled_at: null };
@@ -196,7 +196,7 @@ describe("quota observations and errors", () => {
   it("still renders state saved before the Quota Refresher had settings", () => {
     context.error = null;
     context.state = { enabled: false, active_run: null, last_run: null, history: [], profiles: [],
-      history_page: 1, history_page_size: 20, history_total: 0,
+      history_page: 1, history_page_size: 3, history_total: 0,
       settings_history: [{ changed_at: "2026-11-30T01:00:00Z", enabled: false }] } as unknown as QuotaState;
     const page = renderWithDashboard(createElement(QuotasPage));
     expect(page).toContain("Schedule not reported");
@@ -212,7 +212,7 @@ describe("quota observations and errors", () => {
       quota: { five_hour: { remaining_pct: 100, reset_at: null }, weekly: { remaining_pct: 94, reset_at: null } },
       last_ping_at: "2026-11-30T01:43:58Z", reset_pending: true, action: "pinged", error: null };
     context.state = { ...schedule, active_run: null, last_run: null, profiles: [profile],
-      history_page: 2, history_page_size: 20, history_total: 46, settings_history: [], history: [
+      history_page: 2, history_page_size: 3, history_total: 46, settings_history: [], history: [
         { id: "run", source: "manual", started_at: "2026-11-30T01:43:58Z", finished_at: null,
           status: "ok", profiles: [profile], error: null },
         { id: "skipped", source: "cron", started_at: "2026-11-30T01:00:00Z", finished_at: null,
@@ -233,8 +233,32 @@ describe("quota observations and errors", () => {
     expect(page).toContain("Pings off for this provider");
     expect(page).toContain('<article');
     expect(page).not.toContain('<details');
-    expect(page).toContain("Showing 21–40 of 46 runs · Page 2 of 3");
+    expect(page).toContain("Showing 4–6 of 46 runs · Page 2 of 16");
     expect(page).toContain('aria-label="Recent runs pagination"');
+  });
+
+  it("describes 48 hours of runs and caps the run card grid at 3 columns", () => {
+    context.error = null;
+    context.state = { ...schedule, active_run: null, last_run: null, profiles: [],
+      history_page: 1, history_page_size: 3, history_total: 46, settings_history: [], history: [] };
+    const page = renderWithDashboard(createElement(QuotasPage));
+    expect(page).toContain("Past 48 hours · 3 runs per page");
+    expect(page).toContain("Showing 1–3 of 46 runs · Page 1 of 16");
+    expect(page).toContain("grid-cols-1 md:grid-cols-2 xl:grid-cols-3");
+    expect(page).not.toContain("2xl:grid-cols-4");
+  });
+
+  it("uses the API page size in the caption and falls back to 3 when it is absent", () => {
+    context.error = null;
+    context.state = { ...schedule, active_run: null, last_run: null, profiles: [],
+      history_page: 1, history_page_size: 5, history_total: 10, settings_history: [], history: [] };
+    expect(renderWithDashboard(createElement(QuotasPage))).toContain("Past 48 hours · 5 runs per page");
+    context.state = { ...schedule, active_run: null, last_run: null, profiles: [],
+      history_page: 1, history_page_size: undefined, history_total: 0, settings_history: [], history: [],
+    } as unknown as QuotaState;
+    const empty = renderWithDashboard(createElement(QuotasPage));
+    expect(empty).toContain("Past 48 hours · 3 runs per page");
+    expect(empty).toContain("No runs in the past 48 hours.");
   });
 
   it("renders a configured no-ping window on no_ping_period rows while leaving legacy quiet-hours labels untouched", () => {
@@ -268,7 +292,7 @@ describe("quota observations and errors", () => {
       },
       profiles: [{ ...baseProfile, action: "no_ping_period" }],
       history_page: 1,
-      history_page_size: 20,
+      history_page_size: 3,
       history_total: 2,
       settings_history: [],
       history: [
@@ -309,7 +333,7 @@ describe("quota observations and errors", () => {
   it("marks the header indicator when every provider's pings are off", () => {
     context.error = null;
     const base: QuotaState = { ...schedule, active_run: null, last_run: null, history: [], profiles: [],
-      history_page: 1, history_page_size: 20, history_total: 0, settings_history: [] };
+      history_page: 1, history_page_size: 3, history_total: 0, settings_history: [] };
     context.state = base;
     const on = renderToStaticMarkup(createElement(QuotaIndicator));
     expect(on).toContain("bg-success");
@@ -414,7 +438,7 @@ describe("quota run rows name the card and explain a skip", () => {
     context.error = null;
     context.state = {
       ...schedule, active_run: null, last_run: null, profiles: [], settings_history: [],
-      history_page: 1, history_page_size: 20, history_total: 1,
+      history_page: 1, history_page_size: 3, history_total: 1,
       history: [{ id: "run-1", source: "cron", started_at: "2026-11-30T01:43:58Z", finished_at: null, status: "ok", profiles, error: null }],
     } as unknown as QuotaState;
     return renderWithDashboard(createElement(QuotasPage));
@@ -452,7 +476,7 @@ describe("quota run rows name the card and explain a skip", () => {
   it("names the skipped card in the observation cards too", () => {
     context.error = null;
     context.state = {
-      ...schedule, active_run: null, last_run: null, history: [], history_page: 1, history_page_size: 20,
+      ...schedule, active_run: null, last_run: null, history: [], history_page: 1, history_page_size: 3,
       history_total: 0, settings_history: [],
       profiles: [row({ display_name: "Work", action: "skipped", skip_reason: "not_ready" })],
     } as unknown as QuotaState;

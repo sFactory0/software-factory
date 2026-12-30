@@ -6,7 +6,7 @@ from typing import Any
 
 from ._plan import InvalidFile
 
-SCHEMA_VERSION = 6
+SCHEMA_VERSION = 7
 KIND = "software-factory-settings-export"
 MAX_DOCUMENT_BYTES = 1_000_000
 
@@ -131,9 +131,29 @@ def _migrate_v5(document: dict[str, Any]) -> dict[str, Any]:
     return {**document, "schema_version": 6, "sections": sections}
 
 
+def _migrate_v6(document: dict[str, Any]) -> dict[str, Any]:
+    """Drop retired t3.driver_order and t3.models from the Orchestration Spec for schema version 7."""
+    from sandbox.agent_config._models import RETIRED_T3_KEYS
+
+    sections = dict(document["sections"])
+    spec = sections.get("orchestration_spec")
+    if isinstance(spec, dict):
+        updated = dict(spec)
+        customized = updated.get("customized")
+        if isinstance(customized, dict):
+            t3 = customized.get("t3")
+            if isinstance(t3, dict) and any(key in t3 for key in RETIRED_T3_KEYS):
+                updated["customized"] = {
+                    **customized,
+                    "t3": {key: value for key, value in t3.items() if key not in RETIRED_T3_KEYS},
+                }
+        sections["orchestration_spec"] = updated
+    return {**document, "schema_version": 7, "sections": sections}
+
+
 # MIGRATIONS[n] turns a version-n document into version n+1.
 MIGRATIONS: dict[int, Callable[[dict[str, Any]], dict[str, Any]]] = {
-    1: _migrate_v1, 2: _migrate_v2, 3: _migrate_v3, 4: _migrate_v4, 5: _migrate_v5,
+    1: _migrate_v1, 2: _migrate_v2, 3: _migrate_v3, 4: _migrate_v4, 5: _migrate_v5, 6: _migrate_v6,
 }
 
 

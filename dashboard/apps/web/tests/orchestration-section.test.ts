@@ -169,9 +169,9 @@ describe("Orchestration Spec controls", () => {
   it("renders the raw YAML editor, validation path, file controls, and both comparisons", () => {
     const html = renderToStaticMarkup(createElement(RawYamlEditor, {
       raw: "t3: {}",
-      storedYaml: "t3:\n  driver_order: []",
+      storedYaml: "t3:\n  default_thread_env_mode: worktree",
       defaultYaml: "t3:\n  default_thread_env_mode: worktree",
-      validation: { valid: false, errors: [{ section: "t3", path: "t3.driver_order", message: "Field required" }] },
+      validation: { valid: false, errors: [{ section: "t3", path: "t3.default_thread_env_mode", message: "Field required" }] },
       saving: false,
       onChange: vi.fn(),
       onValidate: vi.fn(),
@@ -184,7 +184,7 @@ describe("Orchestration Spec controls", () => {
     expect(html).toContain("Upload");
     expect(html).toContain("Workspace → General");
     expect(html).not.toContain("Models table");
-    expect(html).toContain("<strong>t3</strong> · t3.driver_order: Field required");
+    expect(html).toContain("<strong>t3</strong> · t3.default_thread_env_mode: Field required");
     expect(html).toContain("Diff against stored spec");
     expect(html).toContain("Diff against Built-in Default");
   });

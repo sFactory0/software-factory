@@ -7,7 +7,7 @@ from ._models import ProfileResult, QuotaNotDue, QuotaState, RefresherSettingCha
 from ._policy import QuotaPolicy, describe_policy_change
 
 RUN_LEASE = timedelta(minutes=12)
-HISTORY_RETENTION = timedelta(hours=72)
+HISTORY_RETENTION = timedelta(hours=48)
 
 
 def _prune_history(state):

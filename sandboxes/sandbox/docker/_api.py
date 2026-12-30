@@ -24,7 +24,7 @@ _LAUNCH_API = "/api/docker-launches"
 def start(store, req: LaunchRequest, *, launch_id: str | None = None, t3_connect: bool = False) -> str:
     """Create the durable record and begin one tracked Docker Cloud launch.
 
-    ``t3_connect`` asks for a T3 Connect link once the sandbox runs, as a Sandboxes-section launch does (ADR 0114).
+    ``t3_connect`` asks for a T3 Connect link once the sandbox runs; fresh launches opt in per launch (ADR 0114).
     """
     import re
 

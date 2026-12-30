@@ -1,6 +1,5 @@
 t3:
   default_thread_env_mode: worktree
-  driver_order: [antigravity, opencode, claudeAgent, codex]
   auto_settle:
     inactive_days: null
     on_merge: false
@@ -13,20 +12,6 @@ t3:
     - {provider: antigravity, model: gemini-helium}
     - {provider: antigravity-m47, model: gemini-helium}
     - {provider: antigravity-mgh, model: gemini-helium}
-  models:
-    - {provider: codex, model: gpt-6.2-sol, label: "Codex · GPT-6.2 Sol", option_key: reasoningEffort, options: [low, medium, high, xhigh, max, ultra], default_option: low}
-    - {provider: codex, model: gpt-6.2-astra, label: "Codex · GPT-6.2 Astra", option_key: reasoningEffort, options: [low, medium, high, xhigh, max, ultra], default_option: low}
-    - {provider: codex, model: gpt-6.1-terra, label: "Codex · GPT-6.1 Terra", option_key: reasoningEffort, options: [low, medium, high, xhigh, max, ultra], default_option: low}
-    - {provider: codex, model: gpt-6.1-sol, label: "Codex · GPT-6.1 Sol", option_key: reasoningEffort, options: [low, medium, high, xhigh, max, ultra], default_option: low}
-    - {provider: codex, model: gpt-6-astra, label: "Codex · GPT-6 Astra", option_key: reasoningEffort, options: [low, medium, high, xhigh, max, ultra], default_option: medium}
-    - {provider: codex, model: gpt-6-luna, label: "Codex · GPT-6 Luna", option_key: reasoningEffort, options: [low, medium, high, xhigh, max], default_option: medium}
-    - {provider: claude, model: claude-opus-5-5, label: "Claude · Opus 5.5", option_key: effort, options: [low, medium, high, xhigh, max, ultrathink], default_option: medium}
-    - {provider: claude, model: claude-sonnet-5-5, label: "Claude · Sonnet 5.5", option_key: effort, options: [low, medium, high, xhigh, max, ultrathink], default_option: high}
-    - {provider: claude, model: claude-fable-5-2, label: "Claude · Fable 5.2", option_key: effort, options: [low, medium, high, xhigh, max, ultrathink], default_option: medium}
-    - {provider: claude, model: claude-haiku-5-5, label: "Claude · Haiku 5.5", option_key: effort, options: [low, medium, high, xhigh, max, ultrathink], default_option: medium}
-    - {provider: antigravity, model: gemini-helium, label: "Antigravity · Gemini Helium", option_key: thought_level, options: [low, medium, high, xhigh], default_option: xhigh}
-    - {provider: antigravity, model: claude-sonnet-4-6, label: "Antigravity · Claude Sonnet 4.6", option_key: thought_level, options: [low, medium, high, xhigh], default_option: high}
-    - {provider: opencode, model: opencode-go/deepseek-v4.1-flash, label: "OpenCode Go · DeepSeek V4.1 Flash 1214", option_key: variant, options: [low, high, max], default_option: high}
 models:
   writing:
     - id: antigravity-helium
@@ -57,6 +42,13 @@ models:
       option_key: variant
       efforts: [low, high, max]
       default_effort: high
+    - id: opencode-go-hy4-flash
+      provider: opencode
+      model: opencode-go/hy4-flash
+      label: "OpenCode Go · HY 4.1 Flash"
+      option_key: variant
+      efforts: [none, high]
+      default_effort: none
 writing_model:
   selected: antigravity-helium
   effort: low

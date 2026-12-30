@@ -91,7 +91,7 @@ class FreshSandboxLaunchPayload(BaseModel):
     memory: int | None = 1
     docker_size: str | None = None
     no_cloudflare: bool = False
-    t3_connect: bool = True
+    t3_connect: bool = False
     admin: bool = False
     modal: bool = False
     sops: bool = False
