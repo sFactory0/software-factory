@@ -104,7 +104,7 @@ def test_a_current_export_applies_the_delta_without_hiding_anything_else(store, 
     make_transfer(target).apply(exported, [ORCHESTRATION])
 
     ids = [row["id"] for row in target.get_agent_config()[0]["models"]["writing"]]
-    assert ids == ["antigravity-helium", "codex-luna", "claude-haiku", "custom"]
+    assert ids == ["antigravity-helium", "codex-luna", "claude-haiku", "opencode-go-hy4-flash", "custom"]
 
 
 def test_a_version_4_import_drops_builder_catalog_and_models_bookkeeping(target, make_transfer):
