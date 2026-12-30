@@ -39,7 +39,7 @@ export const SUBSYSTEM_ROOTS = Object.freeze({
   "secrets-stack": ["secrets-stack/"],
 });
 
-/** Changes that can alter every check. A change to one of them selects every on-demand check (the complete check is the wider net). */
+/** Changes that can alter every check. A change to one of them selects every on-demand check (the complete check is the wider net). Check-runner tests live in scripts/check-tests/, outside this shared path (ADR 0255). */
 export const SHARED_PATHS = Object.freeze([
   "package.json",
   "pnpm-lock.yaml",
@@ -47,6 +47,20 @@ export const SHARED_PATHS = Object.freeze([
   "pyproject.toml",
   "scripts/check.mjs",
   "scripts/checks/",
+]);
+
+/**
+ * Static repository content outside every subsystem that no test reads. Changing one is reported as not covered by
+ * any subsystem but selects no check; unknown unowned files still widen to every check (ADR 0187, amended by ADR 0255).
+ * Static files that a test reads belong in EXPLICIT_DEPENDENCIES instead, so they select that test without widening.
+ */
+export const NO_CHECK_PATHS = Object.freeze([
+  ".claude/skills",
+  ".github/ISSUE_TEMPLATE/bug_report.md",
+  ".github/ISSUE_TEMPLATE/feature_request.md",
+  ".github/PULL_REQUEST_TEMPLATE.md",
+  ".github/pr-assets/",
+  "installer/.gitignore",
 ]);
 
 /** Pytest markers of the on-demand Python sections. pyproject.toml declares them; the regular run leaves them out. */
@@ -150,9 +164,17 @@ const ENVIRONMENT_IMAGE_TESTS = Object.freeze([
  * names a test and the exact existing repository files it depends on; no directories or globs. The graph treats them
  * as specific scanned dependencies, so they prevent widening, unlike DECLARED_READS repository sweeps.
  */
-export const EXPLICIT_DEPENDENCIES = Object.freeze(
-  ENVIRONMENT_IMAGE_TESTS.map((test) => Object.freeze({test, paths: ENVIRONMENT_IMAGE_PATHS})),
-);
+export const EXPLICIT_DEPENDENCIES = Object.freeze([
+  ...ENVIRONMENT_IMAGE_TESTS.map((test) => Object.freeze({test, paths: ENVIRONMENT_IMAGE_PATHS})),
+  Object.freeze({
+    test: "scripts/landing/landing.test.mjs",
+    paths: Object.freeze(["landing/index.html", "landing/styles.css", "landing/favicon.svg"]),
+  }),
+  Object.freeze({
+    test: "sandboxes/tests/test_documentation_contracts.py",
+    paths: Object.freeze(["VISION.md", "installer/README.md"]),
+  }),
+]);
 
 /** Environment image tests that were already on the slow section (ADR 0187 amendment 2026-12-19). The rest stay regular. */
 const ENVIRONMENT_IMAGE_SLOW = Object.freeze([

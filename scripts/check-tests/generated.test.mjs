@@ -5,7 +5,7 @@ import assert from "node:assert/strict";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
-import {removeBytecodeCaches} from "./generated.mjs";
+import {removeBytecodeCaches} from "../checks/generated.mjs";
 
 function checkout(t) {
   const root = fs.mkdtempSync(path.join(os.tmpdir(), "bytecode-caches-"));

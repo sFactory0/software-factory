@@ -311,6 +311,7 @@ nav:
     - '0252: Merge Complete Live Verification Into Complete Pending Work': adr/0252-merge-complete-live-verification-into-complete-pending-work.md
     - '0253: Shared Agent Skills Live in the Config Repository and Are Edited From the Dashboard': adr/0253-shared-agent-skills-live-in-the-config-repository.md
     - '0254: Merge Create Pending Work Into Complete Pending Work': adr/0254-merge-create-pending-work-into-complete-pending-work.md
+    - '0255: Check-Runner Tests Live Outside Shared Paths and Declared Static Paths Select No Checks': adr/0255-check-runner-tests-and-declared-static-paths-select-no-checks.md
 - Agent Guidelines:
   - Domain Documentation: agents/domain.md
   - External Downloads: agents/downloads.md
