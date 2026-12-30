@@ -44,10 +44,7 @@ def resolve_launch_entry(config: Mapping[str, str]) -> tuple[str, str | None]:
 
 
 def apply_on_launch(sandbox: Any, config: Mapping[str, str], log: Callable[[str], None]) -> None:
-    """Best-effort, after T3 is ready: failure never fails a launch. Antigravity lists are warmed first (ADR 0240)."""
-    from sandbox.antigravity._warmup import warm_up_on_launch
-
-    warm_up_on_launch(sandbox, log)
+    """Apply the Writing Model after T3 is ready. Best-effort: failure never fails a launch."""
     try:
         entry_id, note = resolve_launch_entry(config)
         if note:
