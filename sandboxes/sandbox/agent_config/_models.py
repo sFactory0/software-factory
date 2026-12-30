@@ -9,15 +9,6 @@ class StrictModel(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
 
-class T3Model(StrictModel):
-    provider: str
-    model: str
-    label: str
-    option_key: str
-    options: list[str]
-    default_option: str
-
-
 class T3Favorite(StrictModel):
     provider: str = Field(description="T3 provider instance, such as opencode.")
     model: str = Field(description="Model identifier as T3 lists it, such as opencode-go/deepseek-v4.1-flash.")
@@ -36,12 +27,10 @@ class T3AutoSettle(StrictModel):
 
 class T3(StrictModel):
     default_thread_env_mode: str = Field(description="Default environment mode for new T3 threads.")
-    driver_order: list[str] = Field(description="Ordered T3 provider drivers.")
     auto_settle: T3AutoSettle | None = Field(
         default=None,
         description="T3 Code's automatic settling of inactive and merged sidebar threads. Omit it to leave T3 Code's own defaults (7 days and settle on merge).",
     )
-    models: list[T3Model] = Field(description="Curated model choices and effort defaults.")
     favorites: list[T3Favorite] = Field(
         default_factory=list, description="Models starred in the T3 Code model menu of a new sandbox."
     )
@@ -95,6 +84,7 @@ class CustomizedSection(StrictModel):
 
 class AgentConfigRecord(StrictModel):
     migrated: bool = False
+    # Retained inert so existing SQLite agent_config rows still pass StrictModel parsing; the one-time OpenCode amendment is retired.
     opencode_model_added: bool = False
     # One-time conversion of a stored full models.writing copy into writing_delta (ADR 0235 decision 4).
     entry_deltas_migrated: bool = False
@@ -113,9 +103,10 @@ class Section:
 # no retired key is ever validated, and an import that carries one ignores it.
 RETIRED_SECTIONS = ("subagents", "fallback", "prompts")
 RETIRED_MODEL_KEYS = ("builder",)
+RETIRED_T3_KEYS = ("driver_order", "models")
 
 SECTIONS = (
-    Section("t3", T3, "T3", "T3 thread defaults and curated model choices."),
+    Section("t3", T3, "T3", "T3 thread defaults."),
     Section("models", Models, "Models", "Writing Model catalog."),
     Section("writing_model", WritingModel, "Writing Model", "Selected Writing Model catalog entry."),
     Section("opencode", OpenCode, "OpenCode", "Non-secret OpenCode MCP and formatter settings."),

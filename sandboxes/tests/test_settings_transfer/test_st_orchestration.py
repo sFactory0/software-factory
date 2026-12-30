@@ -76,13 +76,13 @@ def _delta_writing() -> list:
     return [*writing, {**writing[0], "id": "custom", "model": "custom-model"}]
 
 
-def test_a_version_6_export_carries_only_the_delta_and_round_trips_exactly(store, target, make_transfer):
+def test_a_version_7_export_carries_only_the_delta_and_round_trips_exactly(store, target, make_transfer):
     store.save_agent_config({"models": {"writing": _delta_writing()}})
 
     exported = make_transfer(store).export()
     spec = exported["sections"][ORCHESTRATION]
 
-    assert exported["schema_version"] == 6
+    assert exported["schema_version"] == 7
     assert spec["writing_delta"]["hidden"] == ["opencode-go-deepseek"]
     assert [row["id"] for row in spec["writing_delta"]["overrides"]] == ["claude-haiku"]
     assert [row["id"] for row in spec["writing_delta"]["additions"]] == ["custom"]

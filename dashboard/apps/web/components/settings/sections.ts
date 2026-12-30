@@ -93,7 +93,7 @@ export const SETTINGS_SECTIONS: readonly SettingsSectionMeta[] = [
     label: "Orchestration",
     description: "T3 runtime defaults and the advanced whole-spec Raw YAML editor.",
     entries: [
-      { id: "settings-orchestration-structured", label: "T3 defaults", description: "T3 thread environment, driver order, auto-settle, favorites, and curated model defaults.", keywords: ["t3", "thread", "environment", "mode", "sandbox", "default", "worktree", "driver", "order", "auto-settle", "favorites", "models"] },
+      { id: "settings-orchestration-structured", label: "T3 defaults", description: "T3 thread environment, auto-settle, and favorites.", keywords: ["t3", "thread", "environment", "mode", "sandbox", "default", "worktree", "auto-settle", "favorites"] },
       { id: "settings-orchestration-yaml", label: "Raw YAML editor", description: "Edit, validate, compare, upload, download, and save the whole Orchestration Spec.", keywords: ["yaml", "validate", "diff", "upload", "download", "raw", "spec"] },
     ],
   },

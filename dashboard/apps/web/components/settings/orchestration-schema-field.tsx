@@ -404,7 +404,7 @@ export function SchemaField({
     );
   }
 
-  // Reorderable arrays (driver_order, rules, models).
+  // Reorderable arrays (favorites).
   if (fieldSchema.type === "array") {
     const values = Array.isArray(value) ? value : [];
     const itemSchema = fieldSchema.items ?? { type: "string" };
