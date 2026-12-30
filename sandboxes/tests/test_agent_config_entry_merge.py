@@ -57,7 +57,9 @@ def test_merge_applies_overrides_then_additions_then_hides():
 
     merged = merge_writing(default, delta)
 
-    assert [row["id"] for row in merged] == ["antigravity-helium", "codex-luna", "claude-haiku", "custom"]
+    assert [row["id"] for row in merged] == [
+        "antigravity-helium", "codex-luna", "claude-haiku", "opencode-go-hy4-flash", "custom",
+    ]
     assert merged[2]["label"] == "Mine"
 
 
@@ -239,9 +241,9 @@ def test_a_stored_full_catalog_migrates_once_into_a_delta_and_drops_builder(tmp_
 
     effective, _ = store.get_agent_config()
 
-    # Built-in IDs missing from the stored copy follow the default, so codex-luna and opencode-go-deepseek appear.
+    # Built-in IDs missing from the stored copy follow the default, so codex-luna, opencode-go-deepseek and opencode-go-hy4-flash appear.
     assert [row["id"] for row in effective["models"]["writing"]] == [
-        "antigravity-helium", "codex-luna", "claude-haiku", "opencode-go-deepseek", "custom",
+        "antigravity-helium", "codex-luna", "claude-haiku", "opencode-go-deepseek", "opencode-go-hy4-flash", "custom",
     ]
     assert set(effective["models"]) == {"writing"}
     stored = _stored(store)
@@ -287,7 +289,7 @@ def _legacy_full_copy(store, writing: list, *, marker: bool = False) -> None:
 
 
 # Built-in IDs absent from _legacy_copy(); the one-time migration brings these back.
-REAPPEARED = ["codex-luna", "opencode-go-deepseek"]
+REAPPEARED = ["codex-luna", "opencode-go-deepseek", "opencode-go-hy4-flash"]
 
 
 def test_migration_records_exactly_the_built_in_ids_that_reappeared(tmp_path):
@@ -299,7 +301,7 @@ def test_migration_records_exactly_the_built_in_ids_that_reappeared(tmp_path):
     # claude-haiku was present (overridden) and custom is an addition, so neither reappears.
     assert store.get_models_reappeared() == REAPPEARED
     assert [row["id"] for row in effective["models"]["writing"]] == [
-        "antigravity-helium", "codex-luna", "claude-haiku", "opencode-go-deepseek", "custom",
+        "antigravity-helium", "codex-luna", "claude-haiku", "opencode-go-deepseek", "opencode-go-hy4-flash", "custom",
     ]
 
 
@@ -310,7 +312,7 @@ def test_a_built_in_id_absent_from_both_the_stored_copy_and_the_new_default_does
 
     store.get_agent_config()
 
-    assert store.get_models_reappeared() == ["codex-luna"]
+    assert store.get_models_reappeared() == ["codex-luna", "opencode-go-hy4-flash"]
 
 
 def test_the_migration_marker_makes_a_second_run_a_no_op(tmp_path):
@@ -436,7 +438,7 @@ def test_a_pinned_override_stays_an_override_across_a_full_save(tmp_path, monkey
 # --- A replace that omits models keeps the stored catalog (#919) -----------------------------------------------------
 
 def _customize_catalog(store) -> None:
-    """An override of claude-haiku, an addition, codex-luna and opencode-go-deepseek hidden."""
+    """An override of claude-haiku, an addition, codex-luna, opencode-go-deepseek and opencode-go-hy4-flash hidden."""
     store.save_agent_config({"models": {"writing": _legacy_copy()}})
 
 
@@ -446,7 +448,7 @@ def test_a_replace_that_omits_models_keeps_the_stored_override_addition_and_hide
     before = store.get_writing_delta()
     assert [row["id"] for row in before["overrides"]] == ["claude-haiku"]
     assert [row["id"] for row in before["additions"]] == ["custom"]
-    assert before["hidden"] == ["codex-luna", "opencode-go-deepseek"]
+    assert before["hidden"] == ["codex-luna", "opencode-go-deepseek", "opencode-go-hy4-flash"]
 
     store.save_agent_config({"writing_model": {"selected": "antigravity-helium"}}, replace=True)
 

@@ -46,6 +46,7 @@ def test_shared_writer_has_no_catalog_and_consumes_spec_entry():
     assert entry("claude-haiku", "low")["options"] == [{"id": "effort", "value": "low"}]
     assert entry("antigravity-helium", "low")["options"] == [{"id": "thought_level", "value": "low"}]
     assert entry("opencode-go-deepseek", "high")["options"] == [{"id": "variant", "value": "high"}]
+    assert entry("opencode-go-hy4-flash", "none")["options"] == [{"id": "variant", "value": "none"}]
 
 
 def test_antigravity_account_order_is_selection_not_fallback():
@@ -71,6 +72,7 @@ def test_codex_and_claude_need_an_enabled_provider_and_a_saved_login(tmp_path, s
     disabled["providerInstances"]["codex"]["enabled"] = False
     assert "not enabled" in wm.resolve_instance("codex-luna", entry("codex-luna"), disabled, signed_in)[1]
     assert wm.resolve_instance("opencode-go-deepseek", entry("opencode-go-deepseek"), settings(), {}) == ("opencode", "")
+    assert wm.resolve_instance("opencode-go-hy4-flash", entry("opencode-go-hy4-flash"), settings(), {}) == ("opencode", "")
     assert wm.resolve_instance("nope", {}, settings(), {})[0] is None
 
 
@@ -82,6 +84,20 @@ def test_apply_overwrites_both_selections_with_options(signed_in):
     assert data["sourceControlWriterModelSelection"] == expected == data["textGenerationModelSelection"]
     assert data["sourceControlWriterModelSelection"] is not data["textGenerationModelSelection"]
     assert wm.apply(data, entry("codex-luna", "low"), signed_in)[0] is False
+
+
+def test_apply_writes_hy4_flash_with_default_none_variant_to_both_selections():
+    data = settings()
+    changed, message = wm.apply(data, entry("opencode-go-hy4-flash", "none"), {})
+    assert changed and "OpenCode Go · HY 4.1 Flash" in message
+    expected = {
+        "instanceId": "opencode",
+        "model": "opencode-go/hy4-flash",
+        "options": [{"id": "variant", "value": "none"}],
+    }
+    assert data["sourceControlWriterModelSelection"] == expected == data["textGenerationModelSelection"]
+    assert data["sourceControlWriterModelSelection"] is not data["textGenerationModelSelection"]
+    assert wm.apply(data, entry("opencode-go-hy4-flash", "none"), {})[0] is False
 
 
 def test_unusable_model_leaves_t3_selection_untouched_and_says_why(tmp_path):
