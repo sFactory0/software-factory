@@ -1,11 +1,11 @@
 ---
 name: create-issue
-description: Publish an authorized design, bug, or decision record as a GitHub issue in the verified target repository, reusing a matching existing record and applying the repository's GitHub Issue type, labels, and dependencies.
+description: Publish an authorized design, work, or bug record as a GitHub issue in the verified target repository, reusing a matching existing record and applying the repository's GitHub Issue type, labels, and dependencies.
 ---
 
 # Create Issue
 
-Publish caller-supplied work or decision content under [skill handoffs](../../../docs/agents/pending-work.md#skill-handoffs).
+Publish caller-supplied work content under [skill handoffs](../../../docs/agents/pending-work.md#skill-handoffs).
 
 **Inputs:**
 
@@ -34,14 +34,13 @@ Publish caller-supplied work or decision content under [skill handoffs](../../..
    - Verify that the destination is the user's own intended repository; a fork may default to its upstream.
    - Use explicit `--repo <owner>/<repo>` for subsequent `gh` operations.
    - If the verified destination differs from the authorized one or ownership remains uncertain, stop publication and return the discrepancy; follow the issue-tracker policy for resolving it.
-2. Read supplied origin, blocker and canonical decision records.
-   - Deduplicate within the target repository and the caller's relevant scope: direct links and searches for the same behavior, reproduction or decision.
+2. Read supplied origin, blocker, and existing canonical records.
+   - Deduplicate within the target repository and the caller's relevant scope: direct links and searches for the same behavior or reproduction.
    - Do not triage, relabel or maintain unrelated issues, widen a pending-work selection, or sweep the backlog.
    - Check a relevant closed match when it could already satisfy the work.
 3. Reuse a match.
    - For a matching ordinary issue, return its URL and **reused** outcome with remaining work or differences.
-   - For batched decisions, deduplicate each question block: return existing canonical references, and publish only the remaining new blocks within the caller's original batch limit.
-   - If every block already exists, return **reused** without publication. One matching question never suppresses other new questions.
+   - If every item already exists, return **reused** without publication.
    - Preserve existing bodies, markers, author text and history; the caller performs any separately authorized update under its maintenance rules.
    - Do not open another issue merely because a fix merged, a question was answered, or the caller changed skills; a post-merge check stays on its origin issue's `## Live checks` section.
 
@@ -56,26 +55,18 @@ Publish caller-supplied work or decision content under [skill handoffs](../../..
 
 - Include expected and observed behavior, reproduction steps or evidence, origin links, and fix status: fix PR plus merged SHA, remaining repair scope or blocker.
 - A live finding retains its exact observed deployed revision/component identity and explicit pending retest, including environment, steps, expected result and required revision/component. A merged fix does not satisfy that retest.
-- For Complete Pending Work findings in either phase, follow [Bugs found during the run](../../../docs/agents/pending-work.md#bugs-found-during-the-run) for whether to publish; publish one ordinary individual bug issue per accepted defect, never batch bugs into one issue, and do not also submit it through Agent Feedback.
+- For Complete Pending Work findings in either phase, follow [Bugs found during the run](../../../docs/agents/pending-work.md#bugs-found-during-the-run) for whether to publish; publish one ordinary individual bug issue per accepted defect, never batch bugs into one issue, and do not also submit it through Agent Feedback. Do not create decision issues for new operator questions, approvals, or steps.
 
 ### Live checks
 
 A post-merge check stays in its origin issue's `## Live checks` section ([ADR 0249](../../../docs/adr/0249-post-merge-checks-stay-on-their-issues-and-labels-have-categories.md)), written with the task records of [post-merge checks](../../../docs/agents/pending-work.md#post-merge-checks).
 
-### Decision issues
+### Existing decision records
 
-- Preserve the canonical schema and routing in [recorded answers and pending questions](../../../docs/agents/pending-work.md#recorded-answers-pending-questions-and-routing), [pending decision issues](../../../docs/agents/pending-work.md#pending-question-issues), and [answer recording](../../../docs/agents/pending-work.md#answer-recording).
-- Use the caller's complete questions and actual answers/resolutions; if incomplete, return the missing material to that caller rather than inventing it.
-- Preserve `<!-- complete-pending-work:follow-up -->`, explicit `Originating PR: #<n>` or `Originating issue: #<n>` links, and `Status: pending`, `Status: answered` or `Status: resolved-by-agent` as applicable.
-- Each block retains its numbered question, origin, Mermaid diagram, recommended answer, consequences, links and required outcomes; separate blocks with `---`.
-- Only an actual unambiguous operator answer yields `answered`. Agent resolutions retain their attribution, date, choice and rationale/evidence; they are never operator answers. Pending blocks contain no invented answer.
-- Honor caller batching:
-  - one issue per [conflict](../../../docs/agents/pending-work.md#conflict-check);
-  - one issue for a Complete Pending Work run's other new pending questions;
-  - or one for new PR-origin answers in a Create Pending Work run.
-- Return existing canonical blocks instead of duplicating them.
-- New issue-origin answers belong in the originating issue's `<!-- complete-pending-work:recorded-answer -->` section; return that destination for the caller to update.
-- Create no answered issue without clear new PR-origin answers, and no pending issue without new unanswered questions.
+- New operator questions, approvals, and operator steps are recorded in the body of the item they gate by `complete-pending-work` under [Operator requests and list-operator-decisions](../../../docs/agents/pending-work.md#operator-requests-and-list-operator-decisions). Do not create a new decision issue for them.
+- Existing open decision issues remain valid until their outcomes close. Preserve the canonical schema and routing in [recorded answers, operator requests, and routing](../../../docs/agents/pending-work.md#recorded-answers-operator-requests-and-routing): `<!-- complete-pending-work:follow-up -->`, `<!-- complete-pending-work:recorded-answer -->`, explicit `Originating PR: #<n>` or `Originating issue: #<n>` links, and `Status: pending`, `Status: answered` or `Status: resolved-by-agent`.
+- Each existing block retains its numbered question, origin, Mermaid diagram, recommended answer, consequences, links and required outcomes; separate blocks with `---`. Only an actual unambiguous operator answer yields `answered`; agent resolutions retain attribution, date, choice and rationale/evidence; pending blocks contain no invented answer.
+- If a caller requests publication of a decision-shaped record, return that a new decision issue is not created under the current workflow and point to the item body or existing canonical record instead.
 
 ## Publish, label and return
 
@@ -83,7 +74,7 @@ A post-merge check stays in its origin issue's `## Live checks` section ([ADR 02
 
 - Derive labels from the body and [triage policy](../../../docs/agents/triage-labels.md).
 - Create with exactly one of `ready-for-agent` or `blocked`.
-- Choose the state and apply applicable cause labels among `needs-operator-decision`, `needs-operator-action`, `waiting-on-issue` and `waiting-for-deployment` per [Labels](../../../docs/agents/pending-work.md#labels-and-live-gates). `approved-action-pending` is never applied at creation: `create-pending-work` applies it when an approval is answered yes. Name any blocking issue(s) in the body.
+- Choose the state and apply applicable cause labels among `needs-operator-decision`, `needs-operator-action`, `waiting-on-issue` and `waiting-for-deployment` per [Labels](../../../docs/agents/pending-work.md#labels-and-live-gates). `approved-action-pending` is never applied at creation: `complete-pending-work` applies it when a recorded approval is yes. Name any blocking issue(s) in the body.
 - Record each [operator action](../../../docs/agents/pending-work.md#operator-actions) in the body.
 - For each live check, record the check, environment/revision, expected result, clearing evidence, blocker and required action in the body.
 - Never infer completion from labels or a merge.
@@ -99,7 +90,7 @@ A post-merge check stays in its origin issue's `## Live checks` section ([ADR 02
 - If GitHub returns HTTP 422, it created no issue; retry the same request once without `type`. If that untyped retry fails, or GitHub returns any other error (not 422), make no further attempt and return **blocked** with GitHub's error.
 - Inspect the created issue's returned `type`. If it is absent or differs from the requested type, keep and report that existing issue and the type gap; never retry creation or create a duplicate.
 - Add supplied parent/dependency relations after creation using native GitHub relationships or the documented `Part of` / `Blocked by:` fallback. Do not invent dependencies. When an open dependency gates a required part, apply `waiting-on-issue` beside the state label and name the blocking issue(s) in the body.
-- For a pending decision, the caller reconciles the open origins and paired PR/issue labels under its authorized scope; creation alone does not finish that maintenance.
+- For a new or answered operator request recorded in an item body, the caller reconciles that item and any paired PR/issue labels under its authorized scope; creation alone does not finish that maintenance.
 - If a command's outcome is uncertain, inspect the relevant records before retrying; never blindly publish twice.
 
 **Return:**

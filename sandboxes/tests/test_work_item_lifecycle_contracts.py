@@ -10,7 +10,7 @@ def test_work_item_lifecycle_skills_glossary_and_targeted_id_contracts():
     entry = glossary.split("**Work-Item Lifecycle Skills**:", 1)[1].split("\n\n", 1)[0]
     for skill in (
         "align-design",
-        "create-pending-work",
+        "list-operator-decisions",
         "complete-pending-work",
         "create-issue",
         "implement-work",
@@ -22,52 +22,66 @@ def test_work_item_lifecycle_skills_glossary_and_targeted_id_contracts():
         "release-claims",
     ):
         assert f"`{skill}`" in entry, f"Work-Item Lifecycle Skills entry lost {skill}"
+    assert "`create-pending-work`" not in entry, "retired create-pending-work remains in the lifecycle list"
     assert "Shared Agent Skill" in entry
     assert "operator-only crash recovery" in entry
     assert "/" not in entry.replace("commit/sync/merge/feedback", ""), "glossary entry must not include file paths"
     assert "--" not in entry, "glossary entry must not include CLI flags"
 
     for relative, phrases in {
-        ".agents/skills/create-pending-work/SKILL.md": (
-            "$create-pending-work [count | #<id> ...]",
-            "Usage: create-pending-work [count | #<id> ...]",
-            "claim-ids --repo <owner/name> --select open --ids <n,...>",
+        ".agents/skills/list-operator-decisions/SKILL.md": (
+            "$list-operator-decisions",
+            "Usage: list-operator-decisions",
+            "detailed-questions",
+            "changes no labels",
+            "Status: answered",
+            "Result: approved",
             "one bounded pass",
-            "`walk` or `claim-ids` JSON output",
         ),
         ".agents/skills/complete-pending-work/SKILL.md": (
             "$complete-pending-work [count | #<id> ...] [deploy]",
             "Usage: complete-pending-work [count | #<id> ...] [deploy]",
-            "claim-ids --repo <owner/name> --select ready-for-agent --ids <n,...>",
-            "claim-ids --repo <owner/name> --select ready-or-deploy --ids <n,...>",
-            "instruct the operator to run `$create-pending-work #<id> ...` first",
+            "claim-ids --repo <owner/name> --select open --ids <n,...>",
+            "walk --select open --order oldest",
             "one bounded round",
             "no backlog refill and no repeat pass",
             "waiting-for-deployment",
             "whose required code failed to merge in Phase 1",
             "single shared run-wide hard cap on total claimed work items across both phases",
             "`walk` or `claim-ids` JSON output",
+            "owns every workflow state and cause label lifecycle",
         ),
         "docs/agents/pending-work.md": (
             "**Work-Item Lifecycle Skills**",
-            "$create-pending-work [count | #<id> ...]",
-            "Usage: create-pending-work [count | #<id> ...]",
+            "$list-operator-decisions",
+            "Usage: list-operator-decisions",
             "$complete-pending-work [count | #<id> ...] [deploy]",
             "Usage: complete-pending-work [count | #<id> ...] [deploy]",
-            "claim-ids --repo <owner/name> --select open|ready-for-agent|ready-or-deploy --ids <n,...>",
+            "claim-ids --select open --ids <n,...>",
             "fail-all pre-claim check",
-            "directs the operator to run `$create-pending-work #<id> ...` first",
+            "no redirect to a retired skill",
             "shared run-wide `count` cap across both phases",
             "whose required code failed to merge in Phase 1 keeps `waiting-for-deployment`",
+            "no new separate decision issues are created",
+            "list-operator-decisions` asks the operator",
         ),
         "readme.md": (
             "**Work-Item Lifecycle Skills**",
             "$complete-pending-work [count | #<id> ...] [deploy]",
             "Usage: complete-pending-work [count | #<id> ...] [deploy]",
-            "$create-pending-work [count | #<id> ...]",
-            "redirect any ineligible item to `$create-pending-work #<id> ...` first",
-            "--select ready-or-deploy",
-            "run-wide hard cap shared across both phases",
+            "$list-operator-decisions",
+            "claim-ids --select open",
+            "run-wide hard cap",
+            "records new operator questions, approvals and operator steps in item bodies",
+            "never creates new decision issues",
+        ),
+        "docs/adr/0254-merge-create-pending-work-into-complete-pending-work.md": (
+            "Merge Create Pending Work Into Complete Pending Work",
+            "$complete-pending-work [count | #<id> ...] [deploy]",
+            "claim-ids --select open",
+            "walk --select open --order oldest",
+            "list-operator-decisions",
+            "No new separate decision issues are created",
         ),
         "docs/adr/0237-pending-work-counts-bound-the-queue-and-labels-are-the-handoff.md": (
             "## Amendment: targeted `#<id>` selection and Work-Item Lifecycle Skills (2026-12-30)",
@@ -90,6 +104,9 @@ def test_work_item_lifecycle_skills_glossary_and_targeted_id_contracts():
             "keeps `waiting-for-deployment`",
         ),
     }.items():
-        text = (ROOT / relative).read_text(encoding="utf-8")
+        path = ROOT / relative
+        assert path.is_file(), f"missing contract file {relative}"
+        text = path.read_text(encoding="utf-8")
         for phrase in phrases:
             assert phrase in text, f"{relative} lost targeted-ID / lifecycle-skills contract: {phrase}"
+    assert not (ROOT / ".agents/skills/create-pending-work").exists(), "retired create-pending-work skill directory remains"
