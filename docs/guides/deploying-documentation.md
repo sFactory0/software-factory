@@ -12,7 +12,7 @@ zensical build --strict
 pytest sandboxes/tests/test_docs.py sandboxes/tests/test_documentation_contracts.py
 ```
 
-The requirements select `.[dev,docs]`, including pytest, Zensical, MkDocs Material, and Markdown extensions. Fresh Admin Sandbox launches targeting the Software Factory repository with Modal tooling enabled install these requirements automatically. Snapshot resumption skips dependency installation, so update requirements manually in an existing or resumed sandbox when needed.
+The requirements select `.[dev,docs]`, including pytest, Zensical, MkDocs Material, and Markdown extensions. Fresh Modal launches targeting the Software Factory repository with Modal tooling enabled (the fresh Admin Sandbox default) install these requirements automatically. Snapshot resumption skips dependency installation, so update requirements manually in an existing or resumed sandbox when needed.
 
 ```bash
 zensical serve
