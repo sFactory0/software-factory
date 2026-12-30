@@ -1,5 +1,5 @@
 interface:
   display_name: "Complete Pending Work"
-  short_description: "Implement and merge ready work items"
+  short_description: "Implement, merge, deploy and verify work items"
 policy:
   allow_implicit_invocation: false

@@ -32,11 +32,11 @@ def test_oldest_order_claims_older_issue_with_its_newer_linked_pr_as_one_group(t
         assert [body for _, body in gh.comments_by_number[number]] == [claim_comment("t-me", CLAIMED_AT)]
 
 
-def test_linked_issue_pulls_open_main_non_draft_pr_regardless_of_label_and_excludes_verification_issues(tmp_path):
+def test_linked_issue_pulls_open_main_non_draft_pr_and_its_other_open_linked_issues_regardless_of_label(tmp_path):
     gh = FakeGitHub(
         [
             make_item(20, minutes=0),
-            make_item(21, labels=("ready-for-agent", "only-live-verification"), minutes=1),
+            make_item(21, labels=("blocked",), minutes=1),
             make_item(50, kind="pr", labels=("blocked",), minutes=5, body="Refs #20 and #21."),
             make_item(51, kind="pr", draft=True, minutes=6, body="Refs #20."),
             make_item(52, kind="pr", base="release", minutes=7, body="Refs #20."),
@@ -46,25 +46,10 @@ def test_linked_issue_pulls_open_main_non_draft_pr_regardless_of_label_and_exclu
     result = run_walk(gh, tmp_path, count=1, order="oldest")
 
     assert [row["number"] for row in result["claimed"]] == [20]
-    assert result["claimed"][0]["linked_issues"] == []
+    assert result["claimed"][0]["linked_issues"] == [21]
     assert result["claimed"][0]["linked_prs"] == [50]
-    assert gh.claimed_numbers() == {20, 50}
-    assert gh.comments_by_number[50] and not gh.comments_by_number[21]
-
-
-def test_live_verification_issue_never_pulls_a_naming_pr(tmp_path):
-    gh = FakeGitHub(
-        [
-            make_item(20, labels=("ready-for-agent", "only-live-verification"), minutes=0),
-            make_item(50, kind="pr", minutes=5, body="Refs #20."),
-        ]
-    )
-
-    result = run_walk(gh, tmp_path, select="only-live-verification", count=None)
-
-    assert [row["number"] for row in result["claimed"]] == [20]
-    assert result["claimed"][0]["linked_prs"] == []
-    assert gh.claimed_numbers() == {20}
+    assert gh.claimed_numbers() == {20, 21, 50}
+    assert gh.comments_by_number[50] and gh.comments_by_number[21]
 
 
 def test_issue_named_by_multiple_prs_claims_all_their_linked_groups(tmp_path):

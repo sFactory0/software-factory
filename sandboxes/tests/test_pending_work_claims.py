@@ -208,46 +208,28 @@ def test_open_selection_takes_the_newest_items_whatever_their_state_label(tmp_pa
 
 
 @pytest.mark.parametrize("select", ["ready-for-agent", "open"])
-def test_queue_selections_skip_live_verification_issues_and_never_link_them_to_a_pr(tmp_path, select):
+def test_queue_selections_claim_any_extra_label_and_link_named_issues_and_prs(tmp_path, select):
     gh = FakeGitHub(
         [
-            make_item(20, labels=("ready-for-agent", "only-live-verification", CLAIM_LABEL), minutes=9),
-            make_item(21, labels=("ready-for-agent", "only-live-verification"), minutes=8),
-            make_item(50, kind="pr", minutes=5, body="Follows #20 and #21."),
+            make_item(20, labels=("ready-for-agent", "documentation", CLAIM_LABEL), minutes=9),
+            make_item(21, labels=("ready-for-agent", "documentation"), minutes=8),
+            make_item(50, kind="pr", minutes=5, body="Follows #21."),
         ]
     )
 
     result = run_walk(gh, tmp_path, select=select, count=3)
 
-    assert [(row["number"], row["linked_issues"], row["linked_prs"]) for row in result["claimed"]] == [(50, [], [])]
-    assert result["held"] == [], "a claimed verification issue holds neither the queue nor a PR naming it"
-    assert gh.claimed_numbers() == {20, 50}
+    assert [(row["number"], row["linked_issues"], row["linked_prs"]) for row in result["claimed"]] == [(21, [], [50])]
+    assert result["held"] == [20], "a claimed issue holds the linked group it belongs to"
+    assert gh.claimed_numbers() == {20, 21, 50}
 
 
-def test_live_verification_selection_claims_every_free_issue_ready_or_blocked(tmp_path):
-    gh = FakeGitHub(
-        [
-            make_item(1, labels=("ready-for-agent", "only-live-verification"), minutes=1),
-            make_item(2, labels=("blocked", "only-live-verification"), minutes=2),
-            make_item(3, labels=("blocked", "needs-operator-decision", "only-live-verification"), minutes=3),
-            make_item(4, labels=("ready-for-agent", "only-live-verification", CLAIM_LABEL), minutes=4),
-            make_item(5, labels=("ready-for-agent", "only-live-verification"), state="closed", minutes=5),
-            make_item(6, minutes=6),
-        ]
-    )
+@pytest.mark.parametrize("select", ["needs-operator-action", "waiting-for-deployment", "approved-action-pending", "sideways"])
+def test_walk_refuses_retired_or_unknown_selections_without_writing(tmp_path, select):
+    gh = FakeGitHub([make_item(1, labels=("ready-for-agent", "waiting-for-deployment"))])
 
-    result = run_walk(gh, tmp_path, select="only-live-verification", count=None)
-
-    assert [row["number"] for row in result["claimed"]] == [3, 2, 1]
-    assert result["held"] == [4]
-    assert gh.claimed_numbers() == {1, 2, 3, 4}
-
-
-def test_live_verification_selection_refuses_a_count(tmp_path):
-    gh = FakeGitHub([make_item(1, labels=("ready-for-agent", "only-live-verification"))])
-
-    with pytest.raises(UsageError, match="takes no --count"):
-        run_walk(gh, tmp_path, select="only-live-verification", count=1)
+    with pytest.raises(UsageError, match="--select"):
+        run_walk(gh, tmp_path, select=select, count=None)
 
     assert gh.writes() == []
 
