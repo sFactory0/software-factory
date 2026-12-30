@@ -162,7 +162,7 @@ def test_an_unknown_writing_model_is_skipped_and_the_current_one_stays(target, m
     assert target.get_agent_config()[0]["writing_model"]["selected"] == "codex-luna"
 
 
-@pytest.mark.parametrize("schema_version", [1, 3, 5, 6])
+@pytest.mark.parametrize("schema_version", [1, 3, 5, 6, 7])
 def test_an_import_that_carries_retired_prompt_values_succeeds_and_ignores_them(
     target, make_transfer, schema_version
 ):
@@ -377,7 +377,7 @@ def test_selecting_nothing_or_an_absent_section_is_refused(target, make_transfer
 
 def test_a_newer_schema_version_is_refused_with_a_clear_message(target, make_transfer):
     file = {**document(), "schema_version": 99}
-    with pytest.raises(InvalidFile, match="schema version 99.*up to version 6.*Update this Factory"):
+    with pytest.raises(InvalidFile, match="schema version 99.*up to version 7.*Update this Factory"):
         make_transfer(target).preview(file)
     with pytest.raises(InvalidFile):
         make_transfer(target).apply(file, [HOST])

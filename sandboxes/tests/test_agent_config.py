@@ -20,6 +20,7 @@ def test_registry_and_builtin_default_validate():
     assert set(default) == {"t3", "models", "writing_model", "opencode"}
     assert "prompts" not in default
     assert default["t3"]["default_thread_env_mode"] == "worktree"
+    assert set(default["t3"]) == {"default_thread_env_mode", "auto_settle", "favorites"}
     assert default["t3"]["auto_settle"] == {
         "inactive_days": None, "on_merge": False, "keep_pull_requests": False,
     }
@@ -39,19 +40,7 @@ def test_builtin_default_characterizes_every_migrated_source():
         {"provider": "antigravity-m47", "model": "gemini-helium"},
         {"provider": "antigravity-mgh", "model": "gemini-helium"},
     ]
-    assert len(default["t3"]["models"]) == 13
-    opencode_t3 = next(
-        entry for entry in default["t3"]["models"] if entry["provider"] == "opencode"
-    )
-    assert opencode_t3 == {
-        "provider": "opencode",
-        "model": "opencode-go/deepseek-v4.1-flash",
-        "label": "OpenCode Go · DeepSeek V4.1 Flash 1214",
-        "option_key": "variant",
-        "options": ["low", "high", "max"],
-        "default_option": "high",
-    }
-    assert all(entry["model"] != "gemini-3.8-flash" for entry in default["t3"]["models"])
+    assert "driver_order" not in default["t3"] and "models" not in default["t3"]
     assert default["writing_model"] == {"selected": "antigravity-helium", "effort": "low"}
     assert set(default["models"]) == {"writing"}
     assert [entry["id"] for entry in default["models"]["writing"]] == [
@@ -228,6 +217,8 @@ def test_schema_and_validate_routes_are_registry_derived(tmp_path, monkeypatch):
     monkeypatch.setattr(_routes, "_store", lambda: store)
     schema = {section["name"]: section for section in get_schema()["sections"]}
     assert list(schema) == list(load_default())
+    assert schema["t3"]["description"] == "T3 thread defaults."
+    assert set(schema["t3"]["schema"]["properties"]) == {"default_thread_env_mode", "auto_settle", "favorites"}
     assert "selected" in schema["writing_model"]["schema"]["properties"]
     assert "description" in schema["writing_model"]["schema"]["properties"]["selected"]
     # A full catalog validates only with the base its editor loaded, as a save requires (ADR 0235 decision 6).
@@ -306,7 +297,7 @@ def test_saving_other_sections_keeps_the_default_changed_flag(tmp_path, monkeypa
     store.save_agent_config({"t3": custom_t3})
     before = _stored_record(store).sections["t3"]
 
-    moved = {**default, "t3": {**default["t3"], "driver_order": ["codex"]}}
+    moved = {**default, "t3": {**default["t3"], "favorites": []}}
     monkeypatch.setattr(_state, "load_default", lambda: moved)
     assert store.get_agent_config()[1]["t3"]["default_changed"] is True
 
@@ -336,7 +327,7 @@ def test_keep_section_route_clears_default_changed_and_preserves_custom_copy(tmp
     custom_t3 = {**default["t3"], "default_thread_env_mode": "local"}
     store.save_agent_config({"t3": custom_t3})
 
-    moved = {**default, "t3": {**default["t3"], "driver_order": ["codex"]}}
+    moved = {**default, "t3": {**default["t3"], "favorites": []}}
     monkeypatch.setattr(_state, "load_default", lambda: moved)
     monkeypatch.setattr(_routes, "load_default", lambda: moved)
 
@@ -353,38 +344,93 @@ def test_keep_section_route_clears_default_changed_and_preserves_custom_copy(tmp
     assert client.post("/api/agent-config/sections/unknown/keep").status_code == 404
 
 
-def test_opencode_model_is_appended_to_a_customized_t3_section_without_overwriting_choices(tmp_path):
-    from sandbox.apps._store import FactoryStateStore
-    from sandbox.agent_config._core import load_default
+def test_t3_save_ignores_retired_keys_and_preserves_active_customization(tmp_path):
+    store = FactoryStateStore(db_path=tmp_path / "factory.db")
+    default = load_default()
+    content = {**default["t3"], "default_thread_env_mode": "local", "driver_order": ["codex"], "models": []}
 
-    factory = FactoryStateStore(root_dir=tmp_path / "factory")
-    defaults = load_default()
-    custom = {
-        **defaults["t3"],
-        "driver_order": ["codex", "claudeAgent"],
-        "models": [entry for entry in defaults["t3"]["models"] if entry["provider"] == "codex"],
-        "favorites": [{"provider": "codex", "model": "gpt-6-luna"}],
+    store.save_agent_config({"t3": content})
+
+    effective, states = store.get_agent_config()
+    assert effective["t3"] == {**default["t3"], "default_thread_env_mode": "local"}
+    assert states["t3"] == {"state": "customized", "default_changed": False}
+    stored = _stored_record(store).sections["t3"].content
+    assert stored == {**default["t3"], "default_thread_env_mode": "local"}
+
+
+def test_stored_t3_retired_keys_are_dropped_once_preserving_customization_and_drift(tmp_path):
+    from sandbox.agent_config._models import AgentConfigRecord, CustomizedSection
+
+    store = FactoryStateStore(db_path=tmp_path / "factory.db")
+    default = load_default()
+    legacy_default = {
+        **default["t3"],
+        "driver_order": ["antigravity", "opencode", "claudeAgent", "codex"],
+        "models": [],
     }
-    factory.save_agent_config({"t3": custom})
-    effective, statuses = factory.get_agent_config()
+    custom_active = {
+        **default["t3"],
+        "default_thread_env_mode": "local",
+        "auto_settle": {"inactive_days": 3, "on_merge": True, "keep_pull_requests": True},
+        "favorites": [{"provider": "codex", "model": "gpt-6.1-sol"}],
+    }
+    legacy_content = {
+        **custom_active,
+        "driver_order": ["codex", "claudeAgent"],
+        "models": [{
+            "provider": "codex", "model": "gpt-6-luna", "label": "Codex · GPT-6 Luna",
+            "option_key": "reasoningEffort", "options": ["low", "medium", "high", "xhigh", "max"],
+            "default_option": "medium",
+        }],
+    }
+    with store._tx() as conn:
+        store._db_put_singleton(conn, "agent_config", AgentConfigRecord(
+            migrated=True,
+            opencode_model_added=True,
+            sections={"t3": CustomizedSection(
+                content=legacy_content, default_hash=section_hash(legacy_default), saved_at="2026-01-01T00:00:00Z",
+            )},
+        ))
 
-    entries = effective["t3"]["models"]
-    assert [entry["provider"] for entry in entries] == ["codex"] * 6 + ["opencode"]
-    assert entries[-1] == next(
-        entry
-        for entry in defaults["t3"]["models"]
-        if entry["provider"] == "opencode"
-    )
-    assert effective["t3"]["driver_order"] == ["codex", "claudeAgent"]
-    assert effective["t3"]["favorites"] == [{"provider": "codex", "model": "gpt-6-luna"}]
-    assert statuses["t3"]["state"] == "customized"
+    effective, states = store.get_agent_config()
 
-    # A second read is idempotent and does not append a duplicate.
-    again, _ = factory.get_agent_config()
-    assert [entry["provider"] for entry in again["t3"]["models"]] == ["codex"] * 6 + ["opencode"]
+    assert effective["t3"] == custom_active
+    assert states["t3"] == {"state": "customized", "default_changed": True}
+    first = _stored_record(store)
+    assert first.opencode_model_added is True
+    assert first.sections["t3"].content == custom_active
+    assert first.sections["t3"].default_hash == section_hash(legacy_default)
+    assert first.sections["t3"].saved_at == "2026-01-01T00:00:00Z"
 
-    # After the one-time amendment the operator may remove OpenCode again.
-    removed = {**again["t3"], "models": [entry for entry in again["t3"]["models"] if entry["provider"] != "opencode"]}
-    factory.save_agent_config({"t3": removed})
-    final, _ = factory.get_agent_config()
-    assert all(entry["provider"] != "opencode" for entry in final["t3"]["models"])
+    # A second read is idempotent.
+    store.get_agent_config()
+    assert _stored_record(store) == first
+
+    # Saving keeps the inert legacy flag and parses the strict stored record cleanly.
+    store.save_agent_config({"t3": custom_active})
+    saved = _stored_record(store)
+    assert saved.opencode_model_added is True
+    assert saved.sections["t3"] == first.sections["t3"]
+
+
+def test_stored_t3_with_only_retired_differences_returns_to_following_default(tmp_path):
+    from sandbox.agent_config._models import AgentConfigRecord, CustomizedSection
+
+    store = FactoryStateStore(db_path=tmp_path / "factory.db")
+    default = load_default()
+    legacy_default = {**default["t3"], "driver_order": ["codex"], "models": []}
+    with store._tx() as conn:
+        store._db_put_singleton(conn, "agent_config", AgentConfigRecord(
+            migrated=True,
+            sections={"t3": CustomizedSection(
+                content=legacy_default, default_hash=section_hash(legacy_default), saved_at="2026-01-01T00:00:00Z",
+            )},
+        ))
+
+    effective, states = store.get_agent_config()
+
+    assert effective["t3"] == default["t3"]
+    assert states["t3"] == {"state": "following", "default_changed": False}
+    assert "t3" not in _stored_record(store).sections
+    store.get_agent_config()
+    assert "t3" not in _stored_record(store).sections

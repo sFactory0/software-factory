@@ -4,10 +4,10 @@ from __future__ import annotations
 from typing import Any
 
 from ._core import (
-    custom_record, load_default, migrate_writing_entries, normalize_legacy_writing_model,
+    canonical, custom_record, load_default, migrate_writing_entries, normalize_legacy_writing_model,
     refuse_writing_save, resolve, section_hash, validate_document, without_retired, writing_delta_from,
 )
-from ._models import RETIRED_SECTIONS, AgentConfigRecord, WritingDelta
+from ._models import RETIRED_SECTIONS, RETIRED_T3_KEYS, AgentConfigRecord, WritingDelta
 
 _KEY = "agent_config"
 _RETIRED_STORED_SECTIONS = (*RETIRED_SECTIONS, "models")
@@ -42,14 +42,33 @@ def _migrate_entry_deltas(record: AgentConfigRecord, defaults: dict[str, Any]) -
     )
 
 
+def _retired_t3_content(record: AgentConfigRecord) -> dict[str, Any] | None:
+    section = record.sections.get("t3")
+    content = section.content if section is not None else None
+    if isinstance(content, dict) and any(key in content for key in RETIRED_T3_KEYS):
+        return {key: value for key, value in content.items() if key not in RETIRED_T3_KEYS}
+    return None
+
+
 def _has_retired_keys(record: AgentConfigRecord) -> bool:
-    return any(name in record.sections for name in _RETIRED_STORED_SECTIONS)
+    return any(name in record.sections for name in _RETIRED_STORED_SECTIONS) or _retired_t3_content(record) is not None
 
 
-def _drop_retired_keys(record: AgentConfigRecord) -> None:
-    """Remove retired section records in place (ADR 0239 decisions 4 and 6)."""
+def _drop_retired_keys(record: AgentConfigRecord, defaults: dict[str, Any]) -> None:
+    """Remove retired section records and retired t3 content in place (ADR 0239 decisions 4 and 6).
+
+    Remaining t3 content equal to the Built-in Default drops the record so it returns to Following default;
+    customized content keeps its stored default_hash so pre-existing drift is not silently acknowledged.
+    """
     for name in _RETIRED_STORED_SECTIONS:
         record.sections.pop(name, None)
+    remaining = _retired_t3_content(record)
+    if remaining is None:
+        return
+    if canonical(remaining) == canonical(defaults["t3"]):
+        record.sections.pop("t3", None)
+    else:
+        record.sections["t3"] = record.sections["t3"].model_copy(update={"content": remaining})
 
 
 class AgentConfigStateMixin:
@@ -62,7 +81,7 @@ class AgentConfigStateMixin:
                 current = _migrate_entry_deltas(current, defaults)
                 changed = True
             if _has_retired_keys(current):
-                _drop_retired_keys(current)
+                _drop_retired_keys(current, defaults)
                 changed = True
             if changed:
                 self._db_put_singleton(conn, _KEY, current)
@@ -92,56 +111,12 @@ class AgentConfigStateMixin:
         self._db_put_singleton(conn, _KEY, result)
         return result
 
-    def _amend_opencode_catalog(self, conn, state: AgentConfigRecord):
-        """Add the OpenCode Go model to a Customized t3 section once.
-
-        A customized section never receives default upgrades by itself. This single
-        additive amendment makes the new Provider usable without replacing the
-        operator's driver order, favorites, or other model choices.
-        """
-        if state.opencode_model_added:
-            return state
-        existing = state.sections.get("t3")
-        if existing is None:
-            return state
-        content = existing.content if isinstance(existing.content, dict) else {}
-        models = list(content.get("models") or [])
-        defaults = load_default()
-        entry = next(
-            (
-                row
-                for row in defaults["t3"]["models"]
-                if row.get("provider") == "opencode"
-                and row.get("model") == "opencode-go/deepseek-v4.1-flash"
-            ),
-            None,
-        )
-        if entry is None or any(
-            row.get("provider") == entry["provider"]
-            and row.get("model") == entry["model"]
-            for row in models
-            if isinstance(row, dict)
-        ):
-            return state
-        amended = {**content, "models": [*models, entry]}
-        try:
-            parsed = validate_document({**defaults, "t3": amended})["t3"]
-        except ValueError:
-            return state
-        state.sections["t3"] = existing.model_copy(update={"content": parsed})
-        state.opencode_model_added = True
-        self._db_put_singleton(conn, _KEY, state)
-        return state
-
     def _current_record(self) -> AgentConfigRecord:
         with self._tx(read_only=True) as conn:
             state = self._db_get_singleton(conn, _KEY, AgentConfigRecord)
         if state is None or _has_retired_keys(state) or not state.entry_deltas_migrated:
             with self._tx() as conn:
                 state = self._ensure_agent_config(conn)
-        if "t3" in state.sections:
-            with self._tx() as conn:
-                state = self._amend_opencode_catalog(conn, state)
         return state
 
     def get_writing_delta(self) -> dict[str, Any]:
