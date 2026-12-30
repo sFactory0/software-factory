@@ -67,7 +67,7 @@ Each procedure has one owner; callers supply scope and authority rather than cop
 
 | Skill | Responsibility | Handoff |
 | --- | --- | --- |
-| [align-design](https://github.com/YoungMahesh/software-factory/blob/main/.agents/skills/align-design/SKILL.md) | Discuss and confirm the design; obtain the next-action choice | Pass the confirmed design to `create-issue` or `implement-work` |
+| [align-design](https://github.com/YoungMahesh/software-factory/blob/main/.agents/skills/align-design/SKILL.md) | Discuss and confirm the design; obtain the next-action choice; split a multi-item design into proposed issues | Pass the confirmed design to `create-issue` (once per item in dependency order for a multi-item design) or `implement-work` |
 | [create-pending-work](https://github.com/YoungMahesh/software-factory/blob/main/.agents/skills/create-pending-work/SKILL.md) | Select work items, classify, resolve decisions, record answers, and update readiness | Use `create-issue` for required new decision issues or ordinary PR-origin routine-choice records; update existing records in place |
 | [complete-pending-work](https://github.com/YoungMahesh/software-factory/blob/main/.agents/skills/complete-pending-work/SKILL.md) | Phase 1 selects ready work in bounded claim rounds, coordinates delivery, keeps post-merge checks on their origin issues, runs the checks it can and maintains final records and the labels of items its merges or closures unblock; when `deploy` is passed, Phase 2 runs once after Phase 1 for carried-over items plus remaining free deploy-set items, runs approved actions, pins `main` once after Phase 1 merges, deploys once when needed, runs live checks and records results | Use `implement-work` for delivery, repairs and deployment bug fixes; use `create-issue` for accepted bugs and decisions; follow `deploy-core-factory-stack` for the Phase 2 rollout |
 | [implement-work](https://github.com/YoungMahesh/software-factory/blob/main/.agents/skills/implement-work/SKILL.md) | Implement or repair, check, review, and merge assigned settled work | Use `pr` and follow `save-changes`; return evidence and remaining work to the caller |
@@ -83,7 +83,7 @@ Each procedure has one owner; callers supply scope and authority rather than cop
 **Authorization.**
 
 - Design confirmation establishes the requested behavior, not permission to publish or implement.
-- After confirmation, Align Design offers **Create GitHub issue** or **Implement now** and waits for the choice; the operator may end at agreement. Honor an already explicit action request without asking again.
+- After confirmation, Align Design offers **Create GitHub issue** or **Implement now** for a single cohesive change, or lists the proposed issues and offers **Create `<N>` GitHub issues** or **Implement now** for a multi-item design, then waits for the choice; the operator may end at agreement. A free-text request for one combined issue creates one issue, and an edited split is restated before publication. Honor an already explicit action request without asking again.
 - Issue creation authorizes publication of the agreed work; it does not by itself authorize implementation. An item carrying `ready-for-agent` is the explicit implementation request: the label satisfies an "explicit implementation request" gate in the item's body, and a `blocked` item does not.
 - Implement now authorizes implementation through reviewed, gated merging, not deployment or unrelated issue publication.
 - A shared-skill call inherits only the caller's authorized scope, access, roles and limits; it never starts a fresh backlog run or resets a repair, retry or deployment budget.
@@ -123,12 +123,16 @@ Each procedure has one owner; callers supply scope and authority rather than cop
 ### Issue handoff content
 
 - **Ordinary design issue:** the problem and desired behavior, scope and exclusions, agreed decisions with truthful confirmation evidence, final Mermaid diagram, relevant code/ADR links, unchecked observable acceptance criteria, and deferred details/dependencies/live checks. A design agreement is settled scope; do not invent an operator quotation or add the decision-issue follow-up marker to an ordinary issue.
+- **Multi-item design:** `align-design` splits when items are independently implementable, reviewable, or mergeable, or have different readiness states or blockers; a single cohesive change keeps one issue. Before the numbered menu, list each proposed issue with its title, concise scope, expected state (`ready-for-agent`, or `blocked` with its cause), and dependencies. Choosing publication passes each item to `create-issue` once in dependency order. A free-text request for one combined issue becomes one ordinary design issue; an edited split is restated before publication.
 - **New bug issue:** carries the [bug evidence](#bugs-found-during-the-run).
 - **Decision issue:** uses the existing [pending decision issue](#pending-question-issues) or [answer-recording](#answer-recording) schema, including its hidden marker, status and explicit origins.
 
 Publication by `create-issue`:
 
 - It applies [labels and live checks](#labels-and-live-gates) at publication, using the label mapping in `triage-labels.md`: ordinary unblocked agreed work is `ready-for-agent`; an unresolved operator decision or external prerequisite makes it `blocked` with its cause.
+- For a multi-item design, call `create-issue` once per proposed item in dependency order. Add native `blocked-by` edges and `waiting-on-issue` only where an item depends on another, and create no parent tracking issue unless the operator explicitly requests one. No separate Live Verification Issue is auto-created; post-merge checks stay on their origin issue ([ADR 0249](../adr/0249-post-merge-checks-stay-on-their-issues-and-labels-have-categories.md)).
+- Return one summary with every item's URL, GitHub Issue type, labels, dependencies and `created`/`reused`/`blocked` outcome. GitHub issue creation is not atomic ([ADR 0222](../adr/0222-agent-feedback-api-files-github-issues.md)): on partial failure report every item, add no dependency edge targeting a failed issue, and never blindly retry an uncertain creation.
+- `align-design` hands publication to `create-issue` rather than duplicating its publication and deduplication rules ([ADR 0243](../adr/0243-one-owner-per-agent-skill-rule-and-mechanical-skill-checks.md)).
 - Required live checks are recorded in the body with their evidence.
 - It publishes only to the verified target repository with the authorized caller's content.
 - The publisher never invents answers, ticks acceptance, closes work, or changes unrelated records.
