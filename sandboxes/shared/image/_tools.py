@@ -211,8 +211,9 @@ def restore_provider_plan_files(
 ) -> dict[str, list[str | int]]:
     """The Provider Plan interpreter files a snapshot refresh carries in its own argv payload.
 
-    Keeping them separate from the usage-sync and agent-default payload preserves Linux's per-argument
-    budget (ADR 0206, #1130); a snapshot captured before the plan interpreter still gets current code."""
+    Keeping them separate from the usage-sync and agent-default payload lets each compressed payload stay
+    within Modal's total argv budget (ADR 0206, #1130); a snapshot captured before the plan interpreter
+    still gets current code."""
     return {
         tool.install: _refreshed(tool)
         for tool in tools

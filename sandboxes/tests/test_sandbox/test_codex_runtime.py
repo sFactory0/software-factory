@@ -12,7 +12,8 @@ import pytest
 
 from sandbox._launcher_secrets import LaunchSecrets
 from sandbox._sandbox_startup import (
-    CLAUDE_MANAGED_MEMORY, CODEX_SYSTEM_CONFIG, sandbox_defaults, sandbox_startup_args,
+    CLAUDE_MANAGED_MEMORY, CODEX_SYSTEM_CONFIG, decode_startup_payload, encode_startup_payload,
+    sandbox_defaults, sandbox_startup_args,
 )
 from sandbox.core import LaunchRequest
 from sandbox.launcher import SandboxLauncher
@@ -37,11 +38,11 @@ def test_launch_applies_defaults_before_startup_without_touching_profile_or_t3(t
     startup.write_text('cat "$SYSTEM_CONFIG"; printf "\\nbranch=%s\\n" "$1"\n')
     branch = 'feature/$(touch should-not-run)'
     args = list(sandbox_startup_args(branch, str(startup), from_snapshot=from_snapshot))
-    payload = json.loads(args[3])
+    payload = decode_startup_payload(args[3])
     refreshed = set(restore_refresh_files())
     refreshed_payloads = set(payload)
     if from_snapshot:
-        refreshed_payloads |= set(json.loads(args[7]))
+        refreshed_payloads |= set(decode_startup_payload(args[7]))
     # A snapshot launch also reinstalls the usage-sync tools and Provider Plan files; a fresh launch already has them.
     assert refreshed_payloads & refreshed == (refreshed if from_snapshot else set())
     defaults = {path: text for path, text in payload.items() if path not in refreshed}
@@ -49,7 +50,7 @@ def test_launch_applies_defaults_before_startup_without_touching_profile_or_t3(t
         CODEX_SYSTEM_CONFIG, CLAUDE_MANAGED_MEMORY, "/etc/claude-code/managed-settings.json",
         "/run/factory/t3-defaults.json", "/root/.config/opencode/opencode.json",
     }
-    args[3] = json.dumps({
+    args[3] = encode_startup_payload({
         str(system_config): defaults[CODEX_SYSTEM_CONFIG],
         str(managed_memory): defaults[CLAUDE_MANAGED_MEMORY],
         str(tmp_path / "managed-settings.json"): defaults["/etc/claude-code/managed-settings.json"],
@@ -58,7 +59,14 @@ def test_launch_applies_defaults_before_startup_without_touching_profile_or_t3(t
     })
     if from_snapshot:
         # Keep the second payload from writing to this host's /usr/local/lib/factory.
-        args[7] = "{}"
+        args[7] = encode_startup_payload({})
+        scrub_root = tmp_path / "scrub-root"
+        scrub_root.mkdir()
+        args[2] = (
+            args[2]
+            .replace("['factory-provider-scrub', '/root']", f"['factory-provider-scrub', {str(scrub_root)!r}]")
+            .replace("Path('/root/.factory-snapshot-scrubbed')", f"Path({str(tmp_path / 'scrubbed')!r})")
+        )
         # Exercise the actual snapshot reset without touching this host's T3 state.
         args[10] = args[10].replace("/root/.t3", str(t3.parent))
     env = {**os.environ, "CODEX_HOME": str(profile), "SYSTEM_CONFIG": str(system_config)}
@@ -100,7 +108,7 @@ def test_failed_default_write_prevents_service_start(tmp_path, unwritable):
     startup.write_text('touch "$MARKER"\n')
     args = list(sandbox_startup_args("main", str(startup)))
     good, bad = str(tmp_path / "etc/good.txt"), str(blocked / "config.toml")
-    args[3] = json.dumps({bad: "x", good: "x"} if unwritable == "codex" else {good: "x", bad: "x"})
+    args[3] = encode_startup_payload({bad: "x", good: "x"} if unwritable == "codex" else {good: "x", bad: "x"})
     result = subprocess.run(args, env={**os.environ, "MARKER": str(marker)}, capture_output=True)
     assert result.returncode != 0
     assert not marker.exists()
@@ -150,10 +158,10 @@ def test_launcher_provisions_agent_system_defaults_for_fresh_and_restored_sandbo
     provider_plan_files = set(restore_provider_plan_files())
     if from_snapshot:
         expected |= set(restore_refresh_files()) - provider_plan_files
-    files = json.loads(args[3])
+    files = decode_startup_payload(args[3])
     assert set(files) == expected
     if from_snapshot:
-        assert set(json.loads(args[7])) == provider_plan_files
+        assert set(decode_startup_payload(args[7])) == provider_plan_files
     else:
         assert len(args) == 7
     assert "Modal gVisor Sandbox" in files["/etc/claude-code/CLAUDE.md"]

@@ -1,7 +1,9 @@
 """Apply factory-owned agent defaults, and a snapshot's usage-sync tools, before services start."""
 
+import base64
 import json
 from typing import Any, Callable
+import zlib
 
 from sandbox._t3_snapshot import RESET_PROVIDER_CREDENTIALS, snapshot_startup_args
 from sandbox.agent_config._compiler import CLAUDE_PATH, CODEX_PATH, compile_files
@@ -15,6 +17,22 @@ from shared.image import (
 
 CODEX_SYSTEM_CONFIG = CODEX_PATH
 CLAUDE_MANAGED_MEMORY = CLAUDE_PATH
+STARTUP_PAYLOAD_PREFIX = "zlib+b64:"
+
+
+def encode_startup_payload(files: dict[str, Any]) -> str:
+    """Encode startup files compactly for Modal's 65,536-byte total argv limit."""
+    raw = json.dumps(files, separators=(",", ":")).encode("utf-8")
+    return STARTUP_PAYLOAD_PREFIX + base64.b64encode(zlib.compress(raw, 9)).decode("ascii")
+
+
+def decode_startup_payload(payload: str) -> dict[str, Any]:
+    """Decode an encoded startup payload; plain JSON stays accepted for older callers."""
+    if payload.startswith(STARTUP_PAYLOAD_PREFIX):
+        encoded = payload[len(STARTUP_PAYLOAD_PREFIX):]
+        payload = zlib.decompress(base64.b64decode(encoded)).decode("utf-8")
+    return json.loads(payload)
+
 
 # startup.sh ends by replacing itself with `sleep infinity`, after repository
 # dependencies and service startup. Modal's runtime agent is PID 1, so inspect
@@ -74,8 +92,8 @@ def _sandbox_has_t3(sandbox: Any) -> bool | None:
 
 # Passed by the launcher, rather than baked into startup.sh, so historical
 # snapshots receive current defaults too. No profile volume is modified, and a
-# failed write exits before any service starts. argv: JSON {path: text or
-# [text, mode]} (a bare text is written 0644), command...
+# failed write exits before any service starts. argv: encoded or plain JSON
+# {path: text or [text, mode]} (a bare text is written 0644), command...
 _INSTALL_DEFAULTS_TEMPLATE = """
 import base64
 import json
@@ -85,6 +103,12 @@ import shlex
 import shutil
 import sys
 import time
+import zlib
+
+def _load_files(payload):
+    if payload.startswith(__PAYLOAD_PREFIX__):
+        payload = zlib.decompress(base64.b64decode(payload[len(__PAYLOAD_PREFIX__):])).decode('utf-8')
+    return json.loads(payload)
 
 _PROVIDER_CREDENTIALS_SCRUB = __PROVIDER_CREDENTIALS_SCRUB__
 SNAPSHOT_RESTORE = __SNAPSHOT_RESTORE__
@@ -102,7 +126,7 @@ if SNAPSHOT_RESTORE:
     scrub_temp.chmod(0o600)
     scrub_temp.replace(scrub_marker)
 
-for name, value in json.loads(sys.argv[1]).items():
+for name, value in _load_files(sys.argv[1]).items():
     if isinstance(value, dict):
         mode = int(value.get('mode', 0o644))
         content = base64.b64decode(value['base64'])
@@ -152,16 +176,22 @@ if stage_token:
         time.sleep(0.25)
 os.execvp(sys.argv[2], sys.argv[2:])
 """.strip()
-# The Provider Plan interpreter refresh travels in its own argv element after the agent-default and usage
-# payload, so every element stays below three quarters of Linux's 128 KiB per-argument limit (ADR 0206).
+# The Provider Plan interpreter refresh travels in its own argv payload after the agent-default and
+# usage payload; both are compressed so the total argv stays below Modal's 65,536-byte limit (ADR 0206).
 _RESTORE_PROVIDER_PLAN_TEMPLATE = """
 import base64
 import json
 import os
 from pathlib import Path
 import sys
+import zlib
 
-for name, value in json.loads(sys.argv[1]).items():
+def _load_files(payload):
+    if payload.startswith(__PAYLOAD_PREFIX__):
+        payload = zlib.decompress(base64.b64decode(payload[len(__PAYLOAD_PREFIX__):])).decode('utf-8')
+    return json.loads(payload)
+
+for name, value in _load_files(sys.argv[1]).items():
     if isinstance(value, dict):
         mode = int(value.get('mode', 0o644))
         content = base64.b64decode(value['base64'])
@@ -176,7 +206,9 @@ for name, value in json.loads(sys.argv[1]).items():
     temporary.replace(path)
 os.execvp(sys.argv[2], sys.argv[2:])
 """.strip()
-RESTORE_PROVIDER_PLAN_FILES = _RESTORE_PROVIDER_PLAN_TEMPLATE
+RESTORE_PROVIDER_PLAN_FILES = _RESTORE_PROVIDER_PLAN_TEMPLATE.replace(
+    "__PAYLOAD_PREFIX__", repr(STARTUP_PAYLOAD_PREFIX),
+)
 
 
 def _install_defaults_script(*, snapshot_restore: bool) -> str:
@@ -184,6 +216,7 @@ def _install_defaults_script(*, snapshot_restore: bool) -> str:
         _INSTALL_DEFAULTS_TEMPLATE
         .replace("__PROVIDER_CREDENTIALS_SCRUB__", repr(RESET_PROVIDER_CREDENTIALS))
         .replace("__SNAPSHOT_RESTORE__", repr(snapshot_restore))
+        .replace("__PAYLOAD_PREFIX__", repr(STARTUP_PAYLOAD_PREFIX))
     )
 
 
@@ -203,8 +236,8 @@ def sandbox_startup_args(
 
     A snapshot launch also reinstalls the usage-sync tools (`restore_refresh_files`): the image holds
     the build the snapshot was captured from, whose sync may not know the volume's layout marker. The
-    Provider Plan interpreter refresh travels in a second payload element so each stays under three
-    quarters of Linux's per-argument limit (ADR 0156, ADR 0206)."""
+    Provider Plan interpreter refresh travels in a second payload element; both payloads are compressed
+    so the total argv stays below Modal's 65,536-byte limit (ADR 0156, ADR 0206)."""
     command = (
         snapshot_startup_args(branch, startup_script, LEGACY_REMOTE_STARTUP_SCRIPT)
         if from_snapshot else ("bash", startup_script, branch)
@@ -215,6 +248,6 @@ def sandbox_startup_args(
         refreshed = {path: value for path, value in restore_refresh_files().items() if path not in plan_files}
         files.update(refreshed)
         if plan_files:
-            command = ("python3", "-c", RESTORE_PROVIDER_PLAN_FILES, json.dumps(plan_files), *command)
+            command = ("python3", "-c", RESTORE_PROVIDER_PLAN_FILES, encode_startup_payload(plan_files), *command)
     runner = RESTORE_INSTALL_DEFAULTS if from_snapshot else INSTALL_DEFAULTS
-    return ("python3", "-c", runner, json.dumps(files), *command)
+    return ("python3", "-c", runner, encode_startup_payload(files), *command)
