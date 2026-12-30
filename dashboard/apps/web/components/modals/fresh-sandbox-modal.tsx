@@ -19,7 +19,7 @@ import {
   lowestUsageProfile,
   recordedUsageForProfile,
 } from "@/lib/billing";
-import { resolveT3ConnectLaunchRequest, t3ConnectDefaultEnabled, type T3ConnectView } from "@/lib/t3-connect";
+import { resolveT3ConnectLaunchChoice, type T3ConnectView } from "@/lib/t3-connect";
 import { createSignInEligibilityObserver, emptySignInEligibility } from "@/lib/launch-sign-in-preview";
 import { PROVIDER_UI_LIST } from "@/lib/provider-ui";
 import { automaticLaunchChoices, buildLaunchSignIns, launchRefusal, type LaunchSignInChoice } from "@/lib/sign-ins/launch-accounts";
@@ -259,9 +259,9 @@ function FreshSandboxModalContent({
   const [githubBranch, setGithubBranch] = useState("main");
   const [name, setName] = useState("");
   const [testing, setTesting] = useState(false);
-  // Follows the sign-in state until the operator touches the checkbox, then keeps their choice.
+  // Starts unchecked for every fresh launch; keeps the operator's explicit choice after they touch it.
   const [t3ConnectChoice, setT3ConnectChoice] = useState<boolean | null>(null);
-  const t3ConnectRequested = t3ConnectChoice ?? t3ConnectDefaultEnabled(t3Connect);
+  const t3ConnectRequested = resolveT3ConnectLaunchChoice(t3Connect, t3ConnectChoice);
   const [submitting, setSubmitting] = useState(false);
   const [reconnecting, setReconnecting] = useState(false);
   const [logs, setLogs] = useState<string[]>([]);
@@ -449,7 +449,7 @@ function FreshSandboxModalContent({
             github_branch: githubBranch.trim() || "main",
             testing,
             name: name.trim() || null,
-            t3_connect: resolveT3ConnectLaunchRequest(t3Connect, t3ConnectRequested),
+            t3_connect: t3ConnectRequested,
             launch_id: requestId,
             ...optionPayload,
           }),

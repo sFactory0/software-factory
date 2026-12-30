@@ -3,9 +3,12 @@ import { consumeSseStream } from "@/lib/format";
 import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { T3ConnectAccountControls } from "@/components/t3-connect-controls";
+import { FreshSandboxModal } from "@/components/modals/fresh-sandbox-modal";
+import { renderWithDashboard } from "./support/render";
 import {
   EMPTY_T3_CONNECT,
   requestT3Connect,
+  resolveT3ConnectLaunchChoice,
   resolveT3ConnectLaunchRequest,
   safeT3ConnectMessage,
   t3ConnectDefaultEnabled,
@@ -47,11 +50,35 @@ describe("T3 Connect UI contract helpers", () => {
       await expect(removeT3ConnectDevice("env")).rejects.toThrow("credential");
     } finally { globalThis.fetch = originalFetch; }
   });
-  it("defaults fresh T3 launches to linked only for a signed-in account", () => {
-    expect(t3ConnectDefaultEnabled(signedIn)).toBe(true);
-    expect(t3ConnectDefaultEnabled(EMPTY_T3_CONNECT)).toBe(false);
+  it("defaults fresh T3 launches to unlinked even for a signed-in account", () => {
+    expect(t3ConnectDefaultEnabled()).toBe(false);
     expect(resolveT3ConnectLaunchRequest(signedIn, false)).toBe(false);
+    expect(resolveT3ConnectLaunchRequest(signedIn, true)).toBe(true);
     expect(resolveT3ConnectLaunchRequest(EMPTY_T3_CONNECT, true)).toBe(false);
+    expect(resolveT3ConnectLaunchChoice(signedIn, null)).toBe(false);
+    expect(resolveT3ConnectLaunchChoice(signedIn, false)).toBe(false);
+    expect(resolveT3ConnectLaunchChoice(signedIn, true)).toBe(true);
+    expect(resolveT3ConnectLaunchChoice(EMPTY_T3_CONNECT, true)).toBe(false);
+  });
+
+  it("renders Link to T3 Connect unchecked for a signed-in fresh launch and hides it when signed out", () => {
+    const render = (view: T3ConnectView) => renderWithDashboard(createElement(FreshSandboxModal, {
+      open: true,
+      profiles: [],
+      selectedProfile: "all",
+      t3Connect: view,
+      onClose: () => {},
+      onToast: () => {},
+      onLaunched: () => {},
+    }));
+    const signedInHtml = render(signedIn);
+    const marker = "Link to T3 Connect";
+    const at = signedInHtml.indexOf(marker);
+    expect(at).toBeGreaterThan(-1);
+    const label = signedInHtml.slice(signedInHtml.lastIndexOf("<label", at), signedInHtml.indexOf("</label>", at));
+    expect(label).toContain('type="checkbox"');
+    expect(label).not.toContain("checked");
+    expect(render(EMPTY_T3_CONNECT)).not.toContain(marker);
   });
 
   it("polls pending sign-in and link lifecycle states, not stable state", () => {

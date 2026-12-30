@@ -101,6 +101,26 @@ def test_start_records_the_launch_and_its_features(tmp_path, monkeypatch):
     assert callable(recorded["log_cb"])
 
 
+def test_start_only_auto_links_when_t3_connect_is_requested(tmp_path, monkeypatch):
+    store = FactoryStateStore(tmp_path)
+    link_calls: list[bool] = []
+
+    def fake_auto_link(response, *, enabled, profile, log_cb, backend="modal"):
+        link_calls.append(enabled)
+        return response
+
+    monkeypatch.setattr("sandbox.docker._launch.launch", lambda req, **kwargs: SimpleNamespace(response=_response()))
+    monkeypatch.setattr("sandbox.docker._api.start_background", lambda target, label: target())
+    monkeypatch.setattr("sandbox._outcomes._record_features", lambda *args, **kwargs: None)
+    monkeypatch.setattr("sandbox.t3_connect.auto_link_launch", fake_auto_link)
+
+    _api.start(store, LaunchRequest(backend="docker"), launch_id="launch-link-default")
+    _api.start(store, LaunchRequest(backend="docker"), launch_id="launch-link-false", t3_connect=False)
+    _api.start(store, LaunchRequest(backend="docker"), launch_id="launch-link-true", t3_connect=True)
+
+    assert link_calls == [False, False, True]
+
+
 def test_start_refuses_a_duplicate_launch_id(tmp_path):
     store = FactoryStateStore(tmp_path)
     _record(store)

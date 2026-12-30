@@ -36,7 +36,7 @@ def start(
     *,
     launch_id: str | None = None,
     profile: str | None = None,
-    t3_connect: bool = True,
+    t3_connect: bool = False,
 ) -> str:
     """Create the durable record and begin one tracked Modal launch."""
     launch_id = (launch_id or "").strip()

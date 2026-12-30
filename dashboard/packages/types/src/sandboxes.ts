@@ -252,7 +252,7 @@ export const FreshSandboxLaunchPayloadSchema = z
     github_branch: z.string().default("main"),
     testing: z.boolean().default(false),
     name: z.string().nullable().optional(),
-    t3_connect: z.boolean().default(true),
+    t3_connect: z.boolean().default(false),
   })
   .extend(LaunchOptionValuesSchema.shape)
   .extend({
