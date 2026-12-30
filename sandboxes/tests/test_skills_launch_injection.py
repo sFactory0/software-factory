@@ -10,6 +10,7 @@ from unittest.mock import MagicMock, patch
 
 import pytest
 
+from sandbox._sandbox_startup import decode_startup_payload
 from sandbox.core import LaunchRequest
 from sandbox.docker._launch import launch as docker_launch
 from sandbox.openshell._launch import launch as openshell_launch
@@ -169,7 +170,7 @@ def test_modal_fresh_launch_injects_skills_before_startup_and_snapshot_skips_inj
     launcher.launch(LaunchRequest(name="skills-fresh"))
 
     assert calls == ["load-skills", "create"]
-    payload = json.loads(create.call_args.args[3])
+    payload = decode_startup_payload(create.call_args.args[3])
     assert payload["/root/.agents/skills/run-project/SKILL.md"] == SKILL_MD.decode()
     assert payload["/root/.agents/skills/run-project/guide.md"] == SKILL_GUIDE.decode()
     assert "secret-config-token" not in json.dumps(payload)
@@ -194,7 +195,7 @@ def test_modal_fresh_launch_injects_skills_before_startup_and_snapshot_skips_inj
     )
     launcher.launch(LaunchRequest(name="skills-snapshot", from_snapshot="im-1"))
     assert calls == ["create"]  # a snapshot launch keeps the skills captured in the snapshot
-    payload = json.loads(create.call_args.args[3])
+    payload = decode_startup_payload(create.call_args.args[3])
     assert not any(path.startswith("/root/.agents/skills/") for path in payload)
 
 
@@ -255,7 +256,7 @@ def test_direct_local_modal_fresh_launch_reads_skills_with_github_credentials(
     launcher.launch(LaunchRequest(name="local-skills-fresh"))
 
     assert tokens and set(tokens) == {"local-cli-token"}
-    payload = json.loads(create.call_args.args[3])
+    payload = decode_startup_payload(create.call_args.args[3])
     assert payload["/root/.agents/skills/run-project/SKILL.md"] == SKILL_MD.decode()
     assert payload["/root/.agents/skills/run-project/guide.md"] == SKILL_GUIDE.decode()
 
