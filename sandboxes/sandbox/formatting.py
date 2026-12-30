@@ -99,7 +99,7 @@ def _print_sign_ins(sign_ins: list[dict[str, Any]] | None) -> None:
             continue
         granted = [row for row in rows if row.get("sign_in_id")]
         if not granted:
-            reason = str(rows[0].get("reason") or "manual sign-in")
+            reason = str(rows[0].get("reason") or "not attached")
             print(f"  • {title} Sign-in: none ({reason})")
             continue
         for row in granted:

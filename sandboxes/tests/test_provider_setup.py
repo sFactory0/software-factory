@@ -103,7 +103,7 @@ def test_plan_preserves_existing_settings_and_disables_a_missing_opencode_key(tm
     assert "opencode-key" not in settings_path.read_text()
 
 
-def test_plan_enables_manual_codex_and_claude_without_credentials(tmp_path):
+def test_plan_requires_both_the_plan_gate_and_the_installed_runtime(tmp_path):
     env = _env(tmp_path)
     env.pop("CODEX_RUNTIME_INSTALLED")
     env.pop("CLAUDE_RUNTIME_INSTALLED")
@@ -112,6 +112,58 @@ def test_plan_enables_manual_codex_and_claude_without_credentials(tmp_path):
     assert settings["providerInstances"]["codex"]["enabled"] is False
     assert settings["providerInstances"]["claudeAgent"]["enabled"] is False
     assert settings["providerInstances"]["codex"]["config"] == {"setupMode": "existing"}
+
+
+def test_restored_snapshot_with_stale_enabled_true_is_disabled_when_no_sign_in_is_attached(tmp_path):
+    settings_path = tmp_path / ".t3/userdata/settings.json"
+    settings_path.parent.mkdir(parents=True)
+    settings_path.write_text(json.dumps({
+        "providerInstances": {
+            "codex": {"driver": "codex", "enabled": True, "usageAccess": "denied"},
+            "claudeAgent": {"driver": "claudeAgent", "enabled": True, "usageAccess": "allowed"},
+            "codex-work": {"driver": "codex", "enabled": True, "displayName": "Old Codex"},
+            "claudeAgent-work": {"driver": "claudeAgent", "enabled": True, "displayName": "Old Claude"},
+            "opencode": {"driver": "opencode", "enabled": True},
+        },
+        "favorites": [
+            {"provider": "codex", "model": "m-codex"},
+            {"provider": "claudeAgent", "model": "m-claude"},
+            {"provider": "codex-work", "model": "m-codex-work"},
+            {"provider": "opencode", "model": "m-opencode"},
+        ],
+    }))
+    plan = _plan(tmp_path, providers={
+        "antigravity": {"driver": "antigravity"},
+        "opencode": {"driver": "opencode", "binary": str(tmp_path / ".opencode/bin/opencode")},
+        "claude": {"driver": "claudeAgent", "enabled": False, "setup": "managed"},
+        "codex": {"driver": "codex", "enabled": False, "setup": "managed"},
+    })
+    settings = apply_plan(plan, env=_env(tmp_path))
+
+    instances = settings["providerInstances"]
+    assert instances["codex"]["enabled"] is False and instances["codex"]["usageAccess"] == "denied"
+    assert instances["claudeAgent"]["enabled"] is False and instances["claudeAgent"]["usageAccess"] == "allowed"
+    assert instances["codex"]["config"] == {"setupMode": "managed"}
+    assert instances["claudeAgent"]["config"] == {"setupMode": "managed"}
+    assert instances["codex-work"]["enabled"] is False
+    assert instances["claudeAgent-work"]["enabled"] is False
+    assert settings["favorites"] == [{"provider": "opencode", "model": "m-opencode"}]
+
+
+def test_attached_runtime_overwrites_saved_disabled_and_keeps_favorites(tmp_path):
+    settings_path = tmp_path / ".t3/userdata/settings.json"
+    settings_path.parent.mkdir(parents=True)
+    settings_path.write_text(json.dumps({
+        "providerInstances": {"codex": {"driver": "codex", "enabled": False}, "claudeAgent": {"driver": "claudeAgent", "enabled": False}},
+        "favorites": [{"provider": "codex", "model": "m-codex"}, {"provider": "claudeAgent", "model": "m-claude"}],
+    }))
+    settings = apply_plan(_plan(tmp_path), env=_env(tmp_path))
+
+    assert settings["providerInstances"]["codex"]["enabled"] is True
+    assert settings["providerInstances"]["claudeAgent"]["enabled"] is True
+    assert settings["favorites"] == [
+        {"provider": "codex", "model": "m-codex"}, {"provider": "claudeAgent", "model": "m-claude"},
+    ]
 
 
 def test_plan_writes_agent_files_only_under_the_home(tmp_path):
@@ -133,7 +185,10 @@ def test_plan_rejects_files_outside_the_home(tmp_path, name):
 
 def test_modal_plan_reads_homes_and_t3_defaults_without_legacy_profile_claims(tmp_path):
     defaults = tmp_path / "t3-defaults.json"
-    defaults.write_text(json.dumps({"defaultThreadEnvMode": "worktree", "favorites": [{"provider": "codex", "model": "m"}]}))
+    defaults.write_text(json.dumps({
+        "defaultThreadEnvMode": "worktree",
+        "favorites": [{"provider": "codex", "model": "m"}, {"provider": "opencode", "model": "o"}],
+    }))
     env = {
         "HOME": str(tmp_path),
         "CODEX_RUNTIME_INSTALLED": "1",
@@ -147,10 +202,12 @@ def test_modal_plan_reads_homes_and_t3_defaults_without_legacy_profile_claims(tm
     )
 
     assert settings["providerInstances"]["codex"]["homePath"] == str(tmp_path / "codex")
+    assert settings["providerInstances"]["codex"]["enabled"] is False
     assert settings["providerInstances"]["codex"]["config"] == {"setupMode": "managed"}
+    assert settings["providerInstances"]["claudeAgent"]["enabled"] is False
     assert settings["providerInstances"]["claudeAgent"]["config"] == {"setupMode": "managed"}
     assert settings["defaultThreadEnvMode"] == "worktree"
-    assert settings["favorites"] == [{"provider": "codex", "model": "m"}]
+    assert settings["favorites"] == [{"provider": "opencode", "model": "o"}]
 
 
 def test_plan_merges_t3_defaults_without_overwriting_saved_values(tmp_path):
@@ -263,6 +320,34 @@ def test_an_extra_codex_account_is_disabled_when_the_codex_runtime_is_not_instal
 
     assert settings["providerInstances"]["codex-work"]["enabled"] is False
     assert settings["providerInstances"]["claudeAgent-work"]["enabled"] is True
+
+
+def test_extra_runtime_accounts_follow_the_provider_gate_and_overwrite_saved_true(tmp_path):
+    settings_path = tmp_path / ".t3/userdata/settings.json"
+    settings_path.parent.mkdir(parents=True)
+    settings_path.write_text(json.dumps({
+        "providerInstances": {
+            "codex-work": {"driver": "codex", "enabled": True, "usageAccess": "denied"},
+            "claudeAgent-work": {"driver": "claudeAgent", "enabled": True, "usageAccess": "denied"},
+            "codex-stale": {"driver": "codex", "enabled": True},
+        },
+        "favorites": [
+            {"provider": "codex-work", "model": "m-codex-work"},
+            {"provider": "claudeAgent-work", "model": "m-claude-work"},
+        ],
+    }))
+    plan = _extra_plan(tmp_path)
+    plan["providers"]["codex"]["enabled"] = False
+    plan["providers"]["claude"]["enabled"] = False
+    settings = apply_plan(plan, env=_extra_env(tmp_path))
+
+    instances = settings["providerInstances"]
+    assert instances["codex-work"]["enabled"] is False
+    assert instances["codex-work"]["usageAccess"] == "denied"
+    assert instances["claudeAgent-work"]["enabled"] is False
+    assert instances["claudeAgent-work"]["usageAccess"] == "denied"
+    assert instances["codex-stale"]["enabled"] is False
+    assert settings["favorites"] == []
 
 
 def test_a_plan_without_accounts_writes_no_extra_instance_or_account_file(tmp_path):

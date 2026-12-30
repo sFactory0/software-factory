@@ -5,8 +5,9 @@ import { hasNoSavedSignIn, initialLaunchChoice, type LaunchSignInChoice } from "
 
 /**
  * The launch form's Sign-in choice for each Provider with a saved Sign-in. Exclusive Providers (Codex and Claude)
- * start on Automatic and may select accounts; a Provider with none launches for manual sign-in with the reason in its
- * launch log. Shared Providers (Antigravity and OpenCode) show direct account checkboxes with every eligible account
+ * start on Automatic and may select accounts; a Provider with none is disabled in T3 Code for that launch with the
+ * reason in its launch log (the CLIs stay installed, and an operator can enable it manually in T3 Settings until the
+ * next start). Shared Providers (Antigravity and OpenCode) show direct account checkboxes with every eligible account
  * pre-checked, and zero checked accounts sends explicit `none` for manual sign-in. A Provider with no saved Sign-in
  * has no row, and the section is left out once no row remains. While the eligibility read is pending or has failed,
  * every Provider keeps its row.

@@ -135,7 +135,7 @@ fi
 if [ "$SETUP_T3" = true ]; then
     if command -v python3 >/dev/null 2>&1; then
         python3 -c '
-import hashlib, json, os, re
+import base64, hashlib, json, os, re
 
 t3_settings_path = os.path.expanduser("~/.t3/userdata/settings.json")
 os.makedirs(os.path.dirname(t3_settings_path), mode=0o755, exist_ok=True)
@@ -376,22 +376,40 @@ if has_opencode:
         settings["providerInstances"]["opencode"]["enabled"] = True
         settings["providerInstances"]["opencode"]["binaryPath"] = opencode_bin
 
+def _runtime_attached(provider, profile_env, home_env):
+    plan_raw = os.environ.get("FACTORY_PROVIDER_PLAN_B64", "").strip()
+    if plan_raw:
+        try:
+            plan = json.loads(base64.b64decode(plan_raw))
+            entry = (plan.get("providers") or {}).get(provider)
+            if isinstance(entry, dict) and "enabled" in entry:
+                return bool(entry.get("enabled"))
+        except Exception:
+            pass
+    return bool(os.environ.get(profile_env) or os.environ.get(home_env))
+
+claude_enabled = bool(os.environ.get("CLAUDE_RUNTIME_INSTALLED")) and _runtime_attached("claude", "CLAUDE_PROFILE", "CLAUDE_CONFIG_DIR")
 if "claudeAgent" not in settings["providerInstances"]:
     settings["providerInstances"]["claudeAgent"] = {
         "driver": "claudeAgent",
-        "enabled": bool(os.environ.get("CLAUDE_RUNTIME_INSTALLED"))
+        "enabled": claude_enabled
     }
+settings["providerInstances"]["claudeAgent"]["enabled"] = claude_enabled
 if os.environ.get("CLAUDE_RUNTIME_INSTALLED"):
-    settings["providerInstances"]["claudeAgent"]["enabled"] = True
     if os.environ.get("CLAUDE_CONFIG_DIR"):
         settings["providerInstances"]["claudeAgent"]["homePath"] = os.environ["CLAUDE_CONFIG_DIR"]
     elif settings["providerInstances"]["claudeAgent"].get("homePath") == "/root/.claude-profile":
         settings["providerInstances"]["claudeAgent"].pop("homePath")
+codex_enabled = bool(os.environ.get("CODEX_RUNTIME_INSTALLED")) and _runtime_attached("codex", "CODEX_PROFILE", "CODEX_HOME")
 if "codex" not in settings["providerInstances"]:
     settings["providerInstances"]["codex"] = {
         "driver": "codex",
-        "enabled": bool(os.environ.get("CODEX_RUNTIME_INSTALLED"))
+        "enabled": codex_enabled
     }
+settings["providerInstances"]["codex"]["enabled"] = codex_enabled
+for _instance_id, _instance in settings["providerInstances"].items():
+    if isinstance(_instance, dict) and _instance.get("driver") in ("codex", "claudeAgent") and _instance_id not in ("codex", "claudeAgent"):
+        _instance["enabled"] = False
 
 # T3 Code 0.1.15 scans provider transcripts only once the instance has usage access. The Factory collects this
 # usage (ADR 0156), so grant it unless the operator has already denied it in T3 Code.
@@ -411,6 +429,17 @@ writing_model_entry = factory_defaults.pop("writingModelEntry", None)
 for key, value in factory_defaults.items():
     if not settings.get(key):
         settings[key] = value
+
+# T3 Code 0.1.15 Favorites view lists saved favorites even for disabled instances; drop them.
+_disabled_runtime = {
+    _name for _name, _entry in settings["providerInstances"].items()
+    if isinstance(_entry, dict) and _entry.get("driver") in ("codex", "claudeAgent") and not _entry.get("enabled")
+}
+if isinstance(settings.get("favorites"), list):
+    settings["favorites"] = [
+        _favorite for _favorite in settings["favorites"]
+        if not (isinstance(_favorite, dict) and _favorite.get("provider") in _disabled_runtime)
+    ]
 
 if writing_model_entry:
     import sys

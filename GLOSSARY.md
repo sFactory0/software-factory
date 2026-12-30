@@ -426,7 +426,7 @@ The card for one external identity under a Provider: a ChatGPT account, an Anthr
 _Avoid_: Unqualified account
 
 **Provider Attachment**:
-The binding of one Provider for one Development Sandbox to a Sign-in Lease: the credential files of a leased exclusive Sign-in staged directly inside the sandbox at its account home, the environment of a leased Shared Sign-in, or manual sign-in. The sandbox receives the attachment, never the parent Trusted Device's credentials (ADR 0206, ADR 0214).
+The binding of one Provider for one Development Sandbox to a Sign-in Lease: the credential files of a leased exclusive Sign-in staged directly inside the sandbox at its account home, the environment of a leased Shared Sign-in, or manual sign-in for a Shared Provider without a leased Sign-in. An unattached Codex or Claude Provider has no Provider Attachment and is disabled in T3 Code for that launch while its CLI stays installed. The sandbox receives the attachment, never the parent Trusted Device's credentials (ADR 0206, ADR 0214).
 _Avoid_: Profile mount, credential copy
 
 **Provider Plan**:
@@ -458,7 +458,7 @@ The Provider Accounts that one launch names for one Provider, instead of Automat
 _Avoid_: Multi-account launch, Sign-in list
 
 **No Sign-in Selection**:
-The explicit launch selection `none` for one Provider. It skips leasing for that Provider, records the reason `not_selected`, and prints `none (not_selected)` in the launch log; the sandbox starts that Provider for manual sign-in. A Shared Sign-in Provider sends `none` when zero of its accounts are checked or when it has no saved Sign-in and is hidden. Automatic or omitted `sign_ins` and Sign-in IDs remain unchanged for other callers.
+The explicit launch selection `none` for one Provider. It skips leasing for that Provider, records the reason `not_selected`, and prints `none (not_selected)` in the launch log. For a Shared Sign-in Provider (Antigravity and OpenCode) the sandbox starts that Provider for manual sign-in, and a Shared Provider sends `none` when zero of its accounts are checked or when it has no saved Sign-in and is hidden. For an Exclusive Sign-in Provider (Codex and Claude) explicit `none` yields no lease and the Provider is disabled in T3 Code for that launch, with primary and extra-account instances `enabled: false`, the CLI still installed, and `setupMode` managed. Automatic or omitted `sign_ins` and Sign-in IDs remain unchanged for other callers.
 
 **Primary Selected Account**:
 The first of a launch's Selected Accounts in the Provider's account order. It takes the default T3 provider instance and the default CLI home of its Provider, and the Writing Model of that sandbox follows it. The Primary Selected Account is shown before launch and stays fixed for that sandbox.

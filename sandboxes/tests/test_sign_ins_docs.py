@@ -48,3 +48,40 @@ def test_guides_and_readme_describe_shared_defaults_and_none():
         assert "not_selected" in text, f"{relative} does not record the not_selected reason"
         assert "Shared" in text and "Exclusive" in text, f"{relative} does not describe the sharing split"
         assert "none" in text, f"{relative} does not name the explicit none selection"
+
+def test_unattached_provider_docs_are_scoped_to_exclusive_codex_and_claude():
+    adr_0214 = _text("docs/adr/0214-sign-ins-are-held-on-the-factory-host-and-leased.md")
+    for phrase in (
+        "For the Exclusive Providers (Codex and Claude)",
+        "primary and extra-account instances",
+        "Shared Providers (Antigravity and OpenCode) are unchanged",
+        "starts that Provider for manual sign-in as before",
+    ):
+        assert phrase in adr_0214, f"ADR 0214 Decision 6 lost exclusive scope or shared behavior: {phrase}"
+
+    adr_0206 = _text("docs/adr/0206-openshell-sandboxes-attach-provider-credentials-through-a-provider-plan.md")
+    for phrase in (
+        "When no Host Sign-in is leased",
+        "the Provider is absent from the model menu and favorites",
+        "Selected Accounts still stops the launch with HTTP 409",
+        "separate payload element",
+    ):
+        assert phrase in adr_0206, f"ADR 0206 Decision 4 or snapshot refresh wording missing: {phrase}"
+
+    adr_0210 = _text("docs/adr/0210-docker-cloud-sandboxes-are-a-third-sandbox-backend.md")
+    for phrase in (
+        "unattached Codex or Claude Provider is disabled in T3 Code",
+        "Shared Providers (Antigravity and OpenCode) keep manual sign-in as before",
+    ):
+        assert phrase in adr_0210, f"ADR 0210 Decision 5 lost the amended fallback wording: {phrase}"
+
+    glossary = _text("GLOSSARY.md")
+    for phrase in (
+        "For a Shared Sign-in Provider (Antigravity and OpenCode) the sandbox starts that Provider for manual sign-in",
+        "For an Exclusive Sign-in Provider (Codex and Claude) explicit `none` yields no lease and the Provider is disabled in T3 Code",
+        "An unattached Codex or Claude Provider has no Provider Attachment",
+    ):
+        assert phrase in glossary, f"GLOSSARY.md lost the shared/exclusive unattached wording: {phrase}"
+
+    dashboard = _text("dashboard/README.md")
+    assert "an unattached Codex or Claude Provider is disabled in T3 Code" in dashboard

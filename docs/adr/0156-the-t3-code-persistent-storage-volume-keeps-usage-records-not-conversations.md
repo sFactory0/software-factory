@@ -43,7 +43,7 @@ Consequences of the amendment:
 - A snapshot captured before this change launches with the current sync, so the legacy path can be removed from the sync (S4b, #361) without leaving restored sandboxes on a daemon that does not know the marker.
 - Startup scripts stay as captured ([ADR 0150](0150-launch-options-are-declared-once.md)). An older `startup.d` still calls `t3-usage-sync hydrate` and `daemon`, which the reinstalled tool answers, but it does not export `OPENCODE_DATA_DIR`. The T3 Code in such a sandbox therefore does not read other sandboxes' OpenCode files from the volume until a fresh launch; its own OpenCode usage is still written.
 - A running sandbox is not changed; it keeps the daemon it started with.
-- The files travel in the same argument as the agent defaults, about 47 KB of the 128 KiB Linux allows for one argument. A test keeps the payload below three quarters of that limit.
+- The files travel in the same argument as the agent defaults, about 47 KB of the 128 KiB Linux allows for one argument. A test keeps the payload below three quarters of that limit. The Provider Plan interpreter and its helper are refreshed by a second payload argument after those files, also below three quarters of the same limit (#1130, ADR 0206).
 
 ## Amendment: the cache keeps canonical Sign-in roots (issue #381)
 

@@ -6,7 +6,11 @@ from typing import Any, Callable
 from sandbox._t3_snapshot import RESET_PROVIDER_CREDENTIALS, snapshot_startup_args
 from sandbox.agent_config._compiler import CLAUDE_PATH, CODEX_PATH, compile_files
 from sandbox.agent_config._core import load_default
-from shared.image import LEGACY_REMOTE_STARTUP_SCRIPT, restore_refresh_files
+from shared.image import (
+    LEGACY_REMOTE_STARTUP_SCRIPT,
+    restore_provider_plan_files,
+    restore_refresh_files,
+)
 
 
 CODEX_SYSTEM_CONFIG = CODEX_PATH
@@ -148,6 +152,33 @@ if stage_token:
         time.sleep(0.25)
 os.execvp(sys.argv[2], sys.argv[2:])
 """.strip()
+# The Provider Plan interpreter refresh travels in its own argv element after the agent-default and usage
+# payload, so every element stays below three quarters of Linux's 128 KiB per-argument limit (ADR 0206).
+_RESTORE_PROVIDER_PLAN_TEMPLATE = """
+import base64
+import json
+import os
+from pathlib import Path
+import sys
+
+for name, value in json.loads(sys.argv[1]).items():
+    if isinstance(value, dict):
+        mode = int(value.get('mode', 0o644))
+        content = base64.b64decode(value['base64'])
+    else:
+        text, mode = (value, 0o644) if isinstance(value, str) else value
+        content = text.encode('utf-8')
+    path = Path(name)
+    path.parent.mkdir(parents=True, exist_ok=True)
+    temporary = path.with_name(path.name + '.tmp')
+    temporary.write_bytes(content)
+    temporary.chmod(mode)
+    temporary.replace(path)
+os.execvp(sys.argv[2], sys.argv[2:])
+""".strip()
+RESTORE_PROVIDER_PLAN_FILES = _RESTORE_PROVIDER_PLAN_TEMPLATE
+
+
 def _install_defaults_script(*, snapshot_restore: bool) -> str:
     return (
         _INSTALL_DEFAULTS_TEMPLATE
@@ -171,13 +202,19 @@ def sandbox_startup_args(
     """Install system agent defaults, reset cloned identity, then start services.
 
     A snapshot launch also reinstalls the usage-sync tools (`restore_refresh_files`): the image holds
-    the build the snapshot was captured from, whose sync may not know the volume's layout marker."""
+    the build the snapshot was captured from, whose sync may not know the volume's layout marker. The
+    Provider Plan interpreter refresh travels in a second payload element so each stays under three
+    quarters of Linux's per-argument limit (ADR 0156, ADR 0206)."""
     command = (
         snapshot_startup_args(branch, startup_script, LEGACY_REMOTE_STARTUP_SCRIPT)
         if from_snapshot else ("bash", startup_script, branch)
     )
     files: dict[str, Any] = dict(defaults or sandbox_defaults())
     if from_snapshot:
-        files.update(restore_refresh_files())
+        plan_files = restore_provider_plan_files()
+        refreshed = {path: value for path, value in restore_refresh_files().items() if path not in plan_files}
+        files.update(refreshed)
+        if plan_files:
+            command = ("python3", "-c", RESTORE_PROVIDER_PLAN_FILES, json.dumps(plan_files), *command)
     runner = RESTORE_INSTALL_DEFAULTS if from_snapshot else INSTALL_DEFAULTS
     return ("python3", "-c", runner, json.dumps(files), *command)

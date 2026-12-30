@@ -198,7 +198,10 @@ def test_snapshot_and_fresh_launches_stage_available_profiles_in_the_sandbox(lau
         assert "/root/.factory-providers-ready" not in setup.sandbox.files
         assert "FACTORY_PROVIDER_STAGE" not in options["env"]
     plan = json.loads(base64.b64decode(options["env"]["FACTORY_PROVIDER_PLAN_B64"]))
+    assert plan["providers"]["codex"]["enabled"] is available[0]
     assert plan["providers"]["codex"]["setup"] == ("existing" if available[0] else "managed")
+    assert plan["providers"]["claude"]["enabled"] is available[1]
+    assert plan["providers"]["claude"]["setup"] == ("existing" if available[1] else "managed")
     assert [row["provider"] for row in running.response.sign_ins] == ["codex", "claude", "antigravity", "opencode"]
     assert all(list(row) == ["provider", "sign_in_id", "name", "reason", "account_id", "account_name", "primary", "instance_id"] for row in running.response.sign_ins)
     for provider, selected in zip(("codex", "claude"), available):

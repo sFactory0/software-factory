@@ -1,5 +1,6 @@
 """Claude runtime activation, SSH environment, and transcript isolation."""
 
+import base64
 from contextlib import contextmanager
 import json
 import os
@@ -34,21 +35,21 @@ def test_claude_managed_memory_states_that_subagents_inherit_the_caller_model():
 
 @pytest.mark.parametrize("script", ["shared/startup.sh", "scripts/setup.sh"])
 @pytest.mark.parametrize("config_dir", [None, "/root/.claude-profile"])
-def test_t3_enables_claude_and_preserves_existing_settings(script, config_dir, monkeypatch):
+def test_t3_enables_claude_with_an_attached_profile_and_preserves_existing_settings(script, config_dir, monkeypatch):
     content = (inlined_startup() if script == "shared/startup.sh" else SANDBOXES / script).read_text()
-    block = content.split('if "claudeAgent" not in settings["providerInstances"]:', 1)[1]
-    block = 'if "claudeAgent" not in settings["providerInstances"]:' + block.split(
-        'if "codex" not in settings["providerInstances"]:', 1,
-    )[0]
+    start = "def _runtime_attached(provider, profile_env, home_env):"
+    block = start + content.split(start, 1)[1].split('if "codex" not in settings["providerInstances"]:', 1)[0]
     monkeypatch.setenv("CLAUDE_RUNTIME_INSTALLED", "1")
+    monkeypatch.setenv("CLAUDE_PROFILE", "C")
     monkeypatch.delenv("CLAUDE_CONFIG_DIR", raising=False)
+    monkeypatch.delenv("FACTORY_PROVIDER_PLAN_B64", raising=False)
     if config_dir:
         monkeypatch.setenv("CLAUDE_CONFIG_DIR", config_dir)
     settings = {"providerInstances": {"claudeAgent": {
         "driver": "claudeAgent", "enabled": False, "displayName": "My Claude",
         "homePath": "/root/.claude-profile",
     }}}
-    exec(compile(block, script, "exec"), {"os": os, "settings": settings})
+    exec(compile(block, script, "exec"), {"os": os, "settings": settings, "base64": base64, "json": json})
     provider = settings["providerInstances"]["claudeAgent"]
     assert provider["enabled"] is True
     assert provider["displayName"] == "My Claude"

@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import base64
 import json
 from types import SimpleNamespace
 from unittest.mock import MagicMock
@@ -79,6 +80,10 @@ def test_a_cli_launch_gets_lease_tokens_and_secret_free_plan_env_without_blobs(t
     assert entries[3]["reason"] == "none_configured"
     assert body["env"]["CODEX_HOME"] == "/root/.codex-profile"
     assert body["env"]["FACTORY_PROVIDER_STAGE"] == "1"
+    plan = json.loads(base64.b64decode(body["env"]["FACTORY_PROVIDER_PLAN_B64"]))
+    assert plan["providers"]["codex"]["enabled"] is True
+    assert plan["providers"]["claude"]["enabled"] is False
+    assert plan["providers"]["claude"]["setup"] == "managed"
     assert not any(secret in response.text for secret in SECRETS)
     assert h.lease_rows() == 3
 

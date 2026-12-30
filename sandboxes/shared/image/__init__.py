@@ -128,6 +128,7 @@ from ._tools import (
     REMOTE_T3_USAGE_SYNC,
     REMOTE_WORKTREE_VENV,
     REMOTE_WRITING_MODEL,
+    restore_provider_plan_files,
     restore_refresh_files,
 )
 from ._versions import (
@@ -246,6 +247,7 @@ __all__ = [
     "REMOTE_T3_WRAPPER",
     "REMOTE_WRITING_MODEL",
     "REPO_ROOT",
+    "restore_provider_plan_files",
     "restore_refresh_files",
     "RUFF_INSTALL_COMMAND",
     "RUFF_VERSION",

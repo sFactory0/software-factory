@@ -16,7 +16,7 @@ from sandbox._sandbox_startup import (
 )
 from sandbox.core import LaunchRequest
 from sandbox.launcher import SandboxLauncher
-from shared.image import REMOTE_STARTUP_SCRIPT, restore_refresh_files
+from shared.image import REMOTE_STARTUP_SCRIPT, restore_provider_plan_files, restore_refresh_files
 
 pytestmark = pytest.mark.slow_sandbox
 
@@ -39,8 +39,11 @@ def test_launch_applies_defaults_before_startup_without_touching_profile_or_t3(t
     args = list(sandbox_startup_args(branch, str(startup), from_snapshot=from_snapshot))
     payload = json.loads(args[3])
     refreshed = set(restore_refresh_files())
-    # A snapshot launch also reinstalls the usage-sync tools; a fresh launch's image already has them.
-    assert set(payload) & refreshed == (refreshed if from_snapshot else set())
+    refreshed_payloads = set(payload)
+    if from_snapshot:
+        refreshed_payloads |= set(json.loads(args[7]))
+    # A snapshot launch also reinstalls the usage-sync tools and Provider Plan files; a fresh launch already has them.
+    assert refreshed_payloads & refreshed == (refreshed if from_snapshot else set())
     defaults = {path: text for path, text in payload.items() if path not in refreshed}
     assert set(defaults) == {
         CODEX_SYSTEM_CONFIG, CLAUDE_MANAGED_MEMORY, "/etc/claude-code/managed-settings.json",
@@ -54,8 +57,10 @@ def test_launch_applies_defaults_before_startup_without_touching_profile_or_t3(t
         str(tmp_path / "opencode.json"): defaults["/root/.config/opencode/opencode.json"],
     })
     if from_snapshot:
+        # Keep the second payload from writing to this host's /usr/local/lib/factory.
+        args[7] = "{}"
         # Exercise the actual snapshot reset without touching this host's T3 state.
-        args[6] = args[6].replace("/root/.t3", str(t3.parent))
+        args[10] = args[10].replace("/root/.t3", str(t3.parent))
     env = {**os.environ, "CODEX_HOME": str(profile), "SYSTEM_CONFIG": str(system_config)}
     for _ in range(2):
         result = subprocess.run(args, env=env, cwd=tmp_path, capture_output=True, text=True, check=True)
@@ -142,10 +147,15 @@ def test_launcher_provisions_agent_system_defaults_for_fresh_and_restored_sandbo
         "/root/.config/opencode/opencode.json", "/etc/factory/workstation.json",
         "/etc/factory/workstation.md",
     }
+    provider_plan_files = set(restore_provider_plan_files())
     if from_snapshot:
-        expected |= set(restore_refresh_files())
+        expected |= set(restore_refresh_files()) - provider_plan_files
     files = json.loads(args[3])
     assert set(files) == expected
+    if from_snapshot:
+        assert set(json.loads(args[7])) == provider_plan_files
+    else:
+        assert len(args) == 7
     assert "Modal gVisor Sandbox" in files["/etc/claude-code/CLAUDE.md"]
     assert "Modal gVisor Sandbox" in files["/etc/factory/workstation.md"]
     assert "CODEX_HOME" not in create.call_args.kwargs["env"]

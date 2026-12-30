@@ -1,8 +1,8 @@
-"""A launch from a Filesystem Snapshot reinstalls the usage-sync tools (ADR 0156, issues #382 and #381).
+"""A launch from a Filesystem Snapshot reinstalls the usage-sync tools and Provider Plan interpreter.
 
-A snapshot keeps the image it was captured from. One captured before the layout marker existed holds a
-sync that writes transcripts and write-ahead logs into a marker volume, so the launcher reinstalls the
-current tools before any service starts."""
+ADR 0156 (issues #382 and #381) refreshes the usage-sync tools so a snapshot captured before a layout
+marker does not keep running an old sync. Issue #1130 also refreshes the Provider Plan interpreter so a
+pre-fix snapshot applies the launch's Sign-in attachments and filters disabled Codex/Claude favorites."""
 
 import json
 import os
@@ -12,11 +12,16 @@ import sys
 
 import pytest
 
-from sandbox._sandbox_startup import INSTALL_DEFAULTS, sandbox_startup_args
+from sandbox._sandbox_startup import (
+    INSTALL_DEFAULTS,
+    RESTORE_PROVIDER_PLAN_FILES,
+    sandbox_defaults,
+    sandbox_startup_args,
+)
 from shared.image import (
     REMOTE_STARTUP_SCRIPT, REMOTE_T3_USAGE_COPY, REMOTE_T3_USAGE_LAYOUT, REMOTE_T3_USAGE_LAYOUT_STRICT,
     REMOTE_T3_USAGE_ROOTS, REMOTE_T3_USAGE_SLIM, REMOTE_T3_USAGE_SYNC,
-    SHARED_DIR, restore_refresh_files,
+    SHARED_DIR, restore_provider_plan_files, restore_refresh_files,
 )
 
 pytestmark = pytest.mark.slow_sandbox
@@ -26,34 +31,50 @@ USAGE_FILES = {
     REMOTE_T3_USAGE_SYNC, REMOTE_T3_USAGE_LAYOUT, REMOTE_T3_USAGE_LAYOUT_STRICT,
     REMOTE_T3_USAGE_SLIM, REMOTE_T3_USAGE_ROOTS, REMOTE_T3_USAGE_COPY,
 }
+PROVIDER_SETUP = "/usr/local/lib/factory/provider_setup.py"
+PROVIDER_SETUP_FILES = {PROVIDER_SETUP, "/usr/local/lib/factory/provider_setup_files.py"}
 # Linux refuses a single argv element above 128 KiB; the payload shares one element with the agent defaults.
 MAX_ARG_STRLEN = 131072
 
 
-def test_the_usage_sync_and_its_helpers_are_what_a_restore_reinstalls():
+def test_the_usage_sync_its_helpers_and_provider_setup_are_what_a_restore_reinstalls():
     files = restore_refresh_files()
-    assert set(files) == USAGE_FILES
+    assert set(files) == USAGE_FILES | PROVIDER_SETUP_FILES
     for path, (text, mode) in files.items():
         assert text == (SHARED_DIR / f"{Path(path).stem.replace('-', '_')}.py").read_text()
-        assert mode == (0o755 if path == REMOTE_T3_USAGE_SYNC else 0o644)
+        executable = path in (REMOTE_T3_USAGE_SYNC, PROVIDER_SETUP)
+        assert mode == (0o755 if executable else 0o644)
 
 
 def test_every_usage_module_is_refreshed_so_a_new_one_cannot_be_forgotten():
     modules = {path.stem for path in SHARED_DIR.glob("t3_usage_*.py")}
     refreshed = {Path(path).stem.replace("-", "_") for path in restore_refresh_files()}
-    assert refreshed == modules
+    assert modules <= refreshed
 
 
-def test_only_a_snapshot_launch_carries_the_tools():
-    restored = json.loads(sandbox_startup_args("main", REMOTE_STARTUP_SCRIPT, from_snapshot=True, defaults={"/etc/x": "x"})[3])
-    fresh = json.loads(sandbox_startup_args("main", REMOTE_STARTUP_SCRIPT, defaults={"/etc/x": "x"})[3])
+def test_the_provider_plan_interpreter_and_helper_are_refreshed_for_pre_fix_snapshots():
+    refreshed = {Path(path).stem.replace("-", "_") for path in restore_refresh_files()}
+    assert {"provider_setup", "provider_setup_files"} <= refreshed
+
+
+def test_only_a_snapshot_launch_carries_the_tools_in_two_payloads():
+    args = sandbox_startup_args("main", REMOTE_STARTUP_SCRIPT, from_snapshot=True, defaults={"/etc/x": "x"})
+    restored = json.loads(args[3])
+    plan = json.loads(args[7])
+    fresh_args = sandbox_startup_args("main", REMOTE_STARTUP_SCRIPT, defaults={"/etc/x": "x"})
+    fresh = json.loads(fresh_args[3])
     assert set(restored) == USAGE_FILES | {"/etc/x"}
+    assert set(plan) == PROVIDER_SETUP_FILES
+    assert args[4] == "python3" and args[5] == "-c" and args[6] == RESTORE_PROVIDER_PLAN_FILES
     assert set(fresh) == {"/etc/x"}
+    assert len(fresh_args) == 7
 
 
-def test_the_payload_stays_far_below_the_per_argument_limit():
-    payload = sandbox_startup_args("main", REMOTE_STARTUP_SCRIPT, from_snapshot=True)[3]
-    assert len(payload.encode()) < MAX_ARG_STRLEN * 3 // 4
+def test_each_snapshot_payload_stays_below_three_quarters_of_the_argument_limit():
+    defaults = {**sandbox_defaults(), "/etc/factory/workstation.json": "x" * 6144}
+    args = sandbox_startup_args("main", REMOTE_STARTUP_SCRIPT, from_snapshot=True, defaults=defaults)
+    for index in (3, 7):
+        assert len(args[index].encode()) < MAX_ARG_STRLEN * 3 // 4
 
 
 def _install(tmp_path: Path, files: dict, command: str = "pass"):
@@ -63,6 +84,32 @@ def _install(tmp_path: Path, files: dict, command: str = "pass"):
         ["python3", "-c", INSTALL_DEFAULTS, json.dumps(moved), "python3", "-c", command],
         capture_output=True, text=True, cwd=tmp_path,
     )
+
+
+def test_provider_plan_refresh_writer_installs_both_files_atomically_and_stops_on_failure(tmp_path):
+    files = restore_provider_plan_files()
+    moved = {str(tmp_path / name.lstrip("/")): value for name, value in files.items()}
+    result = subprocess.run(
+        [sys.executable, "-c", RESTORE_PROVIDER_PLAN_FILES, json.dumps(moved), sys.executable, "-c", "pass"],
+        capture_output=True, text=True, cwd=tmp_path,
+    )
+    assert result.returncode == 0, result.stderr
+    for path, (text, mode) in moved.items():
+        installed = Path(path)
+        assert installed.read_text() == text
+        assert installed.stat().st_mode & 0o777 == mode
+    assert not list(tmp_path.rglob("*.tmp"))
+
+    (tmp_path / "blocked").write_text("not a directory")
+    marker = tmp_path / "started"
+    bad = {str(tmp_path / "blocked" / "provider_setup.py"): ["x", 0o644]}
+    failed = subprocess.run(
+        [sys.executable, "-c", RESTORE_PROVIDER_PLAN_FILES, json.dumps(bad), sys.executable, "-c",
+         f"open({str(marker)!r}, 'w').close()"],
+        capture_output=True, text=True, cwd=tmp_path,
+    )
+    assert failed.returncode != 0
+    assert not marker.exists()
 
 
 def test_installer_replaces_a_stale_tool_atomically_and_keeps_it_executable(tmp_path):
