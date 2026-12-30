@@ -3,10 +3,11 @@
 // reads. Reached Python and Node test files narrow their selectable checks; other checks whose declared paths contain
 // the file run whole. A changed code file with no scanned dependent test widens to its subsystem (a changed
 // `__init__.py` widens too, because package importers can depend on it indirectly). An unowned file with no scanned
-// dependency widens to every check. Shared configuration selects every check. Nothing is skipped silently.
+// dependency widens to every check. Shared configuration selects every check. Declared static NO_CHECK_PATHS are
+// reported as unowned and select no checks (ADR 0255). Nothing is skipped silently.
 import {spawnSync} from "node:child_process";
 import path from "node:path";
-import {DECLARED_READS, EXPLICIT_DEPENDENCIES, SHARED_PATHS, SUBSYSTEM_ROOTS} from "./registry.mjs";
+import {DECLARED_READS, EXPLICIT_DEPENDENCIES, NO_CHECK_PATHS, SHARED_PATHS, SUBSYSTEM_ROOTS} from "./registry.mjs";
 import {buildReferenceGraph, chainFrom} from "./graph.mjs";
 import {buildTestSuites, narrowCheck} from "./suites.mjs";
 
@@ -14,6 +15,9 @@ const startsWith = (file, pattern) => file.startsWith(pattern);
 const CODE_FILE = /\.(?:py|mjs|cjs|js|jsx|ts|tsx|sh|bash|zsh)$/i;
 
 export const isShared = (file) => SHARED_PATHS.some((pattern) => startsWith(file, pattern));
+
+export const isNoCheckPath = (file) =>
+  NO_CHECK_PATHS.some((pattern) => (pattern.endsWith("/") ? startsWith(file, pattern) : file === pattern));
 
 export function subsystemOf(file) {
   return (
@@ -100,6 +104,10 @@ export function selectAffected(checks, files, {repoRoot, allFiles = null, declar
     if (isShared(file)) {
       shared.push(file);
       for (const check of checks) chooseFull(check, `${file} is shared by every check`);
+      continue;
+    }
+    if (isNoCheckPath(file)) {
+      unowned.push(file);
       continue;
     }
     const reach = graph.reachFrom(file);

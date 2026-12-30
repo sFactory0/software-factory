@@ -1,14 +1,14 @@
-// Affected-check selection and test narrowing (ADR 0187 amendment "Affected checks").
+// Affected-check selection and test narrowing (ADR 0187 amendment "Affected checks", amended by ADR 0255).
 import {test} from "node:test";
 import assert from "node:assert/strict";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import {fileURLToPath} from "node:url";
-import {DECLARED_READS, developerChecks, SHARED_ROOT_DOCS} from "./registry.mjs";
-import {readMatcher} from "./graph.mjs";
-import {pythonTestMarkers} from "./suites.mjs";
-import {selectAffected, subsystemOf} from "./selection.mjs";
+import {DECLARED_READS, developerChecks, EXPLICIT_DEPENDENCIES, SHARED_ROOT_DOCS} from "../checks/registry.mjs";
+import {buildReferenceGraph, readMatcher} from "../checks/graph.mjs";
+import {buildTestSuites, pythonTestMarkers} from "../checks/suites.mjs";
+import {isNoCheckPath, repositoryFiles, selectAffected, subsystemOf} from "../checks/selection.mjs";
 import {describeAffectedSelection} from "../check.mjs";
 
 const repoRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..", "..");
@@ -693,4 +693,92 @@ test("the six-file PR #604 change keeps startup and image coverage with no widen
   assert.ok(!regular.tests.includes("sandboxes/tests/test_age_passphrase.py"));
   const whole = [...plan.details].filter(([, detail]) => detail.full).map(([id]) => id);
   assert.deepEqual(whole, ["docs:build"], "only the docs build runs whole for the ADR change");
+});
+
+
+test("a check-runner test narrows affected tests instead of selecting every check", () => {
+  const checks = developerChecks(repoRoot);
+  const file = "scripts/check-tests/selection.test.mjs";
+  const plan = selectAffected(checks, [file], {repoRoot});
+  assert.deepEqual(plan.shared, []);
+  assert.deepEqual(plan.widened, []);
+  assert.ok(plan.details.get("scripts:node-tests")?.tests.includes(file), "the moved test must narrow scripts:node-tests to itself");
+  assert.equal(plan.details.get("scripts:node-tests").full, false);
+  assert.equal([...plan.details.values()].some((detail) => detail.full), false, "no check may run whole for a check-runner test change");
+  assert.ok(plan.selected.size < checks.length, "a check-runner test must not select every check");
+});
+
+test("production check-runner files still select every check", () => {
+  const checks = developerChecks(repoRoot);
+  const file = "scripts/checks/selection.mjs";
+  const plan = selectAffected(checks, [file], {repoRoot});
+  assert.deepEqual(plan.shared, [file]);
+  for (const check of checks) assert.equal(plan.details.get(check.id)?.full, true, `${check.id} must run in full for ${file}`);
+});
+
+test("declared static no-check paths select nothing and report as unowned", () => {
+  const checks = developerChecks(repoRoot);
+  const noCheckFiles = repositoryFiles(repoRoot).filter(isNoCheckPath);
+  assert.ok(noCheckFiles.length > 0, "expected declared static no-check files");
+  const staticFiles = noCheckFiles.slice(0, 3);
+  const staticPlan = selectAffected(checks, staticFiles, {repoRoot});
+  assert.deepEqual(staticPlan.shared, []);
+  assert.deepEqual(staticPlan.widened, []);
+  assert.equal(staticPlan.details.size, 0);
+  assert.deepEqual(staticPlan.unowned, [...staticFiles].sort());
+});
+
+test("no declared static no-check path has a specific test dependency", () => {
+  const checks = developerChecks(repoRoot);
+  const files = repositoryFiles(repoRoot);
+  const graph = buildReferenceGraph({repoRoot, files, explicitDependencies: EXPLICIT_DEPENDENCIES});
+  const suites = buildTestSuites({repoRoot, files, checks});
+  const noCheckFiles = files.filter(isNoCheckPath);
+  assert.ok(noCheckFiles.length > 0, "expected declared static no-check files");
+  for (const file of noCheckFiles) {
+    const tests = [...graph.specificReachFrom(file).reached].filter((candidate) => suites.checksByTest.has(candidate));
+    assert.deepEqual(tests, [], `${file} is declared no-check but specific tests depend on it: ${tests.join(", ")}`);
+  }
+});
+
+test("static files read by tests select those tests without widening", () => {
+  const checks = developerChecks(repoRoot);
+  // Joined names keep this file from becoming a path-literal dependent of the tests it names.
+  const landingTest = ["scripts", "landing", "landing.test.mjs"].join("/");
+  const docsContractTest = ["sandboxes", "tests", "test_documentation_contracts.py"].join("/");
+  for (const [file, checkId, testFile] of [
+    ["landing/index.html", "scripts:node-tests", landingTest],
+    ["landing/styles.css", "scripts:node-tests", landingTest],
+    ["landing/favicon.svg", "scripts:node-tests", landingTest],
+    ["VISION.md", "sandboxes:pytest", docsContractTest],
+    ["installer/README.md", "sandboxes:pytest", docsContractTest],
+  ]) {
+    const plan = selectAffected(checks, [file], {repoRoot});
+    assert.deepEqual(plan.shared, []);
+    assert.deepEqual(plan.widened, []);
+    assert.ok(plan.details.get(checkId)?.tests.includes(testFile), `${file} must select ${testFile}`);
+    assert.equal(plan.details.get(checkId).full, false);
+    assert.equal([...plan.details.values()].some((detail) => detail.full), false, `${file} must not run any check whole`);
+  }
+});
+
+test("a synthetic declared no-check path selects nothing while an unknown unowned code file widens to every check", () => {
+  const files = {
+    ...syntheticFiles,
+    ".github/pr-assets/demo.png": "png",
+    ".github/ISSUE_TEMPLATE/absorption-proposal.md": "template",
+    "loose-area/widget.js": "export {}\n",
+  };
+  withRepo(files, (root, all) => {
+    const checks = syntheticChecks(root);
+    const staticPlan = selectAffected(checks, [".github/pr-assets/demo.png"], {repoRoot: root, allFiles: all, declaredReads});
+    assert.deepEqual(staticPlan.widened, []);
+    assert.equal(staticPlan.details.size, 0);
+    assert.deepEqual(staticPlan.unowned, [".github/pr-assets/demo.png"]);
+    const templatePlan = selectAffected(checks, [".github/ISSUE_TEMPLATE/absorption-proposal.md"], {repoRoot: root, allFiles: all, declaredReads});
+    assert.deepEqual(templatePlan.widened.map((item) => item.scope), ["every check"]);
+    const unknown = selectAffected(checks, ["loose-area/widget.js"], {repoRoot: root, allFiles: all, declaredReads});
+    assert.deepEqual(unknown.widened.map((item) => item.scope), ["every check"]);
+    for (const check of checks) assert.equal(unknown.details.get(check.id)?.full, true, `${check.id} must widen`);
+  });
 });

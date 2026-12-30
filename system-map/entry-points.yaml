@@ -139,7 +139,7 @@ entries:
     summary: "Root `pnpm check` command: affected checks and test files by default, the complete run (`--all`), tier filters (`--regular`, `--on-demand`), or the checks of the subsystems it names in full."
     code: ["scripts/check.mjs", "scripts/checks"]
     docs: ["readme.md", "AGENTS.md"]
-    adrs: ["0183", "0187", "0225", "0226", "0243", "0246", "0247", "0248", "0252", "0254"]
+    adrs: ["0183", "0187", "0225", "0226", "0243", "0246", "0247", "0248", "0252", "0254", "0131", "0179", "0255"]
     terms: ["Developer Check"]
     commands: ["pnpm check", "pnpm check --all", "pnpm check --regular", "pnpm check --on-demand"]
 
@@ -229,7 +229,7 @@ entries:
       - "docs/guides/control-plane.md"
       - "docs/guides/ai-tooling.md"
       - "dashboard/README.md"
-    adrs: ["0148", "0187", "0199", "0201", "0211", "0219", "0236", "0243", "0253", "0207", "0225", "0246", "0200", "0203", "0233", "0242", "0244", "0247", "0251", "0215", "0221", "0231", "0226", "0111", "0241", "0248", "0249", "0218", "0112", "0131", "0156", "0169", "0185", "0220", "0252", "0254"]
+    adrs: ["0148", "0187", "0199", "0201", "0211", "0219", "0236", "0243", "0253", "0207", "0225", "0246", "0200", "0203", "0233", "0242", "0244", "0247", "0251", "0215", "0221", "0231", "0226", "0111", "0241", "0248", "0249", "0218", "0112", "0131", "0156", "0169", "0185", "0220", "0252", "0254", "0179", "0183", "0255"]
     terms: ["Shared Agent Skills", "Central Config Store", "GitHub Organization Connection"]
     related: ["factory-backend-api", "github-organization-connection", "store-central-config", "ui-factory-skills-page"]
 
