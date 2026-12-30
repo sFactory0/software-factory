@@ -381,6 +381,9 @@ base:
     - name: sandbox-context-format
       source: shared/sandbox_context_format.py
       install: /usr/local/bin/sandbox_context_format.py
+    - name: sandbox-context-repo
+      source: shared/sandbox_context_repo.py
+      install: /usr/local/bin/sandbox_context_repo.py
 
   startup_stages:
     source: shared/startup.d

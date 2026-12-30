@@ -18,6 +18,7 @@ from sandbox.launch_options import STARTUP_PHASES, startup_stage_files, startup_
 SANDBOXES = Path(__file__).resolve().parents[2]
 OLD = (SANDBOXES / "tests" / "fixtures" / "startup" / "startup_monolithic.sh.txt").read_text(encoding="utf-8")
 MAIN = (SANDBOXES / "shared" / "startup.sh").read_text(encoding="utf-8")
+SESSION_ENV_BLOCK = (SANDBOXES / "tests" / "fixtures" / "startup" / "session_env_block.txt").read_text(encoding="utf-8")
 USAGE_GRANT = (
     "# T3 Code 0.1.15 scans provider transcripts only once the instance has usage access. The Factory collects this\n"
     "# usage (ADR 0156), so grant it unless the operator has already denied it in T3 Code.\n"
@@ -268,6 +269,11 @@ fi
     ('    if [ -n "${OPENCODE_GO_API_KEY:-}" ]; then\n'
      '        export OPENCODE_API_KEY="$OPENCODE_GO_API_KEY"\n'
      '    fi\n', ''),
+    # ADR 0190 amendment (2026-12-30): launch environment persisted for SSH sessions from this launch only.
+    (
+        '\n# The sandbox never persists a broad GitHub token; Git uses the launch-scoped credential helper.\n',
+        '\n' + SESSION_ENV_BLOCK + '\n# The sandbox never persists a broad GitHub token; Git uses the launch-scoped credential helper.\n',
+    ),
 ]
 CURRENT = OLD
 for _before, _after in POST_SPLIT_DELTAS:
@@ -311,7 +317,8 @@ def test_the_registry_order_is_the_order_the_blocks_had_in_the_old_script():
 
 def test_only_cross_cutting_enable_checks_stay_in_the_main_script():
     """Credentials setup and the Python requirements install read several options at once, so they stay in main."""
-    kept = [line.strip() for line in MAIN.splitlines() if "ENABLE_" in line and not line.startswith("#")]
+    without_session_env = MAIN.replace(SESSION_ENV_BLOCK, "")
+    kept = [line.strip() for line in without_session_env.splitlines() if "ENABLE_" in line and not line.startswith("#")]
     assert kept == [
         'if [ "${ENABLE_MODAL:-}" = "1" ] || [ "${ENABLE_SOPS:-}" = "1" ] || [ "${ENABLE_T3:-}" = "1" ]; then',
         'if [ "${ENABLE_MODAL:-}" = "1" ]; then',
