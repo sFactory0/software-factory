@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import base64
 import json
+import sqlite3
 import stat
 import subprocess
 from pathlib import Path
@@ -74,6 +75,10 @@ def test_plan_writes_provider_instances_and_antigravity_files(tmp_path):
         "EXA_API_KEY=exa-key",
         "CONTEXT7_API_KEY=context7-key",
     ]
+    auth = tmp_path / ".local/share/opencode/auth.json"
+    assert json.loads(auth.read_text()) == {"opencode-go": {"type": "api", "key": "opencode-key"}}
+    assert stat.S_IMODE(auth.stat().st_mode) == 0o600
+    assert "opencode-key" not in (tmp_path / ".t3/userdata/settings.json").read_text()
 
 
 def test_plan_preserves_existing_settings_and_disables_a_missing_opencode_key(tmp_path):
@@ -94,6 +99,8 @@ def test_plan_preserves_existing_settings_and_disables_a_missing_opencode_key(tm
         "EXA_API_KEY=exa-key",
         "CONTEXT7_API_KEY=context7-key",
     ]
+    assert not (tmp_path / ".local/share/opencode/auth.json").exists()
+    assert "opencode-key" not in settings_path.read_text()
 
 
 def test_plan_enables_manual_codex_and_claude_without_credentials(tmp_path):
@@ -178,10 +185,10 @@ def _extra_env(home: Path, accounts=None):
 
 
 def _fake_opencode(home: Path) -> None:
-    """A stand-in primary OpenCode binary: it prints the key it was given and its arguments."""
+    """A stand-in primary OpenCode binary: it prints the key, selected data home, and arguments."""
     binary = home / ".opencode/bin/opencode"
     binary.parent.mkdir(parents=True, exist_ok=True)
-    binary.write_text('#!/bin/sh\nprintf "%s|%s\\n" "$OPENCODE_GO_API_KEY" "$*"\n')
+    binary.write_text('#!/bin/sh\nprintf "%s|%s|%s|%s\\n" "$OPENCODE_GO_API_KEY" "$OPENCODE_API_KEY" "$XDG_DATA_HOME" "$*"\n')
     binary.chmod(0o755)
 
 
@@ -221,27 +228,34 @@ def test_an_extra_opencode_account_gets_a_key_file_and_a_wrapper_that_holds_no_k
 
     accounts = tmp_path / ".config/opencode/accounts"
     key_file, wrapper = accounts / "opencode-work.env", accounts / "opencode-work.sh"
+    data_home = tmp_path / ".local/share/opencode-accounts/opencode-work"
+    auth = data_home / "opencode/auth.json"
     assert key_file.read_text() == "OPENCODE_GO_API_KEY='opencode-work-key'\n"
     assert stat.S_IMODE(key_file.stat().st_mode) == 0o600
+    assert json.loads(auth.read_text()) == {"opencode-go": {"type": "api", "key": "opencode-work-key"}}
+    assert stat.S_IMODE(auth.stat().st_mode) == 0o600
     assert stat.S_IMODE(wrapper.stat().st_mode) & stat.S_IXUSR
     assert "opencode-work-key" not in wrapper.read_text()
     assert settings["providerInstances"]["opencode-work"] == {
-        "driver": "opencode", "enabled": True, "displayName": "Work", "binaryPath": str(wrapper), "usageAccess": "allowed",
+        "driver": "opencode", "enabled": True, "displayName": "Work", "binaryPath": str(wrapper),
+        "environment": {"XDG_DATA_HOME": str(data_home)}, "usageAccess": "allowed",
     }
+    assert "opencode-work-key" not in (tmp_path / ".t3/userdata/settings.json").read_text()
     run = subprocess.run([str(wrapper), "run", "a task"], capture_output=True, text=True, check=True)
-    assert run.stdout == "opencode-work-key|run a task\n"
+    assert run.stdout == f"opencode-work-key|opencode-work-key|{data_home}|run a task\n"
 
 
 def test_an_opencode_key_with_quotes_and_shell_characters_reaches_the_binary_unchanged(tmp_path):
     _fake_opencode(tmp_path)
     key = "it's $HOME `id` \"quoted\" back\\slash"
+    data_home = tmp_path / ".local/share/opencode-accounts/opencode-work"
     apply_plan(_extra_plan(tmp_path), env=_extra_env(tmp_path, accounts=[
         {"instance_id": "opencode-work", "display_name": "Work", "key": key},
     ]))
 
     wrapper = tmp_path / ".config/opencode/accounts/opencode-work.sh"
     run = subprocess.run([str(wrapper)], capture_output=True, text=True, check=True)
-    assert run.stdout == f"{key}|\n"
+    assert run.stdout == f"{key}|{key}|{data_home}|\n"
 
 
 def test_an_extra_codex_account_is_disabled_when_the_codex_runtime_is_not_installed(tmp_path):
@@ -302,3 +316,78 @@ def test_a_denial_saved_in_t3_code_survives_a_later_plan(tmp_path):
     instances = apply_plan(_extra_plan(tmp_path), env=_extra_env(tmp_path))["providerInstances"]
 
     assert {name: instances[name]["usageAccess"] for name in USAGE_INSTANCES} == {name: "denied" for name in USAGE_INSTANCES}
+
+
+def _credential_db(path: Path) -> None:
+    """A T3-style OpenCode DB with stale imported OpenCode Go rows and an unrelated row."""
+    path.parent.mkdir(parents=True, exist_ok=True)
+    with sqlite3.connect(path) as conn:
+        conn.execute("CREATE TABLE credential (id INTEGER PRIMARY KEY, integration_id TEXT, value TEXT, active INTEGER, time_created INTEGER)")
+        conn.executemany(
+            "INSERT INTO credential(integration_id, value, active, time_created) VALUES (?, ?, ?, ?)",
+            [("opencode", "stale-1", 1, 1), ("opencode-go", "stale-2", 1, 2), ("other", "keep", 1, 3)],
+        )
+
+
+def _credential_rows(path: Path) -> list[tuple[str, str]]:
+    with sqlite3.connect(path) as conn:
+        return conn.execute("SELECT integration_id, value FROM credential ORDER BY id").fetchall()
+
+
+def test_extra_opencode_instance_environment_has_only_xdg_data_home_and_preserves_saved_fields(tmp_path):
+    settings_path = tmp_path / ".t3/userdata/settings.json"
+    settings_path.parent.mkdir(parents=True)
+    settings_path.write_text(json.dumps({"providerInstances": {"opencode-work": {
+        "driver": "opencode", "displayName": "Saved", "custom": "kept",
+        "usageAccess": "denied", "environment": {"OPENCODE_API_KEY": "old-secret"},
+    }}}))
+    settings = apply_plan(_extra_plan(tmp_path), env=_extra_env(tmp_path))
+    expected_home = str(tmp_path / ".local/share/opencode-accounts/opencode-work")
+    assert settings["providerInstances"]["opencode-work"] == {
+        "driver": "opencode", "enabled": True, "displayName": "Work", "custom": "kept",
+        "binaryPath": str(tmp_path / ".config/opencode/accounts/opencode-work.sh"),
+        "environment": {"XDG_DATA_HOME": expected_home}, "usageAccess": "denied",
+    }
+    assert "opencode-work-key" not in settings_path.read_text()
+    assert "old-secret" not in settings_path.read_text()
+
+
+def test_opencode_auth_write_and_removal_clear_stale_credential_rows(tmp_path):
+    primary_db = tmp_path / ".local/share/opencode/opencode.db"
+    extra_db = tmp_path / ".local/share/opencode-accounts/opencode-work/opencode/opencode.db"
+    _credential_db(primary_db)
+    _credential_db(extra_db)
+
+    apply_plan(_extra_plan(tmp_path), env=_extra_env(tmp_path))
+    assert json.loads((tmp_path / ".local/share/opencode/auth.json").read_text()) == {
+        "opencode-go": {"type": "api", "key": "opencode-key"},
+    }
+    assert json.loads((extra_db.parent / "auth.json").read_text()) == {
+        "opencode-go": {"type": "api", "key": "opencode-work-key"},
+    }
+    assert _credential_rows(primary_db) == [("other", "keep")]
+    assert _credential_rows(extra_db) == [("other", "keep")]
+
+    env = _extra_env(tmp_path, accounts=[])
+    env.pop("OPENCODE_GO_API_KEY")
+    apply_plan(_extra_plan(tmp_path), env=env)
+    assert not (tmp_path / ".local/share/opencode/auth.json").exists()
+    assert not (extra_db.parent / "auth.json").exists()
+    assert not (tmp_path / ".config/opencode/accounts/opencode-work.sh").exists()
+    assert _credential_rows(primary_db) == [("other", "keep")]
+    assert _credential_rows(extra_db) == [("other", "keep")]
+
+
+def test_opencode_auth_cleanup_never_creates_a_db_and_survives_a_broken_one(tmp_path):
+    apply_plan(_extra_plan(tmp_path), env=_extra_env(tmp_path))
+    assert not (tmp_path / ".local/share/opencode/opencode.db").exists()
+    assert not (tmp_path / ".local/share/opencode-accounts/opencode-work/opencode/opencode.db").exists()
+
+    broken = tmp_path / ".local/share/opencode-accounts/opencode-work/opencode/opencode.db"
+    broken.parent.mkdir(parents=True, exist_ok=True)
+    broken.write_bytes(b"not a sqlite database")
+    env = _extra_env(tmp_path, accounts=[])
+    env.pop("OPENCODE_GO_API_KEY")
+    apply_plan(_extra_plan(tmp_path), env=env)
+    assert not (tmp_path / ".local/share/opencode/auth.json").exists()
+    assert not (broken.parent / "auth.json").exists()
