@@ -18,7 +18,7 @@ import {
 } from "@/components/factory-commit";
 import { safeT3ConnectMessage } from "@/lib/t3-connect";
 import { supportsSandboxContext } from "@/lib/sandbox-context";
-import { supportsT3ConnectToggle, usesDirectT3Link } from "@/lib/sandbox-t3-actions";
+import { supportsT3ConnectToggle, supportsT3FavoritesSync, usesDirectT3Link } from "@/lib/sandbox-t3-actions";
 import { SandboxLifespan } from "@/components/sandbox-lifespan";
 import { MonthlyCredits } from "@/components/monthly-credits";
 import { DockerUsageCard } from "@/components/docker-usage-card";
@@ -216,7 +216,7 @@ function ProfileListingNotice({ profiles }: { profiles: SandboxProfileStatus[] }
 }
 
 export default function SandboxesPage() {
-  const { openSnapshot, openT3Links, openSandboxContext, openHostT3Links } = useDialogs();
+  const { openSnapshot, openT3Links, openSandboxContext, openT3Favorites, openHostT3Links } = useDialogs();
   const instanceRole = useInstanceRole();
   const { selected: selectedProfile, loaded: profilesLoaded } = useModalProfile();
   const {
@@ -492,6 +492,17 @@ export default function SandboxesPage() {
                 Terminate
               </button>
 
+              {supportsT3FavoritesSync(sb) && (
+                <button
+                  type="button"
+                  onClick={() => openT3Favorites(sb)}
+                  title="Replace saved T3Code favorites with this sandbox's list"
+                  className="col-span-2 inline-flex items-center justify-center gap-1.5 px-3 py-2 rounded-lg bg-canvas hover:bg-surface-card text-ink border border-hairline text-xs font-medium transition-colors"
+                >
+                  Sync T3Code favorites
+                </button>
+              )}
+
               {supportsSandboxContext(sb) && (
                 <button
                   type="button"
@@ -668,6 +679,17 @@ export default function SandboxesPage() {
                         className="inline-flex items-center px-2.5 py-1.5 rounded-md bg-primary/10 hover:bg-primary/20 text-primary-active border border-primary/25 text-xs font-medium transition-colors disabled:opacity-40"
                       >
                         T3Code
+                      </button>
+                    )}
+
+                    {supportsT3FavoritesSync(sb) && (
+                      <button
+                        type="button"
+                        onClick={() => openT3Favorites(sb)}
+                        title="Replace saved T3Code favorites with this sandbox's list"
+                        className="inline-flex items-center px-2.5 py-1.5 rounded-md bg-canvas hover:bg-surface-card text-ink border border-hairline text-xs font-medium transition-colors"
+                      >
+                        Sync T3Code favorites
                       </button>
                     )}
 

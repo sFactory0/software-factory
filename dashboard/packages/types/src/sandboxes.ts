@@ -103,6 +103,37 @@ export const SandboxT3LinksResponseSchema = z.object({
 });
 export type SandboxT3LinksResponse = z.infer<typeof SandboxT3LinksResponseSchema>;
 
+/** One T3 Code favorite model entry in the Orchestration Spec and a running sandbox's settings.json. */
+export const T3FavoriteSchema = z.object({
+  provider: z.string(),
+  model: z.string(),
+});
+export type T3Favorite = z.infer<typeof T3FavoriteSchema>;
+
+/** How a sandbox's favorites differ from the saved Orchestration Spec t3.favorites. */
+export const T3FavoritesDiffSchema = z.object({
+  removed: z.array(T3FavoriteSchema).default([]),
+  added: z.array(T3FavoriteSchema).default([]),
+  reordered: z.boolean().default(false),
+  identical: z.boolean().default(true),
+});
+export type T3FavoritesDiff = z.infer<typeof T3FavoritesDiffSchema>;
+
+/**
+ * `GET /api/sandboxes/{id}/t3-favorites`: a running Modal or Docker Cloud sandbox's T3 Code favorites
+ * compared with the saved Orchestration Spec `t3.favorites` (Sync T3Code favorites).
+ */
+export const SandboxT3FavoritesResponseSchema = z.object({
+  sandbox_id: z.string(),
+  available: z.boolean(),
+  reason: z.string().nullable().optional(),
+  favorites: z.array(T3FavoriteSchema).nullable().optional(),
+  saved: z.array(T3FavoriteSchema).default([]),
+  diff: T3FavoritesDiffSchema,
+  t3_state: z.string().optional(),
+});
+export type SandboxT3FavoritesResponse = z.infer<typeof SandboxT3FavoritesResponseSchema>;
+
 export const HostT3LinksResponseSchema = z.object({
   available: z.boolean(),
   reason: z.string().nullable().optional(),
