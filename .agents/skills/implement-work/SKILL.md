@@ -82,8 +82,7 @@ A writing subagent may read and execute **this PREPARE portion only** as its ass
    - Preserve unrelated work and existing decision records.
    - Record routine choices and concise rationale/evidence.
 2. Run focused tests or affected `pnpm check` during implementation and repairs; final required verification on the PR's final reviewed and synced head is affected `pnpm check` per [ADR 0187](../../../docs/adr/0187-developer-checks-and-prepared-test-run-builds.md); fix failures caused by the change within scope.
-   - Run `pnpm check --all` only when the change is broad or uncertain, shared configuration changes, or the check runner changes; do not run `--all` after every repair or clean sync.
-   - Reuse a passing verification result when a later follow-up changes only docs or screenshots and invalidates no code; run the affected docs check when a docs-only follow-up needs verification.
+   - `--all` criteria and docs-only reuse follow [`testing.md#verify-and-report`](../../../testing.md#verify-and-report).
    - Report failed, skipped or unavailable evidence accurately.
    - Stop dependent work on an operator decision, external prerequisite, or exhausted limit; return the facts and recommendation without asking the operator. Independent safe slices may continue.
 3. Read and follow [save-changes](../save-changes/SKILL.md) steps 1–4 for commit, synchronization, verification and PR mechanics, and use [pr](../pr/SKILL.md) for evidence.
@@ -113,7 +112,7 @@ A writing subagent may read and execute **this PREPARE portion only** as its ass
 
 - Merge sequentially, newest PR `createdAt` first, through the shared [merge gate](../../../docs/agents/pending-work.md#merge-gate), following [`save-changes`](../save-changes/SKILL.md) step 5.
 - Required checks, review and ADR alignment must pass and no pending decision may affect the change.
-- Final required verification on each PR's final reviewed and synced head before merge is affected `pnpm check` per [ADR 0187](../../../docs/adr/0187-developer-checks-and-prepared-test-run-builds.md); run `--all` only when the change is broad or uncertain, shared configuration changes, or the check runner changes. Do not run `--all` after every repair or clean sync.
+- Final required verification on each PR's final reviewed and synced head before merge is affected `pnpm check` per [ADR 0187](../../../docs/adr/0187-developer-checks-and-prepared-test-run-builds.md); `--all` criteria and docs-only reuse follow [`testing.md#verify-and-report`](../../../testing.md#verify-and-report).
 - When `main` moves, a writing child applies the gate's bounded sync-and-retry rule as its PREPARE. A clean sync does not restart full review; a conflicting resolution that changes code gets a focused delta review from the coordinator, not a new full review round, and final required verification runs on the new head. The coordinator checks that result and only then merges.
 - Record head and merge SHAs.
 - Leave an unmergeable PR open with the concrete gap; do not ask for another approval after the authorized merge gate passes.
