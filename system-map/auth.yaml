@@ -279,6 +279,6 @@ entries:
     summary: "The Docker device flow on `login.docker.com` that the Factory Backend runs for **Sign in with Docker**: it requests a device code, polls the token endpoint, reads the account from the Hub profile claim, verifies Cloud Sandboxes access, and saves the refreshable session as the hidden Host Configuration secret `docker_connection`, which is refreshed on the Factory Host for Docker Cloud API access and is never returned to the browser or delivered to a sandbox."
     code: ["sandboxes/sandbox/docker/_auth.py", "sandboxes/sandbox/docker/_login_routes.py", "dashboard/apps/web/lib/docker-connection.ts"]
     docs: ["docs/guides/cli.md", "docs/architecture/runtimes.md"]
-    adrs: ["0210", "0220", "0221", "0247", "0248", "0252", "0254"]
+    adrs: ["0210", "0220", "0221", "0247", "0248", "0252", "0254", "0214"]
     terms: ["Docker Connection", "Docker Cloud Sandbox"]
     related: ["auth-dashboard-login", "docker-cloud-backend", "docker-usage-routes"]

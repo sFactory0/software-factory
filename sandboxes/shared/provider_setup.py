@@ -36,9 +36,9 @@ from typing import Any
 from urllib.parse import quote
 
 try:
-    from shared.provider_setup_files import _json, _put_instance, _secure_write, _write_antigravity
-except ImportError:  # installed beside this script in the image
     from provider_setup_files import _json, _put_instance, _secure_write, _write_antigravity
+except ImportError:  # source checkout: the package import is available instead
+    from shared.provider_setup_files import _json, _put_instance, _secure_write, _write_antigravity
 
 
 def _safe_relative(path: str) -> Path:

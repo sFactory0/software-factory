@@ -191,6 +191,10 @@ BASE_IMAGE_FILES: list[tuple[Path, str]] = [
 BASE_TOOL_COMMANDS: tuple[str, ...] = _tool_commands(TOOLS)
 
 
+def _refreshed(tool: Tool) -> list[str | int]:
+    return [tool.source.read_text(encoding="utf-8"), 0o755 if tool.chmod else 0o644]
+
+
 def restore_refresh_files(
     tools: tuple[Tool, ...] = TOOLS,
 ) -> dict[str, list[str | int]]:
@@ -199,11 +203,18 @@ def restore_refresh_files(
     The usage sync decides what the T3 Code Persistent Storage Volume receives, so a snapshot
     captured before ADR 0156 must not keep running its old copy (ADR 0156, amendment for #382).
     A tool the image makes executable stays executable."""
+    return {tool.install: _refreshed(tool) for tool in tools if tool.refresh_on_restore}
+
+
+def restore_provider_plan_files(
+    tools: tuple[Tool, ...] = TOOLS,
+) -> dict[str, list[str | int]]:
+    """The Provider Plan interpreter files a snapshot refresh carries in its own argv payload.
+
+    Keeping them separate from the usage-sync and agent-default payload preserves Linux's per-argument
+    budget (ADR 0206, #1130); a snapshot captured before the plan interpreter still gets current code."""
     return {
-        tool.install: [
-            tool.source.read_text(encoding="utf-8"),
-            0o755 if tool.chmod else 0o644,
-        ]
+        tool.install: _refreshed(tool)
         for tool in tools
-        if tool.refresh_on_restore
+        if tool.refresh_on_restore and tool.name in {"provider-setup", "provider-setup-files"}
     }

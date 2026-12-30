@@ -279,7 +279,7 @@ entries:
     summary: "Factory Backend routes under `/api/docker-login` that start Docker's device flow, publish the user code, poll the approval, report the Docker Connection, and disconnect it without returning a token."
     code: ["sandboxes/sandbox/docker/_login_routes.py", "sandboxes/sandbox/docker/_auth.py"]
     docs: ["docs/guides/cli.md", "docs/architecture/runtimes.md"]
-    adrs: ["0210", "0220", "0221", "0247", "0248", "0252", "0254"]
+    adrs: ["0210", "0220", "0221", "0247", "0248", "0252", "0254", "0214"]
     terms: ["Docker Connection", "Docker Cloud Sandbox"]
     related: ["docker-cloud-backend", "auth-docker-connection", "factory-backend-api"]
 
@@ -289,7 +289,7 @@ entries:
     summary: "Factory Backend routes under `/api/docker-launches` that list active Docker Cloud launches, read a launch record and its redacted transcript, replay the transcript stream, and cancel a launch; starting and terminating use the shared sandbox routes."
     code: ["sandboxes/sandbox/docker/_api.py", "sandboxes/sandbox/docker/_launch.py"]
     docs: ["docs/guides/cli.md", "docs/architecture/runtimes.md"]
-    adrs: ["0210", "0220", "0221", "0247", "0248", "0252", "0254"]
+    adrs: ["0210", "0220", "0221", "0247", "0248", "0252", "0254", "0214"]
     terms: ["Docker Cloud Sandbox", "Launch Request"]
     related: ["docker-cloud-backend", "factory-backend-api", "auth-docker-connection"]
 
@@ -309,7 +309,7 @@ entries:
     summary: "Factory Backend routes under `/api/modal-launches` that read and follow a durable Modal launch attempt with its redacted transcript and result, so the Dashboard can recover the same attempt without creating another sandbox."
     code: ["sandboxes/sandbox/modal_launches/_api.py", "sandboxes/sandbox/modal_launches/_store.py"]
     docs: ["docs/guides/control-plane.md"]
-    adrs: ["0118", "0205", "0210", "0217", "0220", "0221", "0247", "0248", "0252", "0254"]
+    adrs: ["0118", "0205", "0210", "0217", "0220", "0221", "0247", "0248", "0252", "0254", "0214"]
     terms: ["Launch Request", "Development Sandbox"]
     related: ["factory-backend-api", "factory-dashboard-bff", "modal-sandbox-cli"]
 
@@ -450,7 +450,7 @@ entries:
     summary: "Git credential helper that, inside every repository-scoped Development Sandbox (Modal, OpenShell, or Docker Cloud), exchanges its Launch Capability for a short-lived GitHub App installation token it never writes to disk; elsewhere it prints nothing and the next helper applies."
     code: ["sandboxes/shared/git_credential_factory.py", "sandboxes/shared/factory_github_access.py"]
     docs: ["docs/architecture/secrets.md"]
-    adrs: ["0202", "0210", "0219", "0220", "0221", "0247", "0248", "0251", "0252", "0254"]
+    adrs: ["0202", "0210", "0219", "0220", "0221", "0247", "0248", "0251", "0252", "0254", "0214"]
     terms: ["GitHub App Access", "Launch Capability"]
 
   - id: gh-sandbox-wrapper
