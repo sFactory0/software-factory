@@ -146,8 +146,11 @@ def test_launch_stages_the_leased_credentials_and_reports_each_provider(monkeypa
     assert "CODEX_HOME=/sandbox/.codex-profile" in create
     assert "FACTORY_PROVIDER_STAGE=1" in create
     plan = json.loads(base64.b64decode(re.search(r"FACTORY_PROVIDER_PLAN_B64=(\S+)", create).group(1)))
+    assert plan["providers"]["codex"]["enabled"] is True
     assert plan["providers"]["codex"]["setup"] == "existing"
+    assert plan["providers"]["claude"]["enabled"] is False
     assert plan["providers"]["claude"]["setup"] == "managed"
+    assert "CODEX_RUNTIME_INSTALLED=1" in create and "CLAUDE_RUNTIME_INSTALLED=1" in create
     assert "files" not in plan
     assert any("/.codex-profile/auth.json" in command and "base64 -d" in command for command in client.commands)
     assert any("factory-providers-ready" in command for command in client.commands)
@@ -159,6 +162,24 @@ def test_launch_stages_the_leased_credentials_and_reports_each_provider(monkeypa
     assert (by_provider["codex"]["primary"], by_provider["codex"]["instance_id"]) == (True, "codex")
     assert by_provider["claude"]["reason"] == "none_configured"
     assert set(_live(signs, running.response.sandbox_id)) == {"codex", "opencode"}
+
+
+def test_a_launch_with_no_available_sign_in_plans_codex_and_claude_disabled(monkeypatch, signs, add_signed_in, tmp_path):
+    busy = add_signed_in("codex")
+    signs.lease("codex", consumer_kind="modal_sandbox", consumer_label="other", selection=busy,
+                ttl_seconds=3600, external_ref="other-sandbox")
+    client = FakeClient()
+
+    running = _launch(monkeypatch, client, _Store(str(tmp_path / "factory.db")))
+
+    create = next(command for command in client.commands if "openshell sandbox create" in command)
+    plan = json.loads(base64.b64decode(re.search(r"FACTORY_PROVIDER_PLAN_B64=(\S+)", create).group(1)))
+    for provider in ("codex", "claude"):
+        assert plan["providers"][provider]["enabled"] is False
+        assert plan["providers"][provider]["setup"] == "managed"
+    assert "CODEX_RUNTIME_INSTALLED=1" in create and "CLAUDE_RUNTIME_INSTALLED=1" in create
+    assert running.response.providers["codex"] == "manual"
+    assert running.response.providers["claude"] == "manual"
 
 
 def test_a_launch_that_fails_before_the_sandbox_exists_releases_every_lease(monkeypatch, signs, add_signed_in, tmp_path):

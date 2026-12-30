@@ -351,7 +351,12 @@ base:
       source: shared/provider_setup.py
       install: /usr/local/lib/factory/provider_setup.py
       chmod: group
+      refresh_on_restore: true
       bin_aliases: [factory-provider-setup]
+    - name: provider-setup-files
+      source: shared/provider_setup_files.py
+      install: /usr/local/lib/factory/provider_setup_files.py
+      refresh_on_restore: true
     - name: post-checkout
       source: shared/git-hooks/post-checkout
       install: /root/.git-hooks/post-checkout

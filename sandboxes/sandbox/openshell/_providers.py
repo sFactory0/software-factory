@@ -263,13 +263,13 @@ def build_plan(*, env_base: Mapping[str, str], workstation, leases: ProviderLeas
             "claude": {
                 "driver": "claudeAgent",
                 "home": CLAUDE_HOME,
-                "enabled": True,
+                "enabled": leases.primary("claude") is not None,
                 "setup": "existing" if leases.primary("claude") is not None else "managed",
             },
             "codex": {
                 "driver": "codex",
                 "home": CODEX_HOME,
-                "enabled": True,
+                "enabled": leases.primary("codex") is not None,
                 "setup": "existing" if leases.primary("codex") is not None else "managed",
             },
         },

@@ -182,7 +182,7 @@ class TestT3CodeStartup(unittest.TestCase):
 
             settings_path = home_dir / ".t3" / "userdata" / "settings.json"
             settings_path.parent.mkdir(parents=True)
-            saved_favorites = [{"provider": "codex", "model": "gpt-6-luna"}]
+            saved_favorites = [{"provider": "opencode", "model": "saved-opencode-model"}]
             settings_path.write_text(json.dumps({
                 "defaultThreadEnvMode": "local",
                 "favorites": saved_favorites,
@@ -205,6 +205,49 @@ class TestT3CodeStartup(unittest.TestCase):
             self.assertEqual(settings_data["sidebarAutoSettleAfterDays"], 30)
             self.assertIs(settings_data["sidebarAutoSettleOnMerge"], True)
             self.assertIs(settings_data["sidebarAutoSettleKeepPullRequests"], True)
+
+    def test_setup_script_filters_favorites_for_unattached_codex_and_claude(self):
+        with tempfile.TemporaryDirectory() as tmpdir:
+            tmp_path = Path(tmpdir)
+            setup_script = self._setup_with_defaults(tmp_path)
+            home_dir = tmp_path / "home"
+            home_dir.mkdir()
+            settings_path = home_dir / ".t3" / "userdata" / "settings.json"
+            settings_path.parent.mkdir(parents=True)
+            favorites = [
+                {"provider": "codex", "model": "gpt-6-luna"},
+                {"provider": "claudeAgent", "model": "claude-sonnet-5-5"},
+                {"provider": "opencode", "model": "opencode-go/deepseek-v4.1-flash"},
+            ]
+            base = {
+                "PATH": f"{os.environ.get('PATH', '/bin:/usr/bin')}",
+                "HOME": str(home_dir),
+                "FACTORY_WRITING_MODEL_DIR": str(self.repo_root / "shared"),
+                "CLAUDE_RUNTIME_INSTALLED": "1",
+                "CODEX_RUNTIME_INSTALLED": "1",
+            }
+
+            settings_path.write_text(json.dumps({"favorites": favorites, "providerInstances": {
+                "codex": {"driver": "codex", "enabled": True},
+                "claudeAgent": {"driver": "claudeAgent", "enabled": True},
+            }}))
+            detached = subprocess.run(["bash", str(setup_script), "--t3"], capture_output=True, text=True, env=base)
+            self.assertEqual(detached.returncode, 0, f"setup.sh failed: {detached.stderr}")
+            settings_data = json.loads(settings_path.read_text())
+            self.assertIs(settings_data["providerInstances"]["codex"]["enabled"], False)
+            self.assertIs(settings_data["providerInstances"]["claudeAgent"]["enabled"], False)
+            self.assertEqual(settings_data["favorites"], [favorites[2]])
+
+            settings_path.write_text(json.dumps({"favorites": favorites}))
+            attached = subprocess.run(
+                ["bash", str(setup_script), "--t3"], capture_output=True, text=True,
+                env={**base, "CODEX_PROFILE": "C", "CLAUDE_PROFILE": "C"},
+            )
+            self.assertEqual(attached.returncode, 0, f"setup.sh failed: {attached.stderr}")
+            settings_data = json.loads(settings_path.read_text())
+            self.assertIs(settings_data["providerInstances"]["codex"]["enabled"], True)
+            self.assertIs(settings_data["providerInstances"]["claudeAgent"]["enabled"], True)
+            self.assertEqual(settings_data["favorites"], favorites)
 
     def test_setup_script_applies_the_factory_antigravity_account_order(self):
         with tempfile.TemporaryDirectory() as tmpdir:

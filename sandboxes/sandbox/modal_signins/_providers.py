@@ -119,10 +119,10 @@ def signs_for(store=None) -> SignIns:
 def _providers_plan(leases: ProviderLeases) -> dict[str, Any]:
     primary = {provider: leases.primary(provider) is not None for provider in EXCLUSIVE}
     codex: dict[str, Any] = {
-        "driver": "codex", "enabled": True, "setup": "existing" if primary["codex"] else "managed",
+        "driver": "codex", "enabled": primary["codex"], "setup": "existing" if primary["codex"] else "managed",
     }
     claude: dict[str, Any] = {
-        "driver": "claudeAgent", "enabled": True, "setup": "existing" if primary["claude"] else "managed",
+        "driver": "claudeAgent", "enabled": primary["claude"], "setup": "existing" if primary["claude"] else "managed",
     }
     if primary["codex"]:
         codex["home"] = CODEX_HOME

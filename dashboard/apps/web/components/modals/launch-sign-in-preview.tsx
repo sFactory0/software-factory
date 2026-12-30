@@ -5,7 +5,8 @@ import { automaticLaunchChoice, hasNoSavedSignIn, type LaunchSignInChoice } from
 
 /**
  * The launch form's Sign-in choice for each Provider with a saved Sign-in. Automatic is the default: the launch leases the
- * first eligible account, and a Provider with none launches for manual sign-in with the reason in its launch log. Select
+ * first eligible account, and a Provider with none is disabled in T3 Code for that launch with the reason in its launch
+ * log (its CLI stays installed, and an operator can enable it manually in T3 Settings until the next start). Select
  * accounts leases each checked account in its own provider instance; the first checked account is the sandbox default.
  * A Provider with no saved Sign-in has no row, and the section is left out once no row remains. While the eligibility
  * read is pending or has failed, every Provider keeps its row.

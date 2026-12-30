@@ -57,7 +57,10 @@ def test_three_selected_codex_accounts_stage_at_primary_and_numbered_homes(tmp_p
     assert plan.env["CODEX_HOME"] == "/root/.codex-profile"
     assert plan.env["FACTORY_PROVIDER_STAGE"] == "1"
     assert plan.env["FACTORY_PROVIDER_STAGE_TOKEN"] == "token-1"
+    assert plan.plan["providers"]["codex"]["enabled"] is True
     assert plan.plan["providers"]["codex"]["setup"] == "existing"
+    assert plan.plan["providers"]["claude"]["enabled"] is False
+    assert plan.plan["providers"]["claude"]["setup"] == "managed"
     h.assert_no_working_copy_table()
 
 
@@ -80,10 +83,40 @@ def test_claude_primary_and_extra_homes_stage_credentials_and_config(tmp_path):
             assert path in sandbox.files and sandbox.files[path][1] == 0o600
             assert read_blob(sandbox)("claude", name, index) == sandbox.files[path][0]
     assert plan.env["CLAUDE_CONFIG_DIR"] == "/root/.claude-profile"
+    assert plan.plan["providers"]["claude"]["enabled"] is True
     assert plan.plan["providers"]["claude"]["setup"] == "existing"
+    assert plan.plan["providers"]["codex"]["enabled"] is False
+    assert plan.plan["providers"]["codex"]["setup"] == "managed"
     assert [entry["home"] for entry in plan.plan["accounts"]["claude"]] == [
         "/root/.claude-profile-2", "/root/.claude-profile-3",
     ]
+
+
+def test_a_modal_launch_with_no_attached_sign_in_plans_codex_and_claude_disabled(tmp_path):
+    h = Harness(tmp_path)
+    leases = acquire(h.store, label="sb-empty", selections={}, external_ref="sb-empty", signs=h.signs)
+    plan = build_plan(leases)
+
+    for provider, driver in (("codex", "codex"), ("claude", "claudeAgent")):
+        entry = plan.plan["providers"][provider]
+        assert entry["driver"] == driver
+        assert entry["enabled"] is False
+        assert entry["setup"] == "managed"
+        assert "home" not in entry
+    assert "CODEX_HOME" not in plan.env and "CLAUDE_CONFIG_DIR" not in plan.env
+    assert "accounts" not in plan.plan
+
+
+def test_a_busy_codex_sign_in_also_plans_codex_disabled(tmp_path):
+    h = Harness(tmp_path)
+    sign_in_id = h.sign_in("codex", "busy@example.test", "Busy")
+    h.lease("codex", sign_in_id, ref="other-sandbox")
+    leases = acquire(h.store, label="sb-busy", selections={}, external_ref="sb-busy", signs=h.signs)
+    plan = build_plan(leases)
+
+    assert leases.primary("codex") is None
+    assert plan.plan["providers"]["codex"]["enabled"] is False
+    assert plan.plan["providers"]["claude"]["enabled"] is False
 
 
 def test_shared_sign_ins_reach_a_modal_secret_and_never_a_volume_or_file(tmp_path, monkeypatch):

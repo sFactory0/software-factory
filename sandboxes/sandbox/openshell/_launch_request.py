@@ -180,5 +180,5 @@ def provider_environment(
         # A bad call shape is a defect, never a missing optional credential.
         raise
     except Exception as exc:  # noqa: BLE001 - a missing optional credential must not block the launch
-        log(f"factory: Provider credentials could not be resolved; manual sign-in will be used ({exc})")
+        log(f"factory: Provider credentials could not be resolved; affected Providers stay disabled in T3 ({exc})")
         return {}

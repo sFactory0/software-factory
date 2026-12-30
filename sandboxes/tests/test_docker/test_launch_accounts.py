@@ -42,12 +42,29 @@ def test_two_codex_accounts_stage_each_credential_in_its_own_home(monkeypatch):
     assert client.files["/sandbox/.codex-profile-2/auth.json"][1] == b'{"token":"second"}'
     assert client.files["/sandbox/.codex-profile-2/auth.json"][2] == 0o600
     plan = json.loads(base64.b64decode(client.startup_env()["FACTORY_PROVIDER_PLAN_B64"]))
+    assert plan["providers"]["codex"]["enabled"] is True
+    assert plan["providers"]["claude"]["enabled"] is False
+    assert plan["providers"]["claude"]["setup"] == "managed"
     assert plan["accounts"] == {"codex": [
         {"instance_id": "codex-home", "display_name": "Home", "home": "/sandbox/.codex-profile-2"},
     ]}
     assert [(row["sign_in_id"], row["primary"], row["instance_id"]) for row in running.response.sign_ins
             if row["provider"] == "codex"] == [("sign-in-1", True, "codex"), ("sign-in-2", False, "codex-home")]
     assert [row["sign_in_id"] for row in recorder.leases if row["provider"] == "codex"] == ["sign-in-1", "sign-in-2"]
+
+
+def test_a_docker_launch_with_no_attached_sign_in_plans_codex_and_claude_disabled(monkeypatch):
+    _wire_accounts(monkeypatch, _leases())
+    client = FakeClient()
+
+    launch(_request(), store=object(), client=client)
+
+    plan = json.loads(base64.b64decode(client.startup_env()["FACTORY_PROVIDER_PLAN_B64"]))
+    for provider in ("codex", "claude"):
+        assert plan["providers"][provider]["enabled"] is False
+        assert plan["providers"][provider]["setup"] == "managed"
+    env = client.startup_env()
+    assert env["CODEX_RUNTIME_INSTALLED"] == "1" and env["CLAUDE_RUNTIME_INSTALLED"] == "1"
 
 
 def test_a_docker_launch_that_fails_after_create_releases_every_account(monkeypatch):

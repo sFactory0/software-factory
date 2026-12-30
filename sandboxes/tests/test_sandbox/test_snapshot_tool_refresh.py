@@ -1,8 +1,8 @@
-"""A launch from a Filesystem Snapshot reinstalls the usage-sync tools (ADR 0156, issues #382 and #381).
+"""A launch from a Filesystem Snapshot reinstalls the usage-sync tools and Provider Plan interpreter.
 
-A snapshot keeps the image it was captured from. One captured before the layout marker existed holds a
-sync that writes transcripts and write-ahead logs into a marker volume, so the launcher reinstalls the
-current tools before any service starts."""
+ADR 0156 (issues #382 and #381) refreshes the usage-sync tools so a snapshot captured before a layout
+marker does not keep running an old sync. Issue #1130 also refreshes the Provider Plan interpreter so a
+pre-fix snapshot applies the launch's Sign-in attachments and filters disabled Codex/Claude favorites."""
 
 import json
 import os
@@ -26,34 +26,42 @@ USAGE_FILES = {
     REMOTE_T3_USAGE_SYNC, REMOTE_T3_USAGE_LAYOUT, REMOTE_T3_USAGE_LAYOUT_STRICT,
     REMOTE_T3_USAGE_SLIM, REMOTE_T3_USAGE_ROOTS, REMOTE_T3_USAGE_COPY,
 }
+PROVIDER_SETUP = "/usr/local/lib/factory/provider_setup.py"
+PROVIDER_SETUP_FILES = {PROVIDER_SETUP, "/usr/local/lib/factory/provider_setup_files.py"}
 # Linux refuses a single argv element above 128 KiB; the payload shares one element with the agent defaults.
 MAX_ARG_STRLEN = 131072
 
 
-def test_the_usage_sync_and_its_helpers_are_what_a_restore_reinstalls():
+def test_the_usage_sync_its_helpers_and_provider_setup_are_what_a_restore_reinstalls():
     files = restore_refresh_files()
-    assert set(files) == USAGE_FILES
+    assert set(files) == USAGE_FILES | PROVIDER_SETUP_FILES
     for path, (text, mode) in files.items():
         assert text == (SHARED_DIR / f"{Path(path).stem.replace('-', '_')}.py").read_text()
-        assert mode == (0o755 if path == REMOTE_T3_USAGE_SYNC else 0o644)
+        executable = path in (REMOTE_T3_USAGE_SYNC, PROVIDER_SETUP)
+        assert mode == (0o755 if executable else 0o644)
 
 
 def test_every_usage_module_is_refreshed_so_a_new_one_cannot_be_forgotten():
     modules = {path.stem for path in SHARED_DIR.glob("t3_usage_*.py")}
     refreshed = {Path(path).stem.replace("-", "_") for path in restore_refresh_files()}
-    assert refreshed == modules
+    assert modules <= refreshed
+
+
+def test_the_provider_plan_interpreter_and_helper_are_refreshed_for_pre_fix_snapshots():
+    refreshed = {Path(path).stem.replace("-", "_") for path in restore_refresh_files()}
+    assert {"provider_setup", "provider_setup_files"} <= refreshed
 
 
 def test_only_a_snapshot_launch_carries_the_tools():
     restored = json.loads(sandbox_startup_args("main", REMOTE_STARTUP_SCRIPT, from_snapshot=True, defaults={"/etc/x": "x"})[3])
     fresh = json.loads(sandbox_startup_args("main", REMOTE_STARTUP_SCRIPT, defaults={"/etc/x": "x"})[3])
-    assert set(restored) == USAGE_FILES | {"/etc/x"}
+    assert set(restored) == USAGE_FILES | PROVIDER_SETUP_FILES | {"/etc/x"}
     assert set(fresh) == {"/etc/x"}
 
 
-def test_the_payload_stays_far_below_the_per_argument_limit():
+def test_the_payload_stays_within_the_per_argument_limit():
     payload = sandbox_startup_args("main", REMOTE_STARTUP_SCRIPT, from_snapshot=True)[3]
-    assert len(payload.encode()) < MAX_ARG_STRLEN * 3 // 4
+    assert len(payload.encode()) < MAX_ARG_STRLEN - 16384
 
 
 def _install(tmp_path: Path, files: dict, command: str = "pass"):

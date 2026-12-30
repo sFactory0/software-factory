@@ -13,6 +13,10 @@ Each extra account of a launch (``accounts`` in the plan) becomes one more provi
 account gets a ``0600`` ``auth.json`` under its own data home, and an extra account reads its key from
 ``FACTORY_OPENCODE_ACCOUNTS`` into a ``0600`` file under the home and runs through a wrapper that holds no key.
 
+Codex and Claude instances are enabled only when the plan says the Provider is attached and its CLI runtime is
+installed; the plan's value overwrites any saved ``enabled``, including on snapshot restore. Favorites for a disabled
+Codex or Claude instance are removed because T3 Code's Favorites view does not filter disabled Providers.
+
 The plan never contains a credential value. Credentials arrive in the environment, which
 the launcher delivers; this module copies only the values T3's provider drivers need.
 """
@@ -22,7 +26,6 @@ from __future__ import annotations
 import argparse
 import base64
 import contextlib
-import hashlib
 import json
 import os
 from pathlib import Path
@@ -32,17 +35,10 @@ import sys
 from typing import Any
 from urllib.parse import quote
 
-
-def _secure_write(path: Path, text: str, mode: int = 0o600) -> None:
-    path.parent.mkdir(parents=True, exist_ok=True, mode=0o700)
-    temporary = path.with_name(path.name + ".tmp")
-    temporary.write_text(text, encoding="utf-8")
-    temporary.chmod(mode)
-    temporary.replace(path)
-
-
-def _json(value: Any) -> str:
-    return json.dumps(value, indent=2) + "\n"
+try:
+    from shared.provider_setup_files import _json, _put_instance, _secure_write, _write_antigravity
+except ImportError:  # installed beside this script in the image
+    from provider_setup_files import _json, _put_instance, _secure_write, _write_antigravity
 
 
 def _safe_relative(path: str) -> Path:
@@ -58,172 +54,6 @@ def _read_json(path: Path, fallback: Any) -> Any:
         return json.loads(path.read_text(encoding="utf-8"))
     except (FileNotFoundError, ValueError, OSError):
         return fallback
-
-
-def _client_id(entry: dict[str, Any], existing: dict[str, Any], env: dict[str, str]) -> str:
-    return (
-        str(entry.get("client_id") or "")
-        or env.get("ANTIGRAVITY_CLIENT_ID", "")
-        or env.get("GOOGLE_CLIENT_ID", "")
-        or str(existing.get("client_id") or "")
-        or "dummy-client-id.apps.googleusercontent.com"
-    )
-
-
-def _client_secret(entry: dict[str, Any], existing: dict[str, Any], env: dict[str, str]) -> str:
-    return (
-        str(entry.get("client_secret") or "")
-        or env.get("ANTIGRAVITY_CLIENT_SECRET", "")
-        or env.get("GOOGLE_CLIENT_SECRET", "")
-        or str(existing.get("client_secret") or "")
-        or "dummy-client-secret"
-    )
-
-
-def _antigravity_entries(env: dict[str, str]) -> list[dict[str, Any]]:
-    try:
-        parsed = json.loads(env.get("ANTIGRAVITY_TOKENS", "[]"))
-    except ValueError:
-        return []
-    if not isinstance(parsed, list):
-        return []
-    entries: list[dict[str, Any]] = []
-    for index, raw in enumerate(parsed):
-        if isinstance(raw, dict):
-            name = str(raw.get("name") or f"Account {index + 1}")
-            token = str(raw.get("token") or raw.get("refresh_token") or "")
-        elif isinstance(raw, str):
-            name, token = f"Account {index + 1}", raw
-        else:
-            continue
-        if not token:
-            continue
-        slug = re.sub(r"[^a-zA-Z0-9_-]", "-", name.lower().strip()).strip("-") or f"acc{index + 1}"
-        instance_id = (
-            (raw.get("instance_id") if isinstance(raw, dict) else None)
-            or ("antigravity" if index == 0 else f"antigravity-{slug}")
-        )
-        entries.append({
-            "instance_id": instance_id,
-            "name": name,
-            "slug": slug,
-            "token": token,
-            "primary": index == 0,
-            "client_id": raw.get("client_id") if isinstance(raw, dict) else None,
-            "client_secret": raw.get("client_secret") if isinstance(raw, dict) else None,
-        })
-    return entries
-
-
-def _write_antigravity(plan: dict[str, Any], settings: dict[str, Any], env: dict[str, str], home: Path, t3_base: Path) -> None:
-    entries = _antigravity_entries(env)
-    if not entries:
-        return
-    t3_cache_dir = t3_base / "caches"
-    t3_cache_dir.mkdir(parents=True, exist_ok=True, mode=0o755)
-    for entry in entries:
-        instance_id = str(entry["instance_id"])
-        display_name = str(entry["name"])
-        slug = str(entry["slug"])
-        token = str(entry["token"])
-        t3_hash = hashlib.sha256(instance_id.encode("utf-8")).hexdigest()
-        target_dirs = [t3_base / "userdata" / "providers" / "antigravity" / t3_hash / "antigravity-acp"]
-        if entry["primary"]:
-            target_dirs.append(home / ".gemini" / "antigravity-acp")
-        existing: dict[str, Any] = {}
-        for directory in [*target_dirs, home / ".gemini" / "antigravity-acp"]:
-            candidate = directory / "acp_token.json"
-            if candidate.is_file():
-                try:
-                    data = json.loads(candidate.read_text(encoding="utf-8"))
-                    if data.get("client_id") and data.get("client_id") != "dummy-client-id.apps.googleusercontent.com":
-                        existing = data
-                        break
-                except (ValueError, OSError):
-                    continue
-        client_id = _client_id(entry, existing, env)
-        client_secret = _client_secret(entry, existing, env)
-        acp_token = {
-            "client_id": client_id,
-            "client_secret": client_secret,
-            "refresh_token": token,
-            "token_uri": "https://oauth2.googleapis.com/token",
-            "scopes": [
-                "https://www.googleapis.com/auth/cloud-platform",
-                "https://www.googleapis.com/auth/userinfo.email",
-                "https://www.googleapis.com/auth/aicode",
-            ],
-        }
-        oauth = {
-            "token": {
-                "access_token": "placeholder",
-                "token_type": "Bearer",
-                "refresh_token": token,
-                "expiry": "2020-01-01T00:00:00Z",
-            },
-            "auth_method": "consumer",
-        }
-        profile_dir = home / ".gemini" / "antigravity-cli" / "profiles"
-        profile_dir.mkdir(parents=True, exist_ok=True, mode=0o700)
-        _secure_write(profile_dir / slug, _json(oauth))
-        if entry["primary"]:
-            _secure_write(home / ".gemini" / "antigravity-cli" / "antigravity-oauth-token", _json(oauth))
-        for directory in target_dirs:
-            directory.mkdir(parents=True, exist_ok=True, mode=0o700)
-            _secure_write(directory / "acp_token.json", _json(acp_token))
-            _secure_write(directory / "settings.json", _json({"auth": {"type": "oauth-personal"}}))
-            _secure_write(directory / "antigravity-oauth-token", _json(oauth))
-            cache = directory / "cache"
-            cache.mkdir(parents=True, exist_ok=True, mode=0o700)
-            _secure_write(cache / "acp-auth-state.json", json.dumps({"methodId": "oauth-personal"}))
-            _secure_write(cache / "onboarding.json", json.dumps({
-                "consumerOnboardingComplete": False,
-                "enterpriseOnboardingComplete": False,
-                "onboardingComplete": False,
-            }))
-        _put_instance(settings, instance_id, {"driver": "antigravity", "displayName": display_name, "enabled": True})
-        models = [{
-            "slug": "gemini-helium",
-            "name": "Gemini Helium",
-            "isCustom": False,
-            "isDefault": True,
-            "aliases": [f"{instance_id}-default"],
-            "capabilities": {
-                "optionDescriptors": [{
-                    "id": "thought_level",
-                    "label": "Thinking Level",
-                    "type": "select",
-                    "options": [
-                        {"id": "low", "label": "Low"},
-                        {"id": "medium", "label": "Medium"},
-                        {"id": "high", "label": "High"},
-                        {"id": "xhigh", "label": "Extra"},
-                    ],
-                    "currentValue": "xhigh",
-                    "role": "reasoning",
-                }],
-            },
-        }]
-        cache_data = {
-            "displayName": display_name,
-            "showInteractionModeToggle": False,
-            "supportedRuntimeModes": ["approval-required", "auto-accept-edits", "auto", "full-access"],
-            "enabled": True,
-            "installed": True,
-            "version": "1.5.29",
-            "status": "ready",
-            "auth": {"status": "authenticated", "type": "oauth-personal", "label": "Google account"},
-            "setup": {"canAuthenticate": True, "canInstall": True},
-            "checkedAt": "2026-10-27T12:00:00.000Z",
-            "models": models,
-            "slashCommands": [],
-            "skills": [],
-            "supportsConversationRollback": True,
-            "supportsTextGeneration": True,
-            "instanceId": instance_id,
-            "driver": "antigravity",
-        }
-        _secure_write(t3_cache_dir / f"{instance_id}.json", _json(cache_data), mode=0o644)
 
 
 def _clear_stale_opencode_credentials(db_path: Path) -> None:
@@ -285,7 +115,7 @@ def _write_existing_runtime(settings: dict[str, Any], plan: dict[str, Any], env:
     ):
         entry = providers.get(provider) or {}
         configured_home = str(entry.get("home") or env.get(home_env) or "")
-        enabled = bool(entry.get("enabled", True)) and bool(env.get(env_flag))
+        enabled = bool(entry.get("enabled", False)) and bool(env.get(env_flag))
         instance: dict[str, Any] = {"driver": driver, "enabled": enabled}
         if configured_home:
             # T3 and the shared Writing Model both read the attached credential home here.
@@ -313,27 +143,16 @@ def _account_rows(plan: dict[str, Any], provider: str) -> list[dict[str, Any]]:
     ]
 
 
-def _put_instance(settings: dict[str, Any], instance_id: str, instance: dict[str, Any]) -> None:
-    """Write one provider instance, keeping the saved fields this instance does not set.
-
-    T3 Code scans a provider's transcripts only with usage access, which the Factory collects (ADR 0156). So every
-    instance the plan writes is allowed it, unless the operator has denied it in T3 Code.
-    """
-    saved = settings["providerInstances"].get(instance_id)
-    saved = saved if isinstance(saved, dict) else {}
-    usage = "denied" if saved.get("usageAccess") == "denied" else "allowed"
-    settings["providerInstances"][instance_id] = {**saved, **instance, "usageAccess": usage}
-
-
-def _write_extra_runtimes(settings: dict[str, Any], plan: dict[str, Any], env: dict[str, str]) -> None:
+def _write_extra_runtimes(settings: dict[str, Any], plan: dict[str, Any], env: dict[str, str]) -> dict[str, set[str]]:
     """One codex or claude instance per extra account: the primary's enabled gate, and the account's own home."""
     providers = plan.get("providers") or {}
+    written: dict[str, set[str]] = {"claudeAgent": set(), "codex": set()}
     for provider, driver, env_flag in (
         ("claude", "claudeAgent", "CLAUDE_RUNTIME_INSTALLED"),
         ("codex", "codex", "CODEX_RUNTIME_INSTALLED"),
     ):
         entry = providers.get(provider) or {}
-        enabled = bool(entry.get("enabled", True)) and bool(env.get(env_flag))
+        enabled = bool(entry.get("enabled", False)) and bool(env.get(env_flag))
         for row in _account_rows(plan, provider):
             home = row.get("home")
             if not isinstance(home, str) or not home:
@@ -345,6 +164,33 @@ def _write_extra_runtimes(settings: dict[str, Any], plan: dict[str, Any], env: d
                 "homePath": home,
                 "config": {"setupMode": "existing"},
             })
+            written[driver].add(row["instance_id"])
+    return written
+
+
+def _disable_unlisted_runtime_accounts(settings: dict[str, Any], written: dict[str, set[str]]) -> None:
+    """Disable saved Codex and Claude extra instances the current launch did not attach (ADR 0214)."""
+    for instance_id, instance in settings["providerInstances"].items():
+        if not isinstance(instance, dict):
+            continue
+        driver = instance.get("driver")
+        if driver in written and instance_id != driver and instance_id not in written[driver]:
+            instance["enabled"] = False
+
+
+def _filter_disabled_runtime_favorites(settings: dict[str, Any]) -> None:
+    """T3 Code 0.1.15's Favorites view lists saved favorites even for disabled instances; drop them."""
+    disabled = {
+        instance_id for instance_id, instance in settings["providerInstances"].items()
+        if isinstance(instance, dict) and instance.get("driver") in {"claudeAgent", "codex"}
+        and not instance.get("enabled")
+    }
+    favorites = settings.get("favorites")
+    if disabled and isinstance(favorites, list):
+        settings["favorites"] = [
+            entry for entry in favorites
+            if not (isinstance(entry, dict) and entry.get("provider") in disabled)
+        ]
 
 
 def _opencode_account_keys(env: dict[str, str]) -> dict[str, str]:
@@ -460,9 +306,11 @@ def apply_plan(plan: dict[str, Any], *, env: dict[str, str] | None = None, home:
     _write_antigravity(plan, settings, values, base, t3_base)
     _write_opencode(plan, settings, values, base)
     _write_existing_runtime(settings, plan, values, base)
-    _write_extra_runtimes(settings, plan, values)
+    written_extra = _write_extra_runtimes(settings, plan, values)
+    _disable_unlisted_runtime_accounts(settings, written_extra)
     _write_extra_opencode(settings, plan, values, base)
     _apply_defaults(settings, plan)
+    _filter_disabled_runtime_favorites(settings)
     _write_files(plan, base)
     _secure_write(settings_path, _json(settings), mode=0o644)
     return settings
