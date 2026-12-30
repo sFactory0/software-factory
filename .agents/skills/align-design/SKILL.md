@@ -1,6 +1,6 @@
 ---
 name: align-design
-description: Refine an idea into an agreed design with Mermaid diagrams and codebase, glossary, and ADR checks, then hand off an explicitly chosen GitHub issue or implementation action.
+description: Refine an idea into an agreed design with Mermaid diagrams and codebase, glossary, and ADR checks, then hand off one or more explicitly chosen GitHub issues or an implementation action.
 ---
 
 # Align Design
@@ -24,11 +24,21 @@ flowchart TD
     C -->|No| E{"User confirms the latest design?"}
     E -->|"No, or later feedback"| B
     E -->|Yes| F["Agreed-design recap"]
-    F --> O["Offer numbered action choice: 1 Create GitHub issue, 2 Implement now"]
-    O --> G{"Which action is authorized?"}
-    G -->|"1 or Create GitHub issue"| H["create-issue"]
+    F -->|"Single cohesive change"| M1["Offer: 1 Create GitHub issue, 2 Implement now"]
+    F -->|"Multiple independently deliverable items"| P["List N proposed issues: title, scope, expected state, dependencies"]
+    P --> M2["Offer: 1 Create N GitHub issues, 2 Implement now"]
+    M1 --> G{"Which action is authorized?"}
+    M2 --> G
+    G -->|"1 — single issue"| H["create-issue once"]
+    G -->|"1 — multiple issues"| MP["create-issue per item in dependency order"]
+    MP --> D2["Add blocked-by / waiting-on-issue where dependent; skip edges to failed items; no blind retry"]
+    M2 -->|"Free text: request one combined issue or edit the split"| E2{"One issue or edited split?"}
+    E2 -->|"One combined issue"| H
+    E2 -->|"Edited split"| P
     G -->|"2 or Implement now"| I["implement-work"]
-    G -->|None| J["Leave the recap and stop"]
+    G -->|"None or silence"| J["Leave the recap and stop"]
+    H --> O["Return issue URL(s), GitHub Issue type, labels, dependencies and created/reused/blocked outcomes"]
+    D2 --> O
     I -->|"New design operator decision"| B
 ```
 
@@ -141,21 +151,35 @@ Include the complete, current Mermaid diagram in **every round**, with a short e
   - observable acceptance criteria;
   - any explicitly deferred details or uncertainties;
   - the final Mermaid diagram and any accepted terminology or ADR implications.
+- Detect whether the confirmed work is a single cohesive change or a multi-item design under the split rule in [Choose the next action](#choose-the-next-action); a multi-item design lists its proposed issue breakdown before the choice.
 - If later feedback changes the design, resume iteration on the changed parts.
 
 ## Choose the next action
 
+Split the confirmed design only when its items are independently implementable, reviewable or mergeable, or have different readiness states or blockers. Keep one issue for a single cohesive change. For a multi-item design, list each proposed issue before the numbered menu: title, concise scope, expected state (`ready-for-agent`, or `blocked` with its cause), and dependencies.
+
 After confirmation, offer the actions as a numbered choice, asking for `1` or `2`, unless the user already explicitly authorized one:
 
-1. **Create GitHub issue**
-2. **Implement now**
+- Single cohesive change: `1. Create GitHub issue` / `2. Implement now`.
+- Multi-item design of `<N>` proposed issues: `1. Create <N> GitHub issues` / `2. Implement now`.
 
-A reply of `1` selects **Create GitHub issue**; a reply of `2` selects **Implement now**. Any other reply must identify the action unambiguously; a bare design confirmation or silence selects neither. If no action is selected, leave the agreed recap in the conversation and stop.
+A reply of `1` selects **Create GitHub issue** or, on a multi-item design, **Create `<N>` GitHub issues**; a reply of `2` selects **Implement now**. Any other reply must identify the action unambiguously; a bare design confirmation or silence selects neither. If no action is selected, leave the agreed recap in the conversation and stop.
+
+On a multi-item design, a free-text reply may request one combined issue or edit the proposed split:
+
+- A request for one combined issue creates one issue through [create-issue](../create-issue/SKILL.md), without offering the menu again.
+- An edited split is restated as the revised breakdown before publication; publish nothing until the operator explicitly chooses `1` for the revised split.
 
 - **Create GitHub issue:** use [create-issue](../create-issue/SKILL.md).
   - Pass the agreed outcome, scope, decisions, acceptance criteria, final diagram, relevant code/ADR links, deferred details, dependencies and publication authorization.
   - Return its issue URL and created/reused/blocked outcome.
   - Creating the issue publishes the agreed work; it does not itself start implementation. An item carrying `ready-for-agent` is the explicit implementation request that satisfies any "explicit implementation request" gate in its body; a `blocked` item is not authorized.
+- **Create `<N>` GitHub issues:** publish each proposed work item as its own issue through [create-issue](../create-issue/SKILL.md), once per item in dependency order (blockers first). `align-design` hands publication to `create-issue` rather than duplicating its publication and deduplication rules ([ADR 0243](../../../docs/adr/0243-one-owner-per-agent-skill-rule-and-mechanical-skill-checks.md)).
+  - Pass each item's agreed title, scope, expected state and cause, decisions, acceptance criteria, final diagram, relevant code/ADR links, deferred details, dependencies and publication authorization, plus the verified target repository.
+  - Each item carries `ready-for-agent` or `blocked` with its applicable cause labels. Add native `blocked-by` edges and `waiting-on-issue` only where an item depends on another. Create no parent tracking issue unless the operator explicitly requests one, and never auto-create a separate Live Verification Issue ([ADR 0249](../../../docs/adr/0249-post-merge-checks-stay-on-their-issues-and-labels-have-categories.md)).
+  - Return one summary with every item's URL, GitHub Issue type, labels, dependencies and `created`/`reused`/`blocked` outcome.
+  - GitHub issue creation is not atomic ([ADR 0222](../../../docs/adr/0222-agent-feedback-api-files-github-issues.md)). On partial failure, report every item, add no dependency edge targeting a failed issue, and never blindly retry an uncertain creation; inspect existing records before any retry.
+  - Publishing the issues publishes the agreed work; it does not itself start implementation. An item carrying `ready-for-agent` is the explicit implementation request that satisfies any "explicit implementation request" gate in its body; a `blocked` item is not authorized.
 - **Implement now:** use [implement-work](../implement-work/SKILL.md).
   - Pass the agreed design and acceptance criteria, relevant evidence, explicit implementation authorization, and this caller's run context.
   - The coordinator delegates preparation and completes review, merge and final feedback through the shared [merge gate](../../../docs/agents/pending-work.md#merge-gate).

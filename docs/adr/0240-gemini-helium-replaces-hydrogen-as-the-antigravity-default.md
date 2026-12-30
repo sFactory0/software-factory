@@ -1,6 +1,6 @@
 # Gemini Helium Replaces Hydrogen as the Antigravity Default
 
-**Status**: Accepted (operator decision, 2026-12-22); implementation pending live verification of a fresh sandbox launch. Amends [ADR 0035](0035-multi-account-antigravity-provider-instances-in-t3-code.md), [ADR 0089](0089-prompt-homepage-and-t3-launch-coordinator.md), [ADR 0097](0097-shared-repo-worktrees-and-dashboard-defaults.md) and [ADR 0115](0115-unified-writing-model-and-default-repository.md). [ADR 0104](0104-quota-refresher-and-vps-cron.md) is unchanged for quota pings.
+**Status**: Accepted (operator decision, 2026-12-22); implementation pending live verification of a fresh sandbox launch. Amends [ADR 0035](0035-multi-account-antigravity-provider-instances-in-t3-code.md), [ADR 0089](0089-prompt-homepage-and-t3-launch-coordinator.md), [ADR 0097](0097-shared-repo-worktrees-and-dashboard-defaults.md) and [ADR 0115](0115-unified-writing-model-and-default-repository.md). [ADR 0104](0104-quota-refresher-and-vps-cron.md) is unchanged for quota pings. **Amended 2026-12-30** (operator answer Q1 = yes on [#1121](https://github.com/sFactory0/software-factory/issues/1121)): decision 5 is retired; launches no longer send warm-up queries or create warm-up artifacts (see [Warm-up at launch retired](#amendment-warm-up-at-launch-retired-2026-12-30)).
 
 ## Context
 
@@ -30,3 +30,9 @@ Verified on 2026-12-22 on the factory workstation: the M47 account listed `gemin
 - Threads named "Factory warm-up" and "Antigravity model warm-up" appear in each sandbox's T3.
 - Live verification is pending. A fresh sandbox must show `gemini-helium` as the default on every enabled Antigravity account after launch, and a thread must complete on it.
 - ADR 0239 retires the Builder. The Projects launcher default and `models.builder` remain in scope and follow this decision.
+
+## Amendment: Warm-up at launch retired (2026-12-30)
+
+**Status**: Accepted (operator answer Q1 = yes on [#1121](https://github.com/sFactory0/software-factory/issues/1121)); implemented in the repository, with live verification pending. Retires decision 5; decisions 1–4, 6 and 7 stand.
+
+Launches no longer send Antigravity warm-up queries. `writing_model.apply_on_launch` only applies the Writing Model: it no longer calls `antigravity._warmup.warm_up_on_launch`, and the warm-up modules `sandboxes/sandbox/antigravity/_warmup.py` and `sandboxes/shared/antigravity_warmup.py` are deleted. A launch creates no `/root/factory-warmup` directory, no "Factory warm-up" T3 project, and no "Antigravity model warm-up" threads. The warm-up's allowance spend, startup delay and artifacts are removed for every Modal launch. The three seeds (decision 7) and quota pings on `gemini-4-hydrogen-low` (decision 6) are unchanged, and no replacement refresh mechanism is added.
