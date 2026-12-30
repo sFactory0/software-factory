@@ -4,7 +4,7 @@ Skills call the command line in ``cli.py`` through ``__main__.py``. The function
 same operations for tests and for callers inside Python.
 """
 
-from .claims import claim_named, walk
+from .claims import claim_ids, claim_named, walk
 from .cli import main
 from .locks import exclusive_lock, run_with_merge_lock
 from .model import CLAIM_LABEL, ClaimError, GhError, Item, LockBusy, UsageError, claim_comment
@@ -19,6 +19,7 @@ __all__ = [
     "Named",
     "UsageError",
     "claim_comment",
+    "claim_ids",
     "claim_named",
     "exclusive_lock",
     "main",

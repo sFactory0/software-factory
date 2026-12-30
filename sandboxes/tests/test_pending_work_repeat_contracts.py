@@ -108,9 +108,11 @@ def test_repeat_amendments_and_status_summaries_agree():
         if line.startswith("| **0237**") or line.startswith("| **0242**") or line.startswith("| **0252**")
     }
     assert "Amended 2026-12-29" in rows["| **0237**"], "ADR 0237 index summary lost repeat amendment"
+    assert "Amended 2026-12-30" in rows["| **0237**"], "ADR 0237 index summary lost targeted-ID amendment"
     assert "Amended 2026-12-29" in rows["| **0242**"], "ADR 0242 index summary lost repeat amendment"
     assert "Merge Complete Live Verification Into Complete Pending Work" in rows["| **0252**"]
     assert "Amended by" in rows["| **0252**"] or "Amends" in rows["| **0252**"]
+    assert "Amended 2026-12-30" in rows["| **0252**"], "ADR 0252 index summary lost targeted-ID amendment"
     readme = README.read_text()
     for phrase in (
         "no cross-skill handoff",
@@ -155,9 +157,9 @@ def test_complete_pending_work_modes_arguments_and_operator_label_ownership():
     labels = (ROOT / "docs/agents/triage-labels.md").read_text()
     readme = (ROOT / "readme.md").read_text()
     for phrase in (
-        "$complete-pending-work [count] [deploy]",
+        "$complete-pending-work [count | #<id> ...] [deploy]",
         "in either order",
-        "Usage: complete-pending-work [count] [deploy]",
+        "Usage: complete-pending-work [count | #<id> ...] [deploy]",
         "walk --repo <owner/name> --select deploy",
         "waiting-for-deployment",
         "approved-action-pending",
@@ -169,8 +171,8 @@ def test_complete_pending_work_modes_arguments_and_operator_label_ownership():
     ):
         assert phrase in skill, f"complete-pending-work skill lost merged-mode rule: {phrase}"
     for phrase in (
-        "$complete-pending-work [count] [deploy]",
-        "Usage: complete-pending-work [count] [deploy]",
+        "$complete-pending-work [count | #<id> ...] [deploy]",
+        "Usage: complete-pending-work [count | #<id> ...] [deploy]",
         "Only `create-pending-work` asks the operator",
         "verifies an operator-reported-done operator step read-only",
         "owns the lifecycle of `needs-operator-decision` and `needs-operator-action`",
@@ -199,7 +201,7 @@ def test_complete_pending_work_modes_arguments_and_operator_label_ownership():
     ):
         assert phrase in labels, f"triage-labels lost operator-label ownership rule: {phrase}"
     for phrase in (
-        "$complete-pending-work [count] [deploy]",
+        "$complete-pending-work [count | #<id> ...] [deploy]",
         "waiting-for-deployment",
         "approved-action-pending",
         "clears `approved-action-pending`",

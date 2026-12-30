@@ -150,6 +150,141 @@ def claim_named(
     return lines
 
 
+def _ineligibility_reason(item: Item, select: str) -> str:
+    if select == READY_LABEL:
+        return f"missing label ready-for-agent; run $create-pending-work #{item.number} first"
+    if select == DEPLOY_SELECTION:
+        if item.kind == "pr" and DEPLOYMENT_LABEL in item.labels:
+            return (
+                f"waiting-for-deployment applies to issues only, not pull requests; "
+                f"run $create-pending-work #{item.number} first"
+            )
+        return (
+            f"not eligible for deploy mode (needs waiting-for-deployment issue or approved-action-pending item); "
+            f"run $create-pending-work #{item.number} first"
+        )
+    return f"not eligible for selection '{select}'"
+
+
+def claim_ids(
+    gh: GhClient,
+    *,
+    thread_id: str,
+    select: str,
+    ids: tuple[int, ...],
+    claimed_at: datetime,
+    lock_path: Path,
+    wait_seconds: float = LOCK_WAIT_SECONDS,
+    poll_seconds: float = LOCK_POLL_SECONDS,
+) -> dict[str, Any]:
+    """Validate and atomically claim explicit IDs for `select`; refuse all on any pre-claim failure."""
+    if select not in SELECTIONS:
+        raise UsageError(f"--select must be one of {', '.join(SELECTIONS)}")
+    if not ids or any(not isinstance(n, int) or isinstance(n, bool) or n < 1 for n in ids):
+        raise UsageError("--ids must be a non-empty comma-separated list of positive integers")
+    if len(set(ids)) != len(ids):
+        raise UsageError("--ids must not contain duplicate IDs")
+    with exclusive_lock(lock_path, wait_seconds=wait_seconds, poll_seconds=poll_seconds):
+        try:
+            open_items = gh.open_items()
+        except Exception as error:
+            return {
+                "select": select,
+                "ids": list(ids),
+                "claimed": [],
+                "held": [],
+                "failed": [{"number": n, "error": str(error)} for n in ids],
+                "refused": [],
+            }
+        by_number = {item.number: item for item in open_items}
+        open_prs = [item for item in open_items if item.kind == "pr"]
+        held: set[int] = set()
+        refused: list[dict[str, Any]] = []
+        plans: list[tuple[Item, list[Item]]] = []
+        for number in ids:
+            try:
+                current = gh.get_item(number)
+            except Exception as error:
+                return {
+                    "select": select,
+                    "ids": list(ids),
+                    "claimed": [],
+                    "held": [],
+                    "failed": [{"number": number, "error": str(error)}],
+                    "refused": [],
+                }
+            if current is None:
+                refused.append({"number": number, "kind": None, "reason": "not found"})
+                continue
+            if current.state != "open":
+                refused.append({"number": number, "kind": current.kind, "reason": "closed"})
+                continue
+            if current.kind == "pr" and current.is_draft:
+                refused.append({"number": number, "kind": current.kind, "reason": "draft pull request"})
+                continue
+            if current.kind == "pr" and current.base != "main":
+                refused.append(
+                    {"number": number, "kind": current.kind, "reason": f"pull request targets '{current.base}', not 'main'"}
+                )
+                continue
+            if current.has_claim():
+                held.add(number)
+                refused.append({"number": number, "kind": current.kind, "reason": "already claimed"})
+                continue
+            if not _eligible(current, select):
+                refused.append({"number": number, "kind": current.kind, "reason": _ineligibility_reason(current, select)})
+                continue
+            members = group_members(current, by_number.get, open_prs)
+            claimed_partners = [member.number for member in members[1:] if member.has_claim()]
+            if claimed_partners:
+                held.add(number)
+                held.update(claimed_partners)
+                refused.append(
+                    {
+                        "number": number,
+                        "kind": current.kind,
+                        "reason": f"linked #{', #'.join(map(str, claimed_partners))} already claimed",
+                    }
+                )
+                continue
+            plans.append((current, members))
+        if refused:
+            return {
+                "select": select,
+                "ids": list(ids),
+                "claimed": [],
+                "held": sorted(held),
+                "failed": [],
+                "refused": refused,
+            }
+        claimed: list[dict[str, Any]] = []
+        failed: list[dict[str, Any]] = []
+        taken: set[int] = set()
+        failed_members: set[int] = set()
+        for item, members in plans:
+            if item.number in taken:
+                continue
+            if any(member.number in failed_members for member in members):
+                failed.append({"number": item.number, "error": "shared linked group failed"})
+                continue
+            try:
+                claim_group(gh, members, thread_id, claimed_at)
+            except Exception as error:
+                failed.append({"number": item.number, "error": str(error)})
+                failed_members.update(member.number for member in members)
+                continue
+            claimed.append(_summary(item, members[1:]))
+            taken.update(member.number for member in members)
+    return {
+        "select": select,
+        "ids": list(ids),
+        "claimed": claimed,
+        "held": [],
+        "failed": failed,
+        "refused": [],
+    }
+
+
 def claim_group(gh: GhClient, members: list[Item], thread_id: str, claimed_at: datetime) -> None:
     """Label, then comment, each member. Any failure undoes this group's writes before raising."""
     written: list[list[int | None]] = []
