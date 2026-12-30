@@ -258,7 +258,7 @@ describe("gating the new features", () => {
     expect(blocked).toMatch(/<a[^>]*href="\/settings\?section=modal"[^>]*>Open Modal<\/a>/);
     expect(blocked).not.toContain('href="/settings?section=connections"');
     const open = launch(modal);
-    expect(button(open)).not.toContain('disabled=""');
     expect(open).not.toContain("data-blocked-feature");
+    expect(open).not.toContain('href="/settings?section=modal"');
   });
 });

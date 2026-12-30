@@ -1,13 +1,14 @@
 import { z } from "zod";
-import { PROVIDER_UI_LIST, providerLabel } from "@/lib/provider-ui";
+import { PROVIDER_UI_LIST, providerLabel, providerSharing } from "@/lib/provider-ui";
 import { reasonLabel } from "./labels";
-import { AUTOMATIC } from "./selection";
+import { AUTOMATIC, NONE } from "./selection";
 import type { EligibilitySignIn } from "./types";
 
 /**
- * The launch forms' Provider Account choice. Automatic leases the first eligible account of a Provider (today's
- * behavior). Select accounts leases each checked account in its own provider instance; the first checked account in
- * account order is the sandbox default.
+ * The launch forms' Provider Account choice. Exclusive Providers start on Automatic, which leases the first eligible
+ * account, or Select accounts, which leases each checked account in its own provider instance; the first checked
+ * account in account order is the sandbox default. Shared Providers show direct account checkboxes with every eligible
+ * account pre-checked, and zero checked accounts sends explicit `none` so the sandbox uses manual sign-in.
  */
 
 /** One Provider Account as a launch form lists it: its name, and whether and why it can be leased now. */
@@ -70,34 +71,43 @@ export function orderAccountIds(accountIds: readonly string[], accounts: readonl
 export interface LaunchSignInChoice {
   mode: "automatic" | "accounts";
   accountIds: string[];
+  /** True once the operator changed this Provider's checkboxes, so a refresh keeps their edits. */
+  edited?: boolean;
 }
 
 export function automaticLaunchChoice(): LaunchSignInChoice {
   return { mode: "automatic", accountIds: [] };
 }
 
-/** Every Provider starts on Automatic, so a launch needs no choice to proceed. */
-export function automaticLaunchChoices(providers: readonly string[]): Record<string, LaunchSignInChoice> {
-  return Object.fromEntries(providers.map((provider) => [provider, automaticLaunchChoice()]));
+/** The initial choice for one Provider: Shared Providers list account checkboxes, Exclusive ones start Automatic. */
+export function initialLaunchChoice(provider: string): LaunchSignInChoice {
+  return providerSharing(provider) === "shared"
+    ? { mode: "accounts", accountIds: [], edited: false }
+    : automaticLaunchChoice();
+}
+
+export function initialLaunchChoices(providers: readonly string[]): Record<string, LaunchSignInChoice> {
+  return Object.fromEntries(providers.map((provider) => [provider, initialLaunchChoice(provider)]));
 }
 
 /** Checks or unchecks one account. Checks keep the order they were made in; the payload sorts them into account order. */
 export function setLaunchAccount(choice: LaunchSignInChoice, accountId: string, checked: boolean): LaunchSignInChoice {
   const others = choice.accountIds.filter((id) => id !== accountId);
-  return { ...choice, accountIds: checked ? [...others, accountId] : others };
+  return { ...choice, accountIds: checked ? [...others, accountId] : others, edited: true };
 }
 
-/** One Provider's `sign_ins` value: Automatic, or the checked account ids in account order. */
-export type LaunchSignInValue = typeof AUTOMATIC | string[];
+/** One Provider's `sign_ins` value: Automatic, explicit none, or the checked account ids in account order. */
+export type LaunchSignInValue = typeof AUTOMATIC | typeof NONE | string[];
 
 export type LaunchSignInPlan =
   | { ok: true; sign_ins: Record<string, LaunchSignInValue> }
   | { ok: false; issues: Record<string, string> };
 
 /**
- * Whether a Provider's eligibility read answered with no saved Sign-in. Such a Provider has no launch row and launches
- * with Automatic. The read publishes answers only after it finishes without error, so while it is pending or has failed
- * no Provider has an answer, and none counts as having no Sign-in.
+ * Whether a Provider's eligibility read answered with no saved Sign-in. Such a Provider has no launch row: an
+ * Exclusive Provider launches with Automatic, and a Shared Provider launches with explicit `none`. The read publishes
+ * answers only after it finishes without error, so while it is pending or has failed no Provider has an answer, and
+ * none counts as having no Sign-in.
  */
 export function hasNoSavedSignIn(
   eligibility: Readonly<Record<string, readonly EligibilitySignIn[] | undefined>>,
@@ -108,9 +118,39 @@ export function hasNoSavedSignIn(
 }
 
 /**
- * The `sign_ins` a launch sends, or the inline message for each Provider with no account checked (the launch is
- * blocked). A form nobody touched sends "automatic" for every Provider, as it always has. A Provider with no saved
- * Sign-in sends "automatic" whatever its choice, so an account checked before it disappeared never reaches the launch.
+ * The form's current choices with Shared Providers' defaults applied. A Shared Provider the operator has not edited
+ * checks every eligible account in account order; an operator's edits survive Refresh sign-ins and refusals. While a
+ * Provider's eligibility has not answered, its choice is kept unchanged.
+ */
+export function effectiveLaunchChoices(
+  choices: Readonly<Record<string, LaunchSignInChoice>>,
+  eligibility: Readonly<Record<string, readonly EligibilitySignIn[] | undefined>>,
+): Record<string, LaunchSignInChoice> {
+  const result: Record<string, LaunchSignInChoice> = {};
+  for (const entry of PROVIDER_UI_LIST) {
+    const current = choices[entry.id] ?? initialLaunchChoice(entry.id);
+    if (entry.sharing === "shared" && !current.edited) {
+      const rows = eligibility[entry.id];
+      if (rows !== undefined) {
+        const eligible = groupAccounts(rows).filter((account) => account.eligible).map((account) => account.id);
+        result[entry.id] = { mode: "accounts", accountIds: eligible, edited: false };
+        continue;
+      }
+    }
+    result[entry.id] = current;
+  }
+  for (const [provider, choice] of Object.entries(choices)) {
+    if (!(provider in result)) result[provider] = choice;
+  }
+  return result;
+}
+
+/**
+ * The `sign_ins` a launch sends, or the inline message for each Exclusive Provider in Select accounts with no account
+ * checked (the launch is blocked). A form nobody touched sends "automatic" for Exclusive Providers, as it always has.
+ * A Shared Provider sends its checked accounts in account order, or explicit "none" when none is checked, when it has
+ * no saved Sign-in, or when it is hidden because it is empty. An Exclusive Provider with no saved Sign-in sends
+ * "automatic" whatever its choice, so an account checked before it disappeared never reaches the launch.
  */
 export function buildLaunchSignIns(
   choices: Readonly<Record<string, LaunchSignInChoice>>,
@@ -119,7 +159,13 @@ export function buildLaunchSignIns(
   const signIns: Record<string, LaunchSignInValue> = {};
   const issues: Record<string, string> = {};
   for (const [provider, choice] of Object.entries(choices)) {
-    if (choice.mode === "automatic" || hasNoSavedSignIn(eligibility, provider)) {
+    const shared = providerSharing(provider) === "shared";
+    const emptyProvider = hasNoSavedSignIn(eligibility, provider);
+    if (shared) {
+      signIns[provider] = emptyProvider || choice.accountIds.length === 0
+        ? NONE
+        : orderAccountIds(choice.accountIds, groupAccounts(eligibility[provider] ?? []));
+    } else if (choice.mode === "automatic" || emptyProvider) {
       signIns[provider] = AUTOMATIC;
     } else if (choice.accountIds.length === 0) {
       issues[provider] = `Check at least one ${providerLabel(provider)} account, or choose Automatic.`;

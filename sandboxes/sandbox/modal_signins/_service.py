@@ -10,13 +10,14 @@ import modal
 
 from sandbox.profiles import get_client_for_profile
 from sandbox.sign_in_consumers import hold_all, live_leases, release_all
-from sandbox.sign_ins import LeaseLost, SelectedAccountUnavailable, SignIns, validate_selections
+from sandbox.sign_ins import NONE, LeaseLost, SelectedAccountUnavailable, SignIns, validate_selections
 
 from . import _providers
 from ._providers import (
     CONSUMER_KIND,
     EXCLUSIVE,
     LEASE_SECONDS,
+    PROVIDER_IDS,
     build_plan,
     reattach,
     settle_sandbox,
@@ -70,10 +71,10 @@ class ModalSignInsService:
             providers=EXCLUSIVE, signs=self.signs, external_ref=sandbox_name,
         )
         plan = build_plan(leases, stage_token=secrets.token_hex(16))
-        providers = self._cli_provider_rows(leases)
+        providers = self._cli_provider_rows(leases, selections)
         return {"providers": providers, "env": plan.env}
 
-    def _cli_provider_rows(self, leases: Any) -> list[dict[str, Any]]:
+    def _cli_provider_rows(self, leases: Any, selections: Mapping[str, Selection] | None = None) -> list[dict[str, Any]]:
         rows: list[dict[str, Any]] = []
         for provider in EXCLUSIVE:
             held = leases.leases.get(provider) or []
@@ -93,6 +94,14 @@ class ModalSignInsService:
                     "reason": None, "lease_token": lease.token, "account_id": lease.account_id,
                     "account_name": lease.account_name, "primary": index == 0, "instance_id": ids[index],
                 })
+        for provider in PROVIDER_IDS:
+            if provider in EXCLUSIVE or (selections or {}).get(provider) is not NONE:
+                continue
+            rows.append({
+                "provider": provider, "sign_in_id": None, "name": None,
+                "reason": leases.reasons.get(provider, "not_selected"), "lease_token": None,
+                "account_id": None, "account_name": None, "primary": False, "instance_id": None,
+            })
         return rows
 
     # After-bind staging ------------------------------------------------------------------------

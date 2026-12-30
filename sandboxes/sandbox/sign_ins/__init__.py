@@ -6,7 +6,7 @@ Exclusive Sign-ins (Codex, Claude) allow one lease at a time; shared Sign-ins (A
 
 from ._instances import DEFAULT_INSTANCE_ID, account_home, instance_ids, slug
 from ._lease import Lease, LeaseLost, NoSignInAvailable, SelectedAccountUnavailable
-from ._launch import ProviderLeases, Selection, acquire_for_launch, validate_selections
+from ._launch import NONE, ProviderLeases, Selection, acquire_for_launch, validate_selections
 from ._routes import create_router
 from ._service import SignIns, sign_ins
 from ._store import CONSUMER_KINDS, SHARING
@@ -16,6 +16,7 @@ __all__ = [
     "DEFAULT_INSTANCE_ID",
     "Lease",
     "LeaseLost",
+    "NONE",
     "NoSignInAvailable",
     "ProviderLeases",
     "SHARING",

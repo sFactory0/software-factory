@@ -107,13 +107,26 @@ describe("Modal Profile on the launch form, with a Sign-in choice per Provider",
     expect(html).toMatch(/<option value="beta"[^>]*selected=""/);
   });
 
-  it("gives each Provider a Sign-in control that starts on Automatic, in dashboard order", () => {
+  it("gives Exclusive Providers Automatic radios and Shared Providers direct checkboxes, in dashboard order", () => {
     const html = launch();
     const order = PROVIDER_UI_LIST.map((entry) => html.indexOf(`id="launch-sign-in-${entry.id}"`));
     expect(order.every((index) => index > -1)).toBe(true);
     expect([...order].sort((a, b) => a - b)).toEqual(order);
     for (const entry of PROVIDER_UI_LIST) {
-      expect(controlMarkup(html, `launch-sign-in-${entry.id}`)).toMatch(/<input(?=[^>]*type="radio")(?=[^>]*value="automatic")(?=[^>]*checked="")/);
+      const control = controlMarkup(html, `launch-sign-in-${entry.id}`);
+      if (entry.sharing === "exclusive") {
+        expect(control).toMatch(/<input(?=[^>]*type="radio")(?=[^>]*value="automatic")(?=[^>]*checked="")/);
+      } else {
+        expect(control).not.toContain('type="radio"');
+        expect(control).not.toContain('type="checkbox"');
+        expect(control).toContain("Checking Sign-ins…");
+      }
     }
+  });
+
+  it("disables Launch Sandbox while sign-in eligibility is loading", () => {
+    const html = launch();
+    const launchButton = html.split("<button").find((segment) => segment.includes("<span>Launch Sandbox</span>"));
+    expect(launchButton?.slice(0, launchButton.indexOf(">"))).toContain('disabled=""');
   });
 });

@@ -74,7 +74,7 @@ def acquire(
     selections: Mapping[str, Selection],
     ttl_seconds: float,
 ) -> ProviderLeases:
-    """Lease each Provider's selection: automatic, one Sign-in, or the Selected Accounts. Automatic records a reason."""
+    """Lease each Provider's selection: automatic, one Sign-in, Selected Accounts, or explicit none."""
     return acquire_for_launch(
         PROVIDER_IDS,
         consumer_kind=consumer_kind,

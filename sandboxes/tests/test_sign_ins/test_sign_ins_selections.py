@@ -2,7 +2,7 @@
 
 import pytest
 
-from sandbox.sign_ins import DEFAULT_INSTANCE_ID, account_home, instance_ids, slug, validate_selections
+from sandbox.sign_ins import DEFAULT_INSTANCE_ID, NONE, account_home, instance_ids, slug, validate_selections
 
 pytestmark = pytest.mark.slow_sandbox
 
@@ -16,6 +16,13 @@ def test_automatic_and_an_absent_value_are_the_same_selection_for_every_provider
 
 def test_a_sign_in_id_stays_a_named_selection():
     assert validate_selections({"codex": "sign-in-7f3a"}) == {"codex": "sign-in-7f3a"}
+
+
+def test_explicit_none_becomes_an_unambiguous_selection_value():
+    assert validate_selections({"antigravity": "none", "opencode": "automatic"}) == {
+        "antigravity": NONE, "opencode": None,
+    }
+    assert NONE != "none"
 
 
 def test_a_list_of_accounts_becomes_a_tuple_in_the_order_it_was_given():

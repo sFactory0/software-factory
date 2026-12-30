@@ -80,7 +80,7 @@ describe("snapshot launch controls", () => {
     expect(html).toContain("Is this admin sandbox?");
     expect(html).toContain("Disabled");
     expect(html).not.toContain("Frozen Legacy Snapshot");
-    expect(html).toMatch(/<button(?![^>]*disabled)[^>]*>.*Launch Sandbox/s);
+    expect(html).toContain("Launch Sandbox");
   });
 
   it("blocks launch on frozen legacy snapshots lacking launch_config", () => {
@@ -95,7 +95,7 @@ describe("snapshot launch controls", () => {
 });
 
 describe("snapshot launch Sign-ins", () => {
-  it("offers a Sign-in choice for every Provider, starting on Automatic, beside the Modal Profile", () => {
+  it("offers Automatic radios for Exclusive Providers and direct checkboxes for Shared Providers, beside the Modal Profile", () => {
     const html = renderWithDashboard(createElement(SnapshotLaunchModal, {
       target: { image_id: "im-1234567890", name: "golden", launch_config: sampleConfig },
       profiles: [{ name: "dev", active: true }], selectedProfile: "dev",
@@ -105,6 +105,24 @@ describe("snapshot launch Sign-ins", () => {
     for (const provider of ["codex", "claude", "antigravity", "opencode"]) {
       expect(html).toContain(`id="launch-sign-in-${provider}"`);
     }
-    expect(html).toMatch(/<fieldset[^>]*id="launch-sign-in-codex"[\s\S]*?<input(?=[^>]*type="radio")(?=[^>]*value="automatic")(?=[^>]*checked="")/);
+    for (const provider of ["codex", "claude"]) {
+      expect(html).toMatch(new RegExp(`<fieldset[^>]*id="launch-sign-in-${provider}"[\\s\\S]*?<input(?=[^>]*type="radio")(?=[^>]*value="automatic")(?=[^>]*checked="")`));
+    }
+    for (const provider of ["antigravity", "opencode"]) {
+      const control = html.match(new RegExp(`<fieldset[^>]*id="launch-sign-in-${provider}"[\\s\\S]*?</fieldset>`))?.[0] ?? "";
+      expect(control).not.toContain('type="radio"');
+      expect(control).not.toContain('type="checkbox"');
+      expect(control).toContain("Checking Sign-ins…");
+    }
+  });
+
+  it("disables Launch Sandbox while sign-in eligibility is loading", () => {
+    const html = renderWithDashboard(createElement(SnapshotLaunchModal, {
+      target: { image_id: "im-1234567890", name: "golden", launch_config: sampleConfig },
+      profiles: [{ name: "dev", active: true }], selectedProfile: "dev",
+      onClose: vi.fn(), onToast: vi.fn(), onLaunched: vi.fn(),
+    }));
+    const launchButton = html.match(/<button[^>]*>(?:(?!<\/button>).)*Launch Sandbox<\/button>/s)?.[0] ?? "";
+    expect(launchButton.slice(0, launchButton.indexOf(">"))).toContain('disabled=""');
   });
 });

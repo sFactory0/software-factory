@@ -252,7 +252,7 @@ def acquire(
     signs: SignIns | None = None,
     external_ref: str | None = None,
 ) -> ProviderLeases:
-    """Lease each Provider's selection: automatic, one Sign-in, or Selected Accounts."""
+    """Lease each Provider's selection: automatic, one Sign-in, Selected Accounts, or explicit none."""
     return acquire_for_launch(
         providers,
         consumer_kind=CONSUMER_KIND,

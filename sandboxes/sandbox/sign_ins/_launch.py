@@ -1,6 +1,7 @@
 """Launch-time acquisition: a Provider with no eligible Sign-in is skipped and the reason recorded.
 
-A launch selects one value per Provider (``Selection``): automatic, one Sign-in id, or the Provider Accounts it checked.
+A launch selects one value per Provider (``Selection``): automatic, one Sign-in id, the Provider Accounts it checked,
+or the explicit ``none`` selection that skips leasing for that Provider (``NONE``).
 Selected accounts are leased in account order, and the first one that cannot be leased stops the launch.
 """
 
@@ -8,22 +9,34 @@ from __future__ import annotations
 
 from collections.abc import Mapping, Sequence
 from dataclasses import dataclass, field
+from enum import Enum
 from typing import Any
 
 from sandbox.providers import ids, titles
 
 from ._lease import AUTOMATIC, Lease, NoSignInAvailable, SelectedAccountUnavailable
+from ._selection import NOT_SELECTED
 from ._service import SignIns, sign_ins
 
-# None is automatic, a str is one Sign-in id, and a tuple is the ids of the Provider Accounts a launch selected.
-Selection = str | None | tuple[str, ...]
+
+class LaunchSelection(Enum):
+    """A launch selection that cannot be confused with a Sign-in id."""
+
+    NONE = "none"
+
+
+# The explicit launch selection ``"none"``: skip leasing for this Provider and record ``not_selected``.
+NONE = LaunchSelection.NONE
+# None is automatic, a str is one Sign-in id, NONE skips leasing, and a tuple is the ids of the Provider Accounts.
+Selection = str | None | tuple[str, ...] | LaunchSelection
 
 
 def validate_selections(raw: Mapping[str, Any] | None) -> dict[str, Selection]:
     """A launch's selections from request values, keyed by Provider.
 
-    A value is automatic (``None`` or ``"automatic"``), a Sign-in id, or a non-empty list of distinct account ids.
-    Raises ``ValueError`` for an unknown Provider, an empty or repeated list, or a value that is not text.
+    A value is automatic (``None`` or ``"automatic"``), ``"none"`` to skip leasing for the Provider, a Sign-in id,
+    or a non-empty list of distinct account ids. Raises ``ValueError`` for an unknown Provider, an empty or repeated
+    list, or a value that is not text.
     """
     if raw is None:
         return {}
@@ -42,8 +55,12 @@ def _selection_value(provider: str, choice: Any) -> Selection:
     if choice is None or choice == AUTOMATIC:
         return None
     if isinstance(choice, str):
+        if choice == NONE.value:
+            return NONE
         if not choice.strip():
-            raise ValueError(f"The {provider} Sign-in selection must be a Sign-in id or automatic")
+            raise ValueError(
+                f"The {provider} Sign-in selection must be a Sign-in id, automatic, none, or a list of account ids"
+            )
         return choice
     if isinstance(choice, (list, tuple)):
         if not choice:
@@ -53,7 +70,9 @@ def _selection_value(provider: str, choice: Any) -> Selection:
         if len(set(choice)) != len(choice):
             raise ValueError(f"The {provider} account selection lists an account more than once")
         return tuple(choice)
-    raise ValueError(f"The {provider} Sign-in selection must be a Sign-in id, automatic, or a list of account ids")
+    raise ValueError(
+        f"The {provider} Sign-in selection must be a Sign-in id, automatic, none, or a list of account ids"
+    )
 
 
 @dataclass
@@ -136,6 +155,7 @@ def acquire_for_launch(providers, *, consumer_kind: str, consumer_label: str, se
                        ttl_seconds: float, signs: SignIns | None = None,
                        external_ref: str | None = None) -> ProviderLeases:
     """Lease each Provider's selection. An automatic or named Provider with none eligible is recorded and skipped.
+    An explicit ``NONE`` selection skips leasing for its Provider and records ``not_selected``.
 
     An explicit account that cannot be leased stops the launch: every lease this call took is released, and
     ``SelectedAccountUnavailable`` names the account and its reason.
@@ -145,6 +165,9 @@ def acquire_for_launch(providers, *, consumer_kind: str, consumer_label: str, se
     try:
         for provider in providers:
             choice = selections.get(provider)
+            if choice is NONE:
+                result.reasons[provider] = NOT_SELECTED
+                continue
             if isinstance(choice, (list, tuple)):
                 _lease_accounts(service, result, provider, choice, consumer_kind=consumer_kind,
                                 consumer_label=consumer_label, ttl_seconds=ttl_seconds, external_ref=external_ref)

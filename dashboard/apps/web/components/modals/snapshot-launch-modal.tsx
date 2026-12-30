@@ -8,9 +8,15 @@ import {
   type SandboxLaunchConfig,
 } from "@dashboard/types";
 import { AlertTriangle, Loader2, Play, X } from "lucide-react";
-import { createSignInEligibilityObserver, emptySignInEligibility } from "@/lib/launch-sign-in-preview";
+import { createSignInEligibilityObserver, emptySignInEligibility, signInEligibilityReady } from "@/lib/launch-sign-in-preview";
 import { PROVIDER_UI_LIST } from "@/lib/provider-ui";
-import { automaticLaunchChoices, buildLaunchSignIns, launchRefusal, type LaunchSignInChoice } from "@/lib/sign-ins/launch-accounts";
+import {
+  buildLaunchSignIns,
+  effectiveLaunchChoices,
+  initialLaunchChoices,
+  launchRefusal,
+  type LaunchSignInChoice,
+} from "@/lib/sign-ins/launch-accounts";
 import { BlockedNotice } from "@/components/blocked-notice";
 import { useBlockedReason } from "@/hooks/use-setup-checklist";
 import { LaunchSignInPreview } from "./launch-sign-in-preview";
@@ -94,9 +100,11 @@ function SnapshotLaunchModalContent({
   const [signInView, setSignInView] = useState(emptySignInEligibility);
   const [signInObserver] = useState(() => createSignInEligibilityObserver((...args) => fetch(...args), setSignInView));
   const [signInChoices, setSignInChoices] = useState<Record<string, LaunchSignInChoice>>(() =>
-    automaticLaunchChoices(PROVIDER_UI_LIST.map((entry) => entry.id)),
+    initialLaunchChoices(PROVIDER_UI_LIST.map((entry) => entry.id)),
   );
   const [signInIssues, setSignInIssues] = useState<Partial<Record<string, string>>>({});
+  const signInReady = signInEligibilityReady(signInView);
+  const activeSignInChoices = effectiveLaunchChoices(signInChoices, signInView.byProvider);
 
   useEffect(() => {
     void signInObserver.load();
@@ -104,8 +112,8 @@ function SnapshotLaunchModalContent({
   }, [signInObserver]);
 
   async function handleLaunch() {
-    if (!restorable || submitting || launchBlocked) return;
-    const signIns = buildLaunchSignIns(signInChoices, signInView.byProvider);
+    if (!restorable || submitting || launchBlocked || !signInReady) return;
+    const signIns = buildLaunchSignIns(activeSignInChoices, signInView.byProvider);
     if (!signIns.ok) {
       setSignInIssues(signIns.issues);
       return;
@@ -179,7 +187,7 @@ function SnapshotLaunchModalContent({
 
           <LaunchSignInPreview
             view={signInView}
-            choices={signInChoices}
+            choices={activeSignInChoices}
             issues={signInIssues}
             disabled={submitting}
             onChoose={(provider, choice) => {
@@ -249,7 +257,7 @@ function SnapshotLaunchModalContent({
           </button>
           <button
             type="button"
-            disabled={submitting || launchBlocked || !restorable}
+            disabled={submitting || launchBlocked || !restorable || !signInReady}
             onClick={() => void handleLaunch()}
             className="w-full sm:w-auto inline-flex items-center justify-center px-4 py-2.5 sm:py-2 rounded-lg bg-primary hover:bg-primary-active text-sm font-medium text-on-primary shadow-sm disabled:opacity-50"
           >

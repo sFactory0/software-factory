@@ -5,7 +5,7 @@ import sqlite3
 
 import pytest
 
-from sandbox.sign_ins import LeaseLost, acquire_for_launch
+from sandbox.sign_ins import NONE, LeaseLost, acquire_for_launch
 
 pytestmark = pytest.mark.slow_sandbox
 
@@ -40,6 +40,21 @@ def test_automatic_and_none_mean_the_same_selection(signs, add_signed_in):
     again = _launch(signs, ["codex"], {"codex": None})
     assert again.primary("codex").sign_in_id == sign_in_id
     again.release_all()
+
+
+def test_an_explicit_none_skips_leasing_and_records_not_selected(signs, add_signed_in):
+    add_signed_in("codex")
+    add_signed_in("antigravity", identity="google-subject-1", name="Shared")
+    launch = _launch(signs, ["codex", "antigravity"], {"codex": "automatic", "antigravity": NONE})
+    assert list(launch.leases) == ["codex"]
+    assert launch.reasons == {"antigravity": "not_selected"}
+    assert launch.lines() == [
+        "Codex Sign-in: Sign-in 1",
+        "Antigravity Sign-in: none (not_selected)",
+    ]
+    assert signs.eligibility("antigravity")[0]["eligible"] is True
+    assert signs.accounts("antigravity")[0]["sign_ins"][0]["leases"] == []
+    launch.release_all()
 
 
 def test_bind_records_the_sandbox_on_each_lease(signs, add_signed_in):
