@@ -57,6 +57,13 @@ models:
       option_key: variant
       efforts: [low, high, max]
       default_effort: high
+    - id: opencode-go-hy4-flash
+      provider: opencode
+      model: opencode-go/hy4-flash
+      label: "OpenCode Go · HY 4.1 Flash"
+      option_key: variant
+      efforts: [none, high]
+      default_effort: none
 writing_model:
   selected: antigravity-helium
   effort: low

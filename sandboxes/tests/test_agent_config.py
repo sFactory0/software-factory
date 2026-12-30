@@ -55,7 +55,7 @@ def test_builtin_default_characterizes_every_migrated_source():
     assert default["writing_model"] == {"selected": "antigravity-helium", "effort": "low"}
     assert set(default["models"]) == {"writing"}
     assert [entry["id"] for entry in default["models"]["writing"]] == [
-        "antigravity-helium", "codex-luna", "claude-haiku", "opencode-go-deepseek",
+        "antigravity-helium", "codex-luna", "claude-haiku", "opencode-go-deepseek", "opencode-go-hy4-flash",
     ]
     efforts_by_id = {entry["id"]: entry for entry in default["models"]["writing"]}
     assert efforts_by_id["antigravity-helium"]["efforts"] == ["low", "medium", "high", "xhigh"]
@@ -63,6 +63,8 @@ def test_builtin_default_characterizes_every_migrated_source():
     assert efforts_by_id["claude-haiku"]["efforts"] == ["low", "medium", "high", "xhigh", "max", "ultrathink"]
     assert efforts_by_id["opencode-go-deepseek"]["efforts"] == ["low", "high", "max"]
     assert efforts_by_id["opencode-go-deepseek"]["default_effort"] == "high"
+    assert efforts_by_id["opencode-go-hy4-flash"]["efforts"] == ["none", "high"]
+    assert efforts_by_id["opencode-go-hy4-flash"]["default_effort"] == "none"
     assert "prompts" not in default
     assert "exa" not in default["opencode"]["settings"]["mcp"]
     assert default["opencode"]["settings"]["mcp"]["context7"]["headers"]["CONTEXT7_API_KEY"] == "{env:CONTEXT7_API_KEY}"
