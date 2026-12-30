@@ -9,10 +9,11 @@ import re
 
 CLAIM_LABEL = "claimed"
 READY_LABEL = "ready-for-agent"
-APPROVED_LABEL = "approved-action-pending"  # an approved action that complete-pending-work deploy mode has not run yet
-DEPLOYMENT_LABEL = "waiting-for-deployment"  # an issue whose part waits on a deployment complete-pending-work deploy mode performs
+APPROVED_LABEL = "approved-action-pending"  # an approved action that complete-pending-work with deploy has not run yet
+DEPLOYMENT_LABEL = "waiting-for-deployment"  # an issue whose part waits on a deployment complete-pending-work with deploy performs
 DEPLOY_SELECTION = "deploy"  # the combined deploy claim set: waiting-for-deployment issues and approved-action-pending items
-SELECTIONS = (READY_LABEL, "open", DEPLOY_SELECTION)
+READY_OR_DEPLOY_SELECTION = "ready-or-deploy"  # union of ready-for-agent items and the combined deploy claim set
+SELECTIONS = (READY_LABEL, "open", DEPLOY_SELECTION, READY_OR_DEPLOY_SELECTION)
 ORDERINGS = ("newest", "oldest")
 THREAD_ID_MAX_LENGTH = 512
 # T3 thread ids join encodeURIComponent-encoded non-empty parts with `:`. Unreserved characters

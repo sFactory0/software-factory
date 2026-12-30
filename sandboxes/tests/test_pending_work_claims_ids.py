@@ -192,15 +192,86 @@ def test_claim_ids_deploy_allows_deploy_set_and_refuses_waiting_pr_or_plain_item
         {
             "number": 5,
             "kind": "issue",
-            "reason": "not eligible for deploy mode (needs waiting-for-deployment issue or approved-action-pending item); run $create-pending-work #5 first",
+            "reason": "not eligible for deploy phase (needs waiting-for-deployment issue or approved-action-pending item); run $create-pending-work #5 first",
         },
         {
             "number": 6,
             "kind": "issue",
-            "reason": "not eligible for deploy mode (needs waiting-for-deployment issue or approved-action-pending item); run $create-pending-work #6 first",
+            "reason": "not eligible for deploy phase (needs waiting-for-deployment issue or approved-action-pending item); run $create-pending-work #6 first",
         },
     ]
     assert bad_gh.writes() == []
+
+
+def test_claim_ids_ready_or_deploy_accepts_union_and_refuses_waiting_pr_or_plain_blocked_with_redirect(tmp_path):
+    ok_gh = FakeGitHub(
+        [
+            make_item(1, labels=("ready-for-agent",)),
+            make_item(2, labels=("ready-for-agent", "waiting-for-deployment")),
+            make_item(3, labels=WAITING),
+            make_item(4, labels=APPROVED),
+            make_item(5, kind="pr", labels=APPROVED),
+            make_item(6, kind="pr", labels=("ready-for-agent",)),
+        ]
+    )
+    ok = run_claim_ids(ok_gh, tmp_path, select="ready-or-deploy", ids=(1, 2, 3, 4, 5, 6))
+    assert ok["select"] == "ready-or-deploy"
+    assert [r["number"] for r in ok["claimed"]] == [1, 2, 3, 4, 5, 6]
+    assert ok["refused"] == [] and ok["held"] == [] and ok["failed"] == []
+    assert ok_gh.claimed_numbers() == {1, 2, 3, 4, 5, 6}
+
+    bad_gh = FakeGitHub(
+        [
+            make_item(1, labels=("ready-for-agent",)),
+            make_item(7, kind="pr", labels=WAITING),
+            make_item(8, labels=("blocked",)),
+        ]
+    )
+    bad = run_claim_ids(bad_gh, tmp_path, select="ready-or-deploy", ids=(1, 7, 8))
+    assert bad["claimed"] == [] and bad["held"] == [] and bad["failed"] == []
+    assert bad["refused"] == [
+        {
+            "number": 7,
+            "kind": "pr",
+            "reason": "waiting-for-deployment applies to issues only, not pull requests; run $create-pending-work #7 first",
+        },
+        {
+            "number": 8,
+            "kind": "issue",
+            "reason": (
+                "not eligible for complete-pending-work with deploy (needs ready-for-agent, waiting-for-deployment "
+                "issue, or approved-action-pending item); run $create-pending-work #8 first"
+            ),
+        },
+    ]
+    assert bad_gh.writes() == []
+
+
+def test_cli_claim_ids_ready_or_deploy_refuses_plain_blocked_with_exit_two_and_zero_writes(tmp_path, capsys):
+    gh = FakeGitHub([make_item(1, labels=("ready-for-agent",)), make_item(2, labels=("blocked",))])
+
+    code = main(
+        ["claim-ids", "--repo", "o/r", "--select", "ready-or-deploy", "--ids", "1,2"],
+        environ={"T3CODE_THREAD_ID": "t-cli"},
+        gh_factory=lambda _repo: gh,
+        lock_dir=tmp_path,
+    )
+
+    result = json.loads(capsys.readouterr().out)
+    assert code == 2
+    assert result["select"] == "ready-or-deploy"
+    assert result["claimed"] == []
+    assert result["refused"] == [
+        {
+            "number": 2,
+            "kind": "issue",
+            "reason": (
+                "not eligible for complete-pending-work with deploy (needs ready-for-agent, waiting-for-deployment "
+                "issue, or approved-action-pending item); run $create-pending-work #2 first"
+            ),
+        }
+    ]
+    assert gh.writes() == []
 
 
 def test_claim_ids_fail_all_pre_claim_check_writes_nothing_and_cli_exits_two(tmp_path, capsys):

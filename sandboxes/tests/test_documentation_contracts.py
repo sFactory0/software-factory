@@ -370,7 +370,7 @@ def test_complete_pending_work_uses_optional_count_and_bounded_claim_rounds():
             "Usage: create-pending-work [count | #<id> ...]",
         ),
         ".agents/skills/complete-pending-work/SKILL.md": (
-            "`count` is an optional run-wide hard cap on total claimed work items in either mode",
+            "`count` is an optional single shared run-wide hard cap on total claimed work items across both phases",
             "With `count` omitted and no `#<id>` given, each round claims every currently free ready item and the run repeats only on durable progress; a full pass that makes no durable progress stops even if a failed walk left a free ready item, reporting failed and held items.",
             "When `count` is omitted and a free ready item exists, start another claim round in step 1 with no `--count`",
             "Usage: complete-pending-work [count | #<id> ...] [deploy]",

@@ -18,7 +18,7 @@ This skill runs the CLI-only deployment and verification loop for the Core Facto
 ## Where it runs
 
 - From the Factory Host, or from an Admin Sandbox through the Factory Host ([ADR 0220](../../../docs/adr/0220-live-verification-runs-from-factory-repository-sandboxes-through-the-factory-host.md)). Any non-admin sandbox stops with a blocker. Host credentials stay on the host.
-- Invoke it as `$deploy-core-factory-stack [--commit <40-character-sha>]`, or follow it from [complete-pending-work](../complete-pending-work/SKILL.md) in `deploy` mode with the commit its [rollout rules](../../../docs/agents/pending-work.md#running-live-verification) give. The default commit is the latest remote `main`, pinned once when the run starts.
+- Invoke it as `$deploy-core-factory-stack [--commit <40-character-sha>]`, or follow it from [complete-pending-work](../complete-pending-work/SKILL.md) Phase 2 (when invoked with `deploy`) with the commit its [rollout rules](../../../docs/agents/pending-work.md#running-live-verification) give. The default commit is the latest remote `main`, pinned once when the run starts (for `complete-pending-work` with `deploy`, after Phase 1's merges).
 - Run one instance at a time per target repository and Factory Host.
 
 ## Flow
@@ -60,7 +60,7 @@ Never extend the deadline or budget within a run. When either is exhausted, reco
 ## Run ledger and resumption
 
 - The ledger is one machine-readable comment per run on the tracking issue the caller names:
-  - for complete-pending-work deploy mode, the oldest claimed item with a runnable check (waiting-for-deployment issues included) or an approved action, or else the oldest claimed item with one;
+  - for `complete-pending-work` with `deploy` (Phase 2), the oldest claimed item with a runnable check (waiting-for-deployment issues included) or an approved action, or else the oldest claimed item with one;
   - for a direct run, the issue the operator names.
 - If no issue is named, the ledger is the run report, and the report says so.
 - Each attempt row records its number, requested commit, command exit status, each checklist result with evidence, any known-good redeploy command, the budget used, and the time.
@@ -140,12 +140,12 @@ The three items below are the authoritative Core Factory Stack Acceptance Checkl
   - a provider outage that cannot finish within the budget;
   - any blocker in the [pending-work contract](../../../docs/agents/pending-work.md).
 
-  Stop and record the blocker, required operator action, and browser tab. When called by complete-pending-work deploy mode, return them to that caller without asking a chat question; a direct invocation uses [`detailed-questions`](../detailed-questions/SKILL.md) for any operator decision.
+  Stop and record the blocker, required operator action, and browser tab. When called by `complete-pending-work` with `deploy` (Phase 2), return them to that caller without asking a chat question; a direct invocation uses [`detailed-questions`](../detailed-questions/SKILL.md) for any operator decision.
 - **Uncertain classification:** do not redeploy on a guess. Record recovery required and stop.
 
 ## Caller contract
 
-- `complete-pending-work` deploy mode follows this procedure at most once per run, for a runnable check or an approved operator action that needs a deployment ([ADR 0242](../../../docs/adr/0242-complete-live-verification-deploys-and-verifies.md), [ADR 0252](../../../docs/adr/0252-merge-complete-live-verification-into-complete-pending-work.md)).
+- `complete-pending-work` with `deploy` (Phase 2) follows this procedure at most once per run, for a runnable check or an approved operator action that needs a deployment ([ADR 0242](../../../docs/adr/0242-complete-live-verification-deploys-and-verifies.md), [ADR 0252](../../../docs/adr/0252-merge-complete-live-verification-into-complete-pending-work.md)).
 - After each deployment that reaches the checklist, whether it passed or failed, the caller runs the eligible checks of its claimed deploy-set items against the revision actually deployed and updates bug records.
 - The only repairs are [deployment bug fixes](../../../docs/agents/pending-work.md#approvals-and-action-execution) (step 5); the caller fixes no other failed check.
 - For this caller, a deployment bug redeploys within ADR 0233's attempt and time budgets even when it produced no checklist result, and a transient failure is retried (step 5). A deployment an approved action performs counts as the run's rollout, and its redeployments and retries count against the same budgets.
