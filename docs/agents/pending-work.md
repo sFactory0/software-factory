@@ -1,6 +1,6 @@
 # Pending Work
 
-Shared handoff, decision, labeling, acceptance, and merge policy for the pending-work workflow within the eleven **Work-Item Lifecycle Skills** defined in [`GLOSSARY.md`](../../GLOSSARY.md) — specifically `align-design`, `create-pending-work`, `complete-pending-work`, `implement-work`, and `create-issue` ([ADR 0237](../adr/0237-pending-work-counts-bound-the-queue-and-labels-are-the-handoff.md), [ADR 0242](../adr/0242-complete-live-verification-deploys-and-verifies.md), [ADR 0244](../adr/0244-operator-actions-are-approved-once-and-blocked-means-nothing-can-start.md), [ADR 0252](../adr/0252-merge-complete-live-verification-into-complete-pending-work.md)).
+Shared handoff, decision, labeling, acceptance, and merge policy for the pending-work workflow within the eleven **Work-Item Lifecycle Skills** defined in [`GLOSSARY.md`](../reference/glossary.md) — specifically `align-design`, `create-pending-work`, `complete-pending-work`, `implement-work`, and `create-issue` ([ADR 0237](../adr/0237-pending-work-counts-bound-the-queue-and-labels-are-the-handoff.md), [ADR 0242](../adr/0242-complete-live-verification-deploys-and-verifies.md), [ADR 0244](../adr/0244-operator-actions-are-approved-once-and-blocked-means-nothing-can-start.md), [ADR 0252](../adr/0252-merge-complete-live-verification-into-complete-pending-work.md)).
 
 - Backlog selection applies only to the two pending-work entry points.
 - Only `complete-pending-work` with `deploy` deploys or verifies live; its default delivery mode never does.
@@ -31,7 +31,7 @@ Shared handoff, decision, labeling, acceptance, and merge policy for the pending
 - [Work claims](#work-claims)
 - [Merge gate](#merge-gate)
 
-The two pending-work skills (distinct from the full eleven-skill **Work-Item Lifecycle Skills** group defined in [`GLOSSARY.md`](../../GLOSSARY.md)):
+The two pending-work skills (distinct from the full eleven-skill **Work-Item Lifecycle Skills** group defined in [`GLOSSARY.md`](../reference/glossary.md)):
 
 - **`create-pending-work` records decisions, approvals and operator steps.**
     - `$create-pending-work [count | #<id> ...]` takes either an optional positive integer `count` OR one or more explicit `#<positive-integer>` GitHub IDs (mutually exclusive); invalid, mixed, duplicate, or malformed (`#0`, `#abc`) input prints exactly `Usage: create-pending-work [count | #<id> ...]` and changes nothing. It takes the newest `count` PRs and issues, the exact named `#<id>` items, or every currently free eligible one when `count` is omitted, whether `blocked`, unlabeled or `ready-for-agent`.
