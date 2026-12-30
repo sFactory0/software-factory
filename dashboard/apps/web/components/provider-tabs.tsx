@@ -1,12 +1,11 @@
 "use client";
 
-import { Suspense, type ComponentType, type ReactNode } from "react";
-import { usePathname, useSearchParams } from "next/navigation";
+import { type ComponentType } from "react";
+import { useSearchParams } from "next/navigation";
 import { DeviceSignInsSection } from "@/components/device-sign-ins-section";
 import { ProviderAccountsPanel } from "@/components/sign-ins/provider-accounts-panel";
 import { useProviderManifest } from "@/hooks/use-provider-manifest";
 import { PROVIDER_UI_LIST, type ProviderId } from "@/lib/provider-ui";
-import { isProvidersSection } from "@/lib/provider-links";
 
 export { providerTabHref } from "@/lib/provider-links";
 
@@ -51,19 +50,4 @@ export function resolveProviderTab(value: string | null | undefined): ProviderTa
 
 export function useActiveProviderTab(): ProviderTab {
   return resolveProviderTab(useSearchParams().get("provider"));
-}
-
-function HideOnProvidersSection({ children }: { children: ReactNode }) {
-  const pathname = usePathname();
-  const section = useSearchParams().get("section");
-  return isProvidersSection(pathname, section) ? null : <>{children}</>;
-}
-
-/** Renders its children wherever a Modal Profile applies: everywhere except the Providers section, whose Sign-ins are host-wide. */
-export function ModalProfileScope({ children }: { children: ReactNode }) {
-  return (
-    <Suspense fallback={children}>
-      <HideOnProvidersSection>{children}</HideOnProvidersSection>
-    </Suspense>
-  );
 }
