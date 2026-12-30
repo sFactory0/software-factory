@@ -22,8 +22,3 @@ export function providersSettingsHref(provider?: string | null): string {
   const value = provider?.trim();
   return value ? `${PROVIDERS_SETTINGS_PATH}&provider=${encodeURIComponent(value)}` : PROVIDERS_SETTINGS_PATH;
 }
-
-/** True while the Providers section is the active Settings section, or on the legacy route before its redirect. */
-export function isProvidersSection(pathname: string, section: string | null | undefined): boolean {
-  return (pathname === "/settings" && section === PROVIDERS_SETTINGS_SECTION) || pathname === PROVIDERS_LEGACY_PATH;
-}
