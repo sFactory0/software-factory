@@ -27,7 +27,7 @@ ADR 0104 fixed the schedule: the sidecar fired at minute 00 and 30, the runner h
 
 ## Consequences
 
-- History stays small. Five-minute ticks that are not due claim nothing, so the run history and the 72-hour retention of ADR 0104 do not fill with tick records.
+- History stays small. Five-minute ticks that are not due claim nothing, so the run history and the 72-hour retention of ADR 0104 do not fill with tick records (ADR 0104's operational update of 2026-12-30 shortens retention to 48 hours).
 - The `quota-cron` sidecar image must be rebuilt and redeployed together with the Factory Backend and Factory Dashboard. An old sidecar that ticks every 30 minutes still works against the new backend, but it limits scheduled runs to that cadence, so an interval below 30 minutes takes no effect until it is redeployed.
 - Changing the Ping Interval takes effect at the next five-minute tick. A shorter interval does not start a run immediately, and the schedule measures from the last claimed scheduled run, not from the time of the change.
 - The No-ping Period is applied per run, so quota readings keep arriving in the Quotas tab overnight, where quiet hours previously skipped them along with the pings.

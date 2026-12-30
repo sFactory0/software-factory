@@ -10,7 +10,7 @@ from fastapi.routing import APIRoute
 from pydantic import BaseModel
 
 from ._dispatch import abandon_undispatched_run
-from ._models import QuotaNotDue, QuotaPage, Run
+from ._models import HISTORY_PAGE_SIZE, QuotaNotDue, QuotaPage, Run
 from ._policy import QuotaPolicy
 
 _dispatch: Callable | None = None
@@ -60,10 +60,10 @@ class NotDue(BaseModel):
 
 def _page(state, page=1):
     total = len(state.history)
-    page = min(page, max(1, (total + 19) // 20))
-    offset = (page - 1) * 20
-    return QuotaPage(**state.model_dump(exclude={"history"}), history=state.history[offset:offset + 20],
-                     history_page=page, history_total=total,
+    page = min(page, max(1, (total + HISTORY_PAGE_SIZE - 1) // HISTORY_PAGE_SIZE))
+    offset = (page - 1) * HISTORY_PAGE_SIZE
+    return QuotaPage(**state.model_dump(exclude={"history"}), history=state.history[offset:offset + HISTORY_PAGE_SIZE],
+                     history_page=page, history_page_size=HISTORY_PAGE_SIZE, history_total=total,
                      next_scheduled_at=state.policy.next_scheduled_at(state.last_scheduled_at))
 
 

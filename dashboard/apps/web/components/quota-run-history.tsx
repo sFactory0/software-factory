@@ -60,15 +60,15 @@ export function QuotaRunHistory({ state, loading, onPageChange }: {
   onPageChange: (page: number) => Promise<void>;
 }) {
   const page = state?.history_page ?? 1;
-  const size = state?.history_page_size ?? 20;
+  const size = state?.history_page_size ?? 3;
   const total = state?.history_total ?? 0;
   const pages = Math.max(1, Math.ceil(total / size));
   return <section className="space-y-3" aria-labelledby="recent-quota-runs">
     <div className="flex flex-wrap items-baseline justify-between gap-2">
       <h3 id="recent-quota-runs" className="font-semibold">Recent runs</h3>
-      <p className="text-xs text-muted">Past 72 hours · 20 runs per page</p>
+      <p className="text-xs text-muted">Past 48 hours · {size} runs per page</p>
     </div>
-    <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 2xl:grid-cols-4 gap-4" aria-busy={loading}>
+    <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-4" aria-busy={loading}>
       {state?.history.map((item) => <article key={item.id} className="rounded-xl border border-hairline bg-surface-soft p-4 text-sm space-y-3 min-w-0">
         <div className="flex flex-wrap items-center justify-between gap-2">
           <h4 className="font-medium"><time dateTime={item.started_at}>{formatDate(item.started_at)}</time></h4>
@@ -88,7 +88,7 @@ export function QuotaRunHistory({ state, loading, onPageChange }: {
         </div>
       </article>)}
     </div>
-    {state && total === 0 && <p className="text-sm text-muted">No runs in the past 72 hours.</p>}
+    {state && total === 0 && <p className="text-sm text-muted">No runs in the past 48 hours.</p>}
     {state && total > 0 && <nav aria-label="Recent runs pagination" className="flex flex-wrap items-center justify-between gap-3 text-sm">
       <p className="text-muted" aria-live="polite">Showing {(page - 1) * size + 1}–{Math.min(page * size, total)} of {total} runs · Page {page} of {pages}</p>
       <div className="flex gap-2">
