@@ -247,20 +247,41 @@ class ModalSignInsService:
         )
         if not accounts:
             return {"handled": False, "providers": {"saved": [], "held": []}}
-        profile = getattr(features, "profile", None) if features is not None else body.get("modal_profile")
-        if profile == "all":
-            profile = None
+        stored_profile = getattr(features, "profile", None) if features is not None else None
         try:
-            sandbox = self._attach_optional(sandbox_id, profile)
+            sandbox = self._attach_for_termination(sandbox_id, body.get("modal_profile"), stored_profile)
         except Exception:
             hold_all([lease for _, lease in accounts], RELEASE_UNCONFIRMED)
             raise
         if sandbox is None:
             hold_all([lease for _, lease in accounts], "Sandbox was not found while saving its Sign-ins back")
-            held = [lease.provider for _, lease in accounts if lease.sharing == "exclusive"]
-            return {"handled": True, "providers": {"saved": [], "held": held}}
+            raise RuntimeError(
+                "The Modal sandbox could not be found for termination; its Sign-ins stay reserved until an "
+                "operator recovers them"
+            )
         outcome = settle_sandbox(sandbox, accounts, attempted=True, log=logger.warning)
         return {"handled": True, "providers": outcome}
+
+    def _attach_for_termination(self, sandbox_id: str, requested: Any, stored: str | None) -> Any:
+        """Attach with the requested profile, then the stored profile and the active default, so a missing
+        default-profile name never hides the sandbox in another workspace."""
+        candidates: list[str | None] = []
+        for candidate in (requested, stored, None):
+            normalized = None if candidate == "all" else candidate
+            if normalized not in candidates:
+                candidates.append(normalized)
+        last_error: Exception | None = None
+        for candidate in candidates:
+            try:
+                sandbox = self._attach_optional(sandbox_id, candidate)
+            except Exception as exc:  # noqa: BLE001 - try the next owner profile before failing closed
+                last_error = exc
+                continue
+            if sandbox is not None:
+                return sandbox
+        if last_error is not None:
+            raise last_error
+        return None
 
     # Modal handles ------------------------------------------------------------------------------
 

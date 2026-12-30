@@ -33,6 +33,16 @@ def _configured_transport() -> FactoryBackendTransport | None:
     return FactoryBackendTransport(config)
 
 
+def ensure_stopped(sandbox: Any) -> None:
+    """Refuse to report a terminated sandbox while its handle still reports running."""
+    try:
+        code = sandbox.poll()
+    except modal.exception.NotFoundError:
+        return
+    if code is None:
+        raise RuntimeError("Sandbox is still running after controlled termination")
+
+
 def settle_modal_termination(
     sandbox: Any,
     sandbox_id: str,
@@ -45,13 +55,14 @@ def settle_modal_termination(
 
     A local CLI with a configured Factory Backend endpoint delegates the controlled termination there, so
     backend-owned leases and staged files settle before the sandbox stops. Without a configured endpoint,
-    or when called in-process, the local store is used.
+    or when called in-process, the local store is used. Every successful path confirms the local handle stopped.
     """
     if store is None:
         transport = _configured_transport()
         if transport is not None:
             reply = transport.terminate({"sandbox_id": sandbox_id, "modal_profile": profile})
             if reply.get("handled"):
+                ensure_stopped(sandbox)
                 providers = reply.get("providers") or {}
                 return {
                     "saved": list(providers.get("saved") or []),
@@ -69,4 +80,6 @@ def settle_modal_termination(
         signs_for(store), sandbox_id,
         getattr(features, "provider_leases", None) if features is not None else None,
     )
-    return settle_sandbox(sandbox, accounts, attempted=True, log=log)
+    outcome = settle_sandbox(sandbox, accounts, attempted=True, log=log)
+    ensure_stopped(sandbox)
+    return outcome

@@ -7,11 +7,13 @@ from types import SimpleNamespace
 from unittest.mock import MagicMock
 
 import httpx
+import modal
 import pytest
 from fastapi import FastAPI
 from fastapi.testclient import TestClient
 
 from sandbox._auth import check_authentication
+from sandbox.apps._features import SandboxFeatures
 from sandbox.core import LaunchRequest
 from sandbox.modal_signins import ModalSignInsService, _routes
 from sandbox.modal_signins._launch import modal_sign_ins_for_launch
@@ -34,7 +36,11 @@ def _service(h, sandbox):
 
 
 def _client(h, sandbox, monkeypatch):
-    monkeypatch.setattr(_routes, "_service", lambda: _service(h, sandbox))
+    return _client_from_service(_service(h, sandbox), monkeypatch)
+
+
+def _client_from_service(service, monkeypatch):
+    monkeypatch.setattr(_routes, "_service", lambda: service)
     app = FastAPI()
     app.include_router(_routes.create_router())
     app.dependency_overrides[check_authentication] = lambda: None
@@ -191,6 +197,67 @@ def test_backend_terminate_reads_back_saves_terminates_and_releases_its_leases(t
     assert fresh.files["auth.json"] == rotated
     fresh.release()
     _ = lease
+
+
+def test_backend_terminate_prefers_explicit_profile_over_stored_none(tmp_path, monkeypatch):
+    h = Harness(tmp_path)
+    sign_in_id = h.sign_in("codex", "a@example.test")
+    h.lease("codex", sign_in_id, ref="sb-explicit")
+    h.store.record_sandbox_features(SandboxFeatures(
+        sandbox_id="sb-explicit", sandbox_name="sb-explicit", profile=None,
+    ))
+    sandbox = FakeSandbox("sb-explicit")
+    rotated = b'{"tokens":{"access_token":"rotated","refresh_token":"rotated-r"}}'
+    sandbox.files["/root/.codex-profile/auth.json"] = (rotated, 0o600)
+    clients = []
+
+    def client_factory(profile):
+        clients.append(profile)
+        return f"client-{profile}"
+
+    def sandbox_factory(sandbox_id, *, client):
+        if client != "client-explicit":
+            raise modal.exception.NotFoundError("not in this workspace")
+        return sandbox
+
+    service = ModalSignInsService(
+        signs=h.signs, store=h.store, client_factory=client_factory, sandbox_factory=sandbox_factory,
+    )
+    client = _client_from_service(service, monkeypatch)
+
+    response = client.post("/api/sign-ins/sandbox/terminate", json={
+        "sandbox_id": "sb-explicit", "modal_profile": "explicit",
+    })
+
+    assert response.status_code == 200
+    assert response.json() == {"handled": True, "providers": {"saved": ["codex"], "held": []}}
+    assert clients == ["explicit"]
+    assert sandbox.terminate_calls == [True]
+    assert h.lease_rows() == 0
+    fresh = h.lease("codex", None, label="check", ref="check")
+    assert fresh.files["auth.json"] == rotated
+    fresh.release()
+
+
+def test_backend_terminate_holds_and_errors_when_the_sandbox_cannot_be_attached(tmp_path, monkeypatch):
+    h = Harness(tmp_path)
+    sign_in_id = h.sign_in("codex", "a@example.test")
+    h.lease("codex", sign_in_id, ref="sb-missing")
+
+    def sandbox_factory(sandbox_id, *, client):
+        raise modal.exception.NotFoundError("gone")
+
+    service = ModalSignInsService(
+        signs=h.signs, store=h.store, client_factory=lambda profile: None, sandbox_factory=sandbox_factory,
+    )
+    client = _client_from_service(service, monkeypatch)
+
+    response = client.post("/api/sign-ins/sandbox/terminate", json={"sandbox_id": "sb-missing"})
+
+    assert response.status_code == 409
+    assert "could not be found" in response.json()["detail"]
+    assert h.signs.sign_in(sign_in_id)["state"] == "unknown"
+    assert h.lease_rows() == 1
 
 
 def test_backend_terminate_returns_unhandled_when_it_owns_no_leases(tmp_path, monkeypatch):

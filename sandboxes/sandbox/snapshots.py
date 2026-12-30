@@ -465,7 +465,7 @@ def capture_sandbox_snapshot(
             print(f"🧹 Terminating sandbox {sandbox_id}...")
         from sandbox.modal_signins import settle_modal_termination
 
-        settle_modal_termination(sandbox, sandbox_id, log=logger.warning, profile=profile)
+        settle_modal_termination(sandbox, sandbox_id, log=logger.warning, profile=target_profile or resolved_profile)
         from sandbox.github_app._modal import revoke_modal_access
         from sandbox.t3_connect import cleanup_managed_sandbox
         cleanup_managed_sandbox(sandbox_id)
