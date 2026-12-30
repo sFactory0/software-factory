@@ -530,6 +530,9 @@ _Avoid_: Overridden section, Forked section
 **Shared Agent Skills**:
 Factory-maintained agent skills available across workspaces in a fresh Development Sandbox. Their runtime home is `skills/` in the GitHub `config` repository, seeded once from the public `sandboxes/shared/skills/` Built-in Default when absent, edited from the Factory Dashboard **Skills** page and injected host-side before agent services start on every fresh launch. A fresh launch fails before creating a sandbox when `config/skills/` cannot be read or is invalid. A sandbox resumed from a Filesystem Snapshot retains the skills captured in that snapshot, and a running sandbox keeps its copy.
 
+**Work-Item Lifecycle Skills**:
+The tightly coupled group of eleven factory skills covering the full lifecycle of GitHub issues and pull requests—design alignment (`align-design`), triage and decision recording (`create-pending-work`), delivery and deployment acceptance (`complete-pending-work`), issue creation (`create-issue`), implementation and review coordination (`implement-work`), operator decision questions (`detailed-questions`), pull request evidence (`pr`), commit/sync/merge/feedback mechanics (`save-changes`), stack deployment acceptance (`deploy-core-factory-stack`), post-merge feedback submission (`agent-feedback`), and stale-claim recovery (`release-claims`). Removing any member breaks part of the workflow. `agent-feedback` is a cross-boundary member that is also a **Shared Agent Skill**, and `release-claims` is operator-only crash recovery. Distinct from **Shared Agent Skills** as a whole and from the narrower pair of pending-work entry points (`create-pending-work` and `complete-pending-work`).
+
 **Home Egress**:
 Use of the operator's home internet connection for outgoing provider requests from their Factory-managed coding sessions.
 

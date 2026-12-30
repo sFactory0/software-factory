@@ -11,7 +11,7 @@ Run one of two procedures selected by the `deploy` argument in one repository:
 - **Default delivery mode (no `deploy`).** Implement free `ready-for-agent` work items (PRs and issues) in FIFO order through bounded claim rounds, including the decisions [`create-pending-work`](../create-pending-work/SKILL.md) recorded. It implements, checks and merges, runs the post-merge checks it can run without a deployment or an operator action, and records newly discovered operator decisions and actions for `create-pending-work`. It never deploys, verifies live, asks the operator, verifies or performs operator steps, and never clears `needs-operator-decision` or `needs-operator-action`.
 - **Deploy mode (`deploy`).** Run the steps that wait on a deployment or an approved action: claim the combined deploy set of `waiting-for-deployment` issues and `approved-action-pending` PRs and issues, run approved actions, deploy pinned `main` once when a check or action needs it, run the live checks, and file a bug issue for each failed check. It fixes only deployment bugs through `implement-work`. It never asks the operator, verifies or performs operator steps, or clears `needs-operator-decision` or `needs-operator-action`; it clears `approved-action-pending` when its action is `done` or `obsolete` and `waiting-for-deployment` after its rollout or failed rollout with a blocker. It never applies `approved-action-pending` itself.
 
-`count` is an optional run-wide hard cap on total claimed work items in either mode. The omitted-count repeat rules live under [repeat rules](../../../docs/agents/pending-work.md#repeat-rules). This skill repeats only its own procedure in the selected mode and never starts another skill's procedure. The shared [pending-work contract](../../../docs/agents/pending-work.md) holds the rules; this file holds the invocation, the steps and this skill's own limits.
+`count` is an optional run-wide hard cap on total claimed work items in either mode, mutually exclusive with one or more targeted `#<id>` GitHub IDs. Explicit `#<id> ...` runs one bounded round on only those named items (and their open linked groups), with no backlog refill and no repeat pass. The omitted-count repeat rules live under [repeat rules](../../../docs/agents/pending-work.md#repeat-rules). This skill repeats only its own procedure in the selected mode and never starts another skill's procedure. The shared [pending-work contract](../../../docs/agents/pending-work.md) holds the rules; this file holds the invocation, the steps and this skill's own limits.
 
 ## Limits
 
@@ -31,10 +31,11 @@ Run one of two procedures selected by the `deploy` argument in one repository:
 
 ## Invocation
 
-- `$complete-pending-work [count] [deploy]` accepts an optional positive integer `count` and the optional flag `deploy`, in either order. `$complete-pending-work 3 deploy` and `$complete-pending-work deploy 3` are equivalent; `$complete-pending-work deploy` has an omitted count and `$complete-pending-work 3` runs default delivery mode with count 3.
-- On any other argument, including a non-integer or non-positive count or a repeated `count` or `deploy`, print exactly `Usage: complete-pending-work [count] [deploy]` and change nothing.
-- **Default delivery mode:** `count` is a hard cap on all selected work items claimed across the run's claim rounds. Each round claims at most the remaining capacity (`count` minus selected work items already claimed in earlier rounds); an explicit `count` stops at the cap or when a walk claims nothing and starts no repeat pass beyond it. With `count` omitted, each round claims every currently free ready item and the run repeats only on durable progress; a full pass that makes no durable progress stops even if a failed walk left a free ready item, reporting failed and held items. See [repeat rules](../../../docs/agents/pending-work.md#repeat-rules).
-- **Deploy mode:** `count` is a run-wide hard cap on total work items claimed across the combined deploy claim set through bounded claim rounds. Each round claims at most the remaining capacity (`count` minus deploy work items already claimed in earlier rounds); an explicit `count` stops at the cap or when a walk claims nothing and starts no repeat pass beyond the cap. With `count` omitted, each round claims every currently free item in the deploy claim set and repeats only while another free item in those claim sets can make progress now, within the invocation's one coordinated rollout and its declared deadline, request and retry budgets; a pass whose remaining items only wait on operator steps, open bug fixes, missing prerequisites or exhausted budgets stops and reports them. See [repeat rules](../../../docs/agents/pending-work.md#repeat-rules).
+- `$complete-pending-work [count | #<id> ...] [deploy]` accepts either an optional positive integer `count` OR one or more explicit `#<positive-integer>` GitHub IDs (mutually exclusive), plus the optional flag `deploy`, in either order. `$complete-pending-work 3 deploy` and `$complete-pending-work deploy 3` are equivalent; `$complete-pending-work #42 #57 deploy` and `$complete-pending-work deploy #42 #57` are equivalent; `$complete-pending-work deploy` has an omitted count and `$complete-pending-work 3` runs default delivery mode with count 3.
+- On any other argument — including a non-integer or non-positive count, mixed `count` and `#<id>`, duplicate IDs, malformed IDs such as `#0` or `#abc`, or a repeated `count` or `deploy` — print exactly `Usage: complete-pending-work [count | #<id> ...] [deploy]` and change nothing.
+- **Targeted `#<id> ...` runs (either mode):** fail-all pre-claim check via `claim-ids`. If any requested item is missing, closed, a draft or non-`main` PR, already claimed, has a claimed linked partner, or lacks its mode's eligibility label, claim nothing and change nothing, report each failing ID and reason, and for any ineligible item instruct the operator to run `$create-pending-work #<id> ...` first. When all requested items pass, run one bounded round on only those named items and their open linked groups with no backlog refill and no repeat pass.
+- **Default delivery mode:** `count` is a hard cap on all selected work items claimed across the run's claim rounds. Each round claims at most the remaining capacity (`count` minus selected work items already claimed in earlier rounds); an explicit `count` stops at the cap or when a walk claims nothing and starts no repeat pass beyond it. With `count` omitted and no `#<id>` given, each round claims every currently free ready item and the run repeats only on durable progress; a full pass that makes no durable progress stops even if a failed walk left a free ready item, reporting failed and held items. See [repeat rules](../../../docs/agents/pending-work.md#repeat-rules).
+- **Deploy mode:** `count` is a run-wide hard cap on total work items claimed across the combined deploy claim set through bounded claim rounds. Each round claims at most the remaining capacity (`count` minus deploy work items already claimed in earlier rounds); an explicit `count` stops at the cap or when a walk claims nothing and starts no repeat pass beyond the cap. With `count` omitted and no `#<id>` given, each round claims every currently free item in the deploy claim set and repeats only while another free item in those claim sets can make progress now, within the invocation's one coordinated rollout and its declared deadline, request and retry budgets; a pass whose remaining items only wait on operator steps, open bug fixes, missing prerequisites or exhausted budgets stops and reports them. See [repeat rules](../../../docs/agents/pending-work.md#repeat-rules).
 - Rounds are finite and never wait, sleep or poll for future items. A repeat pass is part of the same invocation and never resets repair rounds, budgets, the final report, decision batch, feedback or claim release; selected claims stay held across passes and release once at the end.
 - Runs may overlap in one sandbox: each claims its work items before doing anything else, so no two runs take the same item ([work claims](../../../docs/agents/pending-work.md#work-claims)).
 - Code changes only through writing-subagent worktrees.
@@ -45,10 +46,13 @@ Default delivery mode:
 
 ```mermaid
 flowchart TD
-    A{"Valid arguments?"} -->|No| U["Print Usage: complete-pending-work [count] [deploy], change nothing"]
-    A -->|"Yes, default mode (no deploy)"| B["1. Claim a round"]
+    A{"Valid arguments?"} -->|No| U["Print Usage: complete-pending-work [count | #<id> ...] [deploy], change nothing"]
+    A -->|"Yes, default mode with #<id> ..."| T["1. Claim exact IDs (--select ready-for-agent, fail-all)"]
+    T -->|"Refused (exit 2)"| R["Claim nothing; report reasons; direct operator to $create-pending-work #<id> ... first"]
+    T -->|"Claimed"| C["2. Classify and check conflicts per round"]
+    A -->|"Yes, default mode (no deploy, no #<id>)"| B["1. Claim a round"]
     B -->|"Walk claims nothing"| G["7. Update work items"]
-    B -->|"Claimed at least one"| C["2. Classify and check conflicts per round"]
+    B -->|"Claimed at least one"| C
     C -->|"Conflict needs the operator"| E["Own decision issue for the conflict"]
     C -->|"Settled, unaffected work"| D["3. Implement"]
     C -->|"Nothing to implement"| H["6. Finish round: post-merge checks, unblocked relabel, release relabel-only claims"]
@@ -57,10 +61,11 @@ flowchart TD
     F --> G5["5. Handle bugs"]
     G5 -->|"Settled in-scope defect: within repair budget"| D
     G5 -->|"Round work complete"| H
+    H -->|"Targeted #<id> (one bounded round)"| G
     H -->|"More capacity (below count when given, or count omitted) and free ready items"| B
     H -->|"Count reached when given, or no free ready items"| G
     G -->|"Omitted count, free ready work and durable progress"| B
-    G -->|"Explicit count stopped, or no durable progress (even if a failed walk left free ready work)"| I["8. Record run outcomes, report and release once"]
+    G -->|"Explicit count or #<id> stopped, or no durable progress (even if a failed walk left free ready work)"| I["8. Record run outcomes, report and release once"]
     E --> H
 ```
 
@@ -68,15 +73,18 @@ Deploy mode:
 
 ```mermaid
 flowchart TD
-    A{"Valid arguments with deploy?"} -->|No| U["Print Usage: complete-pending-work [count] [deploy], change nothing"]
-    A -->|"Yes, deploy present"| B["1. Claim the deploy set"]
+    A{"Valid arguments with deploy?"} -->|No| U["Print Usage: complete-pending-work [count | #<id> ...] [deploy], change nothing"]
+    A -->|"Yes, deploy with #<id> ..."| T["1. Claim exact IDs (--select deploy, fail-all)"]
+    T -->|"Refused (exit 2)"| R["Claim nothing; report reasons; direct operator to $create-pending-work #<id> ... first"]
+    T -->|"Claimed"| C["2. Classify every check and action, deduplicate, order"]
+    A -->|"Yes, deploy present (no #<id>)"| B["1. Claim the deploy set"]
     B -->|"No check and no action"| I["8. Update items and decide another round or pass"]
-    B --> C["2. Classify every check and action, deduplicate, order"]
+    B --> C
     C --> P["3. Pin main when needed, read recorded approvals, ask nothing"]
     P -->|"Approved actions"| D["4. Run actions, rechecking before irreversible ones"]
     P -->|"Declined or unanswered: stays recorded"| D
-    D -->|"Deployment bug"| R["Fix, merge, redeploy or retry"]
-    R --> D
+    D -->|"Deployment bug"| R1["Fix, merge, redeploy or retry"]
+    R1 --> D
     D -->|"A check can run, or an approved action depends on the rollout"| E["5. Deploy, one rollout for the invocation"]
     D -->|"Neither"| H["7. File failures, approvals and decisions"]
     E -->|"Deployment bug"| R2["Fix, merge, redeploy"]
@@ -86,7 +94,7 @@ flowchart TD
     F --> H
     H --> I
     I -->|"Another free deploy-set item can make progress now, or count capacity remains with a free item"| B
-    I -->|"Remaining items only wait, or explicit count stopped"| J["9. Record run outcomes, release, report once"]
+    I -->|"Targeted #<id> (one bounded round), remaining items only wait, or explicit count stopped"| J["9. Record run outcomes, release, report once"]
 ```
 
 ## Default delivery mode
@@ -95,9 +103,10 @@ flowchart TD
 
 1. Claim with the helper, never by listing items yourself.
 2. Resolve the repository with `gh repo view --json nameWithOwner --jq .nameWithOwner`.
-3. Start a claim round with `python3 sandboxes/scripts/pending_work_claims walk --repo <owner/name> --select ready-for-agent --count <remaining> --order oldest` when `count` was given; with `count` omitted, omit `--count` and the walk claims every currently free ready item. On the first round `<remaining>` is `count`; later it is `count` minus the selected work items claimed in earlier rounds. It claims the oldest free ready work items first (FIFO) and prints JSON with `claimed`, `held`, `failed` and `count` (`null` when omitted).
-4. Fix the round's selection once claimed, before any inspection. Its selected items consume their count slots when `count` was given even if fixed, outdated, duplicate or newly blocked; never replace a selected item. Held or failed items take no count slot and are never inspected; report their numbers across all rounds.
-5. If the walk returns no claimed items, continue to step 7; failed items are reported and do not count as progress. Otherwise continue this round.
+3. **When `#<id>` tokens are given:** strip the leading `#` from each token and run `python3 sandboxes/scripts/pending_work_claims claim-ids --repo <owner/name> --select ready-for-agent --ids <n,...>`. It prints JSON with `select`, `ids`, `claimed` (each with `linked_issues` and `linked_prs`), `held`, `failed` and `refused`. If it exits `2` (`refused`), claim nothing and change nothing, report each failing/held ID and its reason, and for any ID lacking `ready-for-agent` instruct the operator to run `$create-pending-work #<id> ...` first, then stop. If it exits `1` (`failed`), report each failed item and continue only with any items that were claimed (or stop if none were claimed).
+4. **When `count` is given or omitted:** start a claim round with `python3 sandboxes/scripts/pending_work_claims walk --repo <owner/name> --select ready-for-agent --count <remaining> --order oldest` when `count` was given; with `count` omitted, omit `--count` and the walk claims every currently free ready item. On the first round `<remaining>` is `count`; later it is `count` minus the selected work items claimed in earlier rounds. It claims the oldest free ready work items first (FIFO) and prints JSON with `claimed`, `held`, `failed` and `count` (`null` when omitted).
+5. Fix the round's selection once claimed, before any inspection. Its selected items consume their count slots when `count` was given even if fixed, outdated, duplicate or newly blocked; never replace a selected item. Held or failed items take no count slot and are never inspected; report their numbers across all rounds.
+6. If no items were claimed, continue to step 7; failed items are reported and do not count as progress. Otherwise continue this round.
 
 What the helper claims and why each round's selection is fixed: [Selection](../../../docs/agents/pending-work.md#selection) and [work claims](../../../docs/agents/pending-work.md#work-claims).
 
@@ -146,7 +155,7 @@ Apply the shared [bug-filing gate](../../../docs/agents/pending-work.md#bugs-fou
    - Claim each one first, leaving an item held by another run unchanged.
    - Clear `waiting-on-issue` when no dependency or routed-scope gate remains. Apply `ready-for-agent` only when nothing else gates the item; otherwise keep or apply `blocked` with the remaining cause labels. Record an evidence comment.
    - Release each claim made only to relabel the item after relabeling and before the next walk (or the final phase when no next walk starts), so this run can claim a newly ready item as work and other runs are not blocked. An item already claimed as selected work stays held across repeat passes until the single final release.
-4. If `count` was given and total claimed is below `count` and a free ready item exists, start another claim round in step 1 with `remaining = count - total claimed`. When `count` is omitted and a free ready item exists, start another claim round in step 1 with no `--count`. A walk that claims nothing ends the claim rounds for this pass and continues to step 7, even if it returned free ready items in `failed`; report those failed items and do not repeat for them. A repeat pass is part of the same run: keep selected-item claims held, do not reset repair rounds, budgets, the final report, decision batch, feedback or claim release, and never wait, sleep or poll for future ready items. Each claiming round adds at least one claimed item, so rounds are finite. Do not start the run-level decision batch, feedback or final claim release until all passes are done.
+4. When `#<id>` was given, run **one bounded round** on only those named items and their open linked groups — do not refill from the backlog and do not start a repeat pass; continue straight to step 7. Otherwise, if `count` was given and total claimed is below `count` and a free ready item exists, start another claim round in step 1 with `remaining = count - total claimed`. When `count` is omitted and a free ready item exists, start another claim round in step 1 with no `--count`. A walk that claims nothing ends the claim rounds for this pass and continues to step 7, even if it returned free ready items in `failed`; report those failed items and do not repeat for them. A repeat pass is part of the same run: keep selected-item claims held, do not reset repair rounds, budgets, the final report, decision batch, feedback or claim release, and never wait, sleep or poll for future ready items. Each claiming round adds at least one claimed item, so rounds are finite. Do not start the run-level decision batch, feedback or final claim release until all passes are done.
 
 ### 7. Update work items
 
@@ -156,14 +165,14 @@ Apply this update pass when the claim rounds for a pass end, before deciding whe
 - **Labels.** Label each handled work item from every round, and the issue or PR paired with it, per [Labels](../../../docs/agents/pending-work.md#labels-and-live-gates): `ready-for-agent` or `blocked`, never both, plus its cause labels (`needs-operator-decision`, `needs-operator-action`, `waiting-on-issue`, `waiting-for-deployment`). Apply `waiting-on-issue` when an open native blocker or remaining scope routed to an open origin issue gates any required part, naming the blocking issue(s) in the body, and clear it when no dependency or routed-scope gate remains. Apply `needs-operator-decision` or `needs-operator-action` only when recording or confirming that gate; never clear either label, because `create-pending-work` owns both. Never clear `approved-action-pending`, which deploy mode owns. An item with nothing left that an agent can start becomes `blocked`.
 - **Unblocked items.** If this update pass's updates or closures directly unblock, free or create new ready work, apply step 6 direct-unblocked relabeling to the open items it unblocks and release any relabel-only claim before the next walk.
 - **Actions.** Record each new [operator action](../../../docs/agents/pending-work.md#operator-actions) on its item. An approval it finds is an operator decision (`needs-operator-decision`), never an approved action; `create-pending-work` asks it. Hold new operator decisions from every pass for step 8's one batch.
-- **Repeat or finish.** When `count` was omitted, start another claim round in the same invocation at step 1 only when this pass made durable progress — its updates or closures directly unblocked, freed or created new ready work, or a walk claimed at least one item — and free ready work exists. Never repeat merely because a free `ready-for-agent` item remains after a walk failed to claim it: a full pass that makes no durable progress stops and continues to step 8 even if a failed walk left a free ready item, and reports failed and held items. Earlier selected-item claims stay held. With an explicit `count`, never start another round after this update pass: stop at the cap or when a walk claims nothing and continue to step 8. Never wait, sleep or poll for future work.
+- **Repeat or finish.** When `#<id>` was given, do not start another round or repeat pass; continue straight to step 8. When `count` was omitted, start another claim round in the same invocation at step 1 only when this pass made durable progress — its updates or closures directly unblocked, freed or created new ready work, or a walk claimed at least one item — and free ready work exists. Never repeat merely because a free `ready-for-agent` item remains after a walk failed to claim it: a full pass that makes no durable progress stops and continues to step 8 even if a failed walk left a free ready item, and reports failed and held items. Earlier selected-item claims stay held. With an explicit `count`, never start another round after this update pass: stop at the cap or when a walk claims nothing and continue to step 8. Never wait, sleep or poll for future work.
 
 ### 8. Record run outcomes, report and release (once after the final pass)
 
 - **Decisions.** Apart from the per-conflict issues of step 2, use `create-issue` to publish at most one new [pending decision issue](../../../docs/agents/pending-work.md#pending-question-issues) for the entire run across all rounds and passes, holding every other new operator decision as `Status: pending` blocks, and apply `needs-operator-decision` and the correct state label (`blocked` unless an agent can start a part) to each open origin yourself. Never clear `needs-operator-decision` or `needs-operator-action`; those labels stay for `create-pending-work`.
 - **Feedback.** After the final merge of the invocation across all rounds and passes, including repairs, follow [`save-changes`](../save-changes/SKILL.md) step 6 once for the coordinated run. No subagent or individual PR submits a separate batch; submit no empty batch and do not duplicate bug issues.
 - **Claims.** After the final work-item updates and repeat check, release every claim this run still holds in one final release, including selected-item and conflict-check claims from every round and pass, complete or not:
-  - `python3 sandboxes/scripts/pending_work_claims release-own --repo <owner/name> --issues <n,...> --prs <n,...>`, passing each claimed item's number under `--issues` or `--prs` by its `kind`, plus its `linked_issues` under `--issues` and its `linked_prs` under `--prs` from the walk outputs.
+  - `python3 sandboxes/scripts/pending_work_claims release-own --repo <owner/name> --issues <n,...> --prs <n,...>`, passing each claimed item's number under `--issues` or `--prs` by its `kind`, plus its `linked_issues` under `--issues` and its `linked_prs` under `--prs` from the `walk` or `claim-ids` JSON outputs.
   - Relabel-only claims were released after relabeling and before refill; release any still held here too.
   - Report any item the helper keeps or fails to release. Ownership and crash rules: [work claims](../../../docs/agents/pending-work.md#work-claims).
 
@@ -187,10 +196,11 @@ The shared [pending-work contract](../../../docs/agents/pending-work.md#live-ver
 ### 1. Claim the deploy set
 
 1. Resolve the repository with `gh repo view --json nameWithOwner --jq .nameWithOwner`.
-2. Claim with the helper, never by listing items yourself, through the combined deploy selection. Start a claim round with `python3 sandboxes/scripts/pending_work_claims walk --repo <owner/name> --select deploy --count <remaining>` when `count` was given; with `count` omitted, omit `--count`. On the first round `<remaining>` is `count`; later it is `count` minus the deploy work items claimed in earlier rounds. The selection claims every free open issue labeled `waiting-for-deployment` and every free open non-draft `main`-targeting PR and issue labeled `approved-action-pending`, ready or blocked. It never claims an item that only carries `needs-operator-decision` or `needs-operator-action`. The helper orders matches newest `createdAt` first (`--order newest`, the default) with PRs before issues, claims linked groups atomically, and prints JSON with `claimed`, `held`, `failed` and `count` (`null` when omitted).
-3. Fix the round's selection once claimed, before any inspection. Its selected items consume count slots when `count` was given even if they later prove obsolete or blocked; never replace a selected item. Held or failed items take no count slot and are never inspected; report their numbers across all rounds and passes.
-4. If the walk returns no claimed items, end the claim rounds for this pass and continue to step 8, then step 9.
-5. If the claimed items hold neither a check nor an action, still continue to step 8 to update their labels and items, then step 9, without deploying.
+2. **When `#<id>` tokens are given:** strip the leading `#` from each token and claim with `python3 sandboxes/scripts/pending_work_claims claim-ids --repo <owner/name> --select deploy --ids <n,...>`. It prints JSON with `select`, `ids`, `claimed` (each with `linked_issues` and `linked_prs`), `held`, `failed` and `refused`. If it exits `2` (`refused`), claim nothing and change nothing, report each failing/held ID and its reason, and for any ID lacking deploy-set eligibility (`waiting-for-deployment` issue or `approved-action-pending` issue/PR, ready or blocked) instruct the operator to run `$create-pending-work #<id> ...` first, then stop. If it exits `1` (`failed`), report each failed item and continue only with any items that were claimed (or stop if none were claimed).
+3. **When `count` is given or omitted:** claim with the helper, never by listing items yourself, through the combined deploy selection. Start a claim round with `python3 sandboxes/scripts/pending_work_claims walk --repo <owner/name> --select deploy --count <remaining>` when `count` was given; with `count` omitted, omit `--count`. On the first round `<remaining>` is `count`; later it is `count` minus the deploy work items claimed in earlier rounds. The selection claims every free open issue labeled `waiting-for-deployment` and every free open non-draft `main`-targeting PR and issue labeled `approved-action-pending`, ready or blocked. It never claims an item that only carries `needs-operator-decision` or `needs-operator-action`. The helper orders matches newest `createdAt` first (`--order newest`, the default) with PRs before issues, claims linked groups atomically, and prints JSON with `claimed`, `held`, `failed` and `count` (`null` when omitted).
+4. Fix the round's selection once claimed, before any inspection. Its selected items consume count slots when `count` was given even if they later prove obsolete or blocked; never replace a selected item. Held or failed items take no count slot and are never inspected; report their numbers across all rounds and passes.
+5. If no items were claimed, end the claim rounds for this pass and continue to step 8, then step 9.
+6. If the claimed items hold neither a check nor an action, still continue to step 8 to update their labels and items, then step 9, without deploying.
 
 ### 2. Classify
 
@@ -233,14 +243,14 @@ The shared [pending-work contract](../../../docs/agents/pending-work.md#live-ver
 ### 8. Update items and decide another round or pass
 
 1. [Close or rewrite](../../../docs/agents/pending-work.md#running-live-verification) each claimed item this pass handled, then apply [Labels](../../../docs/agents/pending-work.md#labels-and-live-gates): `approved-action-pending` comes off when its action is `done` or `obsolete`, `waiting-on-issue` comes off when no dependency or routed-scope gate remains, and `waiting-for-deployment` comes off once the rollout has run or failed with a recorded blocker. Set the status from what remains: `ready-for-agent` when an agent can start a part, else `blocked` with its cause labels. Never clear `needs-operator-decision` or `needs-operator-action`, and never verify or perform an operator step; leave both for `create-pending-work`. Keep every claim held.
-2. With an explicit `count`, start another claim round at step 1 when total claimed is below `count` and a free deploy-set item exists; a walk claims nothing ends the claim rounds, and the run starts no repeat beyond the cap. With `count` omitted, repeat the procedure in the same invocation at step 1 while another free item in the deploy claim sets can make progress now, within the invocation's one coordinated rollout and its budgets. Earlier claims stay held; never wait, sleep or poll for future work. Run-level outcomes stay singular across rounds and passes.
+2. When `#<id>` was given, run **one bounded round** (no backlog refill and no repeat pass) and proceed straight to step 9. With an explicit `count`, start another claim round at step 1 when total claimed is below `count` and a free deploy-set item exists; a walk claims nothing ends the claim rounds, and the run starts no repeat beyond the cap. With `count` omitted, repeat the procedure in the same invocation at step 1 while another free item in the deploy claim sets can make progress now, within the invocation's one coordinated rollout and its budgets. Earlier claims stay held; never wait, sleep or poll for future work. Run-level outcomes stay singular across rounds and passes.
 3. A pass whose remaining items only wait on operator steps, open bug fixes, missing prerequisites or exhausted budgets stops and continues to step 9, reporting them. Never start another skill's procedure: a failed check's ready bug issue waits for a later `complete-pending-work` run, not this invocation.
 
 ### 9. Record run outcomes, release and report (once after the final pass)
 
 1. **Decisions.** Publish at most one [pending decision issue](../../../docs/agents/pending-work.md#pending-question-issues) through [`create-issue`](../create-issue/SKILL.md) for the invocation's collected new operator decisions, including each check that can never run, and apply its labels to it and its open origins.
 2. **Feedback.** After the invocation's final repair merge across all passes, follow [`save-changes`](../save-changes/SKILL.md) step 6 once. Submit no empty batch and do not duplicate bug issues.
-3. **Release.** Release every claim this invocation made across every round and pass once: `python3 sandboxes/scripts/pending_work_claims release-own --repo <owner/name> --issues <n,...> --prs <n,...>`, passing each claimed item's number under `--issues` or `--prs` by its `kind`, plus its `linked_issues` under `--issues` and its `linked_prs` under `--prs` from the walk output. Report any item the helper keeps or fails to release.
+3. **Release.** Release every claim this invocation made across every round and pass once: `python3 sandboxes/scripts/pending_work_claims release-own --repo <owner/name> --issues <n,...> --prs <n,...>`, passing each claimed item's number under `--issues` or `--prs` by its `kind`, plus its `linked_issues` under `--issues` and its `linked_prs` under `--prs` from the `walk` or `claim-ids` JSON output. Report any item the helper keeps or fails to release.
 
 **Report:**
 

@@ -73,6 +73,16 @@ def parse_number_list(text: str) -> tuple[int, ...]:
     return tuple(int(part) for part in text.split(","))
 
 
+def parse_unique_id_list(text: str) -> tuple[int, ...]:
+    """Parse non-empty comma-separated positive integers with no duplicates for `claim-ids --ids`."""
+    if not text or not ITEM_LIST.fullmatch(text):
+        raise UsageError("--ids must be a non-empty comma-separated list of positive integers")
+    numbers = tuple(int(part) for part in text.split(","))
+    if len(set(numbers)) != len(numbers):
+        raise UsageError("--ids must not contain duplicate IDs")
+    return numbers
+
+
 def claim_owner(body: str) -> str | None:
     """The owning thread named by a claim comment, or None for any other comment."""
     match = CLAIM_MARKER.search(body)

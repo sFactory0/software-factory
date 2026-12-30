@@ -6,7 +6,7 @@ disable-model-invocation: true
 
 # Create Pending Work
 
-Triage the newest `count` work items (PRs and issues), whether `blocked`, unlabeled or `ready-for-agent`, or every currently free eligible work item when `count` is omitted, in one repository and unblock them so [`complete-pending-work`](../complete-pending-work/SKILL.md) can implement or deploy every part an agent can start. This is the only operator-facing pending-work skill: it asks and records operator decisions, approvals and operator steps, verifies operator-reported-done operator steps read-only, and owns the lifecycle of `needs-operator-decision` and `needs-operator-action`. With `count` omitted it repeats only its own procedure when a pass created or freed new free work it can make progress on now ([repeat rules](../../../docs/agents/pending-work.md#repeat-rules)); it never re-asks an unanswered or declined decision or re-handles an unchanged item in the same invocation. An explicit `count` is one bounded pass.
+Triage the newest `count` work items (PRs and issues), explicit `#<id>` work items, or every currently free eligible work item when `count` is omitted, whether `blocked`, unlabeled or `ready-for-agent`, in one repository and unblock them so [`complete-pending-work`](../complete-pending-work/SKILL.md) can implement or deploy every part an agent can start. This is the only operator-facing pending-work skill: it asks and records operator decisions, approvals and operator steps, verifies operator-reported-done operator steps read-only, and owns the lifecycle of `needs-operator-decision` and `needs-operator-action`. With `count` omitted and no `#<id>` given it repeats only its own procedure when a pass created or freed new free work it can make progress on now ([repeat rules](../../../docs/agents/pending-work.md#repeat-rules)); it never re-asks an unanswered or declined decision or re-handles an unchanged item in the same invocation. An explicit `count` or `#<id> ...` is one bounded pass.
 
 The shared [pending-work contract](../../../docs/agents/pending-work.md) holds the rules; this file holds the invocation, the steps and this skill's own limits.
 
@@ -26,33 +26,37 @@ The shared [pending-work contract](../../../docs/agents/pending-work.md) holds t
 
 ## Invocation
 
-- `$create-pending-work [count]` takes one optional positive integer. When `count` is omitted, it selects every currently free eligible work item. It then repeats only its own procedure under the [repeat rules](../../../docs/agents/pending-work.md#repeat-rules) while a pass creates or frees new free work it can make progress on now. An explicit `count` is one bounded pass capped at `count` with no repeat.
-- On any other argument print `Usage: create-pending-work [count]` and change nothing.
+- `$create-pending-work [count | #<id> ...]` takes either one optional positive integer `count` OR one or more explicit `#<positive-integer>` GitHub IDs (mutually exclusive). Explicit `#<id> ...` runs one bounded pass on only those named items (and their open linked groups) with no repeat. Without `#<id>`: an explicit `count` is one bounded pass capped at `count` with no repeat. When `count` is omitted, it selects every currently free eligible work item. It then repeats only its own procedure under the [repeat rules](../../../docs/agents/pending-work.md#repeat-rules) while a pass creates or frees new free work it can make progress on now.
+- On any other argument — including a non-integer or non-positive count, mixed `count` and `#<id>`, duplicate IDs, or malformed IDs such as `#0` or `#abc` — print exactly `Usage: create-pending-work [count | #<id> ...]` and change nothing.
 - Runs may overlap in one sandbox: each claims its work items before doing anything else, so no two runs take the same item. Claims stay held across repeat passes and release once at the end of the run ([work claims](../../../docs/agents/pending-work.md#work-claims)).
 
 ## Flow
 
 ```mermaid
 flowchart TD
-    A{"Valid argument?"} -->|No| U["Print usage, change nothing"]
-    A -->|Yes| B["1. Select and claim"]
-    B --> C["2. Classify and check conflicts"]
+    A{"Valid argument?"} -->|No| U["Print Usage: create-pending-work [count | #<id> ...], change nothing"]
+    A -->|"Explicit #<id> ..."| T["1. Claim exact IDs (--select open, fail-all)"]
+    T -->|"Refused (exit 2)"| R["Report each refused/held ID and reason, change nothing"]
+    T -->|"Claimed"| C["2. Classify and check conflicts"]
+    A -->|"count or omitted"| B["1. Select and claim"]
+    B --> C
     C -->|"Answerable operator decisions"| D["3. Ask"]
     C -->|"No questions"| F["5. Label and own operator labels"]
     D -->|"Clear answers"| E["4. Record"]
     D -->|"Partial or ambiguous: questions stay open"| F
     E --> F
-    F --> G{"6. count omitted and pass created or freed new progressable free work?"}
+    F --> G{"6. count omitted (no #<id>) and pass created or freed new progressable free work?"}
     G -->|Yes| B
-    G -->|"No or explicit count"| H["7. Release claims and report once"]
+    G -->|"No, explicit count, or #<id>"| H["7. Release claims and report once"]
 ```
 
 ## 1. Select and claim
 
 1. Claim with the helper, never by listing items yourself.
 2. Resolve the repository with `gh repo view --json nameWithOwner --jq .nameWithOwner`.
-3. Run `python3 sandboxes/scripts/pending_work_claims walk --repo <owner/name> --select open` with `--count <count>` only when an explicit `count` was given; without `--count` it claims every currently free eligible item. It prints JSON with `claimed`, `held`, `failed` and `count` (`null` when omitted). Claims from earlier passes stay held and are not claimed again.
-4. Do not inspect held items; report their numbers.
+3. **When `#<id>` tokens are given:** strip the leading `#` from each token and run `python3 sandboxes/scripts/pending_work_claims claim-ids --repo <owner/name> --select open --ids <n,...>`. It accepts any state label (`blocked`, unlabeled, or `ready-for-agent`) and prints JSON with `select`, `ids`, `claimed` (each with `linked_issues` and `linked_prs`), `held`, `failed` and `refused`. If it exits `2` (`refused`), change nothing and report each refused/held ID and its reason, then stop. If it exits `1` (`failed`), report each failed item before proceeding with any claimed items (or stop if none were claimed).
+4. **When `count` is given or omitted:** run `python3 sandboxes/scripts/pending_work_claims walk --repo <owner/name> --select open` with `--count <count>` only when an explicit `count` was given; without `--count` it claims every currently free eligible item. It prints JSON with `claimed`, `held`, `failed` and `count` (`null` when omitted). Claims from earlier passes stay held and are not claimed again.
+5. Do not inspect held items; report their numbers.
 
 What the helper claims and why the selection is then fixed: [Selection](../../../docs/agents/pending-work.md#selection) and [work claims](../../../docs/agents/pending-work.md#work-claims).
 
@@ -88,15 +92,15 @@ What the helper claims and why the selection is then fixed: [Selection](../../..
 
 ## 6. Repeat or finish
 
-1. When `count` is omitted, repeat steps 1–5 in the same invocation only when this pass created or freed new free work this skill can make progress on now, such as by recording an answer or resolution, settling a routine choice or conflict, or closing an issue. Selected-item claims from earlier passes stay held; release nothing yet.
+1. When `count` is omitted and no `#<id>` was given, repeat steps 1–5 in the same invocation only when this pass created or freed new free work this skill can make progress on now, such as by recording an answer or resolution, settling a routine choice or conflict, or closing an issue. Selected-item claims from earlier passes stay held; release nothing yet.
 2. Never re-ask an unanswered or declined operator decision and never re-handle an unchanged item within the same invocation. Remaining unanswered or declined decisions, operator steps and blockers end that item and are reported; they do not start another pass.
-3. A pass that creates or frees no new progressable free work ends the run and continues to step 7. Never wait, sleep or poll for future work. With an explicit `count`, do not repeat; finish the one bounded pass and continue to step 7.
+3. A pass that creates or frees no new progressable free work ends the run and continues to step 7. Never wait, sleep or poll for future work. With an explicit `count` or `#<id> ...`, do not repeat; finish the one bounded pass and continue to step 7.
 
 ## 7. Release claims and report
 
 After the final pass's label changes, release every claim this run made across every pass once:
 
-- `python3 sandboxes/scripts/pending_work_claims release-own --repo <owner/name> --issues <n,...> --prs <n,...>`, passing each claimed item's number under `--issues` or `--prs` by its `kind`, plus its `linked_issues` under `--issues` and its `linked_prs` under `--prs` from the walk output.
+- `python3 sandboxes/scripts/pending_work_claims release-own --repo <owner/name> --issues <n,...> --prs <n,...>`, passing each claimed item's number under `--issues` or `--prs` by its `kind`, plus its `linked_issues` under `--issues` and its `linked_prs` under `--prs` from the `walk` or `claim-ids` JSON output.
 - Report any item the helper keeps or fails to release. Ownership rules: [work claims](../../../docs/agents/pending-work.md#work-claims).
 
 **Report:**

@@ -10,10 +10,18 @@ import os
 from pathlib import Path
 import sys
 
-from .claims import claim_named, walk
+from .claims import claim_ids, claim_named, walk
 from .github import GhClient
 from .locks import DEFAULT_LOCK_DIR, LOCK_FILES, run_with_merge_lock
-from .model import ORDERINGS, SELECTIONS, THREAD_ID, ClaimError, UsageError, parse_number_list
+from .model import (
+    ORDERINGS,
+    SELECTIONS,
+    THREAD_ID,
+    ClaimError,
+    UsageError,
+    parse_number_list,
+    parse_unique_id_list,
+)
 from .releases import release_named, release_own
 
 
@@ -26,6 +34,10 @@ def build_parser() -> argparse.ArgumentParser:
     walk_parser.add_argument("--count", type=int, help="items to claim; omit to claim every free match")
     walk_parser.add_argument("--order", choices=ORDERINGS, default="newest", help="selection order (default newest)")
     walk_parser.add_argument("--dry-run", action="store_true", help="report what would be claimed; write nothing")
+    claim_ids_parser = commands.add_parser("claim-ids", help="claim explicit IDs with fail-all pre-claim checks")
+    claim_ids_parser.add_argument("--repo", required=True)
+    claim_ids_parser.add_argument("--select", required=True, choices=SELECTIONS)
+    claim_ids_parser.add_argument("--ids", required=True, help="comma-separated positive integer IDs, no duplicates")
     for name, help_text in (("claim", "claim named items"), ("release-own", "release this thread's claims")):
         named_parser = commands.add_parser(name, help=help_text)
         named_parser.add_argument("--repo", required=True)
@@ -62,6 +74,7 @@ def main(
                 "refused: T3CODE_THREAD_ID is missing or malformed. It must be the calling thread's own id, "
                 "not another thread's or a guessed one; a caller with none stops and reports."
             )
+        parsed_ids = parse_unique_id_list(args.ids) if args.command == "claim-ids" else ()
         gh = gh_factory(args.repo)
         claimed_at = datetime.now(timezone.utc)
         lock_path = locks / LOCK_FILES["claim"]
@@ -77,6 +90,19 @@ def main(
                 dry_run=args.dry_run,
             )
             print(json.dumps(result, indent=2))
+            return 1 if result["failed"] else 0
+        if args.command == "claim-ids":
+            result = claim_ids(
+                gh,
+                thread_id=thread_id,
+                select=args.select,
+                ids=parsed_ids,
+                claimed_at=claimed_at,
+                lock_path=lock_path,
+            )
+            print(json.dumps(result, indent=2))
+            if result["refused"]:
+                return 2
             return 1 if result["failed"] else 0
         if args.command == "release-named":
             lines = release_named(gh, request=" ".join(args.request), lock_path=lock_path)

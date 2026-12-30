@@ -94,15 +94,26 @@ class GhClient:
         data = self._api("GET", f"repos/{self.repo}/issues/{number}", missing_ok=True)
         if data is None:
             return None
+        is_pr = "pull_request" in data
+        base = ""
+        is_draft = False
+        if is_pr:
+            pr_data = self._api("GET", f"repos/{self.repo}/pulls/{number}", missing_ok=True)
+            if pr_data is None:
+                return None
+            base = (pr_data.get("base") or {}).get("ref") or ""
+            is_draft = bool(pr_data.get("draft", False))
         return Item(
             number=number,
-            kind="pr" if "pull_request" in data else "issue",
+            kind="pr" if is_pr else "issue",
             title=data.get("title") or "",
             body=data.get("body") or "",
             labels=_label_names(data.get("labels", [])),
             created_at=_instant(data["created_at"]),
             url=data["html_url"],
             state=data["state"],
+            base=base,
+            is_draft=is_draft,
         )
 
     def comments(self, number: int) -> list[tuple[int, str]]:
