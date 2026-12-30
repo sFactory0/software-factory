@@ -85,3 +85,9 @@ def add_signed_in(add_account):
         return add_account(provider, identity=identity, name=name)[1]
 
     return make
+
+
+@pytest.fixture(autouse=True)
+def _stub_launch_credential(monkeypatch):
+    """Backend launch tests replace this with a scripted mint; the wiring test overrides it."""
+    monkeypatch.setattr("sandbox.openshell._launch.mint_launch_credential", lambda *args, **kwargs: {})

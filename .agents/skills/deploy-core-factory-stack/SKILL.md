@@ -17,7 +17,7 @@ This skill runs the CLI-only deployment and verification loop for the Core Facto
 
 ## Where it runs
 
-- From the Factory Host, or from a factory-repository Development Sandbox through the Factory Host ([ADR 0220](../../../docs/adr/0220-live-verification-runs-from-factory-repository-sandboxes-through-the-factory-host.md)). Any other sandbox stops with a blocker. Host credentials stay on the host.
+- From the Factory Host, or from an Admin Sandbox through the Factory Host ([ADR 0220](../../../docs/adr/0220-live-verification-runs-from-factory-repository-sandboxes-through-the-factory-host.md)). Any non-admin sandbox stops with a blocker. Host credentials stay on the host.
 - Invoke it as `$deploy-core-factory-stack [--commit <40-character-sha>]`, or follow it from [complete-pending-work](../complete-pending-work/SKILL.md) in `deploy` mode with the commit its [rollout rules](../../../docs/agents/pending-work.md#running-live-verification) give. The default commit is the latest remote `main`, pinned once when the run starts.
 - Run one instance at a time per target repository and Factory Host.
 
@@ -75,7 +75,7 @@ Never extend the deadline or budget within a run. When either is exhausted, reco
    - Run `modal-sandbox reservation status` and `modal-sandbox infra dashboards --status`.
    - A conflicting reservation holder is a blocker: never take it over without the operator.
 
-2. **Deploy Core Factory Stack.** From the Factory Host or a factory-repository Development Sandbox, run the retained CLI commands at the pinned commit:
+2. **Deploy Core Factory Stack.** From the Factory Host or an Admin Sandbox, run the retained CLI commands at the pinned commit:
    - `modal-sandbox infra dashboard --commit <sha>` deploys the Factory Backend and host API/Caddy routes to `/opt/sandbox-dashboard`. It verifies SSH, Docker, GHCR image availability (or builds via `--local-build`), the deployed stack, and the authenticated host API origin.
    - `modal-sandbox infra dashboards --deploy --commit <sha>` submits the single Factory Dashboard Vercel project (`FACTORY_DASHBOARD_VERCEL_PROJECT_ID`) from the pinned source. The release runs on the Factory Host using the saved host-side Vercel connection; no host credential enters a sandbox. Then run `modal-sandbox infra dashboards --refresh` and require the saved release to report verified at the pinned commit. Use `--recover` only after confirming the previous Vercel submission outcome.
    - A failed command is a failure for the current attempt; classify it in step 5.

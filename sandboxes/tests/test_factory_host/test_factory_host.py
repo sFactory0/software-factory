@@ -103,22 +103,20 @@ def test_a_replacement_keeps_the_saved_key_when_none_is_pasted(config):
     assert result["item"]["configured"] is True and calls[0][3] == PRIVATE_KEY.strip() + "\n"
 
 
-def test_the_launch_scope_delivers_only_to_the_factory_repository(config):
+def test_the_launch_scope_delivers_only_to_an_admin_sandbox(config):
     activate(config)
-    identity = "example-org/software-factory"
-    factory = {"KEPT": "yes", "RESOURCE_PLANE_SSH_HOST": "legacy-stale"}
-    _factory_host.apply_launch_secrets(factory, identity, identity)
-    assert factory[host_ssh.HOST] == HOST
-    assert factory[host_ssh.PRIVATE_KEY] == PRIVATE_KEY
-    assert lines_for(factory["FACTORY_HOST_KNOWN_HOSTS"], HOST, 22)
-    assert "RESOURCE_PLANE_SSH_HOST" not in factory
-    for target in ("example-org/my-project", "other-org/software-factory"):
-        project = {
-            host_ssh.HOST: "stale", host_ssh.PRIVATE_KEY: "stale",
-            "RESOURCE_PLANE_SSH_HOST": "stale-legacy", "DEPLOYMENT_HOST_SSH_KEY": "stale-legacy",
-        }
-        _factory_host.apply_launch_secrets(project, target, identity)
-        assert all("SSH" not in key for key in project)
+    admin = {"KEPT": "yes", "RESOURCE_PLANE_SSH_HOST": "legacy-stale"}
+    _factory_host.apply_launch_secrets(admin, admin=True)
+    assert admin[host_ssh.HOST] == HOST
+    assert admin[host_ssh.PRIVATE_KEY] == PRIVATE_KEY
+    assert lines_for(admin["FACTORY_HOST_KNOWN_HOSTS"], HOST, 22)
+    assert "RESOURCE_PLANE_SSH_HOST" not in admin
+    project = {
+        host_ssh.HOST: "stale", host_ssh.PRIVATE_KEY: "stale",
+        "RESOURCE_PLANE_SSH_HOST": "stale-legacy", "DEPLOYMENT_HOST_SSH_KEY": "stale-legacy",
+    }
+    _factory_host.apply_launch_secrets(project, admin=False)
+    assert all("SSH" not in key for key in project)
 
 
 def test_only_a_delivered_connection_counts_as_factory_host_access():

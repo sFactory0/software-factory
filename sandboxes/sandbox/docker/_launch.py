@@ -13,14 +13,18 @@ from datetime import UTC, datetime, timedelta
 from typing import Any, Mapping
 from uuid import uuid4
 
+import os
+
 from sandbox import core
-from sandbox.config import TIMEOUT_SECS
+from sandbox.config import TIMEOUT_SECS, resolve_factory_credentials, resolve_factory_root
 from sandbox.core import LaunchRequest, LaunchResponse
 from sandbox.github_app import GitHubAppError, issue_for_launch, revoke_launch
 from sandbox.host_config import docker_cloud_limits, factory_host_delivered, workstation_resources
-from sandbox.openshell._launch_request import factory_host_environment
+from sandbox.openshell._launch_request import admin_launch_environment
+from sandbox.sandbox_credentials import mint_launch_credential
 from sandbox.openshell._launch_store import redact
 from sandbox.sign_in_consumers import AccountLease, release_all
+from sandbox.skills import SkillsError, launch_files, load_skills_for_launch
 from sandbox.sign_ins import ProviderLeases
 from shared.image._registry import RegistryError, published_digest
 
@@ -217,6 +221,10 @@ def launch(
     leases: ProviderLeases | None = None
     repository_name: str | None = None
     try:
+        try:
+            skills = load_skills_for_launch()
+        except SkillsError as exc:
+            raise DockerError(str(exc)) from None
         repository = _repository(req)
         repository_name = repository.full_name if repository is not None else None
         base = (req.name or _default_name(repository) or "sandbox").strip()
@@ -263,27 +271,38 @@ def launch(
         recorder.provider_leases(_providers.attachment_records(leases))
         access_env = _repository_access(repository_name, response_id, recorder)
         provider_env = _provider_environment(repository, recorder.log)
-        factory_env = factory_host_environment(repository)
+        admin_env = admin_launch_environment(req.admin)
+        creds = resolve_factory_credentials(repo_root=resolve_factory_root(), mutate_environ=True)
+        launch_api_env = mint_launch_credential(
+            repository_name, {**os.environ, **creds.extra_env}, admin=req.admin, warn=recorder.log,
+        )
         context = _workstation_context(
             req, display_name, repository_name,
             repository_access=bool(access_env), provider_access=_providers.attachments_for(leases),
-            factory_host_access=factory_host_delivered(factory_env),
+            factory_host_access=factory_host_delivered(admin_env),
             resources=workstation_resources(limits, backend="docker"),
         )
         provider_plan = _providers.build_plan(
             env_base=_providers.launch_environment(provider_env, leases), workstation=context, leases=leases,
         )
+        if skills.files:
+            provider_plan.env["FACTORY_PROVIDER_STAGE"] = "1"
         _check(control)
         startup_env = _startup.startup_environment(
             context, req, repository_name, t3_url,
-            access_env=access_env, provider_env=provider_plan.env, factory_env=factory_env,
+            access_env=access_env, provider_env=provider_plan.env,
+            admin_env=admin_env, launch_api_env=launch_api_env,
         )
-        if provider_plan.waits_for_staging:
+        if provider_plan.waits_for_staging or skills.files:
             # The startup script waits for /sandbox/.factory-providers-ready before it starts
             # T3, so staging must complete before the script begins.
-            recorder.phase("providers", "Staging Provider credentials")
+            label = "Staging Provider credentials and Shared Agent Skills" if skills.files else "Staging Provider credentials"
+            recorder.phase("providers", label)
             stage_attempted = True  # a failure from here on saves the Sign-ins back before the removal
-            _providers.stage_signins(client, sandbox, provider_plan, log=recorder.log)
+            _providers.stage_signins(
+                client, sandbox, provider_plan, log=recorder.log,
+                extra_files=launch_files(skills) if skills.files else None,
+            )
         recorder.phase("startup", "Starting T3 Code inside the sandbox")
         _startup.start(client, sandbox, startup_env)
         recorder.phase("ready", "Waiting for T3 Code to become ready")

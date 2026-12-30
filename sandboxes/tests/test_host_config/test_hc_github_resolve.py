@@ -154,17 +154,15 @@ def test_local_cli_launches_also_do_not_receive_a_broad_github_token(host, tmp_p
     assert data["EXA_API_KEY"] == "exa"
 
 
-def test_dotenv_factory_repository_scope_requires_gh_org_name(tmp_path, monkeypatch):
+def test_dotenv_admin_scope_delivers_the_sops_age_key_without_repository_identity(tmp_path, monkeypatch):
     from connection_support import AGE_KEY
 
     monkeypatch.setattr("modal.Secret.from_dict", lambda raw: raw)
     monkeypatch.delenv("FACTORY_BACKEND_LOCAL", raising=False)
     dotenv = tmp_path / ".env"
     dotenv.write_text(f"GH_ORG=legacy-org\nSOPS_AGE_KEY={AGE_KEY}\n")
-    legacy = build_sandbox_secrets(dotenv, target_repository_name="legacy-org/software-factory").env
-    assert "SOPS_AGE_KEY" not in legacy
-    dotenv.write_text(f"GH_ORG_NAME=acme\nSOPS_AGE_KEY={AGE_KEY}\n")
-    configured = build_sandbox_secrets(dotenv, target_repository_name="acme/software-factory").env
+    assert "SOPS_AGE_KEY" not in build_sandbox_secrets(dotenv).env
+    configured = build_sandbox_secrets(dotenv, admin=True).env
     assert configured["SOPS_AGE_KEY"] == AGE_KEY
 
 

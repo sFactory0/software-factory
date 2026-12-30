@@ -247,7 +247,7 @@ def test_launch_carries_only_a_repository_capability_into_the_sandbox(monkeypatc
     with (
         patch("sandbox.openshell._launch._state.read", return_value=DeviceState(devices=[_device()])),
         patch("sandbox.openshell._launch.published_digest", return_value=DIGEST),
-        patch("sandbox.openshell._launch._factory_host_environment", return_value={}),
+        patch("sandbox.openshell._launch._admin_launch_environment", return_value={}),
         patch(
             "sandbox.openshell._launch.issue_for_launch",
             return_value={"FACTORY_GITHUB_TOKEN_URL": endpoint, "FACTORY_GITHUB_CAPABILITY": capability},
@@ -302,39 +302,6 @@ def test_a_saved_openshell_limit_is_both_the_create_flag_and_the_reported_value(
     assert "WORKSTATION_CPU_LIMIT=4" in create
     assert "WORKSTATION_MEMORY_LIMIT_MIB=6144" in create
     assert "WORKSTATION_BURST=unknown" in create
-
-
-def test_a_factory_repository_launch_delivers_the_factory_host_connection_and_ssh_policy(monkeypatch):
-    monkeypatch.setenv("DOCKERHUB_OWNER", "Example-Owner")
-    client = FakeClient()
-    factory_env = {
-        "FACTORY_HOST_SSH_HOST": "factory.example.com",
-        "FACTORY_HOST_SSH_USER": "root",
-        "FACTORY_HOST_SSH_PORT": "2222",
-        "FACTORY_HOST_SSH_PRIVATE_KEY": "key-material",
-        "FACTORY_HOST_KNOWN_HOSTS": "pin",
-        "FACTORY_REPOSITORY_SANDBOX": "1",
-    }
-    with (
-        patch("sandbox.openshell._launch._state.read", return_value=DeviceState(devices=[_device()])),
-        patch("sandbox.openshell._launch.published_digest", return_value=DIGEST),
-        patch("sandbox.openshell._launch.issue_for_launch", return_value={}),
-        patch("sandbox.openshell._launch._factory_host_environment", return_value=factory_env),
-        patch(
-            "sandbox.openshell._launch.policy_text",
-            wraps=__import__("sandbox.openshell._image", fromlist=["policy_text"]).policy_text,
-        ) as policy,
-    ):
-        launch(_request(repo="sFactory0/software-factory"), store=FakeStore(_device()), client=client)
-
-    create = next(command for command in client.commands if "openshell sandbox create" in command)
-    assert "FACTORY_REPOSITORY_SANDBOX=1" in create
-    assert "FACTORY_HOST_SSH_HOST=factory.example.com" in create
-    assert "FACTORY_HOST_SSH_PRIVATE_KEY=key-material" in create
-    assert "WORKSTATION_ACCESS_FACTORY_HOST=available" in create
-    assert policy.call_args.kwargs == {
-        "factory_host": None, "ssh_host": "factory.example.com", "ssh_port": 2222,
-    }
 
 
 def test_a_failed_launch_keeps_github_cleanup_visible(monkeypatch):

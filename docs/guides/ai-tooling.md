@@ -62,6 +62,12 @@ The sandbox automatically provisions provider backends:
 
 ---
 
+### Shared Agent Skills
+
+**Shared Agent Skills** are installed globally in each Development Sandbox at `.agents/skills/`. Their runtime home is `skills/` in the GitHub `config` repository, managed from the Factory Dashboard **Skills** page (`/skills`) as described in [ADR 0253](../adr/0253-shared-agent-skills-live-in-the-config-repository.md). The public `sandboxes/shared/skills/` tree is the **Built-in Default** and one-time seed: when `skills/` is absent, the Factory Backend seeds it once from the public blueprint in one atomic commit and later public-default edits never overwrite it. The Dashboard validates every commit (required `SKILL.md` with matching `name` and non-empty `description`, Claude/Codex user-only flag parity, relative link resolution inside `skills/`, and no instruction to invoke a user-only skill), commits one skill's text-file changes atomically with stale-head protection, and requires a verified GitHub Organization Connection whose installation includes the `config` repository.
+
+Every fresh Modal, OpenShell and Docker Cloud launch reads and validates `config/skills/` host-side before creating its sandbox and injects the bundle at `.agents/skills/` before T3 or other agent services start. On a Factory Host or Local Factory it uses the GitHub Organization Connection runtime installation token with no PAT fallback; off-host direct local CLI launches use `GH_TOKEN`/`GH_ORG_NAME` from the environment or `.env`, or the `gh` CLI, and still fail closed when unconfigured. An unreadable, missing or invalid bundle fails the launch before sandbox creation with an error naming the `config` repository, the `skills/` path and the GitHub connection check. No config-repository credential enters the sandbox. Running sandboxes are unchanged; relaunch fresh to pick up a committed skill. A Modal launch from a Filesystem Snapshot skips injection and keeps the skills captured in that snapshot; OpenShell and Docker Cloud snapshots remain unsupported. Commit validation is baseline-aware, so an invalid stored bundle can be repaired one skill per atomic commit from `/skills`, provided each commit leaves the changed skill valid and introduces no new errors anywhere in the bundle; unrelated pre-existing errors may remain until repaired.
+
 ### Skill discovery in the composer
 
 The `$` picker lists skills from the selected Provider for the thread's current workspace; it does not scan `.agents/skills` itself. In the pinned T3 Code 0.1.15, T3 Code keeps the Provider's skill list for each workspace for five minutes and refreshes it when you type after the snapshot expires.
@@ -127,7 +133,7 @@ The Built-in Default sets OpenCode's `formatter` setting to `false`, disabling a
 
 ### Testing the Factory Dashboard as an agent
 
-A factory-repository Development Sandbox can check the Factory Dashboard in the T3 Code shared browser without holding the dashboard's Basic Auth password ([ADR 0232](../adr/0232-agent-sessions-for-autonomous-factory-dashboard-testing.md)). Run `modal-sandbox agent-session start` in the sandbox; it uses the delivered Factory Host SSH connection to create an Agent Workflow and prints JSON containing a one-time `login_url`. Open that URL in the shared browser, then run `modal-sandbox agent-session end <workflow_id>` when the test completes or is cancelled. Sessions expire after 30 minutes, renew automatically while the dashboard is open only within the workflow deadline (at most eight hours), and are revoked by `end`. The command never reads or prints `WEB_UI_USERNAME` or `WEB_UI_PASSWORD`, and operator confirmations still apply. The Workstation Context lists this path when the launch delivered `factory_host=available`.
+An Admin Sandbox can check the Factory Dashboard in the T3 Code shared browser without holding the dashboard's Basic Auth password ([ADR 0232](../adr/0232-agent-sessions-for-autonomous-factory-dashboard-testing.md)). Run `modal-sandbox agent-session start` in the sandbox; it uses the delivered Factory Host SSH connection to create an Agent Workflow and prints JSON containing a one-time `login_url`. Open that URL in the shared browser, then run `modal-sandbox agent-session end <workflow_id>` when the test completes or is cancelled. Sessions expire after 30 minutes, renew automatically while the dashboard is open only within the workflow deadline (at most eight hours), and are revoked by `end`. The command never reads or prints `WEB_UI_USERNAME` or `WEB_UI_PASSWORD`, and operator confirmations still apply. The Workstation Context lists this path when the launch delivered `factory_host=available`.
 
 ### Delegated tasks in T3 Code
 
@@ -161,7 +167,7 @@ If a save cannot be confirmed, for example because a response was lost, the Sign
 
 ### Trusted Devices on another T3 Code computer
 
-**Factory Dashboard → Settings → Devices** gives a computer that runs its own T3 Code Server — such as a spare workstation at home — the Factory Host SSH access and GitHub Organization Connection access a `software-factory` Development Sandbox receives, without storing a broad GitHub token on that computer. It is separate from Device Sign-ins: a Trusted Device can reach the Factory Host and fetch short-lived GitHub tokens through the Factory, while a Device Sign-in manages a Codex login on that computer (ADR 0219).
+**Factory Dashboard → Settings → Devices** gives a computer that runs its own T3 Code Server — such as a spare workstation at home — the same Factory Host SSH access as an Admin Sandbox, plus Factory-brokered GitHub Organization Connection access, without storing a broad GitHub token on that computer. It is separate from Device Sign-ins: a Trusted Device can reach the Factory Host and fetch short-lived GitHub tokens through the Factory, while a Device Sign-in manages a Codex login on that computer (ADR 0219).
 
 #### Join and scan Tailscale
 

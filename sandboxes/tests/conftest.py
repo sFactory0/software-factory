@@ -107,3 +107,18 @@ def mock_profile_claims():
         patch("sandbox.launcher.mint_launch_usage_env", return_value={}),
     ):
         yield claims
+
+
+@pytest.fixture(autouse=True)
+def mock_launch_skills(monkeypatch):
+    """Fresh launches in unit tests inject no Shared Agent Skills unless a test supplies a bundle."""
+    from sandbox.skills import SkillsSnapshot
+
+    empty = SkillsSnapshot(repository="fixture/config", branch="main", head_sha="fixture-head", files={})
+    for target in (
+        "sandbox.launcher.load_skills_for_launch",
+        "sandbox.openshell._launch.load_skills_for_launch",
+        "sandbox.docker._launch.load_skills_for_launch",
+    ):
+        monkeypatch.setattr(target, lambda: empty)
+    return empty

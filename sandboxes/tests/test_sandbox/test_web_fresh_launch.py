@@ -35,11 +35,13 @@ class TestWebFreshLaunch(unittest.TestCase):
 
     def test_payload_model_defaults(self):
         fresh = FreshSandboxLaunchPayload()
+        self.assertFalse(fresh.admin)
         self.assertFalse(fresh.sops)
         self.assertFalse(fresh.modal)
         self.assertNotIn("t3", FreshSandboxLaunchPayload.model_fields)
 
         snap = SnapshotLaunchPayload()
+        self.assertFalse(snap.admin)
         self.assertFalse(snap.sops)
         self.assertFalse(snap.modal)
         self.assertNotIn("t3", SnapshotLaunchPayload.model_fields)
@@ -54,23 +56,41 @@ class TestWebFreshLaunch(unittest.TestCase):
         self.assertEqual(res.status_code, 200)
         return mock_launch.call_args[0][0]
 
-    def test_fresh_launch_defaults_factory_repository_tooling_on(self):
-        for repo in ("software-factory", "sFactory0/software-factory", "Software-Factory/"):
-            with self.subTest(repo=repo):
-                req = self._launch_request({"mode": "repo", "repo": repo})
+    def test_fresh_admin_launch_defaults_tooling_on_for_every_repository_and_standalone(self):
+        for payload in (
+            {"mode": "repo", "repo": "software-factory", "admin": True},
+            {"mode": "repo", "repo": "another-project", "admin": True},
+            {"mode": "repo", "repo": "other-org/software-factory-copy", "admin": True},
+            {"mode": "standalone", "name": "demo", "admin": True},
+        ):
+            with self.subTest(payload=payload):
+                req = self._launch_request(payload)
+                self.assertTrue(req.admin)
                 self.assertTrue(req.modal)
                 self.assertTrue(req.sops)
 
-    def test_fresh_launch_leaves_tooling_off_for_other_repositories_and_standalone(self):
+    def test_fresh_launch_leaves_tooling_off_without_admin_even_for_software_factory(self):
         for payload in (
+            {"mode": "repo", "repo": "software-factory"},
+            {"mode": "repo", "repo": "sFactory0/software-factory"},
             {"mode": "repo", "repo": "another-project"},
-            {"mode": "repo", "repo": "other-org/software-factory-copy"},
+            {"mode": "repo", "repo": "other-org/software-factory-copy", "admin": False},
             {"mode": "standalone", "name": "demo"},
         ):
             with self.subTest(payload=payload):
                 req = self._launch_request(payload)
+                self.assertFalse(req.admin)
                 self.assertFalse(req.modal)
                 self.assertFalse(req.sops)
+
+    def test_admin_tooling_defaults_respect_backend_support(self):
+        for backend, expected in (("openshell", (True, False)), ("docker", (True, False))):
+            with self.subTest(backend=backend):
+                payload = {"mode": "repo", "repo": "another-project", "admin": True, "backend": backend}
+                if backend == "openshell":
+                    payload["backend_device"] = "device-1"
+                req = self._launch_request(payload)
+                self.assertEqual((req.modal, req.sops), expected)
 
     def test_fresh_launch_keeps_explicit_tooling_fields(self):
         cases = (
@@ -81,7 +101,7 @@ class TestWebFreshLaunch(unittest.TestCase):
         )
         for fields, expected in cases:
             with self.subTest(fields=fields):
-                req = self._launch_request({"mode": "repo", "repo": "software-factory", **fields})
+                req = self._launch_request({"mode": "repo", "repo": "software-factory", "admin": True, **fields})
                 self.assertEqual((req.modal, req.sops), expected)
 
         elsewhere = self._launch_request({"mode": "repo", "repo": "another-project", "modal": True})

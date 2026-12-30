@@ -308,8 +308,17 @@ def _exec(device: DeviceRecord, name: str, script: str, *, client=None, stdin: s
     return str(result.get("output") or "")
 
 
-def stage_signins(device: DeviceRecord, name: str, plan: ProviderPlan, *, client=None) -> None:
-    """Write each leased account's credential into its own home, then release the startup to begin T3."""
+def stage_signins(
+    device: DeviceRecord,
+    name: str,
+    plan: ProviderPlan,
+    *,
+    client=None,
+    extra_files: Mapping[str, bytes] | None = None,
+) -> None:
+    """Write each leased account's credential and any staged files, then release the startup to begin T3."""
+    if extra_files:
+        _exec(device, name, f"rm -rf {shlex.quote(HOME + '/.agents/skills')}", client=client)
     for index, lease in plan.staged:
         expected = sign_in_blob_names(lease.provider)
         for filename, content in lease.files.items():
@@ -331,7 +340,17 @@ def stage_signins(device: DeviceRecord, name: str, plan: ProviderPlan, *, client
             f"base64 -d > {shlex.quote(path)}; chmod 644 {shlex.quote(path)}"
         )
         _exec(device, name, script, client=client, stdin=str(content))
-    if plan.waits_for_staging:
+    for relative, content in sorted((extra_files or {}).items()):
+        clean = posixpath.normpath(str(relative))
+        if clean.startswith("/") or clean == ".." or clean.startswith("../"):
+            raise ValueError("Shared Agent Skills file must stay under the sandbox home")
+        path = posixpath.join(HOME, clean)
+        script = (
+            f"umask 022; mkdir -p {shlex.quote(posixpath.dirname(path))}; "
+            f"base64 -d > {shlex.quote(path)}; chmod 644 {shlex.quote(path)}"
+        )
+        _exec(device, name, script, client=client, stdin=base64.b64encode(content).decode("ascii"))
+    if plan.waits_for_staging or extra_files:
         _exec(device, name, f"touch {shlex.quote(READY_MARKER)}", client=client)
 
 

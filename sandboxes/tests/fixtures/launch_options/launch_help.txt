@@ -2,8 +2,8 @@ usage: modal-sandbox [-h] [--remote] [--endpoint-url URL] [--snapshot SANDBOX_ID
                      [--from-snapshot IMAGE_ID] [--snapshot-ttl DAYS] [--snapshot-timeout SECONDS]
                      [--terminate] [-n NAME] [-b GITHUB_BRANCH] [--backend BACKEND]
                      [--backend-device BACKEND_DEVICE]
-                     [--docker-size {micro,small,medium,large,xl}] [--full-clone] [-r REPO]
-                     [--testing] [--react-native] [--modal] [--profile PROFILE]
+                     [--docker-size {micro,small,medium,large,xl}] [--admin] [--full-clone]
+                     [-r REPO] [--testing] [--react-native] [--modal] [--profile PROFILE]
                      [--metro-port METRO_PORT] [--vm] [--memory GB] [--no-cloudflare]
                      [--no-ssh-config] [--sops] [--xfce] [--xfce-port XFCE_PORT]
                      [--xfce-password XFCE_PASSWORD]
@@ -36,6 +36,8 @@ options:
   --docker-size {micro,small,medium,large,xl}
                         Docker Cloud size for a --backend docker launch: micro, small, medium,
                         large or xl. Omit it to use the saved Host Default.
+  --admin               Launch as an Admin Sandbox with Factory Host SSH access, admin-scoped
+                        launch secrets and tooling defaults.
   --full-clone          Clone complete Git commit history instead of default shallow clone
                         (--depth 50).
   -r REPO, --repo REPO  Target GitHub repository name (e.g. owner/repo or shorthand repo). When

@@ -47,7 +47,8 @@ def startup_environment(
     *,
     access_env: dict[str, str],
     provider_env: dict[str, str],
-    factory_env: dict[str, str] | None = None,
+    admin_env: dict[str, str] | None = None,
+    launch_api_env: dict[str, str] | None = None,
 ) -> dict[str, str]:
     """The environment the shared startup script reads as this sandbox's identity."""
     env = context.environment()
@@ -62,8 +63,10 @@ def startup_environment(
     })
     if access_env:
         env.update(access_env)
-    if factory_env:
-        env.update(factory_env)
+    if admin_env:
+        env.update(admin_env)
+    if launch_api_env:
+        env.update(launch_api_env)
     if provider_env:
         env.update(provider_env)
     if repository:

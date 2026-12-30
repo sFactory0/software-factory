@@ -125,7 +125,7 @@ def print_access_info(
     if metro_url:
         print(f"  • Metro:    {metro_url} (port {metro_port})")
     if sops_enabled:
-        print("  • SOPS:     Enabled (the age key is delivered only to factory-repository sandboxes)")
+        print("  • SOPS:     Enabled (the age key is delivered only to Admin Sandboxes)")
     if xfce_url:
         print(f"  • XFCE Desktop: {xfce_url} (port {xfce_port or DEFAULT_XFCE_PORT})")
         if xfce_password:

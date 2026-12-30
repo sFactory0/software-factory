@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import base64
 import binascii
+from collections.abc import Sequence
 from dataclasses import dataclass
 from pathlib import PurePosixPath
 from typing import Any, Callable
@@ -17,6 +18,10 @@ GITHUB_TIMEOUT_SECONDS = 20
 
 class ConfigStoreError(GitHubError):
     """A failed repository operation; absence is represented separately."""
+
+
+class ConfigStoreStaleError(ConfigStoreError):
+    """The repository ref moved since the version the caller read; nothing was committed."""
 
 
 class ConfigStoreHTTPError(ConfigStoreError):
@@ -90,6 +95,14 @@ class StoredCommit:
     size: int = 0
 
 
+@dataclass(frozen=True)
+class StoredBatchCommit:
+    branch: str
+    commit_sha: str
+    tree_sha: str
+    changed: tuple[str, ...]
+
+
 class CentralConfigStore:
     """Repository-scoped persistence with explicit create/update/delete preconditions.
 
@@ -110,7 +123,8 @@ class CentralConfigStore:
         self._request = request or github_json_request
         self._base = f"https://api.github.com/repos/{urllib.parse.quote(owner, safe='')}/{urllib.parse.quote(repo, safe='')}"
 
-    def _contents_url(self, path: str) -> str:
+    @staticmethod
+    def _validated_path(path: str) -> str:
         if path and (
             PurePosixPath(path).is_absolute()
             or "\\" in path
@@ -118,7 +132,18 @@ class CentralConfigStore:
             or any(part in ("", ".", "..") for part in path.split("/"))
         ):
             raise ValueError(f"Invalid Central Config Store path: {path!r}")
+        return path
+
+    def _contents_url(self, path: str) -> str:
+        self._validated_path(path)
         return f"{self._base}/contents/{urllib.parse.quote(path, safe='/')}"
+
+    def _git_url(self, suffix: str) -> str:
+        return f"{self._base}/git/{suffix}"
+
+    @staticmethod
+    def _quote_ref(value: str) -> str:
+        return urllib.parse.quote(value, safe="/")
 
     def _call(
         self,
@@ -199,6 +224,156 @@ class CentralConfigStore:
                 "Central Config Store tree was malformed or incomplete"
             )
         return body["tree"]
+
+    def default_branch(self) -> str:
+        _, body = self._call(self._base)
+        branch = body.get("default_branch") if isinstance(body, dict) else None
+        if not isinstance(branch, str) or not branch.strip():
+            raise ConfigStoreError("Central Config Store repository metadata has no default branch")
+        return branch.strip()
+
+    def head(self, branch: str | None = None) -> tuple[str, str, str]:
+        """Return `(branch, head commit SHA, root tree SHA)` for one exact branch ref."""
+        branch = branch or self.default_branch()
+        _, body = self._call(
+            self._git_url(f"ref/heads/{self._quote_ref(branch)}")
+        )
+        target = body.get("object") if isinstance(body, dict) else None
+        sha = target.get("sha") if isinstance(target, dict) else None
+        if not isinstance(sha, str) or not sha:
+            raise ConfigStoreError(f"Malformed ref for branch '{branch}'")
+        _, commit = self._call(self._git_url(f"commits/{urllib.parse.quote(sha, safe='')}"))
+        tree = commit.get("tree") if isinstance(commit, dict) else None
+        tree_sha = tree.get("sha") if isinstance(tree, dict) else None
+        if not isinstance(tree_sha, str) or not tree_sha:
+            raise ConfigStoreError(f"Malformed commit metadata for '{sha}'")
+        return branch, sha, tree_sha
+
+    def tree(self, tree_sha: str, *, recursive: bool = True) -> list[dict]:
+        if not tree_sha:
+            raise ValueError("A tree SHA is required")
+        suffix = f"trees/{urllib.parse.quote(tree_sha, safe='')}"
+        if recursive:
+            suffix += "?recursive=1"
+        status, body = self._call(self._git_url(suffix), accepted=(200, 404, 409))
+        if status == 404 or (
+            status == 409
+            and isinstance(body, dict)
+            and "empty" in str(body.get("message", "")).lower()
+        ):
+            return []
+        if status == 409:
+            raise ConfigStoreHTTPError(status, body, self._base)
+        if (
+            not isinstance(body, dict)
+            or not isinstance(body.get("tree"), list)
+            or body.get("truncated")
+            or not all(isinstance(entry, dict) for entry in body["tree"])
+        ):
+            raise ConfigStoreError(
+                "Central Config Store tree was malformed or incomplete"
+            )
+        return body["tree"]
+
+    def read_blob(self, sha: str) -> bytes:
+        if not sha:
+            raise ValueError("A blob SHA is required")
+        _, body = self._call(self._git_url(f"blobs/{urllib.parse.quote(sha, safe='')}"))
+        if (
+            not isinstance(body, dict)
+            or body.get("encoding") != "base64"
+            or not isinstance(body.get("content"), str)
+        ):
+            raise ConfigStoreError(f"Expected base64 blob content for '{sha}'")
+        try:
+            encoded = "".join(body["content"].split()).encode("ascii")
+            return base64.b64decode(encoded, validate=True)
+        except (ValueError, binascii.Error) as error:
+            raise ConfigStoreError(f"Malformed base64 blob content for '{sha}'") from error
+
+    def _create_blob(self, content: bytes) -> str:
+        _, body = self._call(
+            self._git_url("blobs"),
+            method="POST",
+            payload={"content": base64.b64encode(content).decode("ascii"), "encoding": "base64"},
+            accepted=(201,),
+        )
+        sha = body.get("sha") if isinstance(body, dict) else None
+        if not isinstance(sha, str) or not sha:
+            raise ConfigStoreError("Malformed blob creation response")
+        return sha
+
+    def commit_files(
+        self,
+        changes: Sequence[tuple[str, bytes | None]],
+        message: str,
+        *,
+        expected_head_sha: str,
+        branch: str | None = None,
+    ) -> StoredBatchCommit:
+        """Create one commit for every change (None deletes a path) at the expected branch head."""
+        if not message.strip():
+            raise ValueError("A commit message is required")
+        if not changes:
+            raise ValueError("At least one file change is required")
+        if not expected_head_sha:
+            raise ValueError("expected_head_sha is required")
+        paths = []
+        for path, _content in changes:
+            self._validated_path(path)
+            if not path:
+                raise ValueError("A file path is required")
+            if path in paths:
+                raise ValueError(f"Duplicate changed path: {path!r}")
+            paths.append(path)
+        branch = branch or self.default_branch()
+        branch, head_sha, tree_sha = self.head(branch)
+        if head_sha != expected_head_sha:
+            raise ConfigStoreStaleError(
+                f"Central Config Store branch '{branch}' moved since the requested version"
+            )
+        entries = []
+        for path, content in changes:
+            if content is None:
+                entries.append({"path": path, "mode": "100644", "type": "blob", "sha": None})
+            else:
+                blob_sha = self._create_blob(content)
+                entries.append({"path": path, "mode": "100644", "type": "blob", "sha": blob_sha})
+        _, tree_body = self._call(
+            self._git_url("trees"),
+            method="POST",
+            payload={"base_tree": tree_sha, "tree": entries},
+            accepted=(201,),
+        )
+        new_tree = tree_body.get("sha") if isinstance(tree_body, dict) else None
+        if not isinstance(new_tree, str) or not new_tree:
+            raise ConfigStoreError("Malformed tree creation response")
+        _, commit_body = self._call(
+            self._git_url("commits"),
+            method="POST",
+            payload={"message": message, "tree": new_tree, "parents": [head_sha]},
+            accepted=(201,),
+        )
+        commit_sha = commit_body.get("sha") if isinstance(commit_body, dict) else None
+        if not isinstance(commit_sha, str) or not commit_sha:
+            raise ConfigStoreError("Malformed commit creation response")
+        status, body = self._request(
+            self._git_url(f"refs/heads/{self._quote_ref(branch)}"),
+            self.token,
+            method="PATCH",
+            payload={"sha": commit_sha, "force": False},
+        )
+        if status in (409, 422):
+            raise ConfigStoreStaleError(
+                f"Central Config Store branch '{branch}' moved before the commit could be applied"
+            )
+        if status != 200:
+            raise ConfigStoreHTTPError(
+                status,
+                body,
+                self._git_url(f"refs/heads/{branch}").removeprefix("https://api.github.com/repos/"),
+            )
+        return StoredBatchCommit(branch, commit_sha, new_tree, tuple(paths))
 
     def write(
         self,

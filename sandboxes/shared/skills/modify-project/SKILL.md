@@ -47,6 +47,6 @@ Report:
 ## Boundaries
 
 - Do not change or provision resources on the operator's behalf without explicit approval.
-- Deployment runs on the Factory Host or from a factory-repository Development Sandbox through the Factory Host. In a project sandbox, give the operator the exact deployment handoff from `deploy-project`.
+- Deployment runs on the Factory Host or from an Admin Sandbox through the Factory Host. In a non-admin sandbox, give the operator the exact deployment handoff from `deploy-project`.
 - Never place Factory Host credentials, `staging.env`, or Staging Credentials in the project repository.
 - Preserve unrelated work and ask before replacing files, resetting branches, terminating unrelated processes, or discarding changes.

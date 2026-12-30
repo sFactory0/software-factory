@@ -9,9 +9,8 @@ from . import _connection_validators as connection_validators
 from ._github_app_verify import verify_github_app_private_key
 from ._pool_prefix import DEFAULT_PREFIXES, prefix_guard
 from sandbox.docker_cloud_sizes import DEFAULT_DOCKER_CLOUD_SIZE, DOCKER_CLOUD_SIZE_CHOICES, DOCKER_CLOUD_SIZES
-from sandbox.provenance import is_factory_repository
-
-FACTORY_REPOSITORY_SANDBOX_ENV = "FACTORY_REPOSITORY_SANDBOX"
+ADMIN_SANDBOX_ENV = "ADMIN_SANDBOX"
+ADMIN_SANDBOX_MARKER = "1"
 
 
 def _tracked_ssh_public_key() -> str | None:
@@ -72,7 +71,7 @@ class Key:
     # Overlaid on a Factory Host by the Connection readers: the launch variable takes the stored value, or is removed.
     connection: bool = False
     # A launch variable with a scope is delivered only when its launch context matches.
-    launch_scope: Literal["factory-repository"] | None = None
+    launch_scope: Literal["admin"] | None = None
     # The sandbox type whose launches this resource limit sets (Host Defaults → Sandbox resources); None otherwise.
     sandbox_type: str | None = None
     # The (value, label) pairs a "sandbox-size" key accepts, in the order the dashboard lists them.
@@ -88,29 +87,18 @@ class Key:
         return self.default() if callable(self.default) else self.default
 
 
-def launch_scope_allows(
-    key: Key,
-    target_repository: str | None,
-    factory_repository: str | None = None,
-) -> bool:
-    """Interpret a registered launch scope against the fully qualified target repository identity."""
+def launch_scope_allows(key: Key, admin: bool) -> bool:
+    """Interpret a registered launch scope against whether this launch is an Admin Sandbox."""
     if key.launch_scope is None:
         return True
-    if key.launch_scope != "factory-repository":
-        return False
-    return is_factory_repository(target_repository, factory_repository)
+    if key.launch_scope == "admin":
+        return bool(admin)
+    return False
 
 
-def factory_repository_launch_signal(
-    target_repository: str | None, factory_repository: str | None = None
-) -> dict[str, str | None]:
-    """Mark a sandbox only when a declared factory-repository launch scope applies to its target."""
-    is_factory = any(
-        key.launch_scope == "factory-repository"
-        and launch_scope_allows(key, target_repository, factory_repository)
-        for key in REGISTRY.keys
-    )
-    return {FACTORY_REPOSITORY_SANDBOX_ENV: "1"} if is_factory else {}
+def admin_launch_signal(admin: bool) -> dict[str, str]:
+    """The marker every Admin Sandbox launch receives; a non-admin launch receives none."""
+    return {ADMIN_SANDBOX_ENV: ADMIN_SANDBOX_MARKER} if admin else {}
 
 
 @dataclass(frozen=True)
@@ -202,10 +190,10 @@ REGISTRY = validate_registry(Registry((
     Key("docker_connection", "Docker Connection", secret=True, hidden=True, section="connections"),
     # Connections without a cheap read-only check: shape is validated locally and nothing is verified over the network.
     Key("tunnel_token", "Cloudflare tunnel token", type="tunnel-token", secret=True, seed_env=("CLOUDFLARE_TUNNEL_TOKEN",), launch_env="CLOUDFLARE_TUNNEL_TOKEN", validate=connection_validators.tunnel_token, connection=True),
-    # Delivered only to factory-repository sandboxes (ADR 0208 decision 1). Every sandbox receives AGE_RECIPIENT, derived from it.
-    Key("age_private_key", "Configuration-store decryption key", type="age-private-key", secret=True, seed_env=("AGE_PRIVATE_KEY", "SOPS_AGE_KEY"), launch_env="AGE_PRIVATE_KEY", validate=connection_validators.age_private_key, public_value=connection_validators.age_public_key, connection=True, launch_scope="factory-repository"),
-    Key("staging_age_private_key", "Staging decryption key", type="age-private-key", secret=True, launch_env="STAGING_AGE_PRIVATE_KEY", validate=connection_validators.age_private_key, public_value=connection_validators.age_public_key, connection=True, launch_scope="factory-repository"),
-    Key("resource_plane_admin_token", "Resource Plane admin token", type="resource-plane-token", secret=True, seed_env=("RESOURCE_PLANE_ADMIN_TOKEN",), launch_env="RESOURCE_PLANE_ADMIN_TOKEN", validate=connection_validators.admin_token, connection=True, launch_scope="factory-repository"),
+    # Delivered only to Admin Sandboxes (ADR 0208 decision 1). Every sandbox receives AGE_RECIPIENT, derived from it.
+    Key("age_private_key", "Configuration-store decryption key", type="age-private-key", secret=True, seed_env=("AGE_PRIVATE_KEY", "SOPS_AGE_KEY"), launch_env="AGE_PRIVATE_KEY", validate=connection_validators.age_private_key, public_value=connection_validators.age_public_key, connection=True, launch_scope="admin"),
+    Key("staging_age_private_key", "Staging decryption key", type="age-private-key", secret=True, launch_env="STAGING_AGE_PRIVATE_KEY", validate=connection_validators.age_private_key, public_value=connection_validators.age_public_key, connection=True, launch_scope="admin"),
+    Key("resource_plane_admin_token", "Resource Plane admin token", type="resource-plane-token", secret=True, seed_env=("RESOURCE_PLANE_ADMIN_TOKEN",), launch_env="RESOURCE_PLANE_ADMIN_TOKEN", validate=connection_validators.admin_token, connection=True, launch_scope="admin"),
     # An optional override; without one the Resource Plane is resources.<APPS_BASE_DOMAIN>, derived where it is used.
     Key("resource_plane_domain", "Resource Plane domain", type="resource-plane-domain", seed_env=("RESOURCE_PLANE_DOMAIN",), launch_env="RESOURCE_PLANE_DOMAIN", validate=validators.domain, derived=derived_resource_plane_domain, connection=True),
     # The Factory Test User (ADR 0234): one local-only identity that run-project signs in with, edited under Factory
@@ -219,5 +207,5 @@ REGISTRY = validate_registry(Registry((
     # The Factory Host connection (ADR 0185): one verified record holding host, user, port, private key, and pinned
     # public keys. It has no generic field and is never imported from .env, because a complete, verified connection
     # includes key material that the environment only names by path.
-    Key("factory_host_connection", "Factory Host connection", type="factory-host-connection", secret=True, hidden=True, managed=True, section="connections", launch_scope="factory-repository"),
+    Key("factory_host_connection", "Factory Host connection", type="factory-host-connection", secret=True, hidden=True, managed=True, section="connections", launch_scope="admin"),
 )))

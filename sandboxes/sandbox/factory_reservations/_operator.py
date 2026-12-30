@@ -1,6 +1,6 @@
 """One reservation ledger JSON operation over stdin/stdout (ADR 0188).
 
-The caller on a factory-repository Development Sandbox sends one JSON request on stdin, so tokens never appear in a command line or process list. The
+The caller in an Admin Sandbox sends one JSON request on stdin, so tokens never appear in a command line or process list. The
 response is one JSON line on stdout: `{"ok": true, "result": ...}` or `{"ok": false, "code": ..., "error": ...}`.
 """
 

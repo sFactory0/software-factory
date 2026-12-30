@@ -139,7 +139,7 @@ def fetch_factory_test_user(factory_url: str, token: str, timeout: float = 15.0)
     if status != 200:
         reasons = {
             401: "The sandbox credential was not accepted.",
-            403: "The sandbox credential lacks the factory-test-user action; relaunch the sandbox from a project or standalone launch.",
+            403: "The sandbox credential lacks the factory-test-user action; relaunch the sandbox without --admin (a non-admin sandbox).",
             404: "This Factory Host has no Factory Test User route; upgrade the factory.",
             409: "The Factory Test User is enabled but has no email or password saved in Factory Settings.",
         }

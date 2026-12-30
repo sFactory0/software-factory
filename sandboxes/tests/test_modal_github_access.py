@@ -83,7 +83,6 @@ def test_modal_sandbox_secrets_carry_the_capability_and_never_a_broad_token(tmp_
     dotenv.write_text("GH_TOKEN=ghp_broad_should_never_reach_sandbox\nGH_ORG_NAME=acme\n")
     secrets = build_sandbox_secrets(
         dotenv,
-        target_repository_name="acme/app",
         launch_api_env={
             "FACTORY_GITHUB_TOKEN_URL": "https://factory.example/api/device-access/github-token",
             "FACTORY_GITHUB_CAPABILITY": "cred.secret",

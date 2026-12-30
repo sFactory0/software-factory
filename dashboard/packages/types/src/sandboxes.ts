@@ -6,6 +6,7 @@ import { LaunchOptionValuesSchema } from "./launch-options";
 export const SandboxLaunchConfigSchema = z.object({
   vm: z.boolean(),
   memory: z.number().int().nullable(),
+  admin: z.boolean().optional().default(false),
   modal: z.boolean(),
   sops: z.boolean(),
   react_native: z.boolean(),

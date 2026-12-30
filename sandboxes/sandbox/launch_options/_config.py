@@ -44,6 +44,7 @@ class SandboxLaunchConfiguration(BaseModel):
     xfce: bool
     xfce_port: int
     xfce_password: str | None
+    admin: bool = False
     testing: bool
     repo: str | None
     github_branch: str | None
@@ -131,6 +132,7 @@ def launch_config_from_request(
         xfce=bool(req.xfce),
         xfce_port=req.xfce_port if req.xfce_port is not None else DEFAULT_XFCE_PORT,
         xfce_password=_normalize_optional_str(req.xfce_password),
+        admin=bool(getattr(req, "admin", False)),
         testing=bool(req.testing),
         repo=clean_repo,
         github_branch=clean_branch,

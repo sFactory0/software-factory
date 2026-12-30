@@ -30,15 +30,6 @@ def qualify_repository(owner: str | None, name: str | None) -> str | None:
     return normalize_repository_identity(f"{owner or ''}/{name or ''}")
 
 
-def is_factory_repository(
-    target_repository: str | None, factory_repository: str | None = None
-) -> bool:
-    """Whether a target is exactly the configured Factory repository, never only the same bare name."""
-    target = normalize_repository_identity(target_repository)
-    factory = normalize_repository_identity(factory_repository) or factory_repository_identity()
-    return bool(target and factory and target == factory)
-
-
 def factory_repository_identity(owner: str | None = None) -> str | None:
     """The configured Factory repository identity; no owner means no Factory privileges."""
     configured = (owner or os.environ.get("GH_ORG_NAME") or "").strip()

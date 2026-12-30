@@ -222,7 +222,7 @@ nav:
     - '0158: Operator Decisions Live in the Factory Dashboard': adr/0158-operator-decisions-live-in-the-factory-dashboard.md
     - '0159: Deployment Dashboard Exposes Read-Only WebMCP Tools': adr/0159-deployment-dashboard-exposes-read-only-webmcp-tools.md
     - '0160: Manually Selected GitHub Issues Drive Automation Runs': adr/0160-manually-selected-github-issues-drive-automation-runs.md
-    - '0161: Sandbox Tooling Follows the Target Repository': adr/0161-sandbox-tooling-follows-the-target-repository.md
+    - '0161: Sandbox Tooling Follows the Admin Sandbox': adr/0161-sandbox-tooling-follows-the-target-repository.md
     - '0162: The Sandbox Image Is Declared in One Manifest': adr/0162-the-sandbox-image-is-declared-in-one-manifest.md
     - '0163: Device-local Codex Sign-ins Managed Through Factory Dashboard': adr/0163-device-local-codex-sign-ins.md
     - '0164: Manually Refreshed Issue Dependency Graph': adr/0164-manually-refreshed-issue-dependency-graph.md
@@ -252,7 +252,7 @@ nav:
     - '0188: Factory Reservations Serialize Live, Staging, and Factory Host Work': adr/0188-factory-reservations-serialize-live-staging-and-host-work.md
     - '0189: Workstation Context and OpenShell Sandboxes on Trusted Devices': adr/0189-workstation-context-and-openshell-sandboxes.md
     - '0190: Sandbox Context Is Read Once From Local Evidence': adr/0190-sandbox-context-is-read-once-from-local-evidence.md
-    - '0194: Sandbox Access Is Repository-Scoped, and Raw Storage Stays Private': adr/0194-sandbox-access-is-repository-scoped.md
+    - '0194: Sandbox Access Is Admin-Sandbox-Scoped, and Raw Storage Stays Private': adr/0194-sandbox-access-is-repository-scoped.md
     - '0196: Vercel Hosting Deploys Only When Requested': adr/0196-vercel-hosting-deploys-only-when-requested.md
     - '0198: Factory Project Workflows Complete Through the Commit They Verified': adr/0198-factory-project-workflows-complete-through-verified-deployment.md
     - '0199: External Data Refresh Is Manual and Bulk Transfers Bypass Vercel': adr/0199-manual-external-data-refresh-and-direct-bulk-transfers.md
@@ -276,7 +276,7 @@ nav:
     - '0217: Recoverable Modal Launches and Sandbox Termination Evidence': adr/0217-recoverable-modal-launches-and-sandbox-termination-evidence.md
     - '0218: Consumers Install and Update From an Official Release Channel': adr/0218-official-release-channel-and-consumer-deployments.md
     - '0219: One GitHub Organization Connection Replaces Runtime PATs and Every Sandbox Uses a Launch Capability': adr/0219-github-organization-connection-replaces-runtime-pats.md
-    - '0220: Live Verification Runs From Factory-Repository Sandboxes Through the Factory Host': adr/0220-live-verification-runs-from-factory-repository-sandboxes-through-the-factory-host.md
+    - '0220: Live Verification Runs From Admin Sandboxes Through the Factory Host': adr/0220-live-verification-runs-from-factory-repository-sandboxes-through-the-factory-host.md
     - '0221: Docker Hub Is the One Published Registry for the Environment Image': adr/0221-docker-hub-is-the-only-published-environment-image-registry.md
     - '0222: The Agent Feedback API Files GitHub Issues Directly': adr/0222-agent-feedback-api-files-github-issues.md
     - '0223: Docker Cloud Usage Is a Saved Billing Snapshot From Docker''s Billing API': adr/0223-docker-cloud-usage-is-a-saved-billing-snapshot.md
@@ -309,6 +309,7 @@ nav:
     - '0250: Approvals Are Decisions, and Operator Steps Are the Only Operator Actions': adr/0250-approvals-are-decisions-and-operator-steps-are-the-only-operator-actions.md
     - '0251: Remove Scratchpad from the Core Factory Stack': adr/0251-retire-scratchpad-from-the-core-factory-stack.md
     - '0252: Merge Complete Live Verification Into Complete Pending Work': adr/0252-merge-complete-live-verification-into-complete-pending-work.md
+    - '0253: Shared Agent Skills Live in the Config Repository and Are Edited From the Dashboard': adr/0253-shared-agent-skills-live-in-the-config-repository.md
 - Agent Guidelines:
   - Domain Documentation: agents/domain.md
   - External Downloads: agents/downloads.md

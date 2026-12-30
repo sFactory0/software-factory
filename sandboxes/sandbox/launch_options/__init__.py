@@ -19,7 +19,7 @@ from ._config import (
     parse_launch_configuration,
     resolve_snapshot_launch_request,
 )
-from ._defaults import FACTORY_REPOSITORY_TOOLING, factory_tooling_defaults
+from ._defaults import ADMIN_TOOLING, admin_tooling_defaults
 from ._docs import render_launch_options_table
 from ._effects import LaunchEffects, apply_launch_options
 from ._manifest import (
@@ -52,7 +52,7 @@ __all__ = [
     "parse_launch_configuration", "render_dashboard_manifest_json",
     "render_launch_options_table", "resolve_snapshot_launch_request",
     "startup_stage_files", "startup_stages",
-    "FACTORY_REPOSITORY_TOOLING", "factory_tooling_defaults",
+    "ADMIN_TOOLING", "admin_tooling_defaults",
     "LaunchOptionManifest", "launch_option_manifest", "launch_options_router",
     "validate_options", "write_dashboard_manifest",
 ]

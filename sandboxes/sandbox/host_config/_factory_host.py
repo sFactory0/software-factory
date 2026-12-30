@@ -1,7 +1,7 @@
 """The verified Factory Host connection saved in Factory Settings (ADR 0185).
 
 One record holds the address, SSH user and port, the private key, and the public host keys the operator confirmed in
-the Dashboard. It is stored as a secret Host Configuration value and launched only into factory-repository sandboxes.
+the Dashboard. It is stored as a secret Host Configuration value and launched only into Admin Sandboxes.
 The bootstrap environment remains the source for first installation and explicit recovery, and a saved record always
 wins over it. A candidate may also be loaded from the repository environment record store on explicit operator action;
 it is not stored until the operator confirms a fingerprint and the SSH test passes.
@@ -323,16 +323,10 @@ def saved_pin_text(config: HostConfig | None = None) -> str | None:
     return known_hosts_text(connection) if connection else None
 
 
-def apply_launch_secrets(
-    filtered: dict[str, str],
-    target_repository: str | None,
-    factory_repository: str | None = None,
-) -> None:
-    """Deliver the saved connection only to factory-repository launches; never to a project sandbox."""
-    from sandbox.provenance import is_factory_repository
-
+def apply_launch_secrets(filtered: dict[str, str], *, admin: bool) -> None:
+    """Deliver the saved connection only to an Admin Sandbox launch; a non-admin launch receives none."""
     connection = load()
-    if not is_factory_repository(target_repository, factory_repository):
+    if not admin:
         for variable in _SSH_VARIABLES:
             filtered.pop(variable, None)
         return

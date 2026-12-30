@@ -216,8 +216,8 @@ export function FactoryHostCard() {
         <h4 className="text-base font-semibold text-ink">Factory Host</h4>
         <p className="text-xs sm:text-sm text-muted">
           The address, SSH user, port, and private key this Factory uses for its host. You can load the values from the
-          saved environment; the private key stays on the backend and is write-only. It is delivered only to sandboxes
-          launched for the software-factory repository.
+          saved environment; the private key stays on the backend and is write-only. It is delivered only to Admin
+          Sandboxes.
         </p>
       </div>
 

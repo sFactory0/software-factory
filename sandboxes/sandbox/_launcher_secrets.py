@@ -14,6 +14,7 @@ import modal
 from sandbox import host_ssh, secrets_store
 from sandbox.secrets_store import store_recipient
 from sandbox.config import is_file_accessible
+from sandbox.host_config._registry import ADMIN_SANDBOX_ENV
 
 if TYPE_CHECKING:
     from sandbox.sign_ins import ProviderLeases
@@ -31,7 +32,7 @@ class LaunchSecrets:
 
 _FACTORY_HOST_ONLY_KEYS: tuple[str, ...] = (*host_ssh.LAUNCH_NAMES, "FACTORY_HOST_KNOWN_HOSTS")
 
-# The age private key and its SOPS name are not here: a launch delivers them only to factory-repository sandboxes
+# The age private key and its SOPS name are not here: a launch delivers them only to Admin Sandboxes
 # (ADR 0208 decision 1). Every sandbox gets AGE_RECIPIENT instead, derived from the same key.
 _SANDBOX_ENV_PASSTHROUGH_KEYS: tuple[str, ...] = (
     "EXA_API_KEY",
@@ -50,8 +51,8 @@ _SANDBOX_ENV_PASSTHROUGH_KEYS: tuple[str, ...] = (
     "CLAUDE_PROFILE_VOLUME_PREFIX",
 )
 
-# Factory-repository sandboxes only (ADR 0208 decision 1): the age key under its SOPS name.
-_FACTORY_REPOSITORY_ONLY_KEYS: tuple[str, ...] = ("SOPS_AGE_KEY",)
+# Admin Sandboxes only (ADR 0208 decision 1): the age key under its SOPS name.
+_ADMIN_ONLY_KEYS: tuple[str, ...] = ("SOPS_AGE_KEY",)
 
 # Launch secrets a launch carries only when it asks for them (ADR 0208 decision 4). They pass the filter like any
 # other name, and _withhold_unrequested removes them after every source has written, since the Host Configuration
@@ -98,6 +99,7 @@ _OPERATOR_ONLY_ENV_KEYS: frozenset[str] = frozenset(
         "FACTORY_GITHUB_TOKEN_URL",
         "FACTORY_GITHUB_CAPABILITY",
         "FACTORY_CREDENTIAL_SOURCES",
+        ADMIN_SANDBOX_ENV,
         "CODEX_STATUS_SECRET",
         "CLAUDE_STATUS_SECRET",
     }
@@ -189,8 +191,7 @@ def provider_env_from_leases(leases: ProviderLeases) -> dict[str, str]:
 def provider_launch_env(
     dotenv_file: Path,
     *,
-    target_repository_name: str | None = None,
-    factory_repository: str | None = None,
+    admin: bool = False,
     launch_api_env: dict[str, str] | None = None,
     host_config: bool = False,
     leases: ProviderLeases | None = None,
@@ -202,11 +203,11 @@ def provider_launch_env(
 
     Shared Sign-ins (Antigravity, OpenCode) enter the environment only from ``leases``, the Sign-ins this launch
     holds; a launch without leases carries none. Modal wraps this result in a Secret; OpenShell passes the
-    provider-only subset as launch environment.
+    provider-only subset as launch environment. ``admin`` admits the admin-scoped Factory Host connection,
+    configuration-store age key and launch-scope Host Configuration keys; a non-admin launch receives none.
     """
     from sandbox.host_config import REGISTRY
     from sandbox.host_config._registry import launch_scope_allows
-    from sandbox.provenance import factory_repository_identity, is_factory_repository
 
     if is_file_accessible(dotenv_file):
         from dotenv import dotenv_values
@@ -214,34 +215,26 @@ def provider_launch_env(
         raw = {k: v for k, v in dotenv_values(dotenv_file).items() if v is not None}
     else:
         raw = {k: os.environ[k] for k in os.environ if os.environ[k]}
-    if factory_repository is None and host_config and os.environ.get("FACTORY_BACKEND_LOCAL") == "1":
-        from sandbox import host_config as host_settings
-
-        factory_repository = factory_repository_identity(host_settings.github_org())
-    factory_repository = factory_repository or factory_repository_identity(
-        raw.get("GH_ORG_NAME")
-    )
-    factory_launch = is_factory_repository(target_repository_name, factory_repository)
     allowed = set(_SANDBOX_ENV_PASSTHROUGH_KEYS)
     allowed.update(_REQUEST_GATED_KEYS)
     allowed.update(key.launch_env for key in REGISTRY.keys if key.launch_env)
-    if factory_launch:
-        # The bootstrap connection is the factory's own administration credential. Only the exact Factory
-        # repository receives it; a saved Factory Host connection still overrides these values below.
+    if admin:
+        # The bootstrap connection is the factory's own administration credential. Only an Admin Sandbox
+        # receives it; a saved Factory Host connection still overrides these values below.
         allowed.update(_FACTORY_HOST_ONLY_KEYS)
-        allowed.update(_FACTORY_REPOSITORY_ONLY_KEYS)
-    # Derived before the scope filter below removes the private key from project sandboxes (ADR 0208 decision 2).
+        allowed.update(_ADMIN_ONLY_KEYS)
+    # Derived before the scope filter below removes the private key from non-admin sandboxes (ADR 0208 decision 2).
     on_host = host_config and os.environ.get("FACTORY_BACKEND_LOCAL") == "1"
     recipient = store_recipient() if secrets_store.enabled() else _age_recipient(_configuration_age_key(raw, on_host=on_host))
     filtered = {k: v for k, v in raw.items() if k in allowed}
     for key in REGISTRY.keys:
-        if key.launch_env and not launch_scope_allows(
-            key, target_repository_name, factory_repository
-        ):
+        if key.launch_env and not launch_scope_allows(key, admin):
             filtered.pop(key.launch_env, None)
-    if not factory_launch:
-        # A project or standalone sandbox never inherits host-administration credentials (ADR 0185).
+    if not admin:
+        # A non-admin sandbox never inherits host-administration credentials (ADR 0185).
         for variable in _FACTORY_HOST_ONLY_KEYS:
+            filtered.pop(variable, None)
+        for variable in _ADMIN_ONLY_KEYS:
             filtered.pop(variable, None)
     if launch_api_env:
         filtered.update(launch_api_env)
@@ -252,9 +245,8 @@ def provider_launch_env(
         # The store beats dotenv and process environment; an unset value removes a stale one.
         apply_to_secrets(
             filtered,
-            target_repository_name,
-            credential_sources,
-            factory_repository,
+            admin=admin,
+            sources=credential_sources,
             modal_requested=modal_requested,
         )
     _withhold_unrequested(
@@ -283,21 +275,21 @@ def provider_launch_env(
     return filtered
 
 
-def factory_repository_launch_env(
+def admin_launch_env(
     dotenv_file: Path,
     *,
-    target_repository_name: str | None = None,
-    factory_repository: str | None = None,
+    admin: bool = False,
     host_config: bool = False,
 ) -> dict[str, str]:
-    """The repository marker and Factory Host Connection an exact factory-repository launch receives (ADR 0220).
+    """The marker and Factory Host Connection an Admin Sandbox launch receives (ADR 0220).
 
     Only these launch variables travel here: the marker and the Factory Host SSH connection (host, user, port, key
     material and pinned hosts). Age keys, the Resource Plane admin token, the dashboard login, deployment tokens and
-    the Docker session never enter this launch environment. A project, standalone or lookalike launch receives nothing.
+    the Docker session never enter this launch environment. A non-admin launch receives nothing.
     """
-    from sandbox.host_config._registry import factory_repository_launch_signal
-    from sandbox.provenance import factory_repository_identity, is_factory_repository
+    if not admin:
+        return {}
+    from sandbox.host_config._registry import admin_launch_signal
 
     if is_file_accessible(dotenv_file):
         from dotenv import dotenv_values
@@ -305,29 +297,19 @@ def factory_repository_launch_env(
         raw = {k: v for k, v in dotenv_values(dotenv_file).items() if v is not None}
     else:
         raw = {k: os.environ[k] for k in os.environ if os.environ[k]}
-    if factory_repository is None and host_config and os.environ.get("FACTORY_BACKEND_LOCAL") == "1":
-        from sandbox import host_config as host_settings
-
-        factory_repository = factory_repository_identity(host_settings.github_org())
-    factory_repository = factory_repository or factory_repository_identity(
-        raw.get("GH_ORG_NAME")
-    )
-    if not is_factory_repository(target_repository_name, factory_repository):
-        return {}
     selected = {key: value for key, value in raw.items() if key in _FACTORY_HOST_ONLY_KEYS}
     if host_config and os.environ.get("FACTORY_BACKEND_LOCAL") == "1":
         from sandbox.host_config._factory_host import apply_launch_secrets
 
-        apply_launch_secrets(selected, target_repository_name, factory_repository)
-    selected.update(factory_repository_launch_signal(target_repository_name, factory_repository))
+        apply_launch_secrets(selected, admin=True)
+    selected.update(admin_launch_signal(admin))
     return {key: value for key, value in selected.items() if value}
 
 
 def build_sandbox_secrets(
     dotenv_file: Path,
     *,
-    target_repository_name: str | None = None,
-    factory_repository: str | None = None,
+    admin: bool = False,
     launch_api_env: dict[str, str] | None = None,
     host_config: bool = False,
     leases: ProviderLeases | None = None,
@@ -342,8 +324,7 @@ def build_sandbox_secrets(
     """
     filtered = provider_launch_env(
         dotenv_file,
-        target_repository_name=target_repository_name,
-        factory_repository=factory_repository,
+        admin=admin,
         launch_api_env=launch_api_env,
         host_config=host_config,
         leases=leases,

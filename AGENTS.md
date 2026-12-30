@@ -33,7 +33,7 @@ The subsystems (Sandbox Engine, Factory Dashboard, Resource Plane, Core Secrets 
 
 ## Rules
 
-- Never copy a Factory Host credential into a project's sandbox, repository or deployed runtime. Staged and Live deploys run only on the Factory Host or from a factory-repository Development Sandbox through the Factory Host.
+- Never copy a Factory Host credential into a project's sandbox, repository or deployed runtime. Staged and Live deploys run only on the Factory Host or from an Admin Sandbox through the Factory Host.
 - A Development Sandbox has four contexts that must not be conflated: the Sandbox Virtualenv and main checkout (`/root/software-factory`), the T3 Worktree a conversation edits, the image it was launched from, and the Factory Host.
 - Access is not inherited. The Workstation Context (`/etc/factory/workstation.json`) states what a sandbox itself may reach. A credential the Dashboard delivered is a launch-time copy: refresh it in Factory Settings > Connections and relaunch.
 - An agent terminates only a sandbox its own run launched, or one an approval names ([ADR 0250](docs/adr/0250-approvals-are-decisions-and-operator-steps-are-the-only-operator-actions.md), amending [ADR 0238](docs/adr/0238-agents-never-terminate-sandboxes-they-did-not-create.md)). Any other sandbox, including a pre-existing or unknown-creator one, is operator-only: the agent reports it and gives the operator the command.

@@ -7,6 +7,7 @@ from __future__ import annotations
 
 from sandbox.config import DEFAULT_METRO_PORT, DEFAULT_T3_PORT, DEFAULT_WEB_PORT, DEFAULT_XFCE_PORT
 from sandbox.docker_cloud_sizes import DOCKER_CLOUD_SIZE_CHOICES
+from sandbox.host_config._registry import ADMIN_SANDBOX_ENV, ADMIN_SANDBOX_MARKER
 
 from ._option import DashboardControl, EnvVar, LaunchOption, Tunnel, UnconditionalEffect
 from ._stages import Stage
@@ -62,6 +63,22 @@ LAUNCH_OPTIONS: tuple[LaunchOption, ...] = (
             retained=False,
             backends=("docker",),
             host_default="docker_cloud_size",
+        ),
+    ),
+    LaunchOption(
+        "admin", "--admin", "switch", False,
+        "Launch as an Admin Sandbox with Factory Host SSH access, admin-scoped launch secrets and tooling defaults.",
+        env=(EnvVar(ADMIN_SANDBOX_ENV, ADMIN_SANDBOX_MARKER),),
+        doc='Launch an **Admin Sandbox** with the Factory Host SSH connection and pin, `ADMIN_SANDBOX=1`, admin-scoped Host Configuration launch secrets and Modal/SOPS defaults where supported.',
+        dashboard=DashboardControl(
+            label="Is this admin sandbox?",
+            description="Admin Sandboxes receive the Factory Host SSH connection, admin-scoped launch secrets and the default factory tooling.",
+            order=15,
+            fresh="editable",
+            snapshot="readonly",
+            fresh_default=True,
+            fresh_scope="all",
+            retained=True,
         ),
     ),
     LaunchOption(

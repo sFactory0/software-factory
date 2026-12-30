@@ -223,7 +223,7 @@ export function DevicesSection() {
       id="settings-trusted-devices"
       title="Devices"
       groupLabel="Integrations"
-      description="Give a computer that runs T3 Code the same Factory Host SSH and GitHub access as a software-factory Development Sandbox. Connect a scanned Tailscale device without a Pairing URL, install only the access you confirm, and mint a T3Code link for your own client."
+      description="Give a computer that runs T3 Code the same Factory Host SSH access as an Admin Sandbox, plus Factory-brokered GitHub access. Connect a scanned Tailscale device without a Pairing URL, install only the access you confirm, and mint a T3Code link for your own client."
     >
       <TailscaleCard
         state={tailscale}

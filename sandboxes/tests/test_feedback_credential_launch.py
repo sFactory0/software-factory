@@ -1,10 +1,11 @@
 """The Factory API credential a Modal Development Sandbox launch carries (contract section 1).
 
-Every launch and snapshot resume mints one credential through SandboxLauncher.launch. A repository launch carries
-project-records, agent-feedback, and factory-test-user (ADR 0234); a standalone launch carries agent-feedback and
-factory-test-user. A factory-repository launch carries project-records and agent-feedback only. The token reaches the sandbox
-only through the Modal Secret. A refused mint launches the sandbox without the variables and warns; it never fails
-the launch.
+Every launch and snapshot resume mints one credential through its backend launch path. A non-admin repository
+launch carries project-records, agent-feedback, and factory-test-user (ADR 0234); a non-admin standalone launch carries
+agent-feedback and factory-test-user. An Admin Sandbox launch carries project-records and agent-feedback (or
+agent-feedback alone when standalone) and never factory-test-user. The token reaches the sandbox only through the
+launch environment or Modal Secret. A refused mint launches the sandbox without the variables and warns; it never
+fails the launch.
 """
 
 from __future__ import annotations
@@ -28,6 +29,8 @@ OPERATOR_AUTH = "Basic " + base64.b64encode(b"operator:private-password").decode
 TOKEN = "cred-1.feedback-secret-value"
 REPOSITORY_BODY = {"repository": REPOSITORY, "actions": ["project-records", "agent-feedback", "factory-test-user"]}
 STANDALONE_BODY = {"repository": None, "actions": ["agent-feedback", "factory-test-user"]}
+ADMIN_REPOSITORY_BODY = {"repository": REPOSITORY, "actions": ["project-records", "agent-feedback"]}
+ADMIN_STANDALONE_BODY = {"repository": None, "actions": ["agent-feedback"]}
 SNAPSHOT_CONFIG = {
     "vm": False, "memory": None, "modal": False, "sops": False, "react_native": False, "metro_port": 9000,
     "no_cloudflare": True, "xfce": False, "xfce_port": 6080, "xfce_password": None, "testing": False,
@@ -155,6 +158,25 @@ def test_a_standalone_launch_mints_a_feedback_only_credential_that_modal_deliver
     assert modal.call_args.kwargs["env"]["NO_REPO"] == "1"
 
 
+
+@pytest.mark.parametrize(
+    ("request_fields", "expected_body"),
+    [
+        ({"repo": REPOSITORY, "admin": True}, ADMIN_REPOSITORY_BODY),
+        ({"name": "scratch-box", "admin": True}, ADMIN_STANDALONE_BODY),
+    ],
+    ids=["repository", "standalone"],
+)
+def test_an_admin_launch_never_carries_the_factory_test_user_action(
+    tmp_path, factory_api, modal, request_fields, expected_body
+):
+    _launch(tmp_path, LaunchRequest(**request_fields))
+
+    assert factory_api.bodies() == [expected_body]
+    assert _delivered(modal)["FACTORY_API_TOKEN"] == TOKEN
+    assert _delivered(modal)["FACTORY_API_URL"] == ENDPOINT
+
+
 def test_the_token_reaches_only_the_modal_secret_never_the_env_logs_or_response(tmp_path, factory_api, modal, capsys):
     running = _launch(tmp_path, LaunchRequest(name="scratch-box"))
     printed = capsys.readouterr()
@@ -207,19 +229,21 @@ def test_a_snapshot_resume_mints_again_for_its_own_scope(tmp_path, factory_api, 
 
 
 @pytest.mark.parametrize(
-    ("repository", "actions"),
+    ("repository", "admin", "actions"),
     [
-        pytest.param(REPOSITORY, ("project-records", "agent-feedback", "factory-test-user"), id="repository"),
-        pytest.param(None, ("agent-feedback", "factory-test-user"), id="standalone"),
+        pytest.param(REPOSITORY, False, ("project-records", "agent-feedback", "factory-test-user"), id="repository"),
+        pytest.param(None, False, ("agent-feedback", "factory-test-user"), id="standalone"),
+        pytest.param(REPOSITORY, True, ("project-records", "agent-feedback"), id="admin-repository"),
+        pytest.param(None, True, ("agent-feedback",), id="admin-standalone"),
     ],
 )
-def test_a_factory_host_issues_the_same_scopes_from_its_own_store(monkeypatch, repository, actions):
+def test_a_factory_host_issues_the_same_scopes_from_its_own_store(monkeypatch, repository, admin, actions):
     monkeypatch.setenv("FACTORY_BACKEND_LOCAL", "1")
     store = FeedbackStore()
     monkeypatch.setattr("sandbox.sandbox_credentials._store.default_sandbox_credential_store", lambda: store)
     config = {"FACTORY_BACKEND_LOCAL": "1", "APPS_BASE_DOMAIN": "factory.example.com"}
 
-    env = credential_launch.mint_launch_credential(repository, config)
+    env = credential_launch.mint_launch_credential(repository, config, admin=admin)
 
     assert store.issued == [(repository, actions)]
     assert env == {"FACTORY_API_TOKEN": TOKEN, "FACTORY_API_URL": "https://api.factory.example.com"}

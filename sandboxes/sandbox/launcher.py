@@ -12,7 +12,6 @@ from pathlib import Path
 import json
 from typing import Any, Callable
 import uuid
-
 from datetime import datetime, timezone
 import base64
 import modal
@@ -22,10 +21,9 @@ from sandbox.env_store import (
 )
 from sandbox import host_config
 from sandbox.github_app._modal import bind_modal_access, guard_modal_access, issue_modal_access
-from sandbox.host_config._registry import factory_repository_launch_signal
 from sandbox.provenance import (
-    factory_repository_identity, normalize_factory_commit, resolve_host_git_identity,
-    resolve_host_software_factory_provenance, resolve_launch_creation_provenance, resolve_launch_repository,
+    normalize_factory_commit, resolve_host_git_identity, resolve_host_software_factory_provenance,
+    resolve_launch_creation_provenance, resolve_launch_repository,
 )
 from sandbox.config import (
     DEFAULT_T3_PORT, DEFAULT_WEB_PORT,
@@ -39,6 +37,7 @@ from sandbox.running_sandbox import RunningSandbox
 from sandbox.launch_options import apply_launch_options, launch_values, resolve_snapshot_launch_request
 from sandbox._sandbox_startup import STARTUP_READY_CHECK, _sandbox_has_t3, sandbox_startup_args, wait_for_startup
 from sandbox.agent_config._compiler import install_modal_context, resolve_effective_spec
+from sandbox.skills import load_skills_for_launch, modal_startup_files
 from sandbox.formatting import append_ssh_config, generate_ssh_config_snippet
 from sandbox.t3 import configure_t3 as _configure_t3
 from shared.image import REMOTE_STARTUP_SCRIPT, build_sandbox_image, load_ssh_pub_key
@@ -47,14 +46,12 @@ from shared.image import REMOTE_STARTUP_SCRIPT, build_sandbox_image, load_ssh_pu
 def _snapshot_repository(image_id: str) -> str | None:
     """Returns a snapshot's recorded source repository for launch-scope evaluation."""
     from sandbox.snapshots import snapshot_repository
-
     return snapshot_repository(image_id)
 
 
 def _snapshot_repository_identity(image_id: str) -> str | None:
     """Returns the fully qualified source repository, or None when its owner was not recorded."""
     from sandbox.snapshots import snapshot_repository_identity
-
     return snapshot_repository_identity(image_id)
 
 
@@ -137,7 +134,6 @@ class SandboxLauncher:
             self._emit_log(f"ℹ️ {spec_note}")
         on_host = host_config.on_factory_host()
         default_org = (host_config.github_org() if on_host else creds.gh_org_name) or ""
-        factory_repository = factory_repository_identity(default_org)
 
         if req.modal:
             from sandbox.profiles import parse_modal_tokens_env
@@ -169,6 +165,7 @@ class SandboxLauncher:
             if snapshot_t3 is None:
                 from sandbox.snapshots import snapshot_has_t3 as read_snapshot_t3
                 snapshot_t3 = read_snapshot_t3(req.from_snapshot)
+        skills = None if req.from_snapshot else load_skills_for_launch()
 
         pubkey_content = self.load_pubkey_fn()
         target_client = self.client
@@ -215,7 +212,7 @@ class SandboxLauncher:
         from sandbox.sandbox_credentials import mint_launch_credential
 
         launch_api_env = mint_launch_credential(
-            target_repo, {**os.environ, **creds.extra_env}, warn=self._emit_log
+            target_repo, {**os.environ, **creds.extra_env}, admin=req.admin, warn=self._emit_log
         )
         access_env = issue_modal_access(target_repo_name, sandbox_name)
         if access_env:
@@ -223,10 +220,7 @@ class SandboxLauncher:
             self._modal_access_id = sandbox_name
         launch_secrets = build_sandbox_secrets(
             dotenv_file,
-            target_repository_name=target_repo_name,
-            factory_repository=factory_repository or factory_repository_identity(
-                creds.gh_org_name
-            ),
+            admin=req.admin,
             launch_api_env=launch_api_env,
             modal_requested=req.modal, tunnel_requested=cloudflare_active,
             **secret_options,
@@ -238,7 +232,6 @@ class SandboxLauncher:
             "SSH_AUTHORIZED_KEY": pubkey_content, "PORT": str(DEFAULT_WEB_PORT),
             "HOSTNAME": "0.0.0.0", "APP_NAME": sandbox_name,
             "MODAL_APP_NAME": app_name, "SANDBOX_NAME": sandbox_name,
-            **factory_repository_launch_signal(target_repo_name, factory_repository),
             "TZ": target_tz, "DEFAULT_TIMEZONE": target_tz,
             "OPENCODE_ENV_PATH": "/root/.config/opencode/opencode.env",
         }
@@ -369,8 +362,9 @@ class SandboxLauncher:
                 separators=(",", ":"),
             ).encode("utf-8")).decode("ascii")
             self._emit_log("🚀 Instantiating Modal Sandbox container...")
+            startup_defaults = {**compiled_defaults, **(modal_startup_files(skills) if skills is not None else {})}
             startup_args = sandbox_startup_args(
-                req.github_branch, REMOTE_STARTUP_SCRIPT, from_snapshot=bool(req.from_snapshot), defaults=compiled_defaults,
+                req.github_branch, REMOTE_STARTUP_SCRIPT, from_snapshot=bool(req.from_snapshot), defaults=startup_defaults,
             )
             with modal.enable_output():
                 sandbox = modal.Sandbox.create(

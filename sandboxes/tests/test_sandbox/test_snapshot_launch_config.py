@@ -35,6 +35,7 @@ def _full_config(**overrides: object) -> SandboxLaunchConfiguration:
     base: dict[str, object] = {
         "vm": True,
         "memory": 4,
+        "admin": True,
         "modal": True,
         "sops": True,
         "react_native": True,
@@ -96,7 +97,7 @@ class TestRetainedLaunchConfiguration(unittest.TestCase):
         with (
             patch("sandbox.launcher.launch_sandbox", return_value=(MagicMock(), _mock_response("sb-1"))),
             patch("sandbox.web.auto_link_launch", side_effect=lambda resp, **_kw: resp),
-            patch("sandbox.web.factory_tooling_defaults", return_value={"modal": True, "sops": True}),
+            patch("sandbox.web.admin_tooling_defaults", return_value={"modal": True, "sops": True}),
         ):
             res = client.post(
                 "/api/sandboxes",
@@ -105,6 +106,7 @@ class TestRetainedLaunchConfiguration(unittest.TestCase):
                     "repo": "software-factory",
                     "github_branch": "dev",
                     "name": "demo",
+                    "admin": True,
                     "vm": True,
                     "memory": 4,
                     "react_native": True,
@@ -151,7 +153,7 @@ class TestRetainedLaunchConfiguration(unittest.TestCase):
         with (
             patch("sandbox.snapshots.get_snapshot", side_effect=lambda iid, **_kw: recorded_snaps.get(iid)),
             patch("sandbox.web.list_snapshots", side_effect=lambda **_kw: list(recorded_snaps.values())),
-            patch("sandbox.launch_options.factory_tooling_defaults", return_value={"modal": False, "sops": False}),
+            patch("sandbox.launch_options.admin_tooling_defaults", return_value={"modal": False, "sops": False}),
             patch("sandbox.profiles.get_client_for_profile", return_value=MagicMock()),
             patch("sandbox.launcher.launch_sandbox", return_value=(MagicMock(), _mock_response("sb-2"))) as mock_launch,
         ):
@@ -164,6 +166,8 @@ class TestRetainedLaunchConfiguration(unittest.TestCase):
         self.assertEqual(restore.status_code, 200)
         restored_req = mock_launch.call_args.args[0]
         self.assertTrue((restored_req.vm, restored_req.modal, restored_req.sops, restored_req.react_native))
+        self.assertTrue(restored_req.admin)
+        self.assertTrue(summary["launch_config"]["admin"])
         self.assertEqual((restored_req.memory, restored_req.metro_port, restored_req.xfce_port), (4, 9000, 3005))
         self.assertTrue((restored_req.no_cloudflare, restored_req.xfce))
         self.assertEqual(restored_req.xfce_password, "secret-vnc-password")
@@ -215,6 +219,35 @@ class TestRetainedLaunchConfiguration(unittest.TestCase):
         self.assertIsNotNone(view2.snapshot_launch_config)
         self.assertIsNone(view2.snapshot_launch_config["xfce_password"])
         self.assertTrue(view2.snapshot_launch_config["xfce_password_configured"])
+
+    def test_legacy_snapshot_without_admin_restores_non_admin(self) -> None:
+        legacy_config = _full_config().model_dump()
+        legacy_config.pop("admin")
+        snap = {"image_id": "im-legacy-admin", "launch_config": legacy_config}
+
+        summary = snapshot_summary_view(snap)
+        self.assertTrue(summary["restorable"])
+        self.assertFalse(summary["launch_config"]["admin"])
+
+        with patch("sandbox.snapshots.get_snapshot", return_value=snap):
+            resolved, retained = resolve_snapshot_launch_request(
+                LaunchRequest(name="resumed", from_snapshot="im-legacy-admin")
+            )
+        self.assertFalse(retained.admin)
+        self.assertFalse(resolved.admin)
+
+    def test_snapshot_restore_rejects_an_admin_override(self) -> None:
+        cfg = _full_config(admin=True)
+        snap = {"image_id": "im-admin-fixed", "launch_config": cfg.model_dump()}
+        client = _client()
+
+        with patch("sandbox.snapshots.get_snapshot", return_value=snap):
+            refused = client.post("/api/snapshots/im-admin-fixed/launch", json={"name": "r", "admin": False})
+            conflict = resolve_snapshot_launch_request
+            with self.assertRaises(ValueError):
+                conflict(LaunchRequest(name="r", from_snapshot="im-admin-fixed", admin=False))
+        self.assertEqual(refused.status_code, 400)
+        self.assertIn("admin=False", refused.json()["detail"])
 
     def test_snapshot_capture_blocked_before_modal_calls_when_launch_config_missing(self) -> None:
         self.store.record_sandbox_features(SandboxFeatures(sandbox_id="sb-unrecorded", launch_config=None))

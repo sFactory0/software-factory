@@ -211,20 +211,26 @@ def _local_config(monkeypatch, extra: dict[str, str]) -> dict[str, str]:
 
 
 @pytest.mark.parametrize(
-    ("repository", "expected"),
+    ("repository", "admin", "expected"),
     [
-        pytest.param("example-org/my-app", {"project-records", "agent-feedback", "factory-test-user"}, id="project"),
-        pytest.param(None, {"agent-feedback", "factory-test-user"}, id="standalone"),
-        pytest.param("example-org/software-factory", {"project-records", "agent-feedback"}, id="factory-repository"),
+        pytest.param("example-org/my-app", False, {"project-records", "agent-feedback", "factory-test-user"}, id="project"),
+        pytest.param(None, False, {"agent-feedback", "factory-test-user"}, id="standalone"),
+        pytest.param(
+            "example-org/software-factory", False,
+            {"project-records", "agent-feedback", "factory-test-user"}, id="software-factory-non-admin",
+        ),
+        pytest.param("example-org/my-app", True, {"project-records", "agent-feedback"}, id="admin-project"),
+        pytest.param("example-org/software-factory", True, {"project-records", "agent-feedback"}, id="admin-repository"),
+        pytest.param(None, True, {"agent-feedback"}, id="admin-standalone"),
     ],
 )
-def test_run_project_launches_carry_the_action_and_factory_repository_launches_do_not(
-    monkeypatch, tmp_path, repository, expected
+def test_non_admin_launches_carry_the_action_and_admin_launches_do_not(
+    monkeypatch, tmp_path, repository, admin, expected
 ):
     store = SandboxCredentialStore(FactoryDatabase(tmp_path / "sandbox-credentials.db"))
     monkeypatch.setattr("sandbox.sandbox_credentials._store.default_sandbox_credential_store", lambda: store)
     config = _local_config(monkeypatch, {"GH_ORG_NAME": "example-org"})
 
-    env = _launch.mint_launch_credential(repository, config)
+    env = _launch.mint_launch_credential(repository, config, admin=admin)
 
     assert store.verify(env["FACTORY_API_TOKEN"]).actions == frozenset(expected)
