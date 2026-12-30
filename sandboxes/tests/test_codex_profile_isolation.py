@@ -35,4 +35,5 @@ def test_launch_tests_cannot_reserve_a_configured_provider_profile(tmp_path, mon
         running = launcher.launch(LaunchRequest(name="fixture"))
 
     reserve.assert_not_called()
-    assert getattr(running.response, f"{provider}_profile") is None
+    assert running.response.sign_ins == []
+    assert running.response.providers == {}
