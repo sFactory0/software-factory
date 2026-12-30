@@ -99,7 +99,7 @@ def _request(**extra) -> LaunchRequest:
     return Request(backend="openshell", backend_device="device-1", name="box", **extra)
 
 
-def _launch(monkeypatch, client: FakeClient, store, *, request=None):
+def _launch(monkeypatch, client: FakeClient, store, *, request=None, log_cb=None):
     monkeypatch.setenv("DOCKERHUB_OWNER", "Example-Owner")
     monkeypatch.setattr(
         "sandbox.openshell._launch._provider_environment",
@@ -121,7 +121,7 @@ def _launch(monkeypatch, client: FakeClient, store, *, request=None):
         patch("sandbox.openshell._launch.published_digest", return_value=DIGEST),
         patch("sandbox.openshell._launch.published_tag", wraps=published_tag),
     ):
-        return launch(request or _request(), store=store, client=client)
+        return launch(request or _request(), store=store, client=client, log_cb=log_cb)
 
 
 def _live(signs, sandbox_id: str) -> dict[str, list[str]]:
@@ -263,6 +263,29 @@ def test_the_request_selects_the_named_sign_in(monkeypatch, signs, add_signed_in
                       request=_request(sign_ins={"codex": second}))
 
     assert {row["provider"]: row["sign_in_id"] for row in running.response.sign_ins}["codex"] == second
+
+
+def test_explicit_none_skips_leasing_and_logs_none_not_selected(monkeypatch, signs, add_signed_in, tmp_path):
+    add_signed_in("codex")
+    add_signed_in("antigravity", identity="google-subject-1", name="Shared")
+    client = FakeClient()
+    logs: list[str] = []
+
+    running = _launch(
+        monkeypatch, client, _Store(str(tmp_path / "factory.db")),
+        request=_request(sign_ins={"codex": "none", "antigravity": "none"}),
+        log_cb=logs.append,
+    )
+
+    assert "Codex Sign-in: none (not_selected)" in logs
+    assert "Antigravity Sign-in: none (not_selected)" in logs
+    rows = {row["provider"]: row for row in running.response.sign_ins}
+    assert (rows["codex"]["sign_in_id"], rows["codex"]["reason"]) == (None, "not_selected")
+    assert (rows["antigravity"]["sign_in_id"], rows["antigravity"]["reason"]) == (None, "not_selected")
+    assert running.response.providers["codex"] == "manual"
+    assert running.response.providers["antigravity"] == "manual"
+    assert _live(signs, running.response.sandbox_id) == {}
+    assert signs.eligibility("codex")[0]["eligible"] is True
 
 
 def test_two_codex_accounts_stage_each_credential_in_its_own_home_and_plan_the_second(monkeypatch, signs, add_account, tmp_path):

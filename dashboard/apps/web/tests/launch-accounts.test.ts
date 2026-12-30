@@ -1,17 +1,20 @@
 import { describe, expect, it } from "vitest";
 import { createSignInApi } from "@/lib/sign-ins/api";
+import { PROVIDER_UI_LIST } from "@/lib/provider-ui";
 import {
   automaticAccountLabel,
-  automaticLaunchChoices,
   buildLaunchSignIns,
+  effectiveLaunchChoices,
   groupAccounts,
+  initialLaunchChoice,
+  initialLaunchChoices,
   launchRefusal,
   orderAccountIds,
   primaryAccountId,
   setLaunchAccount,
   type LaunchSignInChoice,
 } from "@/lib/sign-ins/launch-accounts";
-import { launchSignInTexts } from "@/lib/sign-ins/selection";
+import { launchSignInTexts, NONE } from "@/lib/sign-ins/selection";
 import { LaunchSignInLineSchema, type LaunchSignInLine } from "@/lib/sign-ins/types";
 import { eligibility } from "./support/sign-ins";
 
@@ -35,6 +38,16 @@ const codexRows = () => [
 const twoFreeAccounts = () => [
   eligibility({ id: "s-1", name: "One Sign-in", account_id: "a-1", account_name: "One" }),
   eligibility({ id: "s-2", name: "Two Sign-in", account_id: "a-2", account_name: "Two" }),
+];
+
+/** Three Shared accounts, "One" (eligible), "Two" (busy), "Three" (eligible), in account order. */
+const sharedRows = () => [
+  eligibility({ id: "s-1", name: "One Sign-in", account_id: "a-1", account_name: "One" }),
+  eligibility({
+    id: "s-2", name: "Two Sign-in", account_id: "a-2", account_name: "Two",
+    eligible: false, reason: "all_in_use", account_reason: "all_in_use",
+  }),
+  eligibility({ id: "s-3", name: "Three Sign-in", account_id: "a-3", account_name: "Three" }),
 ];
 
 describe("grouping a Provider's accounts", () => {
@@ -93,44 +106,109 @@ describe("the primary marker and account order", () => {
     expect(orderAccountIds(["a-gone-2", "a-3", "a-gone"], accounts)).toEqual(["a-3", "a-gone-2", "a-gone"]);
   });
 
-  it("keeps the checks in the order made, and unchecks one account without touching the rest", () => {
+  it("keeps the checks in the order made, marks the choice edited, and unchecks one account without touching the rest", () => {
     let choice: LaunchSignInChoice = { mode: "accounts", accountIds: [] };
     choice = setLaunchAccount(choice, "a-2", true);
     choice = setLaunchAccount(choice, "a-1", true);
-    expect(choice).toEqual({ mode: "accounts", accountIds: ["a-2", "a-1"] });
-    expect(setLaunchAccount(choice, "a-2", false)).toEqual({ mode: "accounts", accountIds: ["a-1"] });
+    expect(choice).toEqual({ mode: "accounts", accountIds: ["a-2", "a-1"], edited: true });
+    expect(setLaunchAccount(choice, "a-2", false)).toEqual({
+      mode: "accounts", accountIds: ["a-1"], edited: true,
+    });
     expect(setLaunchAccount(choice, "a-9", false).accountIds).toEqual(["a-2", "a-1"]);
   });
 });
 
+describe("Shared Provider defaults and operator edits", () => {
+  it("pre-checks every eligible Shared account in account order, leaving ineligible accounts out", () => {
+    const choices = effectiveLaunchChoices(initialLaunchChoices(PROVIDERS), { antigravity: sharedRows() });
+    expect(choices.antigravity).toEqual({ mode: "accounts", accountIds: ["a-1", "a-3"], edited: false });
+    expect(choices.opencode).toEqual({ mode: "accounts", accountIds: [], edited: false });
+    expect(choices.codex).toEqual({ mode: "automatic", accountIds: [] });
+    expect(choices.claude).toEqual({ mode: "automatic", accountIds: [] });
+  });
+
+  it("starts each Provider from its sharing mode, not a hardcoded Provider name", () => {
+    for (const entry of PROVIDER_UI_LIST) {
+      const choice = initialLaunchChoice(entry.id);
+      if (entry.sharing === "shared") expect(choice.mode).toBe("accounts");
+      else expect(choice.mode).toBe("automatic");
+    }
+  });
+
+  it("keeps the operator's checkbox edits across a Refresh sign-ins answer", () => {
+    const first = effectiveLaunchChoices(initialLaunchChoices(PROVIDERS), { antigravity: sharedRows() });
+    const edited = { ...first, antigravity: setLaunchAccount(first.antigravity, "a-3", false) };
+    const refreshed = effectiveLaunchChoices(edited, {
+      antigravity: [
+        ...sharedRows(),
+        eligibility({ id: "s-4", name: "Four Sign-in", account_id: "a-4", account_name: "Four" }),
+      ],
+    });
+    expect(refreshed.antigravity).toEqual({ mode: "accounts", accountIds: ["a-1"], edited: true });
+  });
+
+  it("keeps an operator's zero checked Shared accounts as an explicit edited none", () => {
+    const first = effectiveLaunchChoices(initialLaunchChoices(PROVIDERS), { antigravity: sharedRows() });
+    let edited = first;
+    for (const accountId of first.antigravity.accountIds) {
+      edited = { ...edited, antigravity: setLaunchAccount(edited.antigravity, accountId, false) };
+    }
+    expect(effectiveLaunchChoices(edited, { antigravity: sharedRows() }).antigravity).toEqual({
+      mode: "accounts", accountIds: [], edited: true,
+    });
+  });
+
+  it("leaves an unexplored Shared Provider pending while no eligibility answer has arrived", () => {
+    const choices = initialLaunchChoices(PROVIDERS);
+    expect(effectiveLaunchChoices(choices, {})).toEqual(choices);
+  });
+});
+
 describe("the launch payload", () => {
-  it("sends Automatic for every Provider a form never touched, as the strings it always sent", () => {
-    expect(buildLaunchSignIns(automaticLaunchChoices(PROVIDERS), {})).toEqual({
+  it("sends Automatic for untouched Exclusive Providers and explicit none for untouched Shared Providers", () => {
+    expect(buildLaunchSignIns(initialLaunchChoices(PROVIDERS), {})).toEqual({
       ok: true,
-      sign_ins: { codex: "automatic", claude: "automatic", antigravity: "automatic", opencode: "automatic" },
+      sign_ins: { codex: "automatic", claude: "automatic", antigravity: NONE, opencode: NONE },
     });
   });
 
-  it("sends each Provider's checked account ids in account order, beside Automatic for the rest", () => {
-    const choices = { ...automaticLaunchChoices(PROVIDERS), codex: { mode: "accounts", accountIds: ["a-2", "a-1"] } } satisfies Record<string, LaunchSignInChoice>;
-    expect(buildLaunchSignIns(choices, { codex: twoFreeAccounts() })).toEqual({
+  it("sends each Provider's checked account ids in account order, beside Automatic for Exclusive and none for untouched Shared", () => {
+    const choices = {
+      ...initialLaunchChoices(PROVIDERS),
+      codex: { mode: "accounts", accountIds: ["a-2", "a-1"] },
+      antigravity: { mode: "accounts", accountIds: ["a-3", "a-1"] },
+    } satisfies Record<string, LaunchSignInChoice>;
+    expect(buildLaunchSignIns(choices, { codex: twoFreeAccounts(), antigravity: sharedRows() })).toEqual({
       ok: true,
-      sign_ins: { codex: ["a-1", "a-2"], claude: "automatic", antigravity: "automatic", opencode: "automatic" },
+      sign_ins: {
+        codex: ["a-1", "a-2"], claude: "automatic", antigravity: ["a-1", "a-3"], opencode: NONE,
+      },
     });
   });
 
-  it("blocks the launch with an inline message for each Provider in Select accounts with no account checked", () => {
+  it("blocks the launch with an inline message only for an Exclusive Provider in Select accounts with no account checked", () => {
     const choices: Record<string, LaunchSignInChoice> = {
       codex: { mode: "accounts", accountIds: [] },
       claude: { mode: "automatic", accountIds: [] },
       antigravity: { mode: "accounts", accountIds: [] },
+      opencode: { mode: "accounts", accountIds: [] },
     };
     expect(buildLaunchSignIns(choices, {})).toEqual({
       ok: false,
       issues: {
         codex: "Check at least one Codex account, or choose Automatic.",
-        antigravity: "Check at least one Antigravity account, or choose Automatic.",
       },
+    });
+  });
+
+  it("sends explicit none for a Shared Provider with zero checked accounts without blocking", () => {
+    const choices: Record<string, LaunchSignInChoice> = {
+      ...initialLaunchChoices(PROVIDERS),
+      antigravity: { mode: "accounts", accountIds: [], edited: true },
+    };
+    expect(buildLaunchSignIns(choices, { antigravity: sharedRows() })).toMatchObject({
+      ok: true,
+      sign_ins: { antigravity: NONE },
     });
   });
 
@@ -139,25 +217,28 @@ describe("the launch payload", () => {
     expect(buildLaunchSignIns(choices, { codex: twoFreeAccounts() })).toEqual({ ok: true, sign_ins: { codex: ["a-gone"] } });
   });
 
-  it("sends Automatic for a Provider with no saved Sign-in, whatever it was set to, so no stale account or blocking message follows", () => {
+  it("sends Automatic for an empty Exclusive Provider and none for an empty Shared Provider, whatever they were set to", () => {
     const choices = {
       codex: { mode: "accounts", accountIds: ["a-gone"] },
       claude: { mode: "accounts", accountIds: [] },
+      antigravity: { mode: "accounts", accountIds: ["a-gone"] },
+      opencode: { mode: "accounts", accountIds: [] },
     } satisfies Record<string, LaunchSignInChoice>;
-    expect(buildLaunchSignIns(choices, { codex: [], claude: [] })).toEqual({
+    expect(buildLaunchSignIns(choices, { codex: [], claude: [], antigravity: [], opencode: [] })).toEqual({
       ok: true,
-      sign_ins: { codex: "automatic", claude: "automatic" },
+      sign_ins: { codex: "automatic", claude: "automatic", antigravity: NONE, opencode: NONE },
     });
   });
 
-  it("keeps a checked account of a Provider that still has a Sign-in, beside a hidden Provider's Automatic", () => {
+  it("keeps a checked account of a Provider that still has a Sign-in, beside hidden Providers' defaults", () => {
     const choices = {
       codex: { mode: "accounts", accountIds: ["a-2"] },
       claude: { mode: "accounts", accountIds: ["a-gone"] },
+      antigravity: { mode: "accounts", accountIds: ["a-1"] },
     } satisfies Record<string, LaunchSignInChoice>;
-    expect(buildLaunchSignIns(choices, { codex: twoFreeAccounts(), claude: [] })).toEqual({
+    expect(buildLaunchSignIns(choices, { codex: twoFreeAccounts(), claude: [], antigravity: sharedRows() })).toEqual({
       ok: true,
-      sign_ins: { codex: ["a-2"], claude: "automatic" },
+      sign_ins: { codex: ["a-2"], claude: "automatic", antigravity: ["a-1"] },
     });
   });
 

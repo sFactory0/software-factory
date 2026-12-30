@@ -20,9 +20,15 @@ import {
   recordedUsageForProfile,
 } from "@/lib/billing";
 import { resolveT3ConnectLaunchChoice, type T3ConnectView } from "@/lib/t3-connect";
-import { createSignInEligibilityObserver, emptySignInEligibility } from "@/lib/launch-sign-in-preview";
+import { createSignInEligibilityObserver, emptySignInEligibility, signInEligibilityReady } from "@/lib/launch-sign-in-preview";
 import { PROVIDER_UI_LIST } from "@/lib/provider-ui";
-import { automaticLaunchChoices, buildLaunchSignIns, launchRefusal, type LaunchSignInChoice } from "@/lib/sign-ins/launch-accounts";
+import {
+  buildLaunchSignIns,
+  effectiveLaunchChoices,
+  initialLaunchChoices,
+  launchRefusal,
+  type LaunchSignInChoice,
+} from "@/lib/sign-ins/launch-accounts";
 import {
   LAUNCH_RECONNECTING_MESSAGE,
   isStreamTimeoutError,
@@ -273,11 +279,13 @@ function FreshSandboxModalContent({
   const [signInView, setSignInView] = useState(emptySignInEligibility);
   const [signInObserver] = useState(() => createSignInEligibilityObserver((...args) => fetch(...args), setSignInView));
   const [signInChoices, setSignInChoices] = useState<Record<string, LaunchSignInChoice>>(() =>
-    automaticLaunchChoices(PROVIDER_UI_LIST.map((entry) => entry.id)),
+    initialLaunchChoices(PROVIDER_UI_LIST.map((entry) => entry.id)),
   );
   const [signInIssues, setSignInIssues] = useState<Partial<Record<string, string>>>({});
-  // Sign-ins are leased when the launch starts, so no reviewed Sign-in state gates the launch.
-  const canLaunch = canLaunchWithProfileUsage(usageOverLimit, acceptedUsage, submitting, launchBlocked, true);
+  const signInReady = signInEligibilityReady(signInView);
+  const activeSignInChoices = effectiveLaunchChoices(signInChoices, signInView.byProvider);
+  // No selection is submitted until eligibility answers: loading and error states disable the launch.
+  const canLaunch = canLaunchWithProfileUsage(usageOverLimit, acceptedUsage, submitting, launchBlocked, signInReady);
 
   useEffect(() => {
     void signInObserver.load();
@@ -386,7 +394,7 @@ function FreshSandboxModalContent({
       onToast("Select a qualified Trusted Device for the OpenShell sandbox.", "error");
       return;
     }
-    const signIns = buildLaunchSignIns(signInChoices, signInView.byProvider);
+    const signIns = buildLaunchSignIns(activeSignInChoices, signInView.byProvider);
     if (!signIns.ok) {
       setSignInIssues(signIns.issues);
       return;
@@ -783,7 +791,7 @@ function FreshSandboxModalContent({
 
             <LaunchSignInPreview
               view={signInView}
-              choices={signInChoices}
+              choices={activeSignInChoices}
               issues={signInIssues}
               disabled={submitting}
               onChoose={(provider, choice) => {

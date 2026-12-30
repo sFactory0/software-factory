@@ -122,7 +122,8 @@ def default_name(repository: LaunchRepository | None) -> str:
 
 
 def sign_in_selections(req: LaunchRequest) -> dict[str, Selection]:
-    """The selection each Provider was asked for (ADR 0214 amendment): automatic, a Sign-in id, or Selected Accounts.
+    """The selection each Provider was asked for (ADR 0214 amendment): automatic, none, a Sign-in id, or Selected
+    Accounts.
 
     The optional ``sign_ins`` field maps Provider ids to a value ``validate_selections`` accepts; absent means automatic.
     """

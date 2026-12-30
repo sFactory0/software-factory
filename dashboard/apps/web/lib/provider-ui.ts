@@ -3,21 +3,26 @@ export type ProviderId = "codex" | "claude" | "antigravity" | "opencode";
 
 export type ProviderCapability = "quota";
 
-/** Non-React metadata per Provider: its tab label and the capabilities the Quota Refresher uses. */
+/** The Provider Registry's Sign-in sharing mode (ADR 0214): one consumer at a time, or any number at once. */
+export type ProviderSharing = "exclusive" | "shared";
+
+/** Non-React metadata per Provider: its tab label, sharing mode, and the capabilities the Quota Refresher uses. */
 export interface ProviderUiData {
   id: ProviderId;
   /** The tab's label and the Quotas page's "Manage … sign-ins" link. */
   tabLabel: string;
+  /** How many consumers may hold a Sign-in of this Provider at once. */
+  sharing: ProviderSharing;
   /** Whether the Quota Refresher supports quota checks and pings for this Provider. */
   quota: boolean;
 }
 
 /** Canonical non-React UI metadata per Provider, in dashboard order (ADR 0148, ADR 0149). Every Sign-in is host-held. */
 export const PROVIDER_UI_DATA = {
-  codex: { id: "codex", tabLabel: "Codex", quota: true },
-  claude: { id: "claude", tabLabel: "Claude", quota: true },
-  antigravity: { id: "antigravity", tabLabel: "Antigravity", quota: true },
-  opencode: { id: "opencode", tabLabel: "OpenCode", quota: true },
+  codex: { id: "codex", tabLabel: "Codex", sharing: "exclusive", quota: true },
+  claude: { id: "claude", tabLabel: "Claude", sharing: "exclusive", quota: true },
+  antigravity: { id: "antigravity", tabLabel: "Antigravity", sharing: "shared", quota: true },
+  opencode: { id: "opencode", tabLabel: "OpenCode", sharing: "shared", quota: true },
 } as const satisfies Record<ProviderId, ProviderUiData>;
 
 export type ProviderEntryData = (typeof PROVIDER_UI_DATA)[ProviderId];
@@ -46,4 +51,9 @@ export const PROVIDER_LABELS: Record<ProviderId, string> = providerLabelsFor(
 /** A Provider's dashboard label, falling back safely to `id` for unknown or prototype keys. */
 export function providerLabel(id: string): string {
   return Object.hasOwn(PROVIDER_LABELS, id) ? PROVIDER_LABELS[id as ProviderId] : id;
+}
+
+/** A Provider's Sign-in sharing mode, falling back to exclusive for an unknown Provider key. */
+export function providerSharing(id: string): ProviderSharing {
+  return Object.hasOwn(PROVIDER_UI_DATA, id) ? PROVIDER_UI_DATA[id as ProviderId].sharing : "exclusive";
 }

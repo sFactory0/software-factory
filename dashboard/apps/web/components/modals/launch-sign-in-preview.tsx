@@ -1,15 +1,16 @@
 import type { SignInEligibilityView } from "@/lib/launch-sign-in-preview";
 import { PROVIDER_UI_LIST, type ProviderId } from "@/lib/provider-ui";
 import { LaunchAccountPicker } from "@/components/sign-ins/launch-account-picker";
-import { automaticLaunchChoice, hasNoSavedSignIn, type LaunchSignInChoice } from "@/lib/sign-ins/launch-accounts";
+import { hasNoSavedSignIn, initialLaunchChoice, type LaunchSignInChoice } from "@/lib/sign-ins/launch-accounts";
 
 /**
- * The launch form's Sign-in choice for each Provider with a saved Sign-in. Automatic is the default: the launch leases the
- * first eligible account, and a Provider with none is disabled in T3 Code for that launch with the reason in its launch
- * log (its CLI stays installed, and an operator can enable it manually in T3 Settings until the next start). Select
- * accounts leases each checked account in its own provider instance; the first checked account is the sandbox default.
- * A Provider with no saved Sign-in has no row, and the section is left out once no row remains. While the eligibility
- * read is pending or has failed, every Provider keeps its row.
+ * The launch form's Sign-in choice for each Provider with a saved Sign-in. Exclusive Providers (Codex and Claude)
+ * start on Automatic and may select accounts; a Provider with none is disabled in T3 Code for that launch with the
+ * reason in its launch log (the CLIs stay installed, and an operator can enable it manually in T3 Settings until the
+ * next start). Shared Providers (Antigravity and OpenCode) show direct account checkboxes with every eligible account
+ * pre-checked, and zero checked accounts sends explicit `none` for manual sign-in. A Provider with no saved Sign-in
+ * has no row, and the section is left out once no row remains. While the eligibility read is pending or has failed,
+ * every Provider keeps its row.
  */
 export function LaunchSignInPreview({
   view,
@@ -55,9 +56,10 @@ export function LaunchSignInPreview({
             key={entry.id}
             id={`launch-sign-in-${entry.id}`}
             label={`${entry.tabLabel} Sign-in`}
+            sharing={entry.sharing}
             entries={view.loading || view.error ? null : (view.byProvider[entry.id] ?? [])}
             pendingLabel={pendingLabel}
-            choice={choices[entry.id] ?? automaticLaunchChoice()}
+            choice={choices[entry.id] ?? initialLaunchChoice(entry.id)}
             issue={issues[entry.id]}
             disabled={disabled}
             onChange={(choice) => onChoose(entry.id, choice)}
@@ -66,7 +68,9 @@ export function LaunchSignInPreview({
       </div>
       <p className="text-muted">
         Sign-ins are leased when the launch starts. Changes apply to the next launch. Each selected account runs as its own
-        provider instance, and the first selected account is the sandbox default.
+        provider instance, and the first selected account in account order is the sandbox default. Exclusive Providers
+        start on Automatic; Shared Providers start with every eligible account checked, and unchecking all of a Shared
+        Provider launches it for manual sign-in.
       </p>
     </section>
   );

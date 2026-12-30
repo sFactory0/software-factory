@@ -10,6 +10,7 @@ from typing import Iterable, Sequence
 ELIGIBLE = "eligible"
 NONE_CONFIGURED = "none_configured"
 NOT_FOUND = "not_found"
+NOT_SELECTED = "not_selected"
 # The reasons a Provider can report when every Sign-in is blocked, most useful to an operator first.
 _AGGREGATE_ORDER = ("all_in_use", "login_in_progress", "unknown_held", "not_ready", "removal_pending")
 
