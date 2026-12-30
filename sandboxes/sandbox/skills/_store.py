@@ -62,12 +62,12 @@ def _unavailable(repository: str, exc: Exception) -> SkillsUnavailableError:
 
 
 def default_config_store() -> CentralConfigStore:
-    """The runtime Central Config Store on the connected GitHub organization (ADR 0219)."""
-    from sandbox import host_config
+    """The Central Config Store on the connected organization or the local CLI's GitHub credentials."""
+    from sandbox.env_store import resolve_gh_org, resolve_gh_token
 
     try:
-        owner = (host_config.github_org() or "").strip()
-        token = (host_config.github_token() or "").strip()
+        owner = (resolve_gh_org() or "").strip()
+        token = (resolve_gh_token() or "").strip()
     except Exception as exc:  # noqa: BLE001 - a broken connection is a clear unconfigured error
         raise SkillsUnconfiguredError(
             _context("config", f"the GitHub Organization Connection could not be read ({exc})")
@@ -267,9 +267,25 @@ class SkillsService:
                 actual.append((repo_path(relative), after))
         if not actual:
             raise SkillsValidationError(["No changes to commit."])
-        errors = validate_skills_bundle(resulting)
-        if errors:
-            raise SkillsValidationError(errors)
+        # Baseline-aware repair: unrelated pre-existing errors may remain while one skill is fixed,
+        # but the changed skill must end valid (when it still exists) and no new error may appear.
+        pre_existing = set(validate_skills_bundle(snapshot.files))
+        resulting_errors = validate_skills_bundle(resulting)
+        new_errors = {error for error in resulting_errors if error not in pre_existing}
+        changed_skill_errors = (
+            {
+                error for error in resulting_errors
+                if error.startswith(f"skills/{skill}/") or error.startswith(f"skills/{skill}:")
+            }
+            if any(relative.startswith(f"{skill}/") for relative in resulting)
+            else set()
+        )
+        rejected = [
+            error for error in resulting_errors
+            if error in new_errors or error in changed_skill_errors
+        ]
+        if rejected:
+            raise SkillsValidationError(rejected)
         try:
             committed = store.commit_files(
                 actual,

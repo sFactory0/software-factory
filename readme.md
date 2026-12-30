@@ -126,7 +126,7 @@ modal-sandbox workstation --json
 
 With `--vm`, `--memory N` sizes the swapfile to 2 x N GB (2 GB by default); VM RAM is burstable up to the VM memory limit saved under Factory Settings → Host Defaults (16 GB by default).
 
-Standalone launches (`--name`) require only `modal setup`. Repository launches (`--repo`) use the saved **GitHub Organization Connection**; a broad `GH_TOKEN` or `GH_ORG_NAME` is never copied into a sandbox. These direct launches are contributor-only; configure their host settings using the [local development variables](docs/reference/environment.md#local-development-and-migration-seeds) and **Factory Settings → Connections**. The root `.env.example` is for Factory Host deployment.
+Standalone launches (`--name`) require `modal setup` plus GitHub access for the `config` repository's `skills/` (`GH_TOKEN`/`GH_ORG_NAME` or an authenticated `gh` CLI, with no Host connection needed outside a Factory Host). Repository launches (`--repo`) use the saved **GitHub Organization Connection**; a broad `GH_TOKEN` or `GH_ORG_NAME` is never copied into a sandbox. These direct launches are contributor-only; configure their host settings using the [local development variables](docs/reference/environment.md#local-development-and-migration-seeds) and **Factory Settings → Connections**. The root `.env.example` is for Factory Host deployment.
 
 The launcher authorizes the public key in [`sandboxes/shared/ssh-key.pub`](sandboxes/shared/ssh-key.pub) and configures SSH to look for `~/.ssh/modal-sandbox`. The repository ships the maintainer's public key only (no private key), so generate your own pair and update `sandboxes/shared/ssh-key.pub` before connecting over SSH (or use `modal shell <sandbox-id>` directly):
 

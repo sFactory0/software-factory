@@ -30,7 +30,7 @@ modal-sandbox --help
 
 `requirements.txt` installs the package with both `dev` and `docs` extras. A minimal runtime installation is `python -m pip install -e .`; test and documentation dependencies are optional for that installation.
 
-`modal setup` authenticates the launch host. A basic standalone launch does not require `.env` or `MODAL_TOKENS`. The `--modal` option separately enables Modal tooling inside the sandbox and requires valid `MODAL_TOKENS`.
+`modal setup` authenticates the launch host. A basic standalone launch does not require `.env` or `MODAL_TOKENS`, but every fresh launch reads Shared Agent Skills from the GitHub `config` repository; outside a Factory Host it uses `GH_TOKEN`/`GH_ORG_NAME` from the environment or `.env`, or an authenticated `gh` CLI. The `--modal` option separately enables Modal tooling inside the sandbox and requires valid `MODAL_TOKENS`.
 
 ### Run a contributor Local Factory
 

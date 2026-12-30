@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+from types import SimpleNamespace
+
 import pytest
 
 from sandbox.config_store import (
@@ -198,10 +200,14 @@ def test_missing_public_defaults_at_launch_names_the_config_repository_and_conne
     assert "GitHub connection check" in message
 
 
-def test_unconfigured_github_connection_is_named_and_explains_the_connection_check(monkeypatch):
+def test_host_connection_is_named_ignores_pats_and_explains_the_connection_check(monkeypatch):
     from sandbox import host_config
     from sandbox.skills._store import default_config_store
 
+    monkeypatch.setenv("FACTORY_BACKEND_LOCAL", "1")
+    monkeypatch.setenv("GH_ORG_NAME", "env-org")
+    monkeypatch.setenv("GH_TOKEN", "env-pat")
+    monkeypatch.setenv("GITHUB_TOKEN", "env-pat")
     monkeypatch.setattr(host_config, "github_org", lambda: None)
     monkeypatch.setattr(host_config, "github_token", lambda: None)
     with pytest.raises(SkillsUnconfiguredError) as caught:
@@ -216,6 +222,38 @@ def test_unconfigured_github_connection_is_named_and_explains_the_connection_che
     monkeypatch.setattr(host_config, "github_token", lambda: "runtime-token")
     store = default_config_store()
     assert (store.owner, store.repo, store.token) == ("acme", "config", "runtime-token")
+
+
+def test_default_config_store_off_host_uses_env_and_gh_credentials(monkeypatch):
+    from sandbox import env_store, host_config
+    from sandbox.skills._store import default_config_store
+
+    def host_mode_error():
+        raise AssertionError("a local CLI launch must not read the Host GitHub connection")
+
+    monkeypatch.delenv("FACTORY_BACKEND_LOCAL", raising=False)
+    for variable in ("GH_TOKEN", "GITHUB_TOKEN", "GH_ORG_NAME"):
+        monkeypatch.delenv(variable, raising=False)
+    monkeypatch.setattr(host_config, "github_org", host_mode_error)
+    monkeypatch.setattr(host_config, "github_token", host_mode_error)
+    monkeypatch.setattr(env_store.shutil, "which", lambda name: None)
+    with pytest.raises(SkillsUnconfiguredError):
+        default_config_store()
+
+    monkeypatch.setenv("GH_ORG_NAME", "env-org")
+    monkeypatch.setenv("GH_TOKEN", "env-token")
+    store = default_config_store()
+    assert (store.owner, store.token) == ("env-org", "env-token")
+
+    monkeypatch.delenv("GH_TOKEN")
+    monkeypatch.setattr(env_store.shutil, "which", lambda name: "/usr/bin/gh")
+    monkeypatch.setattr(
+        env_store.subprocess,
+        "run",
+        lambda *args, **kwargs: SimpleNamespace(returncode=0, stdout="gh-token\n"),
+    )
+    store = default_config_store()
+    assert (store.owner, store.token) == ("env-org", "gh-token")
 
 
 def test_missing_config_repository_and_store_errors_name_the_repository_and_connection_check():

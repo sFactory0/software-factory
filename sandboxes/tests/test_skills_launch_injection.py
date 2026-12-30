@@ -198,6 +198,68 @@ def test_modal_fresh_launch_injects_skills_before_startup_and_snapshot_skips_inj
     assert not any(path.startswith("/root/.agents/skills/") for path in payload)
 
 
+@pytest.mark.parametrize("credential_source", [".env", "environment"])
+def test_direct_local_modal_fresh_launch_reads_skills_with_github_credentials(
+    monkeypatch, tmp_path, credential_source
+):
+    from sandbox import host_config
+    from sandbox._launcher_secrets import LaunchSecrets
+    from sandbox.launcher import SandboxLauncher
+    from sandbox.skills import load_skills_for_launch as real_load_skills
+    from skills_store_support import MemoryGitHub
+
+    remote = MemoryGitHub(files={
+        "skills/run-project/SKILL.md": SKILL_MD,
+        "skills/run-project/guide.md": SKILL_GUIDE,
+    })
+    tokens: list[str] = []
+
+    def request(url, token, **kwargs):
+        tokens.append(token)
+        return remote(url, token, **kwargs)
+
+    def host_mode_error():
+        raise AssertionError("a local CLI launch must not read the Host GitHub connection")
+
+    monkeypatch.setattr("sandbox.config_store.github_json_request", request)
+    monkeypatch.setattr("sandbox.launcher.load_skills_for_launch", real_load_skills)
+    monkeypatch.delenv("FACTORY_BACKEND_LOCAL", raising=False)
+    for variable in ("GH_TOKEN", "GITHUB_TOKEN", "GH_ORG_NAME"):
+        monkeypatch.delenv(variable, raising=False)
+    monkeypatch.setattr(host_config, "github_org", host_mode_error)
+    monkeypatch.setattr(host_config, "github_token", host_mode_error)
+    root = tmp_path / "checkout"
+    root.mkdir()
+    (root / "GLOSSARY.md").touch()
+    credentials = "GH_TOKEN=local-cli-token\nGH_ORG_NAME=owner\n"
+    if credential_source == ".env":
+        (root / ".env").write_text(credentials)
+    else:
+        monkeypatch.setenv("GH_TOKEN", "local-cli-token")
+        monkeypatch.setenv("GH_ORG_NAME", "owner")
+    sandbox = MagicMock(object_id="sb-local-skills")
+    sandbox.poll.return_value = None
+    sandbox.tunnels.return_value = {}
+    create = MagicMock(return_value=sandbox)
+    monkeypatch.setattr("modal.Sandbox.create", create)
+    monkeypatch.setattr("modal.App.lookup", MagicMock())
+    monkeypatch.setattr("modal.Image.from_id", MagicMock())
+    monkeypatch.setattr(
+        "sandbox._launcher_secrets.build_sandbox_secrets",
+        lambda *args, **kwargs: LaunchSecrets(env={}, secrets=[]),
+    )
+    launcher = SandboxLauncher(
+        repo_root=root, build_image_fn=MagicMock(), load_pubkey_fn=lambda: "key",
+        resolve_git_identity_fn=lambda: {}, resolve_provenance_fn=lambda _: {},
+    )
+    launcher.launch(LaunchRequest(name="local-skills-fresh"))
+
+    assert tokens and set(tokens) == {"local-cli-token"}
+    payload = json.loads(create.call_args.args[3])
+    assert payload["/root/.agents/skills/run-project/SKILL.md"] == SKILL_MD.decode()
+    assert payload["/root/.agents/skills/run-project/guide.md"] == SKILL_GUIDE.decode()
+
+
 def test_modal_fresh_launch_fails_before_create_when_skills_cannot_be_loaded(monkeypatch, tmp_path):
     from sandbox.launcher import SandboxLauncher
 
