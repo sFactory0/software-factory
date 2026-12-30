@@ -291,8 +291,6 @@ export const LaunchResponseSchema = z.object({
   t3_pair_url: z.string().nullable().optional(),
   device_port: z.number().int().nullable().optional(),
   t3_qr_code: z.string().nullable().optional(),
-  codex_profile: z.string().nullable().optional(),
-  claude_profile: z.string().nullable().optional(),
   providers: z.record(z.string(), z.string()).optional(),
   sign_ins: z.array(z.object({
     provider: z.string(),

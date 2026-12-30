@@ -41,6 +41,9 @@ class FactoryBackendTransport:
     def release(self, token: str, body: dict[str, Any]) -> str:
         return str(self._post(f"/api/sign-ins/sandbox/{token}/release", body).get("result", "unknown"))
 
+    def terminate(self, body: dict[str, Any]) -> dict[str, Any]:
+        return self._post("/api/sign-ins/sandbox/terminate", body)
+
     def _post(self, path: str, body: dict[str, Any]) -> dict[str, Any]:
         try:
             response = httpx.post(f"{self.endpoint}{path}", json=body, auth=self.auth, timeout=60)

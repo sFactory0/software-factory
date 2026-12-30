@@ -228,6 +228,40 @@ class ModalSignInsService:
         except Exception:  # noqa: BLE001 - fall back to lease order
             return []
 
+    def terminate(self, body: Mapping[str, Any]) -> dict[str, Any]:
+        """Settle the backend-owned leases of a sandbox and terminate it under confirmation.
+
+        ``handled`` is False when the backend holds no live lease for the sandbox, so a local CLI can
+        finish its local-only termination. Otherwise the backend reads provider files back, saves,
+        terminates, and releases or holds the leases.
+        """
+        sandbox_id = str(body["sandbox_id"])
+        features = None
+        try:
+            features = self.store.get_sandbox_features(sandbox_id)
+        except Exception:  # noqa: BLE001 - live leases still identify the sandbox
+            features = None
+        accounts = reattach(
+            self.signs, sandbox_id,
+            getattr(features, "provider_leases", None) if features is not None else None,
+        )
+        if not accounts:
+            return {"handled": False, "providers": {"saved": [], "held": []}}
+        profile = getattr(features, "profile", None) if features is not None else body.get("modal_profile")
+        if profile == "all":
+            profile = None
+        try:
+            sandbox = self._attach_optional(sandbox_id, profile)
+        except Exception:
+            hold_all([lease for _, lease in accounts], RELEASE_UNCONFIRMED)
+            raise
+        if sandbox is None:
+            hold_all([lease for _, lease in accounts], "Sandbox was not found while saving its Sign-ins back")
+            held = [lease.provider for _, lease in accounts if lease.sharing == "exclusive"]
+            return {"handled": True, "providers": {"saved": [], "held": held}}
+        outcome = settle_sandbox(sandbox, accounts, attempted=True, log=logger.warning)
+        return {"handled": True, "providers": outcome}
+
     # Modal handles ------------------------------------------------------------------------------
 
     def _attach(self, sandbox_id: str, profile: str | None) -> Any:

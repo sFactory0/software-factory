@@ -86,6 +86,11 @@ def main(argv: Sequence[str] | None = None) -> int:
             print(f"  volumes: {', '.join(entry['volumes']) or 'none'}")
             print(f"  targets: {', '.join(entry['targets']) or 'none'}")
         if args.delete:
+            for item in report["deleted"]:
+                print(f"  Deleted {item['profile']} ({item['environment']}): {item['volume']}")
+            for item in report["errors"]:
+                print(f"  Error {item['profile']} ({item['environment']}): {item['volume']}: {item['error']}",
+                      file=sys.stderr)
             print(f"Deleted {len(report['deleted'])} target(s); errors: {len(report['errors'])}")
         else:
             print("Read-only inventory. Pass --delete to clear the listed target Volumes.")

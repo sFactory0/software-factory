@@ -49,7 +49,7 @@ def terminate_sandbox(sandbox_id: str, profile: str | None = None) -> dict[str, 
 
         from sandbox.modal_signins import settle_modal_termination
 
-        providers = settle_modal_termination(sb, sandbox_id)
+        providers = settle_modal_termination(sb, sandbox_id, profile=profile)
         clear_sandbox_metadata_cache(sandbox_id)
         from sandbox.t3_connect import cleanup_managed_sandbox
         cleanup_managed_sandbox(sandbox_id)

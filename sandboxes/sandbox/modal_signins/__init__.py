@@ -20,7 +20,6 @@ from ._providers import (
     indexed,
     live_leases_for_sandbox,
     reattach,
-    settle_modal_termination,
     settle_sandbox,
     signs_for,
     stage_credentials,
@@ -29,6 +28,7 @@ from ._providers import (
 )
 from ._routes import create_router, unavailable_detail
 from ._service import ModalSignInsService
+from ._settlement import settle_modal_termination
 
 __all__ = [
     "CONSUMER_KIND",

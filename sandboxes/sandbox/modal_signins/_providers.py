@@ -21,7 +21,6 @@ import modal
 
 from sandbox import _launcher_secrets
 from sandbox.config import TIMEOUT_SECS
-from sandbox.profiles import get_client_for_profile
 from sandbox.providers import sign_in_blob_names, titles
 from sandbox.sign_in_consumers import AccountLease, live_leases, settle_removed
 from sandbox.sign_ins import (
@@ -77,7 +76,6 @@ __all__ = [
     "provider_shared_secret",
     "read_blob",
     "reattach",
-    "settle_modal_termination",
     "settle_sandbox",
     "signs_for",
     "stage_credentials",
@@ -438,30 +436,6 @@ def settle_sandbox(
 def live_leases_for_sandbox(signs: SignIns, sandbox_id: str) -> list[tuple[str, Lease]]:
     """The live Modal leases bound to a sandbox id."""
     return live_leases(signs, consumer_kind=CONSUMER_KIND, external_ref=sandbox_id)
-
-
-def settle_modal_termination(
-    sandbox: Any,
-    sandbox_id: str,
-    *,
-    store: Any = None,
-    log: Callable[[str], None] | None = None,
-) -> dict[str, list[str]]:
-    """Save a Modal sandbox's exclusive Sign-ins back, terminate it with confirmation, then release or hold."""
-    if store is None:
-        from sandbox.apps._store import get_default_store
-
-        store = get_default_store()
-    features = None
-    try:
-        features = store.get_sandbox_features(sandbox_id)
-    except Exception:  # noqa: BLE001 - fall back to the live lease order
-        features = None
-    accounts = reattach(
-        signs_for(store), sandbox_id,
-        getattr(features, "provider_leases", None) if features is not None else None,
-    )
-    return settle_sandbox(sandbox, accounts, attempted=True, log=log)
 
 
 def reattach(

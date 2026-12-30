@@ -134,7 +134,6 @@ def test_t3_launcher_records_attached_claude_or_allows_manual_signin(tmp_path, m
     launcher = SandboxLauncher(repo_root=tmp_path, build_image_fn=MagicMock(), modal_sign_ins_fn=claims,
                                load_pubkey_fn=lambda: "test-key", resolve_provenance_fn=lambda _: {})
     running = launcher.launch(LaunchRequest(name="claude-test"))
-    assert running.response.claude_profile is None
     options = create.call_args.kwargs
     assert options["env"]["ENABLE_T3"] == "1"
     assert options["volumes"] == {}

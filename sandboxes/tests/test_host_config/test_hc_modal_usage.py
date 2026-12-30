@@ -1,4 +1,4 @@
-"""Removal is blocked while a Factory App, running sandbox, or working copy uses the profile, and says which."""
+"""Removal is blocked while a Factory App or running sandbox uses the profile, and says which."""
 
 
 from unittest.mock import MagicMock

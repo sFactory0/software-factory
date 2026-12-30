@@ -43,6 +43,11 @@ class ReleaseBody(BaseModel):
     modal_profile: str | None = None
 
 
+class TerminateBody(BaseModel):
+    sandbox_id: str
+    modal_profile: str | None = None
+
+
 def _service() -> ModalSignInsService:
     return ModalSignInsService()
 
@@ -78,5 +83,9 @@ def create_router() -> APIRouter:
     def release_sandbox(token: str, body: ReleaseBody) -> dict[str, Any]:
         return {"result": _run(lambda service: service.release(token, body.model_dump())),
                 "sandbox": body.sandbox_name}
+
+    @router.post("/api/sign-ins/sandbox/terminate")
+    def terminate_sandbox(body: TerminateBody) -> dict[str, Any]:
+        return _run(lambda service: service.terminate(body.model_dump()))
 
     return router

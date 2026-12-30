@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import json
 from types import SimpleNamespace
+from unittest.mock import MagicMock
 
 import httpx
 import pytest
@@ -48,7 +49,7 @@ def test_the_routes_require_the_admin_authentication():
     )
     assert {route.path for route in router.routes if route.include_in_schema} == {
         "/api/sign-ins/sandbox/launch", "/api/sign-ins/sandbox/{token}/bind",
-        "/api/sign-ins/sandbox/{token}/release",
+        "/api/sign-ins/sandbox/{token}/release", "/api/sign-ins/sandbox/terminate",
     }
 
 
@@ -135,7 +136,7 @@ def test_bind_stages_every_selected_account_inside_the_created_sandbox_and_binds
     features = h.store.get_sandbox_features("sb-object")
     assert len(features.provider_leases) == 4
     assert h.assert_no_working_copy_table() is None
-    assert list(sandbox.files)  # staged in the sandbox, not in a working-copy Volume
+    assert list(sandbox.files)  # staged inside the sandbox
 
 
 def test_bind_on_a_restored_snapshot_waits_for_its_scrub_before_staging(tmp_path, monkeypatch):
@@ -169,6 +170,90 @@ def test_bind_on_a_restored_snapshot_waits_for_its_scrub_before_staging(tmp_path
     }) is True
     assert order == [("scrub", "sb-snap", stage_token), ("stage", "sb-snap")]
     assert sandbox.files["/root/.codex-profile/auth.json"][1] == 0o600
+
+
+def test_backend_terminate_reads_back_saves_terminates_and_releases_its_leases(tmp_path, monkeypatch):
+    h = Harness(tmp_path)
+    sign_in_id = h.sign_in("codex", "a@example.test")
+    lease = h.lease("codex", sign_in_id, ref="sb-term")
+    sandbox = FakeSandbox("sb-term")
+    rotated = b'{"tokens":{"access_token":"rotated","refresh_token":"rotated-r"}}'
+    sandbox.files["/root/.codex-profile/auth.json"] = (rotated, 0o600)
+    client = _client(h, sandbox, monkeypatch)
+
+    response = client.post("/api/sign-ins/sandbox/terminate", json={"sandbox_id": "sb-term"})
+
+    assert response.status_code == 200
+    assert response.json() == {"handled": True, "providers": {"saved": ["codex"], "held": []}}
+    assert sandbox.terminate_calls == [True]
+    assert h.lease_rows() == 0
+    fresh = h.lease("codex", None, label="check", ref="check")
+    assert fresh.files["auth.json"] == rotated
+    fresh.release()
+    _ = lease
+
+
+def test_backend_terminate_returns_unhandled_when_it_owns_no_leases(tmp_path, monkeypatch):
+    h = Harness(tmp_path)
+    sandbox = FakeSandbox("sb-free")
+    client = _client(h, sandbox, monkeypatch)
+
+    response = client.post("/api/sign-ins/sandbox/terminate", json={"sandbox_id": "sb-free"})
+
+    assert response.status_code == 200
+    assert response.json() == {"handled": False, "providers": {"saved": [], "held": []}}
+    assert sandbox.terminate_calls == []
+
+
+def test_backend_terminate_holds_an_unreadable_lease_and_still_terminates(tmp_path, monkeypatch):
+    h = Harness(tmp_path)
+    sign_in_id = h.sign_in("codex", "a@example.test")
+    h.lease("codex", sign_in_id, ref="sb-unreadable")
+    sandbox = FakeSandbox("sb-unreadable")
+    sandbox.read_errors.add("/root/.codex-profile/auth.json")
+    client = _client(h, sandbox, monkeypatch)
+
+    response = client.post("/api/sign-ins/sandbox/terminate", json={"sandbox_id": "sb-unreadable"})
+
+    assert response.status_code == 200
+    assert response.json() == {"handled": True, "providers": {"saved": [], "held": ["codex"]}}
+    assert sandbox.terminate_calls == [True]
+    assert h.signs.sign_in(sign_in_id)["state"] == "unknown"
+    assert h.lease_rows() == 1
+
+
+def test_backend_terminate_holds_every_lease_when_termination_is_unconfirmed(tmp_path, monkeypatch):
+    h = Harness(tmp_path)
+    sign_in_id = h.sign_in("codex", "a@example.test")
+    h.lease("codex", sign_in_id, ref="sb-unconfirmed")
+    sandbox = FakeSandbox("sb-unconfirmed")
+    sandbox.unconfirmed = True
+    client = _client(h, sandbox, monkeypatch)
+
+    response = client.post("/api/sign-ins/sandbox/terminate", json={"sandbox_id": "sb-unconfirmed"})
+
+    assert response.status_code == 409
+    assert sandbox.terminate_calls == [True]
+    assert h.signs.sign_in(sign_in_id)["state"] == "unknown"
+    assert h.lease_rows() == 1
+
+
+def test_backend_terminate_holds_the_lease_when_the_save_fails(tmp_path, monkeypatch):
+    h = Harness(tmp_path)
+    sign_in_id = h.sign_in("codex", "a@example.test")
+    h.lease("codex", sign_in_id, ref="sb-unsaved")
+    sandbox = FakeSandbox("sb-unsaved")
+    sandbox.files["/root/.codex-profile/auth.json"] = (b'{"tokens":{"access_token":"new"}}', 0o600)
+    monkeypatch.setattr("sandbox.sign_ins._lease.Lease.save", MagicMock(side_effect=RuntimeError("save failed")))
+    client = _client(h, sandbox, monkeypatch)
+
+    response = client.post("/api/sign-ins/sandbox/terminate", json={"sandbox_id": "sb-unsaved"})
+
+    assert response.status_code == 200
+    assert response.json() == {"handled": True, "providers": {"saved": [], "held": ["codex"]}}
+    assert sandbox.terminate_calls == [True]
+    assert h.signs.sign_in(sign_in_id)["state"] == "unknown"
+    assert h.lease_rows() == 1
 
 
 def test_release_of_a_bound_lease_saves_back_then_terminates_then_releases(tmp_path, monkeypatch):
