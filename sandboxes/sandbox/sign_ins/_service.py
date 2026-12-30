@@ -95,6 +95,16 @@ class SignIns:
         _cards.require_provider(provider)
         return self._read(lambda conn, now: _views.eligibility(conn, provider, now))
 
+    def credential_files(self, sign_in_id: str) -> dict[str, bytes]:
+        """The stored credential blobs of a Sign-in, for a consumer staging a live lease."""
+        def op(conn: sqlite3.Connection, now: float) -> dict[str, bytes]:
+            row = _store.sign_in(conn, sign_in_id)
+            if row is None:
+                raise KeyError(sign_in_id)
+            return _credentials.decode(row["credentials"])
+
+        return self._read(op)
+
     # Provider Accounts and Sign-ins ------------------------------------------------------------
 
     def create_account(self, provider: str, name: str) -> dict:

@@ -142,15 +142,14 @@ describe("@dashboard/types Zod contracts", () => {
         sandbox_id: "sb-1",
         app_name: "software-factory",
         sandbox_name: "software-factory-1",
-        codex_profile: "A",
-        claude_profile: "C",
+        sign_ins: [{ provider: "codex", sign_in_id: "si-1", name: "Sign-in 1", reason: null, account_name: "Work" }],
       },
     });
     expect(logEvt.type).toBe("log");
     expect(errEvt.type).toBe("error");
     expect(doneEvt.type).toBe("done");
     if (doneEvt.type === "done") {
-      expect(doneEvt.response.claude_profile).toBe("C");
+      expect(doneEvt.response.sign_ins?.[0]?.account_name).toBe("Work");
     }
     expect(() => FreshLaunchStreamEventSchema.parse({ type: "unknown" })).toThrow();
 

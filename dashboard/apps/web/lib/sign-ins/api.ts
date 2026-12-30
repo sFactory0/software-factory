@@ -2,11 +2,9 @@ import type { z } from "zod";
 import { extractApiError } from "@/lib/format";
 import {
   EligibilityResponseSchema,
-  ModalImportReportSchema,
   ProviderAccountSchema,
   SignInAccountsResponseSchema,
   type EligibilitySignIn,
-  type ModalImportReport,
   type ProviderAccount,
   type SignInAccountsResponse,
 } from "./types";
@@ -36,8 +34,6 @@ export interface SignInApi {
   saveKey(signInId: string, key: string): Promise<void>;
   check(signInId: string): Promise<void>;
   recover(signInId: string): Promise<void>;
-  /** Imports saved logins from the configured Modal working volumes once (spec section 15); names and counts only. */
-  importModalVolumes(): Promise<ModalImportReport>;
 }
 
 const json = (method: string, body: unknown): RequestInit => ({
@@ -117,10 +113,6 @@ export function createSignInApi(request: RequestFn = (input, init) => fetch(inpu
     },
     async recover(signInId) {
       await send(`${signIn(signInId)}/recover`, { method: "POST" });
-    },
-    async importModalVolumes() {
-      const response = await send(`${SIGN_IN_ACCOUNTS_PATH}/import-modal-volumes`, { method: "POST" });
-      return readable(ModalImportReportSchema, await response.json());
     },
   };
 }

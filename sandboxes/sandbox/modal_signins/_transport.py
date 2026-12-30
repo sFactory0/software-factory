@@ -1,4 +1,4 @@
-"""A CLI launch's client for the Factory Backend's Sign-in endpoints. It carries slots, lease tokens and names, never blobs."""
+"""A CLI launch's client for the Factory Backend's Sign-in endpoints. It carries lease tokens and names, never blobs."""
 
 from __future__ import annotations
 
@@ -40,6 +40,9 @@ class FactoryBackendTransport:
 
     def release(self, token: str, body: dict[str, Any]) -> str:
         return str(self._post(f"/api/sign-ins/sandbox/{token}/release", body).get("result", "unknown"))
+
+    def terminate(self, body: dict[str, Any]) -> dict[str, Any]:
+        return self._post("/api/sign-ins/sandbox/terminate", body)
 
     def _post(self, path: str, body: dict[str, Any]) -> dict[str, Any]:
         try:

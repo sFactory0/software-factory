@@ -1,6 +1,5 @@
 """Provider behavior the registry does not derive: credential files, sharing, drivers, and images."""
 
-from types import SimpleNamespace
 from typing import get_args
 
 import pytest
@@ -49,24 +48,11 @@ def test_only_an_unknown_provider_is_refused_by_the_sign_in_store(tmp_path):
         signs.create_account("gemini", "Work")
 
 
-def test_launch_claims_visit_the_codex_then_claude_first(monkeypatch):
-    """The launch's claim order, pinned: the exclusive Sign-ins first (codex, then claude), shared ones after."""
-    from sandbox.sign_in_volumes._claim import PROVIDERS
+def test_modal_launch_provider_order_starts_with_the_exclusive_providers():
+    """The Modal launch's report order, pinned: Codex, Claude, then the shared Providers."""
+    from sandbox.modal_signins import PROVIDER_IDS
 
-    assert PROVIDERS[:2] == ("codex", "claude")
-
-
-def test_modal_usage_reads_held_working_copies_from_the_store_only(monkeypatch):
-    """The modal usage asks the Factory Host which working copies a profile holds, and never reads a Modal Volume."""
-    from sandbox import sign_in_volumes
-    from sandbox.host_config import _modal_usage
-
-    calls = []
-    monkeypatch.setattr(sign_in_volumes, "held_for_profile",
-                        lambda database, profile: calls.append((database, profile)) or ["Codex Sign-in working copy A held by sandbox-1"])
-    store = SimpleNamespace(database="factory-host-database")
-    assert _modal_usage.ModalProbe().held_claims(store, "main") == ["Codex Sign-in working copy A held by sandbox-1"]
-    assert calls == [("factory-host-database", "main")]
+    assert PROVIDER_IDS == ("codex", "claude", "antigravity", "opencode")
 
 
 def test_quota_provider_order_and_ping_fields():

@@ -9,10 +9,6 @@ import { providerLabel, type ProviderId } from "@/lib/provider-ui";
 import type { ProviderAccount } from "@/lib/sign-ins/types";
 import { AccountCard } from "./account-card";
 import { primaryButton, secondaryButton, textField } from "./disclosures";
-import { ModalImportControl } from "./modal-import-control";
-
-/** The upgrade import reads Modal working volumes, which saved only Codex and Claude logins. */
-const MODAL_IMPORT_PROVIDERS: ReadonlySet<string> = new Set(["codex", "claude"]);
 
 const SHARING_COPY: Record<string, string> = {
   exclusive: "Each account can hold several Sign-ins, and a Sign-in serves one sandbox or run at a time.",
@@ -86,10 +82,6 @@ export function ProviderAccountsPanel({ provider }: { provider: ProviderId }) {
         </form>
         <p className="text-xs text-muted">Adding an account creates its card and starts the first sign-in.</p>
       </section>
-
-      {MODAL_IMPORT_PROVIDERS.has(provider) && (
-        <ModalImportControl disabled={busy} onImport={() => view.importModalVolumes()} />
-      )}
 
       {view.error && (
         <p role="alert" className="break-words rounded-lg border border-error p-3 text-error">

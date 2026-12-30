@@ -81,6 +81,35 @@ def append_ssh_config(
         return False
 
 
+_SIGN_IN_PROVIDERS = (
+    ("codex", "Codex"),
+    ("claude", "Claude"),
+    ("antigravity", "Antigravity"),
+    ("opencode", "OpenCode"),
+)
+
+
+def _print_sign_ins(sign_ins: list[dict[str, Any]] | None) -> None:
+    """Print each Provider's attached Sign-ins and staging, or why none was attached."""
+    if not sign_ins:
+        return
+    for provider, title in _SIGN_IN_PROVIDERS:
+        rows = [row for row in sign_ins if isinstance(row, dict) and row.get("provider") == provider]
+        if not rows:
+            continue
+        granted = [row for row in rows if row.get("sign_in_id")]
+        if not granted:
+            reason = str(rows[0].get("reason") or "manual sign-in")
+            print(f"  • {title} Sign-in: none ({reason})")
+            continue
+        for row in granted:
+            account = str(row.get("account_name") or "").strip()
+            name = str(row.get("name") or "Sign-in").strip()
+            label = f"{account} · {name}" if account else name
+            staged = " (staged)" if provider in {"codex", "claude"} else ""
+            print(f"  • {title} Sign-in: {label}{staged}")
+
+
 def print_access_info(
     sandbox: modal.Sandbox | None = None,
     app_name: str = "",
@@ -101,8 +130,7 @@ def print_access_info(
     sops_enabled: bool = False,
     is_vm: bool = False,
     sandbox_id: str | None = None,
-    codex_profile: str | None = None,
-    claude_profile: str | None = None,
+    sign_ins: list[dict[str, Any]] | None = None,
 ):
     print("\n" + "=" * 60)
     print("🏝️  Sandbox Ready!")
@@ -135,10 +163,7 @@ def print_access_info(
     elif t3_url:
         print(f"  • T3 Code:  {t3_url} (port {t3_port})")
         print(f"  • Web UI:   {t3_url}")
-    if codex_profile or t3_port is not None:
-        print(f"  • Codex profile: {codex_profile or 'none (manual sign-in)'}")
-    if claude_profile or t3_port is not None:
-        print(f"  • Claude profile: {claude_profile or 'none (manual sign-in)'}")
+    _print_sign_ins(sign_ins)
     if t3_persist and (t3_pair_url or t3_url):
         print("  • T3 Storage: Factory Host persistent store")
     instance_name = sandbox_name or app_name
@@ -225,8 +250,7 @@ def display_launch_summary(
         t3_pair_url=data.get("t3_pair_url"),
         t3_qr_code=data.get("t3_qr_code"),
         t3_persist=bool(data.get("t3_persist", False)),
-        codex_profile=data.get("codex_profile"),
-        claude_profile=data.get("claude_profile"),
+        sign_ins=data.get("sign_ins"),
         xfce_url=data.get("xfce_url"),
         xfce_port=data.get("xfce_port"),
         xfce_password=data.get("xfce_password"),

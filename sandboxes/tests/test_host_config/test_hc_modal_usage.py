@@ -1,4 +1,4 @@
-"""Removal is blocked while a Factory App, running sandbox, or working copy uses the profile, and says which."""
+"""Removal is blocked while a Factory App or running sandbox uses the profile, and says which."""
 
 
 from unittest.mock import MagicMock
@@ -51,19 +51,13 @@ def test_a_running_sandbox_blocks_removal_and_is_counted(two, probe):
     assert probe.asked == ["play"]
 
 
-def test_a_sandbox_claim_blocks_removal_and_is_named(two, probe):
-    probe.claims = ["Codex Sign-in A held by sandbox-1"]
-    with pytest.raises(Conflict, match="Sign-in working copy: Codex Sign-in A held by sandbox-1"):
-        two.remove("play")
-
-
 def test_every_blocker_is_listed_together(two, probe):
     two.store.save_app(workspace("a1", profile="play"))
-    probe.running, probe.claims = 1, ["Claude Sign-in C held by sandbox-9"]
+    probe.running = 1
     with pytest.raises(Conflict) as raised:
         two.remove("play")
     message = str(raised.value)
-    assert "Factory App" in message and "1 running sandbox" in message and "Sign-in working copy: Claude Sign-in C" in message
+    assert "Factory App" in message and "1 running sandbox" in message
 
 
 def test_an_unreadable_modal_blocks_removal_without_leaking_the_error(two, probe):
@@ -81,9 +75,9 @@ def test_a_token_modal_rejects_cannot_be_in_use_so_removal_proceeds(two, probe):
 
 def test_a_workspace_created_while_modal_was_read_still_blocks_removal(two, probe):
     class LaunchRacesRemoval(type(probe)):
-        def held_claims(self, store, name):
-            store.save_app(workspace("racer", profile="play"))
-            return []
+        def running_sandboxes(self, name):
+            two.store.save_app(workspace("racer", profile="play"))
+            return 0
 
     racer = LaunchRacesRemoval()
     with pytest.raises(Conflict, match="Factory App"):
@@ -126,27 +120,6 @@ def _poll(exit_code):
     sb = MagicMock()
     sb.poll.return_value = exit_code
     return sb
-
-
-def test_the_probe_lists_the_working_copies_the_factory_host_holds(two, monkeypatch):
-    from sandbox.apps._store import set_default_store
-    from sandbox.sign_in_volumes import WorkingCopies
-    from sandbox.sign_in_volumes._claim import ClaimPlan
-    from sandbox.sign_ins import SignIns
-    from sign_in_volumes_support import FakeModal, synthetic_files
-
-    monkeypatch.setenv("FACTORY_BACKEND_LOCAL", "1")
-    set_default_store(two.store)
-    signs = SignIns(two.store.database)
-    account = signs.create_account("codex", "Work")
-    sign_in_id = account["sign_ins"][0]["id"]
-    attempt = signs.begin_login(sign_in_id)
-    signs.publish_login(sign_in_id, attempt["id"], synthetic_files("codex"), "pat@example.test", "pat@example.test")
-    service = WorkingCopies(signs, modal=FakeModal({"work": "dev"}))
-    service.claim(ClaimPlan(modal_profile="work", sandbox_name="sandbox-1", sandbox_app="repo", providers=("codex",),
-                            prefixes={"codex": "codex-pool"}))
-    assert _modal_usage.ModalProbe().held_claims(two.store, "work") == ["Codex Sign-in working copy A held by sandbox-1"]
-    assert _modal_usage.ModalProbe().held_claims(two.store, "play") == []
 
 
 # -- the verify call -----------------------------------------------------------------------------------------------

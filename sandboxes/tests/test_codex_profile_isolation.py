@@ -28,11 +28,12 @@ def test_launch_tests_cannot_reserve_a_configured_provider_profile(tmp_path, mon
         patch("modal.App.lookup"),
         patch("modal.Sandbox.create", return_value=sandbox),
         patch("sandbox.lifecycle.record_sandbox_connection_info"),
-        patch("sandbox.sign_in_volumes._launch.FactoryBackendTransport", side_effect=AssertionError(
+        patch("sandbox.modal_signins._launch.FactoryBackendTransport", side_effect=AssertionError(
             "Unit test attempted to reserve an operator profile"
         )) as reserve,
     ):
         running = launcher.launch(LaunchRequest(name="fixture"))
 
     reserve.assert_not_called()
-    assert getattr(running.response, f"{provider}_profile") is None
+    assert running.response.sign_ins == []
+    assert running.response.providers == {}

@@ -53,8 +53,8 @@ def create_router(service: SignIns | Callable[[], SignIns] | None = None, *,
                   before_read: Callable[[], None] | None = None) -> APIRouter:
     """The router over a service, a service getter, or (by default) the process service.
 
-    ``before_read`` runs before the account and eligibility reads, so a host hook can settle state first
-    (the Modal working copies reconcile there). It is never given a request, and it is optional.
+    ``before_read`` is an optional host hook that runs before the account and eligibility reads.
+    It is never given a request.
     """
     def settle_before_read() -> None:
         if before_read is not None:
@@ -173,5 +173,9 @@ def create_router(service: SignIns | Callable[[], SignIns] | None = None, *,
         settle_before_read()
         with _errors():
             return {"sign_ins": get().eligibility(provider)}
+
+    @router.api_route("/sign-in-accounts/{unmatched:path}", methods=["POST"], include_in_schema=False)
+    def unmatched_account_post(unmatched: str):
+        raise HTTPException(404, NOT_FOUND)
 
     return router

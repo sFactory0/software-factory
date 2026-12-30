@@ -63,8 +63,6 @@ class LaunchResponse(BaseModel):
     t3_pair_url: str | None = None
     device_port: int | None = None
     t3_qr_code: str | None = None
-    codex_profile: str | None = None
-    claude_profile: str | None = None
     providers: dict[str, str] = {}
     # One row per Provider lease, primary account first, in launch order: {provider, sign_in_id, name, reason,
     # account_id, account_name, primary, instance_id} (ADR 0214, LaunchCopies.report()).

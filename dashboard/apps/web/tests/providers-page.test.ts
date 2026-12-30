@@ -1,7 +1,5 @@
 import { createElement, isValidElement, type ReactElement } from "react";
-import { renderToStaticMarkup } from "react-dom/server";
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import { ModalImportReportView } from "@/components/sign-ins/modal-import-control";
 import { RECOVER_HINT } from "@/lib/sign-ins/labels";
 import { PROVIDER_UI_LIST } from "@/lib/provider-ui";
 
@@ -118,33 +116,11 @@ describe("Providers under Factory Settings", () => {
   });
 });
 
-describe("Saved Modal login import control", () => {
-  it("appears only on the Codex and Claude tabs", () => {
+describe("Retired Modal login import control", () => {
+  it("offers no Import saved Modal logins control on any Provider tab", () => {
     for (const id of ["codex", "claude", "antigravity", "opencode"]) {
-      const html = render(`provider=${id}`);
-      expect(html.includes("Import saved Modal logins")).toBe(id === "codex" || id === "claude");
+      expect(render(`provider=${id}`)).not.toContain("Import saved Modal logins");
     }
-  });
-
-  it("lists imported, already-present and skipped names, volumes, reasons and counts", () => {
-    const html = renderToStaticMarkup(
-      createElement(ModalImportReportView, {
-        report: {
-          imported: [{ provider: "codex", volume: "codex-a", account: "work@example.test" }],
-          already_present: [{ provider: "claude", volume: "claude-b", account: "claude@example.test" }],
-          skipped: [
-            { provider: "codex", volume: "codex-b", reason: "in_use" },
-            { provider: "claude", volume: "claude-a", reason: "no_saved_login" },
-          ],
-          counts: { imported: 1, already_present: 1, skipped: 2 },
-        },
-      }),
-    );
-    expect(html).toContain("Imported 1 · Already present 1 · Skipped 2");
-    expect(html).toContain("Codex · codex-a — work@example.test");
-    expect(html).toContain("Claude · claude-b — claude@example.test");
-    expect(html).toContain("Codex · codex-b — In use by a sandbox or run");
-    expect(html).toContain("Claude · claude-a — No saved login");
   });
 });
 

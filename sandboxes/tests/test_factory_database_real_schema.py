@@ -16,7 +16,6 @@ from sandbox.github_app._connection_store import GitHubConnectionStore
 from sandbox.github_app._store import GitHubLaunchStore
 from sandbox.provider_snapshots._store import ProviderSnapshotStore
 from sandbox.sandbox_credentials._store import SandboxCredentialStore
-from sandbox.sign_in_volumes import _schema as working_copy_schema
 from sandbox.sign_ins._service import SignIns
 from sandbox.vercel._store import VercelStore
 import pytest
@@ -34,7 +33,6 @@ PLANTED = {
     "host_credential": "PLANTED-HOST-CREDENTIAL-0008",
     "antigravity_token": "PLANTED-ANTIGRAVITY-0009",
     "launch_env_token": "PLANTED-LAUNCH-ENV-TOKEN-0010",
-    "working_copy_lease": "PLANTED-WORKING-COPY-0011",
 }
 
 
@@ -47,7 +45,6 @@ class FactoryDatabaseRealSchemaTests(unittest.TestCase):
         ProviderSnapshotStore(database)
         VercelStore(database)
         SignIns(database)
-        database.register_schema(working_copy_schema.SCHEMA_NAME, working_copy_schema.SCHEMA_SQL)
         self.database = database
         self._plant()
 
@@ -79,11 +76,6 @@ class FactoryDatabaseRealSchemaTests(unittest.TestCase):
                 (PLANTED["lease"],),
             )
             conn.execute(
-                "INSERT INTO sign_in_working_copies (lease_token, provider, environment, sign_in_id, sandbox_name, sandbox_app, created) "
-                "VALUES (?, 'codex', 'live', 'si-1', 'sandbox', 'app', 0)",
-                (PLANTED["working_copy_lease"],),
-            )
-            conn.execute(
                 "INSERT INTO singletons (name, updated_at, data_json) VALUES ('host_credentials', '2026', ?)",
                 (json.dumps({"seeded": [], "entries": {"docker_connection": {"value": PLANTED["host_credential"]}}}),),
             )
@@ -102,7 +94,6 @@ class FactoryDatabaseRealSchemaTests(unittest.TestCase):
             ("sign_ins", "credentials"),
             ("sign_ins", "login_secret"),
             ("sign_in_leases", "token"),
-            ("sign_in_working_copies", "lease_token"),
             ("vercel_connection", "access_token"),
             ("vercel_connection", "refresh_token"),
             ("github_launch_tokens", "token"),

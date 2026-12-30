@@ -120,29 +120,29 @@ def test_t3_launcher_records_attached_claude_or_allows_manual_signin(tmp_path, m
     monkeypatch.setattr("sandbox.launcher.resolve_factory_credentials", lambda **kw:
                         SimpleNamespace(gh_token=None, gh_org_name=None, extra_env={}))
     monkeypatch.setattr("sandbox._launcher_secrets.build_sandbox_secrets", lambda _, **kwargs: LaunchSecrets(env={}, secrets=[]))
-    volume, bound = MagicMock(), []
+    attached, rolled_back = [], []
 
     @contextmanager
-    def claims(config, request, client, env, volumes, tags, log, *, enabled):
-        if selected:
-            env.update(CLAUDE_PROFILE="C", CLAUDE_CONFIG_DIR="/root/.claude-profile")
-            volumes["/root/.claude-profile"] = volume
-        yield SimpleNamespace(bind=bound.append, label=lambda provider: "C" if selected and provider == "claude" else None,
-                              secrets=[], report=lambda: [], instance_plan=lambda: {})
+    def claims(*args, **kwargs):
+        def apply_env(env):
+            if selected:
+                env["CLAUDE_CONFIG_DIR"] = "/root/.claude-profile"
 
-    launcher = SandboxLauncher(repo_root=tmp_path, build_image_fn=MagicMock(), working_copies_fn=claims,
+        yield SimpleNamespace(secrets=[], apply_env=apply_env, attach=attached.append,
+                              rollback=lambda: rolled_back.append(True), report=lambda: [])
+
+    launcher = SandboxLauncher(repo_root=tmp_path, build_image_fn=MagicMock(), modal_sign_ins_fn=claims,
                                load_pubkey_fn=lambda: "test-key", resolve_provenance_fn=lambda _: {})
     running = launcher.launch(LaunchRequest(name="claude-test"))
-    assert running.response.claude_profile == ("C" if selected else None)
     options = create.call_args.kwargs
     assert options["env"]["ENABLE_T3"] == "1"
+    assert options["volumes"] == {}
     if selected:
         assert options["env"]["CLAUDE_CONFIG_DIR"] == "/root/.claude-profile"
-        assert options["volumes"]["/root/.claude-profile"] == volume
     else:
         assert "CLAUDE_CONFIG_DIR" not in options["env"]
-        assert "/root/.claude-profile" not in options["volumes"]
-    assert bound == ["sb-claude"]
+    assert attached == [sandbox]
+    assert rolled_back == []
 
 
 @pytest.mark.parametrize("from_snapshot", [None, "im-snapshot"])

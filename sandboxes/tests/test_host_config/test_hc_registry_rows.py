@@ -7,18 +7,17 @@ a copy derived from the registry is pinned here, so a change to a key shows up i
 import pytest
 
 from sandbox.host_config import REGISTRY, Key, Registry
-from sandbox.host_config import _connections, _pools
+from sandbox.host_config import _connections
 from sandbox.host_config._docs import render_host_config_keys
 from sandbox.host_config._registry import admin_launch_signal, validate_registry
-from sandbox.host_config._pool_prefix import DEFAULT_PREFIXES
 from sandbox.host_config import HostConfig, Rejected
 from sandbox._launcher_secrets import build_sandbox_secrets
 
 
-def _pool_keys():
+def _sample_keys():
     return (
-        Key("codex_pool_prefix", "Codex prefix", type="volume-prefix", seed_env=("CODEX_PROFILE_VOLUME_PREFIX",), default="factory-codex"),
-        Key("claude_pool_prefix", "Claude prefix", type="volume-prefix", seed_env=("CLAUDE_PROFILE_VOLUME_PREFIX",), default="factory-claude"),
+        Key("sample_a", "Sample A", seed_env=("SAMPLE_A",), default="a"),
+        Key("sample_b", "Sample B", seed_env=("SAMPLE_B",), default="b"),
     )
 
 
@@ -29,36 +28,35 @@ def test_admin_launch_signal_follows_the_admin_flag_only():
 
 def test_a_registry_with_a_repeated_key_name_is_refused():
     with pytest.raises(ValueError, match="'git_name' is declared more than once"):
-        validate_registry(Registry(_pool_keys() + (Key("git_name", "A"), Key("git_name", "B"))))
+        validate_registry(Registry(_sample_keys() + (Key("git_name", "A"), Key("git_name", "B"))))
 
 
 def test_a_registry_with_a_repeated_launch_variable_is_refused():
     keys = (Key("a", "A", launch_env="SAME"), Key("b", "B", launch_env="SAME"))
     with pytest.raises(ValueError, match="launch variable 'SAME' is declared more than once"):
-        validate_registry(Registry(keys + _pool_keys()))
+        validate_registry(Registry(keys + _sample_keys()))
 
 
 def test_a_registry_with_a_repeated_seed_variable_is_refused():
     keys = (Key("a", "A", seed_env=("SEED",)), Key("b", "B", seed_env=("SEED",)))
     with pytest.raises(ValueError, match="seed variable 'SEED' is declared more than once"):
-        validate_registry(Registry(keys + _pool_keys()))
+        validate_registry(Registry(keys + _sample_keys()))
 
 
 def test_a_connection_without_a_launch_variable_is_refused():
     with pytest.raises(ValueError, match="needs a launch variable"):
-        validate_registry(Registry(_pool_keys() + (Key("orphan", "Orphan", connection=True),)))
+        validate_registry(Registry(_sample_keys() + (Key("orphan", "Orphan", connection=True),)))
 
 
 def test_a_key_without_a_label_is_refused():
     with pytest.raises(ValueError, match="needs a name and a label"):
-        validate_registry(Registry(_pool_keys() + (Key("nameless", ""),)))
+        validate_registry(Registry(_sample_keys() + (Key("nameless", ""),)))
 
 
-@pytest.mark.parametrize("missing", ["codex_pool_prefix", "claude_pool_prefix"])
-def test_a_sign_in_pool_that_refers_to_an_unregistered_key_is_refused(missing):
-    keys = tuple(key for key in _pool_keys() if key.name != missing)
-    with pytest.raises(ValueError, match=f"refers to {missing!r}, which is not registered"):
-        validate_registry(Registry(keys))
+def test_the_retired_working_volume_prefix_keys_are_absent():
+    names = {key.name for key in REGISTRY.keys}
+    assert not names & {"codex_pool_prefix", "claude_pool_prefix"}
+    assert all(key.type != "volume-prefix" for key in REGISTRY.keys)
 
 
 def test_the_connection_overlay_is_derived_from_the_declared_connections():
@@ -97,14 +95,6 @@ def test_staging_key_is_a_scoped_secret_and_does_not_seed_from_the_default_age_k
     assert key.launch_env == "STAGING_AGE_PRIVATE_KEY"
     assert key.launch_scope == "admin"
     assert key.seed_env == ()
-
-
-def test_the_sign_in_working_volume_variables_are_the_seed_variables_of_their_keys():
-    assert _pools.VARIABLES == {
-        "codex": "CODEX_PROFILE_VOLUME_PREFIX",
-        "claude": "CLAUDE_PROFILE_VOLUME_PREFIX",
-    }
-    assert set(_pools.VARIABLES) == set(DEFAULT_PREFIXES)
 
 
 def test_the_rendered_key_table_has_one_row_per_registered_key_in_order():
