@@ -43,7 +43,7 @@ def test_schema_1_prompt_values_are_ignored_and_dropped_without_failing(target, 
     assert effective["writing_model"]["selected"] == "codex-luna"
     assert "prompts" not in effective
     exported = make_transfer(target).export()
-    assert exported["schema_version"] == 6
+    assert exported["schema_version"] == 7
     _assert_no_prompts(exported)
 
 
@@ -136,8 +136,8 @@ def test_schema_5_prompts_in_following_is_dropped(target, make_transfer):
     _assert_no_prompts(make_transfer(target).export())
 
 
-def test_a_current_schema_6_file_carrying_prompts_is_ignored(target, make_transfer):
-    file = {"kind": KIND, "schema_version": 6, "sections": {ORCHESTRATION: {
+def test_a_current_schema_7_file_carrying_prompts_is_ignored(target, make_transfer):
+    file = {"kind": KIND, "schema_version": 7, "sections": {ORCHESTRATION: {
         "customized": {
             "writing_model": {"selected": "codex-luna"},
             "prompts": {"issue_improvement_prompt": MARKER},
@@ -153,7 +153,7 @@ def test_a_current_schema_6_file_carrying_prompts_is_ignored(target, make_transf
     _assert_no_prompts(make_transfer(target).export())
 
 
-def test_a_schema_7_file_is_refused_with_a_version_6_message(target, make_transfer):
-    file = {**document(host_settings={"git_name": "Ada"}), "schema_version": 7}
-    with pytest.raises(InvalidFile, match="schema version 7.*up to version 6.*Update this Factory"):
+def test_a_schema_8_file_is_refused_with_a_version_7_message(target, make_transfer):
+    file = {**document(host_settings={"git_name": "Ada"}), "schema_version": 8}
+    with pytest.raises(InvalidFile, match="schema version 8.*up to version 7.*Update this Factory"):
         make_transfer(target).preview(file)

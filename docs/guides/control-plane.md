@@ -100,7 +100,7 @@ The Sandboxes page manages one shared **T3 Connect Account** per Factory Host. F
 
 Use the **T3 Connect** toggle on a sandbox row or in its T3Code modal to link or unlink the entire sandbox. Sign in to the same account in the T3 Code Android app to discover linked sandboxes. Signing in to Factory does not link already-running sandboxes automatically.
 
-New T3 sandboxes launched from Sandboxes request linking by default when the account is signed in; clear the launch option to opt out. Snapshots and CLI launch paths do not automatically link. A snapshot-restored sandbox can be linked later through its normal toggle. Before the snapshot's startup script runs, Factory removes copied T3 Connect credentials and identity so it cannot reuse the source sandbox's registration; conversation and provider data remain intact.
+New T3 sandboxes launched from Sandboxes request linking only when **Link to T3 Connect** is checked while the account is signed in; the checkbox starts unchecked. Snapshots and CLI launch paths do not automatically link. A snapshot-restored sandbox can be linked later through its normal toggle. Before the snapshot's startup script runs, Factory removes copied T3 Connect credentials and identity so it cannot reuse the source sandbox's registration; conversation and provider data remain intact.
 
 ### Capacity and failed linking
 
@@ -128,7 +128,7 @@ These Basic-Auth management endpoints use the existing dashboard proxy:
 | POST | `/api/t3-connect/disconnect` | Disconnect all Factory-managed links and then remove the account |
 | POST | `/api/sandboxes/{sandbox_id}/t3-connect` | Request linking/unlinking with `enabled` and the sandbox's owning `profile` |
 
-The fresh Sandboxes launch payload accepts `t3_connect` (default `true`), effective when an account is signed in. Launch responses may include a separate `t3_connect` status; provisioning success and Connect success are independent. Snapshot and CLI launch payloads do not add this option.
+The fresh Sandboxes launch payload accepts `t3_connect` (default `false`), effective when an account is signed in and the launch requests it. Launch responses may include a separate `t3_connect` status; provisioning success and Connect success are independent. Snapshot and CLI launch payloads do not add this option.
 
 ## Factory App records
 
@@ -170,7 +170,7 @@ The API retains its existing `/api/apps` routes and `app_id` fields for Factory 
 | `PUT` | `/api/agent-config` | Basic | Atomically replace a full YAML document or save named sections; a YAML `models.writing` may be a stored delta or a full list. A YAML save, and a sections save that carries the whole `models.writing` list, must send the `writing_base_hash` from `GET`: missing gives 428, and a stale hash gives 409. The hash covers the built-in writing catalog and the stored delta, so a hide or addition saved elsewhere also makes an older view stale. Return the same additive editor fields as `GET` |
 | `POST` | `/api/agent-config/sections/{name}/reset` | Basic | Remove a customized section so it follows the Built-in Default; return the same additive editor fields as `GET` |
 | `POST` | `/api/agent-config/sections/{name}/keep` | Basic | Keep a customized section and acknowledge the current Built-in Default hash so `default_changed` clears; return the same additive editor fields as `GET` |
-| `GET` | `/api/settings-transfer/export` | Basic | Download the Settings Export (schema version 6): a versioned JSON file (`schema_version`) of the non-secret Host Configuration values, the Orchestration Spec (Writing Model catalog and selection, T3 defaults, and OpenCode settings), Default Repository, and the Quota Refresher policy; never a credential |
+| `GET` | `/api/settings-transfer/export` | Basic | Download the Settings Export (schema version 7): a versioned JSON file (`schema_version`) of the non-secret Host Configuration values, the Orchestration Spec (Writing Model catalog and selection, T3 defaults, and OpenCode settings), Default Repository, and the Quota Refresher policy; never a credential |
 | `POST` | `/api/settings-transfer/preview` | Basic | Body `{document}`. Return each section of an export as `new`, `changed`, or `unchanged` against this host, with the fields it would change, the fields it would skip (each with a reason), and warnings; a newer `schema_version` is refused with 422 |
 | `POST` | `/api/settings-transfer/apply` | Basic | Body `{document, sections}`. Replace each selected section atomically and return its outcome (`applied`, `unchanged`, or `failed`); the Quota Refresher section adds one "Imported settings" change-log entry |
 | `GET` | `/api/drive-backup/status` | Basic | Google Drive connection state, account, folder link, last success/failure, next attempt, retention, and whether a backup is running; never returns a token, secret, or passphrase |

@@ -12,7 +12,7 @@ import yaml
 from pydantic import ValidationError
 from shared.yaml_loader import load_yaml_file, load_yaml_text
 
-from ._models import REGISTRY, RETIRED_MODEL_KEYS, RETIRED_SECTIONS, SECTION_MODELS, WritingDelta
+from ._models import REGISTRY, RETIRED_MODEL_KEYS, RETIRED_SECTIONS, RETIRED_T3_KEYS, SECTION_MODELS, WritingDelta
 
 DEFAULT_PATH = Path(__file__).resolve().parents[2] / "shared" / "agent-config.yaml"
 _EFFORT_OPTION_IDS = ("reasoningEffort", "effort", "thought_level", "variant")
@@ -89,11 +89,14 @@ def _validate_secret_refs(value: Any, path: str = "opencode") -> None:
 
 
 def without_retired(data: dict[str, Any]) -> dict[str, Any]:
-    """Drop retired sections and models.builder (ADR 0239 decisions 4 and 6). A save or import ignores them; it never fails."""
+    """Drop retired sections, models.builder, and t3.driver_order/t3.models (ADR 0239 decisions 4 and 6). A save or import ignores them; it never fails."""
     kept = {name: value for name, value in data.items() if name not in RETIRED_SECTIONS}
     models = kept.get("models")
     if isinstance(models, dict) and any(key in models for key in RETIRED_MODEL_KEYS):
         kept["models"] = {key: value for key, value in models.items() if key not in RETIRED_MODEL_KEYS}
+    t3 = kept.get("t3")
+    if isinstance(t3, dict) and any(key in t3 for key in RETIRED_T3_KEYS):
+        kept["t3"] = {key: value for key, value in t3.items() if key not in RETIRED_T3_KEYS}
     return kept
 
 

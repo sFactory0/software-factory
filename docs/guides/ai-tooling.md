@@ -98,18 +98,10 @@ Saving changes the defaults used by future launches. **Apply to running sandboxe
 | Section | Field | Description |
 | --- | --- | --- |
 | **T3** (`t3`) | `default_thread_env_mode` | Default environment mode for new T3 threads. |
-| **T3** (`t3`) | `driver_order` | Ordered T3 provider drivers. |
 | **T3** (`t3`) | `auto_settle` | T3 Code's automatic settling of inactive and merged sidebar threads. Omit it to leave T3 Code's own defaults (7 days and settle on merge). |
 | **T3** (`t3`) | `auto_settle.inactive_days` | Days without activity before a sidebar thread settles automatically; null never settles inactive threads. |
 | **T3** (`t3`) | `auto_settle.on_merge` | Settle a thread when its pull request merges. |
 | **T3** (`t3`) | `auto_settle.keep_pull_requests` | While inactivity settling is on, keep threads that have a pull request. |
-| **T3** (`t3`) | `models` | Curated model choices and effort defaults. |
-| **T3** (`t3`) | `models.*.provider` | Configured provider value. |
-| **T3** (`t3`) | `models.*.model` | Configured model value. |
-| **T3** (`t3`) | `models.*.label` | Configured label value. |
-| **T3** (`t3`) | `models.*.option_key` | Configured option key value. |
-| **T3** (`t3`) | `models.*.options` | Configured options value. |
-| **T3** (`t3`) | `models.*.default_option` | Configured default option value. |
 | **T3** (`t3`) | `favorites` | Models starred in the T3 Code model menu of a new sandbox. |
 | **T3** (`t3`) | `favorites.*.provider` | T3 provider instance, such as opencode. |
 | **T3** (`t3`) | `favorites.*.model` | Model identifier as T3 lists it, such as opencode-go/deepseek-v4.1-flash. |

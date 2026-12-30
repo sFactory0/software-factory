@@ -263,7 +263,7 @@ def test_start_persists_http_and_unexpected_worker_failures(tmp_path, monkeypatc
     }
 
 
-def test_start_records_progress_finalizing_and_auto_link(tmp_path, monkeypatch):
+def test_start_records_progress_finalizing_and_auto_link_when_requested(tmp_path, monkeypatch):
     store = FactoryStateStore(tmp_path)
     set_default_store(store)
     launch_id = "launch-progress1"
@@ -301,7 +301,7 @@ def test_start_records_progress_finalizing_and_auto_link(tmp_path, monkeypatch):
     monkeypatch.setattr("sandbox.t3_connect.auto_link_launch", fake_auto_link)
     _sync_start(monkeypatch)
 
-    _api.start(store, LaunchRequest(backend="modal", name="demo"), launch_id=launch_id, profile="team-a")
+    _api.start(store, LaunchRequest(backend="modal", name="demo"), launch_id=launch_id, profile="team-a", t3_connect=True)
 
     assert progress == [
         ("running", "launching", "Launching sandbox"),
@@ -322,6 +322,35 @@ def test_start_records_progress_finalizing_and_auto_link(tmp_path, monkeypatch):
     assert record is not None
     assert (record.status, record.phase, record.label) == ("ready", "ready", "Ready")
     assert "T3 Connect linking requested. The sandbox is ready to use." in record.logs
+
+
+@pytest.mark.parametrize(("kwargs", "backend", "expected"), [
+    ({}, "modal", False),
+    ({"t3_connect": False}, "modal", False),
+    ({"t3_connect": True}, "modal", True),
+    ({"t3_connect": True}, "openshell", False),
+])
+def test_start_only_requests_auto_link_when_explicitly_enabled_for_modal(
+    tmp_path, monkeypatch, kwargs, backend, expected,
+):
+    store = FactoryStateStore(tmp_path)
+    link_calls: list[bool] = []
+
+    def fake_launch(req, **launch_kwargs):
+        return _response("sb-link")
+
+    def fake_auto_link(response, *, enabled, profile, log_cb):
+        link_calls.append(enabled)
+        return response
+
+    monkeypatch.setattr("sandbox._outcomes.launch", fake_launch)
+    monkeypatch.setattr("sandbox.t3_connect.auto_link_launch", fake_auto_link)
+    _sync_start(monkeypatch)
+    label = "default" if "t3_connect" not in kwargs else str(kwargs["t3_connect"]).lower()
+
+    _api.start(store, LaunchRequest(backend=backend, name="demo"), launch_id=f"launch-link-{backend}-{label}", **kwargs)
+
+    assert link_calls == [expected]
 
 
 def test_start_marks_record_failed_when_the_worker_cannot_start(tmp_path, monkeypatch):

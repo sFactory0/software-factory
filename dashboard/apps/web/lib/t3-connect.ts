@@ -34,12 +34,18 @@ export function t3ConnectNeedsPolling(view: T3ConnectView): boolean {
     view.links.some((link) => link.status === "linking" || link.status === "unlinking");
 }
 
-export function t3ConnectDefaultEnabled(view: T3ConnectView): boolean {
-  return view.status === "signed_in";
+/** Fresh launches start with Link to T3 Connect off; linking is opt-in per launch (ADR 0114). */
+export function t3ConnectDefaultEnabled(): boolean {
+  return false;
 }
 
 export function resolveT3ConnectLaunchRequest(view: T3ConnectView, requested: boolean): boolean {
   return view.status === "signed_in" && requested;
+}
+
+/** The launch's t3_connect value: an untouched checkbox uses the off default, and signed-out launches never link. */
+export function resolveT3ConnectLaunchChoice(view: T3ConnectView, choice: boolean | null): boolean {
+  return resolveT3ConnectLaunchRequest(view, choice ?? t3ConnectDefaultEnabled());
 }
 
 export function safeT3ConnectMessage(message: string): string {

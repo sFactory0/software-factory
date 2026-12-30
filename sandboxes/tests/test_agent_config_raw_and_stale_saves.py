@@ -39,7 +39,7 @@ def _save_writing(store, writing: list) -> None:
 
 
 def _customized(store) -> None:
-    """An override of claude-haiku, one custom addition, and the built-in codex-luna and opencode-go-deepseek left out (hidden)."""
+    """An override of claude-haiku, one custom addition, and the built-in codex-luna, opencode-go-deepseek and opencode-go-hy4-flash left out (hidden)."""
     _save_writing(store, [
         _entry("antigravity-helium"),
         _entry("claude-haiku", label="Mine"),
@@ -60,7 +60,7 @@ def test_the_raw_view_carries_the_stored_delta_while_the_structured_catalog_stay
     writing = raw_models["writing"]
     assert [row["id"] for row in writing["overrides"]] == ["claude-haiku"]
     assert [row["id"] for row in writing["additions"]] == ["custom"]
-    assert sorted(writing["hidden"]) == ["codex-luna", "opencode-go-deepseek"]
+    assert sorted(writing["hidden"]) == ["codex-luna", "opencode-go-deepseek", "opencode-go-hy4-flash"]
     assert set(body["document"]["models"]) == {"writing"}
     assert [row["id"] for row in body["document"]["models"]["writing"]] == ["antigravity-helium", "claude-haiku", "custom"]
     # The Built-in Default has no delta, so the raw Built-in Default diff shows exactly what the operator changed.
