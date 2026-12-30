@@ -1,6 +1,6 @@
 # Routine Engineering Decisions Belong to Agents
 
-**Status**: Accepted (operator confirmation of the decision-authority design, 2026-12-22); implemented in the pending-work instructions and VISION principles 8, 9 and 11. Builds on [ADR 0228](0228-blocked-issues-carry-a-blocked-label.md), [ADR 0230](0230-complete-pending-work-batches-live-verification.md) and [ADR 0233](0233-core-factory-stack-acceptance-drives-redeployment-and-rollback.md); their operational limits and acceptance gates remain binding.
+**Status**: Accepted (operator confirmation of the decision-authority design, 2026-12-22); implemented in the pending-work instructions and VISION principles 8, 9 and 11. Builds on [ADR 0228](0228-blocked-issues-carry-a-blocked-label.md), [ADR 0230](0230-complete-pending-work-batches-live-verification.md) and [ADR 0233](0233-core-factory-stack-acceptance-drives-redeployment-and-rollback.md); their operational limits and acceptance gates remain binding. **Amended by** [ADR 0254](0254-merge-create-pending-work-into-complete-pending-work.md): `create-pending-work` retires into `complete-pending-work`, which resolves routine choices and records requests in item bodies.
 
 The pending-work classifiers treated choices not already prescribed by documentation as operator decisions. Routine cleanup, backup safeguards and recovery documentation could therefore block authorized work across several skill invocations. The operator chose to delegate routine engineering judgment and reserve consequential choices and explicitly required approvals.
 

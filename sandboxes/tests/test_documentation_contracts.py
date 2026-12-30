@@ -266,15 +266,14 @@ def test_triage_labels_use_the_canonical_gate_vocabulary():
         assert phrase in triage, f"triage-labels.md lost the cause-label rule: {phrase}"
     for relative in (
         "docs/agents/pending-work.md",
-        ".agents/skills/create-pending-work/SKILL.md",
         ".agents/skills/complete-pending-work/SKILL.md",
     ):
         text = (ROOT / relative).read_text()
         for label in ("blocked", "needs-operator-decision", "needs-operator-action", "waiting-on-issue"):
             assert f"`{label}`" in text, f"{relative} does not name `{label}`"
-        assert "clear it when no dependency or routed-scope gate remains" in text or (
-            relative.endswith("complete-pending-work/SKILL.md") and "no dependency or routed-scope gate remains" in text
-        ), f"{relative} does not clear waiting-on-issue"
+        assert "no dependency or routed-scope gate remains" in text, f"{relative} does not clear waiting-on-issue"
+    listed = (ROOT / ".agents/skills/list-operator-decisions/SKILL.md").read_text()
+    assert "changes no labels" in listed
     for relative in (
         ".agents/skills/create-issue/SKILL.md",
     ):
@@ -283,6 +282,7 @@ def test_triage_labels_use_the_canonical_gate_vocabulary():
             assert f"`{label}`" in text, f"{relative} does not name `{label}`"
     assert_retired(ROOT / ".agents/skills/next-issue")
     assert_retired(ROOT / ".agents/skills/complete-live-verification")
+    assert not (ROOT / ".agents/skills/create-pending-work").exists()
     active_docs = [
         *(ROOT / ".agents/skills").rglob("*.md"),
         *(ROOT / "docs/agents").glob("*.md"),
@@ -292,7 +292,7 @@ def test_triage_labels_use_the_canonical_gate_vocabulary():
     ]
     retired = re.compile(
         r"(?<![\w-])(?:needs-info|next-issue|needs-live-verification|needs-decision|needs-operator|"
-        r"complete-live-verification|only-live-verification)(?![\w-])"
+        r"complete-live-verification|only-live-verification|create-pending-work)(?![\w-])"
     )
     stale = [
         str(path.relative_to(ROOT))
@@ -309,8 +309,8 @@ def test_complete_pending_work_uses_optional_count_and_bounded_claim_rounds():
         "`remaining` is `count` minus the selected work items already claimed in earlier rounds",
         "no other item replaces it",
         "A later round claims only remaining capacity; it never replaces an item selected in an earlier round",
-        "It never waits, sleeps or polls for future ready items",
-        "walk --select ready-for-agent --count <remaining> --order oldest",
+        "It never waits, sleeps or polls for future items",
+        "walk --select open --count <remaining> --order oldest",
         "releases a claim made only to relabel the item after relabeling and before the next walk",
         "clears `waiting-on-issue` when no dependency or routed-scope gate remains",
         "applies `ready-for-agent` only when nothing else gates the item",
@@ -326,7 +326,7 @@ def test_complete_pending_work_uses_optional_count_and_bounded_claim_rounds():
             "remaining = count - total claimed",
             "Record run outcomes, report and release (once after the final pass)",
             "one final claim release",
-            "never wait, sleep or poll for future ready items",
+            "never wait, sleep or poll for future work",
         ),
         ".agents/skills/implement-work/SKILL.md": (
             "each claim round's fixed selection",
@@ -361,24 +361,24 @@ def test_complete_pending_work_uses_optional_count_and_bounded_claim_rounds():
             "when `count` is omitted, each round takes every currently free item",
             "When `count` is omitted, each round selects every currently free eligible item instead.",
             "claim every free match when `--count` is omitted",
-            "claiming every currently free ready item each round and starting another round in the same invocation only when the pass made durable progress (updates or closures created or freed new ready work, or a walk claimed at least one item) and free ready work exists",
+            "claiming every currently free open item each round and starting another round in the same invocation only when the pass made durable progress (updates, labels, closures or recorded requests created or freed new ready work, or a walk claimed at least one item) and free open work exists",
         ),
-        ".agents/skills/create-pending-work/SKILL.md": (
-            "When `count` is omitted, it selects every currently free eligible work item.",
-            "with `--count <count>` only when an explicit `count` was given; without `--count` it claims every currently free eligible item",
-            "`count` (`null` when omitted)",
-            "Usage: create-pending-work [count | #<id> ...]",
+        ".agents/skills/list-operator-decisions/SKILL.md": (
+            "$list-operator-decisions",
+            "Usage: list-operator-decisions",
+            "one bounded pass",
+            "changes no labels",
         ),
         ".agents/skills/complete-pending-work/SKILL.md": (
             "`count` is an optional single shared run-wide hard cap on total claimed work items across both phases",
-            "With `count` omitted and no `#<id>` given, each round claims every currently free ready item and the run repeats only on durable progress; a full pass that makes no durable progress stops even if a failed walk left a free ready item, reporting failed and held items.",
-            "When `count` is omitted and a free ready item exists, start another claim round in step 1 with no `--count`",
+            "With `count` omitted and no `#<id>` given, each round claims every currently free open item and the run repeats only on durable progress; a full pass that makes no durable progress stops even if a failed walk left a free open item, reporting failed and held items.",
+            "When `count` is omitted and a free open item exists, start another claim round in step 1 with no `--count`",
             "Usage: complete-pending-work [count | #<id> ...] [deploy]",
         ),
         "readme.md": (
             "an optional positive count as a run-wide hard cap",
-            "When count is omitted, each bounded claim round claims every currently free `ready-for-agent` PR and issue and repeats in the same run only when the pass made durable progress (updates or closures created or freed new ready work, or a walk claimed at least one item) and free ready work exists",
-            "or every currently free one when count is omitted",
+            "When count is omitted, each bounded claim round claims every currently free open PR and issue and repeats in the same run only when the pass made durable progress (updates, labels, closures or recorded requests created or freed new ready work, or a walk claimed at least one item) and free open work exists",
+            "each bounded claim round claims every currently free open PR and issue",
             "before refilling remaining count capacity when a count was given or before the next omitted-count round",
         ),
         "docs/adr/0237-pending-work-counts-bound-the-queue-and-labels-are-the-handoff.md": (

@@ -1,0 +1,5 @@
+interface:
+  display_name: "List Operator Decisions"
+  short_description: "List pending operator questions, approvals and steps and save answers in item bodies"
+policy:
+  allow_implicit_invocation: false

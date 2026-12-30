@@ -47,9 +47,11 @@ def walk(
 ) -> dict[str, Any]:
     """Claim the `order`-first `count` free work items, or every free match when `count` is omitted. Claimed items take no slot; held items are reported only.
 
-    `order` is `newest` (default) or `oldest`. `--select deploy` stays deploy-set-only: open issues labeled
-    `waiting-for-deployment` and open items labeled `approved-action-pending`, ready or blocked (never plain
-    `ready-for-agent`). `--select ready-or-deploy` is the union of `ready-for-agent` and `deploy`.
+    `order` is `newest` (default) or `oldest`. `--select open` accepts any open state label and is what
+    complete-pending-work uses for its triage-and-delivery rounds. `--select deploy` stays deploy-set-only: open
+    issues labeled `waiting-for-deployment` and open items labeled `approved-action-pending`, ready or blocked
+    (never plain `ready-for-agent`). Helper-only `--select ready-or-deploy` is the union of `ready-for-agent` and
+    `deploy`.
     PRs are considered before issues so a labeled linked issue joins its PR's group for `--select deploy`. An explicit
     `count` must be a positive integer for every selection and caps the selected grouped work items.
     """
@@ -154,26 +156,17 @@ def claim_named(
 
 def _ineligibility_reason(item: Item, select: str) -> str:
     if select == READY_LABEL:
-        return f"missing label ready-for-agent; run $create-pending-work #{item.number} first"
+        return "missing label ready-for-agent"
     if select == DEPLOY_SELECTION:
         if item.kind == "pr" and DEPLOYMENT_LABEL in item.labels:
-            return (
-                f"waiting-for-deployment applies to issues only, not pull requests; "
-                f"run $create-pending-work #{item.number} first"
-            )
-        return (
-            f"not eligible for deploy phase (needs waiting-for-deployment issue or approved-action-pending item); "
-            f"run $create-pending-work #{item.number} first"
-        )
+            return "waiting-for-deployment applies to issues only, not pull requests"
+        return "not eligible for deploy phase (needs waiting-for-deployment issue or approved-action-pending item)"
     if select == READY_OR_DEPLOY_SELECTION:
         if item.kind == "pr" and DEPLOYMENT_LABEL in item.labels:
-            return (
-                f"waiting-for-deployment applies to issues only, not pull requests; "
-                f"run $create-pending-work #{item.number} first"
-            )
+            return "waiting-for-deployment applies to issues only, not pull requests"
         return (
-            f"not eligible for complete-pending-work with deploy (needs ready-for-agent, waiting-for-deployment issue, "
-            f"or approved-action-pending item); run $create-pending-work #{item.number} first"
+            "not eligible for ready-or-deploy selection (needs ready-for-agent, waiting-for-deployment issue, "
+            "or approved-action-pending item)"
         )
     return f"not eligible for selection '{select}'"
 
