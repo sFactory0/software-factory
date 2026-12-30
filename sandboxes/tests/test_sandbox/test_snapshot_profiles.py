@@ -1,5 +1,6 @@
-"""Fresh and snapshot launches lease provider Sign-ins onto Modal working copies, mounted at each provider home."""
+"""Fresh and snapshot launches stage Sign-ins directly inside the Modal sandbox (ADR 0214)."""
 
+import base64
 import json
 import subprocess
 import sys
@@ -11,24 +12,132 @@ import pytest
 from sandbox._launcher_secrets import LaunchSecrets
 from sandbox.core import LaunchRequest
 from sandbox.launcher import SandboxLauncher
+from sandbox.modal_signins import modal_sign_ins_for_launch
 from sandbox.snapshots import snapshot_has_t3
-from sandbox.sign_in_volumes import working_copies_for_launch
-from sign_in_volumes_support import build
+from sandbox.sign_ins import SignIns
+from sandbox.sign_in_consumers import live_leases
 
 pytestmark = pytest.mark.slow_sandbox
 
 
 PROFILE = "selected-modal-profile"
-PREFIXES = {"CODEX_PROFILE_VOLUME_PREFIX": "codex", "CLAUDE_PROFILE_VOLUME_PREFIX": "claude"}
-BLOB = {"codex": "/codex-home/auth.json", "claude": "/claude-home/.credentials.json"}
+
+
+class FakeSandbox:
+    """A Modal sandbox double that records credential files written through the staging helper."""
+
+    def __init__(self, object_id="sb-new"):
+        self.object_id = object_id
+        self.files: dict[str, tuple[bytes, int]] = {}
+        self.launch_env: dict[str, str] = {}
+        self.terminated = 0
+        self.poll_code = None
+        self.tunnels = MagicMock(return_value={})
+        self.wait_until_ready = MagicMock()
+        self.stderr = MagicMock()
+        self.stderr.read.return_value = ""
+
+    def poll(self):
+        return self.poll_code
+
+    def terminate(self, *, wait=False):
+        self.terminated += 1
+        self.poll_code = 0
+        return 0
+
+    def exec(self, *args, **kwargs):
+        sandbox = self
+        from sandbox.modal_signins._providers import FILE_SCRIPT
+
+        class Stdin:
+            def __init__(self):
+                self.data = ""
+
+            def write(self, value):
+                self.data += value
+
+            def write_eof(self):
+                pass
+
+            def drain(self):
+                pass
+
+        class Stdout:
+            def __init__(self):
+                self.data = ""
+
+            def read(self):
+                return self.data
+
+        class Process:
+            def __init__(self):
+                self.stdin = Stdin()
+                self.stdout = Stdout()
+                self.stderr = Stdout()
+                self.returncode = 0
+
+            def wait(self):
+                return self.returncode
+
+        process = Process()
+        if len(args) > 4 and args[2] == FILE_SCRIPT:
+            action, path = args[3], args[4]
+            if action == "write":
+                class WriteProcess(Process):
+                    def wait(inner):
+                        sandbox.files[path] = (base64.b64decode(inner.stdin.data.strip()), int(args[5]))
+                        return 0
+                process = WriteProcess()
+            elif action == "read":
+                from sandbox.modal_signins._providers import SNAPSHOT_SCRUB_MARKER
+
+                if path == SNAPSHOT_SCRUB_MARKER and sandbox.launch_env.get("RESUME_SNAPSHOT") == "1":
+                    token = sandbox.launch_env.get("FACTORY_PROVIDER_STAGE_TOKEN") or ""
+                    process.stdout.data = base64.b64encode(token.encode()).decode("ascii")
+                elif path not in sandbox.files:
+                    process.returncode = 1
+                    process.stderr.data = "FileNotFoundError"
+                else:
+                    process.stdout.data = base64.b64encode(sandbox.files[path][0]).decode("ascii")
+        elif args[:2] == ("sh", "-c"):
+            process.returncode = 1
+        return process
+
+
+class Harness:
+    def __init__(self, tmp_path, signs=None):
+        self.signs = signs or SignIns(str(tmp_path / "factory.db"))
+
+
+    def sign_in(self, provider, identity="pat@example.test", name="Work"):
+        account = self.signs.create_account(provider, name)
+        sign_in_id = account["sign_ins"][0]["id"]
+        attempt = self.signs.begin_login(sign_in_id)
+        self.signs.publish_login(sign_in_id, attempt["id"], synthetic_files(provider, identity), identity, identity)
+        return sign_in_id
+
+    def account_of(self, sign_in_id):
+        return self.signs.sign_in(sign_in_id)["account_id"]
+
+
+def synthetic_files(provider, identity):
+    if provider == "codex":
+        return {"auth.json": json.dumps({"tokens": {"email": identity}}).encode()}
+    return {
+        ".credentials.json": json.dumps({"claudeAiOauth": {"accessToken": "synthetic-claude"}}).encode(),
+        ".claude.json": json.dumps({"oauthAccount": {"emailAddress": identity}}).encode(),
+    }
 
 
 @pytest.fixture
 def launch_profiles(tmp_path, monkeypatch):
-    sandbox = MagicMock(object_id="sb-new")
-    sandbox.poll.return_value = None
-    sandbox.tunnels.return_value = {}
-    create = MagicMock(return_value=sandbox)
+    sandbox = FakeSandbox()
+
+    def create_sandbox(*args, **kwargs):
+        sandbox.launch_env = dict(kwargs.get("env") or {})
+        return sandbox
+
+    create = MagicMock(side_effect=create_sandbox)
     monkeypatch.setattr("modal.Sandbox.create", create)
     monkeypatch.setattr("modal.App.lookup", MagicMock())
     monkeypatch.setattr("modal.Image.from_id", MagicMock())
@@ -45,52 +154,81 @@ def launch_profiles(tmp_path, monkeypatch):
             },
         },
     )
-    for key, value in PREFIXES.items():
-        monkeypatch.setenv(key, value)
     monkeypatch.setattr("sandbox.launcher.resolve_factory_credentials", lambda **kw:
-                        SimpleNamespace(gh_token=None, gh_org_name=None, extra_env=dict(PREFIXES)))
-    harness = build(tmp_path, profiles={PROFILE: "dev"})
+                        SimpleNamespace(gh_token=None, gh_org_name=None, extra_env={}))
+    harness = Harness(tmp_path)
     launcher = SandboxLauncher(
         client=MagicMock(), repo_root=tmp_path, build_image_fn=MagicMock(), load_pubkey_fn=lambda: "test-key",
         resolve_provenance_fn=lambda _: {},
-        working_copies_fn=lambda *args, **kw: working_copies_for_launch(*args, service=harness.service, in_process=True, **kw),
+        modal_sign_ins_fn=lambda *args, **kw: modal_sign_ins_for_launch(*args, signs=harness.signs, in_process=True, **kw),
     )
-    return SimpleNamespace(launcher=launcher, create=create, sandbox=sandbox, harness=harness, modal=harness.modal)
-
-
-def volume(setup, provider, label="A"):
-    prefix = PREFIXES[f"{provider.upper()}_PROFILE_VOLUME_PREFIX"]
-    return setup.modal.volumes[("dev", f"{prefix}-{label.lower()}")]
+    return SimpleNamespace(launcher=launcher, create=create, sandbox=sandbox, harness=harness)
 
 
 @pytest.mark.parametrize("from_snapshot", [None, "im-snapshot"])
 @pytest.mark.parametrize("available", [(True, True), (True, False), (False, True), (False, False)])
-def test_snapshot_and_fresh_launches_attach_available_profiles(launch_profiles, from_snapshot, available):
+def test_snapshot_and_fresh_launches_stage_available_profiles_in_the_sandbox(launch_profiles, from_snapshot, available):
     setup = launch_profiles
+    selected_ids = {}
     for provider, selected in zip(("codex", "claude"), available):
         if selected:
-            setup.harness.sign_in(provider, "pat@example.test")
+            selected_ids[provider] = setup.harness.sign_in(provider, "pat@example.test")
     running = setup.launcher.launch(LaunchRequest(
         name="new-sandbox", from_snapshot=from_snapshot, snapshot_has_t3=True, profile=PROFILE,
     ))
     options = setup.create.call_args.kwargs
+    assert options["volumes"] == {}
+    assert "CODEX_PROFILE" not in options["env"] and "CLAUDE_PROFILE" not in options["env"]
     for provider, key, selected in (("codex", "CODEX_HOME", available[0]),
                                      ("claude", "CLAUDE_CONFIG_DIR", available[1])):
-        assert getattr(running.response, f"{provider}_profile") == ("A" if selected else None)
         home = f"/root/.{provider}-profile"
         if selected:
-            slot = volume(setup, provider)
             assert options["env"][key] == home
-            assert options["env"][f"{provider.upper()}_PROFILE"] == "A"
-            assert options["volumes"][home].sub_path == f"/{provider}-home"
-            assert options["volumes"][home].volume is slot
-            assert options["tags"][f"{provider}_working_copy"] == running.sandbox_name
-            assert BLOB[provider] in slot.files
+            filenames = ("auth.json",) if provider == "codex" else (".credentials.json", ".claude.json")
+            for filename in filenames:
+                content, mode = setup.sandbox.files[f"{home}/{filename}"]
+                assert mode == 0o600 and content
         else:
-            assert home not in options["volumes"]
             assert key not in options["env"]
+            assert not any(path.startswith(home) for path in setup.sandbox.files)
+    if any(available):
+        assert "/root/.factory-providers-ready" in setup.sandbox.files
+        assert options["env"]["FACTORY_PROVIDER_STAGE_TOKEN"] == setup.sandbox.files["/root/.factory-providers-ready"][0].decode()
+    else:
+        assert "/root/.factory-providers-ready" not in setup.sandbox.files
+        assert "FACTORY_PROVIDER_STAGE" not in options["env"]
+    plan = json.loads(base64.b64decode(options["env"]["FACTORY_PROVIDER_PLAN_B64"]))
+    assert plan["providers"]["codex"]["setup"] == ("existing" if available[0] else "managed")
     assert [row["provider"] for row in running.response.sign_ins] == ["codex", "claude", "antigravity", "opencode"]
     assert all(list(row) == ["provider", "sign_in_id", "name", "reason", "account_id", "account_name", "primary", "instance_id"] for row in running.response.sign_ins)
+    for provider, selected in zip(("codex", "claude"), available):
+        if selected:
+            assert setup.harness.signs.eligibility(provider)[0]["eligible"] is False
+    for state, lease in live_leases(setup.harness.signs, consumer_kind="modal_sandbox", external_ref="sb-new"):
+        assert state == "active"
+        lease.release()
+
+
+def test_three_selected_accounts_stage_each_in_its_own_home(launch_profiles):
+    setup = launch_profiles
+    accounts = []
+    for name in ("Work", "Personal", "Third"):
+        sign_in_id = setup.harness.sign_in("codex", f"{name.lower()}@example.test", name=name)
+        accounts.append(setup.harness.account_of(sign_in_id))
+    running = setup.launcher.launch(LaunchRequest(
+        name="three-accounts", from_snapshot="im-snapshot", snapshot_has_t3=True, profile=PROFILE,
+        sign_ins={"codex": accounts},
+    ))
+    assert [path for path in setup.sandbox.files if path.startswith("/root/.codex-profile")] == [
+        "/root/.codex-profile/auth.json",
+        "/root/.codex-profile-2/auth.json",
+        "/root/.codex-profile-3/auth.json",
+    ]
+    rows = [row for row in running.response.sign_ins if row["provider"] == "codex"]
+    assert [row["instance_id"] for row in rows] == ["codex", "codex-personal", "codex-third"]
+    plan = json.loads(base64.b64decode(setup.create.call_args.kwargs["env"]["FACTORY_PROVIDER_PLAN_B64"]))
+    assert [entry["home"] for entry in plan["accounts"]["codex"]] == ["/root/.codex-profile-2", "/root/.codex-profile-3"]
+    assert len(live_leases(setup.harness.signs, consumer_kind="modal_sandbox", external_ref="sb-new")) == 3
 
 
 def test_snapshot_without_t3_does_not_reserve_profiles(launch_profiles):
@@ -103,14 +241,19 @@ def test_snapshot_without_t3_does_not_reserve_profiles(launch_profiles):
     options = setup.create.call_args.kwargs
     assert options["env"]["ENABLE_T3_PERSISTENCE"] == "0"
     assert "/root/.t3-storage" not in options["volumes"]
-    assert setup.modal.volumes == {}
+    assert setup.sandbox.files == {}
 
 
 def test_snapshot_startup_preserves_t3_only_when_the_saved_image_has_it(tmp_path):
-    from sandbox._sandbox_startup import INSTALL_DEFAULTS
+    from sandbox._sandbox_startup import RESTORE_INSTALL_DEFAULTS
 
     binary = tmp_path / "snapshot" / "opt" / "t3" / "t3"
-    script = INSTALL_DEFAULTS.replace("Path('/opt/t3/t3')", f"Path({str(binary)!r})")
+    script = (
+        RESTORE_INSTALL_DEFAULTS
+        .replace("Path('/opt/t3/t3')", f"Path({str(binary)!r})")
+        .replace("['factory-provider-scrub', '/root']", f"['factory-provider-scrub', {str(tmp_path / 'scrub-root')!r}]")
+        .replace("Path('/root/.factory-snapshot-scrubbed')", f"Path({str(tmp_path / 'scrubbed')!r})")
+    )
     command = "import json, os; print(json.dumps({key: os.environ.get(key) for key in ('ENABLE_T3', 'ENABLE_BROWSER', 'ENABLE_T3_PERSISTENCE', 'T3_PORT', 'T3_USAGE_VOLUME', 'T3_USAGE_URL', 'T3_USAGE_TOKEN', 'T3_USAGE_WRITER_ID')}))"
     env = {
         "PATH": str(tmp_path / "empty-path"), "RESUME_SNAPSHOT": "1",
@@ -205,26 +348,28 @@ def test_failed_snapshot_launch_gives_back_new_copies(launch_profiles, monkeypat
     setup.harness.sign_in("codex", "pat@example.test")
     setup.harness.sign_in("claude", "pat@example.test")
     if failure == "claude-staging":
-        from sandbox.sign_in_volumes import _claim
+        from sandbox.modal_signins import _providers
 
-        original = _claim.stage
+        original = _providers.write_file
 
-        def refuse_claude(volume, layout, files):
-            if layout.provider == "claude":
+        def refuse_claude(sandbox, path, content, mode=0o600):
+            if "/.claude-profile/" in path:
                 raise RuntimeError("staging failed")
-            return original(volume, layout, files)
+            return original(sandbox, path, content, mode)
 
-        monkeypatch.setattr("sandbox.sign_in_volumes._claim.stage", refuse_claude)
+        monkeypatch.setattr("sandbox.modal_signins._providers.write_file", refuse_claude)
     else:
         setup.create.side_effect = RuntimeError("creation failed")
     with pytest.raises(RuntimeError, match="failed"):
         setup.launcher.launch(LaunchRequest(name="new-sandbox", from_snapshot="im-snapshot",
                                           snapshot_has_t3=True, profile=PROFILE))
     for provider in ("codex", "claude"):
-        assert volume(setup, provider).files == {}
         assert [row["eligible"] for row in setup.harness.signs.eligibility(provider)] == [True]
     if failure == "claude-staging":
-        setup.create.assert_not_called()
+        assert setup.sandbox.terminated == 1
+        assert "/root/.factory-providers-ready" not in setup.sandbox.files
+    else:
+        setup.create.assert_called_once()
 
 
 

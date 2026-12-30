@@ -263,9 +263,11 @@ class TestSSHConfigLaunchIntegration(unittest.TestCase):
             "app_name": "app-dict",
             "sandbox_name": "dict-inst",
             "ssh_info": ["10.0.0.2", 2200],
+            "sign_ins": [{"provider": "codex", "sign_in_id": "si-1", "name": "Sign-in 1"}],
         }
         display_launch_summary(data, register_ssh=False)
         mock_print.assert_called_once()
         self.assertEqual(mock_print.call_args.kwargs["sandbox_id"], "sb-dict-2")
+        self.assertEqual(mock_print.call_args.kwargs["sign_ins"], data["sign_ins"])
         mock_append.assert_not_called()
 

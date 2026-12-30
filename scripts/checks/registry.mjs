@@ -372,7 +372,7 @@ const slowSandboxPaths = Object.freeze([
   "sandboxes/tests/test_secrets_store/",
   "sandboxes/tests/test_settings_transfer/",
   "sandboxes/tests/test_sign_in_consumers/",
-  "sandboxes/tests/test_sign_in_volumes/",
+  "sandboxes/tests/test_modal_signins/",
   "sandboxes/tests/test_sign_ins/",
   "sandboxes/tests/test_staging_env/",
   "sandboxes/tests/test_trusted_devices/",

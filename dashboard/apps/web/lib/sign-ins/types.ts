@@ -121,31 +121,3 @@ const KEY_ENTRY_PROVIDERS: ReadonlySet<string> = new Set(["opencode"]);
 export function usesBrowserLogin(provider: string): boolean {
   return !KEY_ENTRY_PROVIDERS.has(provider);
 }
-
-/**
- * One Modal Volume slot the upgrade import looked at: its provider and volume name, and the account or reason it
- * produced. The backend returns names and counts only; a field it adds that is not listed here is dropped on parse.
- */
-export const ModalImportItemSchema = z.object({
-  provider: z.string(),
-  volume: z.string(),
-  /** The identity the saved login belongs to, on imported and already-present slots. */
-  account: z.string().nullish(),
-  /** Why the slot was not imported, on skipped slots. */
-  reason: z.string().nullish(),
-});
-export type ModalImportItem = z.infer<typeof ModalImportItemSchema>;
-
-export const ModalImportReportSchema = z.object({
-  imported: z.array(ModalImportItemSchema).default([]),
-  already_present: z.array(ModalImportItemSchema).default([]),
-  skipped: z.array(ModalImportItemSchema).default([]),
-  counts: z
-    .object({
-      imported: z.number().int().nonnegative(),
-      already_present: z.number().int().nonnegative(),
-      skipped: z.number().int().nonnegative(),
-    })
-    .default({ imported: 0, already_present: 0, skipped: 0 }),
-});
-export type ModalImportReport = z.infer<typeof ModalImportReportSchema>;

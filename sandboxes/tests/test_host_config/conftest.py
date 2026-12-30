@@ -12,7 +12,6 @@ SEED_VARIABLES = (
     "GH_TOKEN", "GITHUB_TOKEN", "GH_ORG_NAME", "GH_ORG",
     "CLOUDFLARE_TUNNEL_TOKEN", "AGE_PRIVATE_KEY", "SOPS_AGE_KEY", "STAGING_AGE_PRIVATE_KEY", "RESOURCE_PLANE_ADMIN_TOKEN", "DB_HOST_ADMIN_TOKEN",
     "RESOURCE_PLANE_DOMAIN", "DB_HOST_DOMAIN", "APPS_BASE_DOMAIN",
-    "CODEX_PROFILE_VOLUME_PREFIX", "CLAUDE_PROFILE_VOLUME_PREFIX",
 )
 
 
@@ -44,8 +43,7 @@ def config(tmp_path, registry):
 @pytest.fixture
 def modal_env(monkeypatch):
     """No Modal variable from the machine reaches a test, and nothing a test sets outlives it."""
-    for variable in ("MODAL_TOKENS", "MODAL_TOKEN_ID", "MODAL_TOKEN_SECRET", "MODAL_ENVIRONMENT", "MODAL_PROFILE",
-                     "CODEX_PROFILE_VOLUME_PREFIX", "CLAUDE_PROFILE_VOLUME_PREFIX"):
+    for variable in ("MODAL_TOKENS", "MODAL_TOKEN_ID", "MODAL_TOKEN_SECRET", "MODAL_ENVIRONMENT", "MODAL_PROFILE"):
         # setenv first, so that the teardown also removes a value the code under test sets.
         monkeypatch.setenv(variable, "")
         monkeypatch.delenv(variable)

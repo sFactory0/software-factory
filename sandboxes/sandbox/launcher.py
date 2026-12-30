@@ -30,7 +30,7 @@ from sandbox.config import (
     IDLE_TIMEOUT_SECS, TIMEOUT_SECS, is_file_accessible, resolve_factory_credentials,
     resolve_factory_root, resolve_timezone,
 )
-from sandbox.sign_in_volumes import working_copies_for_launch
+from sandbox.modal_signins import modal_sign_ins_for_launch
 from sandbox.t3_usage._tokens import mint_launch_usage_env
 from sandbox.core import LaunchRequest, LaunchResponse, validate_launch_request
 from sandbox.running_sandbox import RunningSandbox
@@ -72,11 +72,11 @@ class SandboxLauncher:
         fetch_vault_git_identity_fn: Callable[..., dict[str, str] | None] | None = None,
         resolve_vault_bundle_fn: Callable[..., VaultBundle | None] | None = None,
         log_cb: Callable[[str], None] | None = None, repo_root: Path | None = None,
-        working_copies_fn: Callable[..., Any] | None = None,
+        modal_sign_ins_fn: Callable[..., Any] | None = None,
         mint_usage_env_fn: Callable[..., dict[str, str]] | None = None,
     ) -> None:
         self.client = client
-        self.working_copies_fn = working_copies_fn or working_copies_for_launch
+        self.modal_sign_ins_fn = modal_sign_ins_fn or modal_sign_ins_for_launch
         self.mint_usage_env_fn = mint_usage_env_fn or mint_launch_usage_env
         self.build_image_fn = build_image_fn or build_sandbox_image
         self.load_pubkey_fn = load_pubkey_fn or (lambda: host_config.ssh_public_key(load_ssh_pub_key))
@@ -346,21 +346,11 @@ class SandboxLauncher:
         config = {**os.environ, **creds.extra_env} if enabled else {}
         if enabled and t3_persist_enabled:
             env.update(self.mint_usage_env_fn(config, sandbox_name, self._emit_log))
-        with self.working_copies_fn(config, req, target_client, env, volumes, tags, self._emit_log, enabled=enabled) as claims:
-            # A secret-free plan lets the shared interpreter configure Providers for new images;
-            # older snapshots and pinned images keep the inline startup fallback. Extra accounts (ADR 0214) are
-            # named by instance, display name and home only; a plan never carries a credential.
-            extra_accounts = {provider: rows for provider, rows in claims.instance_plan().items() if rows}
-            env["FACTORY_PROVIDER_PLAN_B64"] = base64.b64encode(json.dumps(
-                {
-                    "home": "/root",
-                    "t3_base": "/root/.t3",
-                    "opencode_env": "/root/.config/opencode/opencode.env",
-                    "t3_defaults_path": "/run/factory/t3-defaults.json",
-                    **({"accounts": extra_accounts} if extra_accounts else {}),
-                },
-                separators=(",", ":"),
-            ).encode("utf-8")).decode("ascii")
+        with self.modal_sign_ins_fn(
+            config, req, target_client, self._emit_log, sandbox_name=sandbox_name, app_name=app_name,
+            enabled=enabled,
+        ) as claims:
+            claims.apply_env(env)
             self._emit_log("🚀 Instantiating Modal Sandbox container...")
             startup_defaults = {**compiled_defaults, **(modal_startup_files(skills) if skills is not None else {})}
             startup_args = sandbox_startup_args(
@@ -371,98 +361,99 @@ class SandboxLauncher:
                     *startup_args,
                     secrets=[*sandbox_secrets, *claims.secrets], **sandbox_kwargs,
                 )
-            claims.bind(sandbox.object_id)
-
-        if access_env:
-            bind_modal_access(sandbox_name, sandbox.object_id)
-            self._modal_access_id = sandbox.object_id
-        self._emit_log(f"📦 Modal Sandbox container created: {sandbox.object_id}")
-        wait_for_startup(sandbox, self._emit_log)
-
-        t3_presence = _sandbox_has_t3(sandbox) if req.from_snapshot else True
-        has_t3 = t3_presence is True
-        if t3_presence is False:
-            self._emit_log("ℹ️ T3 Code is absent in this snapshot; restored without T3 services.")
-            t3_persist_enabled = False
-        elif t3_presence is None:
-            self._emit_log("⚠️ Could not determine whether this snapshot contains T3; pairing setup was skipped.")
-            t3_persist_enabled = False
-
-        self._emit_log("🌐 Resolving network tunnels and connection endpoints...")
-        ssh_info, metro_url, t3_url, xfce_url = None, None, None, None
+            claims.attach(sandbox)
         try:
-            tunnels = sandbox.tunnels()
-            if 22 in tunnels: ssh_info = tunnels[22].tcp_socket
-            if req.react_native and req.metro_port in tunnels: metro_url = tunnels[req.metro_port].url
-            if has_t3 and DEFAULT_T3_PORT in tunnels: t3_url = tunnels[DEFAULT_T3_PORT].url
-            if req.xfce:
-                if req.xfce_port != DEFAULT_WEB_PORT and req.xfce_port in tunnels:
-                    xfce_url = tunnels[req.xfce_port].url
-                elif cloudflare_active:
-                    tunnel_domain = host_config.tunnel_domain(lambda: os.getenv("MODAL_SANDBOX_TUNNEL_DOMAIN") or os.getenv("CLOUDFLARE_TUNNEL_DOMAIN", ""))
-                    if tunnel_domain:
-                        domain_url = tunnel_domain if tunnel_domain.startswith(("http://", "https://")) else f"https://{tunnel_domain}"
-                        xfce_url = f"{domain_url}/vnc.html?autoconnect=true&resize=remote"
+            if access_env:
+                bind_modal_access(sandbox_name, sandbox.object_id)
+                self._modal_access_id = sandbox.object_id
+            self._emit_log(f"📦 Modal Sandbox container created: {sandbox.object_id}")
+            wait_for_startup(sandbox, self._emit_log, terminate_on_failure=False)
+
+            t3_presence = _sandbox_has_t3(sandbox) if req.from_snapshot else True
+            has_t3 = t3_presence is True
+            if t3_presence is False:
+                self._emit_log("ℹ️ T3 Code is absent in this snapshot; restored without T3 services.")
+                t3_persist_enabled = False
+            elif t3_presence is None:
+                self._emit_log("⚠️ Could not determine whether this snapshot contains T3; pairing setup was skipped.")
+                t3_persist_enabled = False
+
+            self._emit_log("🌐 Resolving network tunnels and connection endpoints...")
+            ssh_info, metro_url, t3_url, xfce_url = None, None, None, None
+            try:
+                tunnels = sandbox.tunnels()
+                if 22 in tunnels: ssh_info = tunnels[22].tcp_socket
+                if req.react_native and req.metro_port in tunnels: metro_url = tunnels[req.metro_port].url
+                if has_t3 and DEFAULT_T3_PORT in tunnels: t3_url = tunnels[DEFAULT_T3_PORT].url
+                if req.xfce:
+                    if req.xfce_port != DEFAULT_WEB_PORT and req.xfce_port in tunnels:
+                        xfce_url = tunnels[req.xfce_port].url
+                    elif cloudflare_active:
+                        tunnel_domain = host_config.tunnel_domain(lambda: os.getenv("MODAL_SANDBOX_TUNNEL_DOMAIN") or os.getenv("CLOUDFLARE_TUNNEL_DOMAIN", ""))
+                        if tunnel_domain:
+                            domain_url = tunnel_domain if tunnel_domain.startswith(("http://", "https://")) else f"https://{tunnel_domain}"
+                            xfce_url = f"{domain_url}/vnc.html?autoconnect=true&resize=remote"
+                        else:
+                            xfce_url = f"http://localhost:{req.xfce_port}/vnc.html?autoconnect=true&resize=remote"
                     else:
                         xfce_url = f"http://localhost:{req.xfce_port}/vnc.html?autoconnect=true&resize=remote"
-                else:
-                    xfce_url = f"http://localhost:{req.xfce_port}/vnc.html?autoconnect=true&resize=remote"
-        except Exception as exc:
-            self._emit_log(f"⚠️ Failed resolving tunnel URLs: {exc}")
+            except Exception as exc:
+                self._emit_log(f"⚠️ Failed resolving tunnel URLs: {exc}")
 
-        if has_t3 and t3_url:
-            self._emit_log("⚡ Configuring T3 Code server access...")
-            _configure_t3(sandbox, t3_url, sandbox_name)
-            self._emit_log(f"✓ T3 Code server ready: {t3_url}")
-            from sandbox.writing_model import apply_on_launch
-            apply_on_launch(sandbox, {**os.environ, **creds.extra_env}, self._emit_log)
+            if has_t3 and t3_url:
+                self._emit_log("⚡ Configuring T3 Code server access...")
+                _configure_t3(sandbox, t3_url, sandbox_name)
+                self._emit_log(f"✓ T3 Code server ready: {t3_url}")
+                from sandbox.writing_model import apply_on_launch
+                apply_on_launch(sandbox, {**os.environ, **creds.extra_env}, self._emit_log)
 
-        ssh_cmd, ssh_config_snippet = None, None
-        instance_name = sandbox_name
-        if ssh_info:
-            ssh_cmd = f"ssh -i ~/.ssh/modal-sandbox -o StrictHostKeyChecking=no -p {ssh_info[1]} root@{ssh_info[0]}"
-            ssh_config_snippet = generate_ssh_config_snippet(
-                instance_name=instance_name, ssh_host=ssh_info[0], ssh_port=ssh_info[1],
-            )
-
-        try:
-            from sandbox.lifecycle import record_sandbox_connection_info
-            record_sandbox_connection_info(
-                sandbox.object_id, ssh_command=ssh_cmd, ssh_config=ssh_config_snippet,
-                t3_pair_url=None, has_t3=has_t3,
-                created_at=created_at_iso, timeout_secs=TIMEOUT_SECS,
-            )
-        except Exception:
-            pass
-
-        if register_ssh_config and ssh_info and not getattr(req, "no_ssh_config", False):
-            try:
-                self.append_ssh_fn(
+            ssh_cmd, ssh_config_snippet = None, None
+            instance_name = sandbox_name
+            if ssh_info:
+                ssh_cmd = f"ssh -i ~/.ssh/modal-sandbox -o StrictHostKeyChecking=no -p {ssh_info[1]} root@{ssh_info[0]}"
+                ssh_config_snippet = generate_ssh_config_snippet(
                     instance_name=instance_name, ssh_host=ssh_info[0], ssh_port=ssh_info[1],
                 )
-            except Exception as exc:
-                self._emit_log(f"⚠️ Could not update SSH config: {exc}")
 
-        self._emit_log(f"📡 SSH connection ready: {ssh_cmd}")
-        self._emit_log("✨ Sandbox launched successfully! All background services active.")
+            try:
+                from sandbox.lifecycle import record_sandbox_connection_info
+                record_sandbox_connection_info(
+                    sandbox.object_id, ssh_command=ssh_cmd, ssh_config=ssh_config_snippet,
+                    t3_pair_url=None, has_t3=has_t3,
+                    created_at=created_at_iso, timeout_secs=TIMEOUT_SECS,
+                )
+            except Exception:
+                pass
 
-        self._modal_access_id = None
-        response = LaunchResponse(
-            sandbox_id=sandbox.object_id, app_name=app_name, sandbox_name=sandbox_name,
-            ssh_info=ssh_info, ssh_command=ssh_cmd, ssh_config=ssh_config_snippet,
-            metro_url=metro_url, metro_port=req.metro_port if req.react_native else None,
-            t3_url=t3_url, t3_port=DEFAULT_T3_PORT if has_t3 else None,
-            t3_pair_url=None, t3_qr_code=None,
-            codex_profile=claims.label("codex"),
-            claude_profile=claims.label("claude"),
-            sign_ins=claims.report(),
-            t3_persist=t3_persist_enabled,
-            xfce_url=xfce_url, xfce_port=req.xfce_port if req.xfce else None,
-            xfce_password=req.xfce_password if req.xfce else None,
-            memory_gb=memory_gb, software_factory_commit=normalize_factory_commit(provenance.get("SOFTWARE_FACTORY_COMMIT")) or normalize_factory_commit(provenance.get("SOFTWARE_FACTORY_COMMIT_SHORT")),
-            cloudflare_enabled=cloudflare_active, sops_enabled=req.sops, is_vm=req.vm,
-        )
-        return RunningSandbox(sandbox=sandbox, response=response)
+            if register_ssh_config and ssh_info and not getattr(req, "no_ssh_config", False):
+                try:
+                    self.append_ssh_fn(
+                        instance_name=instance_name, ssh_host=ssh_info[0], ssh_port=ssh_info[1],
+                    )
+                except Exception as exc:
+                    self._emit_log(f"⚠️ Could not update SSH config: {exc}")
+
+            self._emit_log(f"📡 SSH connection ready: {ssh_cmd}")
+            self._emit_log("✨ Sandbox launched successfully! All background services active.")
+
+            self._modal_access_id = None
+            response = LaunchResponse(
+                sandbox_id=sandbox.object_id, app_name=app_name, sandbox_name=sandbox_name,
+                ssh_info=ssh_info, ssh_command=ssh_cmd, ssh_config=ssh_config_snippet,
+                metro_url=metro_url, metro_port=req.metro_port if req.react_native else None,
+                t3_url=t3_url, t3_port=DEFAULT_T3_PORT if has_t3 else None,
+                t3_pair_url=None, t3_qr_code=None,
+                sign_ins=claims.report(),
+                t3_persist=t3_persist_enabled,
+                xfce_url=xfce_url, xfce_port=req.xfce_port if req.xfce else None,
+                xfce_password=req.xfce_password if req.xfce else None,
+                memory_gb=memory_gb, software_factory_commit=normalize_factory_commit(provenance.get("SOFTWARE_FACTORY_COMMIT")) or normalize_factory_commit(provenance.get("SOFTWARE_FACTORY_COMMIT_SHORT")),
+                cloudflare_enabled=cloudflare_active, sops_enabled=req.sops, is_vm=req.vm,
+            )
+            return RunningSandbox(sandbox=sandbox, response=response)
+        except BaseException:
+            claims.rollback()
+            raise
 
     @classmethod
     def run(

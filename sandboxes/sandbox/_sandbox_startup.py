@@ -3,7 +3,7 @@
 import json
 from typing import Any, Callable
 
-from sandbox._t3_snapshot import snapshot_startup_args
+from sandbox._t3_snapshot import RESET_PROVIDER_CREDENTIALS, snapshot_startup_args
 from sandbox.agent_config._compiler import CLAUDE_PATH, CODEX_PATH, compile_files
 from sandbox.agent_config._core import load_default
 from shared.image import LEGACY_REMOTE_STARTUP_SCRIPT, restore_refresh_files
@@ -30,7 +30,9 @@ sys.exit(1)
 """.strip()
 
 
-def wait_for_startup(sandbox: Any, log: Callable[[str], None], *, timeout: int = 600) -> None:
+def wait_for_startup(
+    sandbox: Any, log: Callable[[str], None], *, timeout: int = 600, terminate_on_failure: bool = True,
+) -> None:
     """Reject stopped or unfinished containers before publishing launch success."""
     def check_running() -> None:
         code = sandbox.poll()
@@ -49,10 +51,11 @@ def wait_for_startup(sandbox: Any, log: Callable[[str], None], *, timeout: int =
         check_running()
     except Exception:
         # Only this newly created sandbox is owned by the failed launch.
-        try:
-            sandbox.terminate(wait=True)
-        except Exception:
-            pass
+        if terminate_on_failure:
+            try:
+                sandbox.terminate(wait=True)
+            except Exception:
+                pass
         raise
     log("✓ Sandbox startup completed.")
 
@@ -69,7 +72,7 @@ def _sandbox_has_t3(sandbox: Any) -> bool | None:
 # snapshots receive current defaults too. No profile volume is modified, and a
 # failed write exits before any service starts. argv: JSON {path: text or
 # [text, mode]} (a bare text is written 0644), command...
-INSTALL_DEFAULTS = """
+_INSTALL_DEFAULTS_TEMPLATE = """
 import base64
 import json
 import os
@@ -77,6 +80,23 @@ from pathlib import Path
 import shlex
 import shutil
 import sys
+import time
+
+_PROVIDER_CREDENTIALS_SCRUB = __PROVIDER_CREDENTIALS_SCRUB__
+SNAPSHOT_RESTORE = __SNAPSHOT_RESTORE__
+if SNAPSHOT_RESTORE:
+    original_argv = sys.argv
+    try:
+        sys.argv = ['factory-provider-scrub', '/root']
+        exec(compile(_PROVIDER_CREDENTIALS_SCRUB, 'factory-provider-scrub', 'exec'), {'__name__': '__main__'})
+    finally:
+        sys.argv = original_argv
+    scrub_marker = Path('/root/.factory-snapshot-scrubbed')
+    scrub_marker.parent.mkdir(parents=True, exist_ok=True)
+    scrub_temp = scrub_marker.with_name(scrub_marker.name + '.tmp')
+    scrub_temp.write_text(os.environ.get('FACTORY_PROVIDER_STAGE_TOKEN') or '', encoding='utf-8')
+    scrub_temp.chmod(0o600)
+    scrub_temp.replace(scrub_marker)
 
 for name, value in json.loads(sys.argv[1]).items():
     if isinstance(value, dict):
@@ -112,8 +132,32 @@ if os.environ.get('RESUME_SNAPSHOT') == '1' and not (Path('/opt/t3/t3').is_file(
         'T3_USAGE_VOLUME', 'T3_USAGE_URL', 'T3_USAGE_TOKEN', 'T3_USAGE_WRITER_ID',
     ):
         os.environ.pop(name, None)
+stage_token = os.environ.get('FACTORY_PROVIDER_STAGE_TOKEN')
+if stage_token:
+    marker = Path('/root/.factory-providers-ready')
+    deadline = time.monotonic() + 600
+    while True:
+        try:
+            if marker.read_text(encoding='utf-8').strip() == stage_token:
+                break
+        except OSError:
+            pass
+        if time.monotonic() >= deadline:
+            print('factory: provider credential staging did not finish', file=sys.stderr)
+            sys.exit(1)
+        time.sleep(0.25)
 os.execvp(sys.argv[2], sys.argv[2:])
 """.strip()
+def _install_defaults_script(*, snapshot_restore: bool) -> str:
+    return (
+        _INSTALL_DEFAULTS_TEMPLATE
+        .replace("__PROVIDER_CREDENTIALS_SCRUB__", repr(RESET_PROVIDER_CREDENTIALS))
+        .replace("__SNAPSHOT_RESTORE__", repr(snapshot_restore))
+    )
+
+
+INSTALL_DEFAULTS = _install_defaults_script(snapshot_restore=False)
+RESTORE_INSTALL_DEFAULTS = _install_defaults_script(snapshot_restore=True)
 
 
 def sandbox_defaults(spec: dict[str, Any] | None = None) -> dict[str, str]:
@@ -135,4 +179,5 @@ def sandbox_startup_args(
     files: dict[str, Any] = dict(defaults or sandbox_defaults())
     if from_snapshot:
         files.update(restore_refresh_files())
-    return ("python3", "-c", INSTALL_DEFAULTS, json.dumps(files), *command)
+    runner = RESTORE_INSTALL_DEFAULTS if from_snapshot else INSTALL_DEFAULTS
+    return ("python3", "-c", runner, json.dumps(files), *command)

@@ -278,7 +278,6 @@ def resolve_factory_configuration(
             "TZ",
             "WEB_UI_USERNAME",
             "WEB_UI_PASSWORD",
-            "CLAUDE_PROFILE_VOLUME_PREFIX",
         ):
             if k in parsed and parsed[k] and not os.environ.get(k):
                 os.environ[k] = parsed[k]

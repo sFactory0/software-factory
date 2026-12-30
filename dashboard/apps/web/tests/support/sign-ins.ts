@@ -107,7 +107,6 @@ export function noopActions(): SignInAccountActions {
     saveKey: accepted,
     check: accepted,
     recover: accepted,
-    importModalVolumes: async () => null,
     clearError: () => undefined,
   };
 }

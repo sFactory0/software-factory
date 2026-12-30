@@ -6,10 +6,10 @@ import pytest
 
 from sandbox import claude_profiles, codex_profiles
 from sandbox.providers import ids, sharing_of, titles, with_quota
+from sandbox.modal_signins import EXCLUSIVE, SHARED
 from sandbox.quotas import _runner
 from sandbox.quotas._models import ProfileResult
 from sandbox.quotas._policy import PingSettings
-from sandbox.sign_in_volumes import _layout
 from sandbox.writing_model import _catalog
 
 
@@ -31,10 +31,9 @@ def test_title_maps_are_derived_from_the_registry():
 
 
 @pytest.mark.parametrize("module", [codex_profiles, claude_profiles], ids=["codex", "claude"])
-def test_profile_and_layout_titles_match_the_provider_registry(module):
+def test_profile_titles_match_the_provider_registry(module):
     title = titles()[module.PROVIDER]
     assert module.TITLE == title
-    assert _layout.layout_for(module.PROVIDER).title == title
 
 
 def test_writing_model_titles_match_the_provider_registry():
@@ -42,5 +41,5 @@ def test_writing_model_titles_match_the_provider_registry():
 
 
 def test_exclusive_and_shared_provider_sets_match_the_provider_registry():
-    assert _layout.EXCLUSIVE == tuple(provider for provider in ids() if sharing_of(provider) == "exclusive")
-    assert _layout.SHARED == tuple(provider for provider in ids() if sharing_of(provider) == "shared")
+    assert EXCLUSIVE == tuple(provider for provider in ids() if sharing_of(provider) == "exclusive")
+    assert SHARED == tuple(provider for provider in ids() if sharing_of(provider) == "shared")

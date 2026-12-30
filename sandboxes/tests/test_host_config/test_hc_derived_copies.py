@@ -1,14 +1,14 @@
 """Characterization of the Host Configuration readers that repeat registry keys (ADR 0148, decision 2).
 
-These pin what the connection overlay and the Sign-in working-Volume prefix reader do today, so deriving their
-variable and key tables from ``REGISTRY`` cannot change a launch environment or a volume prefix.
+These pin what the connection overlay does today, so deriving its variable and key tables from ``REGISTRY``
+cannot change a launch environment.
 """
 
 import pytest
 
 from connection_support import ADMIN_TOKEN, AGE_KEY, OTHER_AGE_KEY, TUNNEL_TOKEN
 from sandbox.apps._store import set_default_store
-from sandbox.host_config import overlay_connections, pool_prefix
+from sandbox.host_config import overlay_connections
 
 # The launch variables the connection overlay owns, and the stale aliases the host drops with them.
 OVERLAID = ("CLOUDFLARE_TUNNEL_TOKEN", "AGE_PRIVATE_KEY", "STAGING_AGE_PRIVATE_KEY", "RESOURCE_PLANE_ADMIN_TOKEN", "RESOURCE_PLANE_DOMAIN")
@@ -74,25 +74,3 @@ def test_off_a_host_the_environment_is_returned_untouched(off_host):
     env = overlay_connections(original)
     assert env is original
     assert env == _everything_in_the_environment()
-
-
-@pytest.mark.parametrize("provider,variable", [("codex", "CODEX_PROFILE_VOLUME_PREFIX"), ("claude", "CLAUDE_PROFILE_VOLUME_PREFIX")])
-def test_on_a_host_the_pool_prefix_imports_its_environment_variable_once(host, monkeypatch, provider, variable):
-    monkeypatch.setenv(variable, " imported.pool ")
-    assert pool_prefix(provider) == "imported.pool"
-    monkeypatch.setenv(variable, "later.pool")
-    assert pool_prefix(provider) == "imported.pool"
-
-
-@pytest.mark.parametrize("provider,variable", [("codex", "CODEX_PROFILE_VOLUME_PREFIX"), ("claude", "CLAUDE_PROFILE_VOLUME_PREFIX")])
-def test_off_a_host_the_pool_prefix_reads_only_its_own_variable(off_host, monkeypatch, provider, variable):
-    other = "claude" if provider == "codex" else "codex"
-    monkeypatch.setenv(variable, "  pool-here  ")
-    assert pool_prefix(provider) == "pool-here"
-    assert pool_prefix(provider, fallback={variable: "from-fallback"}) == "from-fallback"
-    assert pool_prefix(provider, fallback={f"{other.upper()}_PROFILE_VOLUME_PREFIX": "other"}) == ""
-
-
-def test_off_a_host_the_pool_is_off_without_a_variable(off_host, monkeypatch):
-    monkeypatch.delenv("CODEX_PROFILE_VOLUME_PREFIX", raising=False)
-    assert pool_prefix("codex", fallback={}) == ""

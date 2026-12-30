@@ -35,7 +35,8 @@ def _launch_config() -> SandboxLaunchConfiguration:
 def _sandbox(image_id: str) -> MagicMock:
     sandbox = MagicMock(name="sandbox")
     sandbox.running = True
-    sandbox.terminate.side_effect = lambda: setattr(sandbox, "running", False)
+    sandbox.poll.return_value = 0
+    sandbox.terminate.side_effect = lambda **kwargs: setattr(sandbox, "running", False)
     sandbox.exec.return_value.wait.return_value = 1
     sandbox.snapshot_filesystem.return_value.object_id = image_id
     return sandbox

@@ -26,8 +26,7 @@ def include_routers(router) -> None:
     from sandbox.host_config import factory_test_user_router
     from sandbox.host_api import create_router as create_host_api_router
     from sandbox.sign_ins import create_router as create_sign_ins_router
-    from sandbox.sign_in_volumes import create_router as create_sign_in_volumes_router
-    from sandbox.sign_in_volumes import reconcile_on_read
+    from sandbox.modal_signins import create_router as create_modal_sign_ins_router
     from sandbox.launch_options import launch_options_router
     from sandbox.factory_database import factory_database_router
     from sandbox.factory_records import config_records_router
@@ -129,8 +128,8 @@ def include_routers(router) -> None:
         trusted_devices_router,
         create_t3_connect_router(),
         create_device_signins_router(),
-        create_sign_ins_router(before_read=reconcile_on_read),
-        create_sign_in_volumes_router(),
+        create_sign_ins_router(),
+        create_modal_sign_ins_router(),
         create_vercel_router(
             vercel_store, usage=vercel_usage, dashboards=vercel_dashboards, previews=vercel_previews,
             sources=SourceArchiveStore(),

@@ -45,16 +45,27 @@ def terminate_sandbox(sandbox_id: str, profile: str | None = None) -> dict[str, 
         return result
 
     try:
-        sb.terminate(wait=True)
+        import modal
+
+        from sandbox.modal_signins import settle_modal_termination
+
+        providers = settle_modal_termination(sb, sandbox_id, profile=resolved_profile)
         clear_sandbox_metadata_cache(sandbox_id)
         from sandbox.t3_connect import cleanup_managed_sandbox
         cleanup_managed_sandbox(sandbox_id)
-        return {
+        try:
+            exit_code = sb.poll()
+        except modal.exception.NotFoundError:
+            exit_code = None
+        result = {
             "id": sandbox_id,
             "status": "terminated",
-            "exit_code": sb.poll(),
+            "exit_code": exit_code,
             "profile": resolved_profile,
         }
+        if providers.get("saved") or providers.get("held"):
+            result["providers"] = providers
+        return result
     except Exception as exc:
         logger.error(
             "Failed to terminate sandbox %s with profile %s: %s",

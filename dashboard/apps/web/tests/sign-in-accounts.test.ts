@@ -140,58 +140,6 @@ describe("Sign-in accounts: changes", () => {
   });
 });
 
-describe("Sign-in accounts: Modal login import", () => {
-  const report = {
-    imported: [{ provider: "codex", volume: "codex-a", account: "work@example.test", credentials: "synthetic-secret" }],
-    already_present: [{ provider: "claude", volume: "claude-b", account: "claude@example.test" }],
-    skipped: [
-      { provider: "codex", volume: "codex-b", reason: "in_use" },
-      { provider: "claude", volume: "claude-a", reason: "no_saved_login" },
-    ],
-    counts: { imported: 1, already_present: 1, skipped: 2 },
-  };
-
-  it("posts the import once, returns its counts and names, drops content it should never see, and reloads", async () => {
-    const fake = backend({
-      reply: (call) =>
-        call.method === "POST" && call.path === "/api/sign-in-accounts/import-modal-volumes"
-          ? Response.json(report)
-          : undefined,
-    });
-    const store = createSignInAccounts({ request: fake.request, ...timers() });
-    const result = await store.importModalVolumes();
-    expect(fake.calls[0]).toEqual({ method: "POST", path: "/api/sign-in-accounts/import-modal-volumes", body: undefined });
-    expect(fake.calls.at(-1)?.path).toBe("/api/sign-in-accounts");
-    expect(store.snapshot()).toMatchObject({ busyId: null, error: "" });
-    expect(result).toMatchObject({
-      counts: { imported: 1, already_present: 1, skipped: 2 },
-      skipped: [
-        { provider: "codex", volume: "codex-b", reason: "in_use" },
-        { provider: "claude", volume: "claude-a", reason: "no_saved_login" },
-      ],
-    });
-    expect(JSON.stringify(result)).not.toContain("synthetic-secret");
-  });
-
-  it("reports a failed import with the backend's message and leaves the list in place", async () => {
-    const fake = backend({
-      accounts: () => [account({ id: "a-1" })],
-      reply: (call) =>
-        call.path === "/api/sign-in-accounts/import-modal-volumes"
-          ? Response.json({ detail: "Sign-in working copies are unavailable. Try again." }, { status: 503 })
-          : undefined,
-    });
-    const store = createSignInAccounts({ request: fake.request, ...timers() });
-    await store.load();
-    expect(await store.importModalVolumes()).toBeNull();
-    expect(store.snapshot()).toMatchObject({
-      error: "Sign-in working copies are unavailable. Try again.",
-      busyId: null,
-    });
-    expect(store.snapshot().accounts.map((item) => item.id)).toEqual(["a-1"]);
-  });
-});
-
 describe("Sign-in accounts: polling", () => {
   it("polls each running login while one runs, and otherwise reloads the list only when it is stale", async () => {
     let now = 0;

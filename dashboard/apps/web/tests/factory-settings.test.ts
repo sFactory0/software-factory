@@ -50,7 +50,7 @@ const settings: FactorySettingsView = {
       ],
       default_thought_level: "medium",
       provider_ready: false,
-      provider_detail: "Codex profile B: signed out",
+      provider_detail: "Codex Sign-in: signed out",
     },
   ],
 };
@@ -102,8 +102,8 @@ describe("Factory Settings General section", () => {
     expect(html).toContain("One model, no fallback");
     expect(html).toContain("Provider readiness for the Writing Model");
     expect(html).toContain("Needs attention");
-    expect(html).toContain("Codex profile B: signed out");
-    expect(html).toContain("The Writing Model cannot use this model yet: Codex profile B: signed out.");
+    expect(html).toContain("Codex Sign-in: signed out");
+    expect(html).toContain("The Writing Model cannot use this model yet: Codex Sign-in: signed out.");
     expect(html).toContain("Sandbox launches can still use it where the provider is signed in.");
     expect(html).toContain("None — no preselection");
     expect(html).toContain("sFactory0/software-factory");

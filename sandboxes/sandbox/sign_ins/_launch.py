@@ -113,7 +113,8 @@ class ProviderLeases:
 
 
 def _lease_accounts(service: SignIns, result: ProviderLeases, provider: str, account_ids: Sequence[str], *,
-                    consumer_kind: str, consumer_label: str, ttl_seconds: float) -> None:
+                    consumer_kind: str, consumer_label: str, ttl_seconds: float,
+                    external_ref: str | None = None) -> None:
     """One lease per selected account, in account order. Each lease joins ``result`` as soon as it is taken, so the
     caller's rollback releases the ones taken before a later account fails."""
     if not account_ids:
@@ -124,7 +125,7 @@ def _lease_accounts(service: SignIns, result: ProviderLeases, provider: str, acc
     for account_id in sorted(set(account_ids), key=lambda item: (rank.get(item, len(rank)), item)):
         try:
             lease = service.lease(provider, consumer_kind=consumer_kind, consumer_label=consumer_label,
-                                  account_id=account_id, ttl_seconds=ttl_seconds)
+                                  account_id=account_id, ttl_seconds=ttl_seconds, external_ref=external_ref)
         except NoSignInAvailable as exc:
             name = names.get(account_id, account_id)
             raise SelectedAccountUnavailable(provider, account_id, name, exc.reason) from exc
@@ -132,7 +133,8 @@ def _lease_accounts(service: SignIns, result: ProviderLeases, provider: str, acc
 
 
 def acquire_for_launch(providers, *, consumer_kind: str, consumer_label: str, selections: Mapping[str, Selection],
-                       ttl_seconds: float, signs: SignIns | None = None) -> ProviderLeases:
+                       ttl_seconds: float, signs: SignIns | None = None,
+                       external_ref: str | None = None) -> ProviderLeases:
     """Lease each Provider's selection. An automatic or named Provider with none eligible is recorded and skipped.
 
     An explicit account that cannot be leased stops the launch: every lease this call took is released, and
@@ -145,11 +147,11 @@ def acquire_for_launch(providers, *, consumer_kind: str, consumer_label: str, se
             choice = selections.get(provider)
             if isinstance(choice, (list, tuple)):
                 _lease_accounts(service, result, provider, choice, consumer_kind=consumer_kind,
-                                consumer_label=consumer_label, ttl_seconds=ttl_seconds)
+                                consumer_label=consumer_label, ttl_seconds=ttl_seconds, external_ref=external_ref)
                 continue
             try:
                 lease = service.lease(provider, consumer_kind=consumer_kind, consumer_label=consumer_label,
-                                      selection=choice, ttl_seconds=ttl_seconds)
+                                      selection=choice, ttl_seconds=ttl_seconds, external_ref=external_ref)
             except NoSignInAvailable as exc:
                 result.reasons[provider] = exc.reason
             else:

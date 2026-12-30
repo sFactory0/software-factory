@@ -28,11 +28,10 @@ class FakeVerifier:
 
 
 class FakeProbe:
-    """Stands in for what Modal reports about a profile: running sandboxes and held Sandbox Claims."""
+    """Stands in for what Modal reports about a profile: its running sandboxes."""
 
     def __init__(self):
         self.running = 0
-        self.claims = []
         self.error = None
         self.asked = []
 
@@ -41,11 +40,6 @@ class FakeProbe:
         if self.error:
             raise self.error
         return self.running
-
-    def held_claims(self, store, name):
-        if self.error:
-            raise self.error
-        return list(self.claims)
 
 
 class FakeLoginFlow:

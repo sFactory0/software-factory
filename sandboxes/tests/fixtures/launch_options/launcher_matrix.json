@@ -37,9 +37,7 @@
     },
     "response": {
       "backend": "modal",
-      "claude_profile": null,
       "cloudflare_enabled": true,
-      "codex_profile": null,
       "device_id": null,
       "device_name": null,
       "device_port": null,
@@ -117,9 +115,7 @@
     },
     "response": {
       "backend": "modal",
-      "claude_profile": null,
       "cloudflare_enabled": false,
-      "codex_profile": null,
       "device_id": null,
       "device_name": null,
       "device_port": null,
@@ -190,9 +186,7 @@
     },
     "response": {
       "backend": "modal",
-      "claude_profile": null,
       "cloudflare_enabled": true,
-      "codex_profile": null,
       "device_id": null,
       "device_name": null,
       "device_port": null,
@@ -261,9 +255,7 @@
     },
     "response": {
       "backend": "modal",
-      "claude_profile": null,
       "cloudflare_enabled": true,
-      "codex_profile": null,
       "device_id": null,
       "device_name": null,
       "device_port": null,
@@ -331,9 +323,7 @@
     },
     "response": {
       "backend": "modal",
-      "claude_profile": null,
       "cloudflare_enabled": false,
-      "codex_profile": null,
       "device_id": null,
       "device_name": null,
       "device_port": null,
@@ -400,9 +390,7 @@
     },
     "response": {
       "backend": "modal",
-      "claude_profile": null,
       "cloudflare_enabled": true,
-      "codex_profile": null,
       "device_id": null,
       "device_name": null,
       "device_port": null,
@@ -470,9 +458,7 @@
     },
     "response": {
       "backend": "modal",
-      "claude_profile": null,
       "cloudflare_enabled": true,
-      "codex_profile": null,
       "device_id": null,
       "device_name": null,
       "device_port": null,
@@ -542,9 +528,7 @@
     },
     "response": {
       "backend": "modal",
-      "claude_profile": null,
       "cloudflare_enabled": true,
-      "codex_profile": null,
       "device_id": null,
       "device_name": null,
       "device_port": null,
@@ -617,9 +601,7 @@
     },
     "response": {
       "backend": "modal",
-      "claude_profile": null,
       "cloudflare_enabled": true,
-      "codex_profile": null,
       "device_id": null,
       "device_name": null,
       "device_port": null,
@@ -691,9 +673,7 @@
     },
     "response": {
       "backend": "modal",
-      "claude_profile": null,
       "cloudflare_enabled": true,
-      "codex_profile": null,
       "device_id": null,
       "device_name": null,
       "device_port": null,
@@ -761,9 +741,7 @@
     "image_args": null,
     "response": {
       "backend": "modal",
-      "claude_profile": null,
       "cloudflare_enabled": true,
-      "codex_profile": null,
       "device_id": null,
       "device_name": null,
       "device_port": null,
@@ -831,9 +809,7 @@
     },
     "response": {
       "backend": "modal",
-      "claude_profile": null,
       "cloudflare_enabled": true,
-      "codex_profile": null,
       "device_id": null,
       "device_name": null,
       "device_port": null,
@@ -900,9 +876,7 @@
     },
     "response": {
       "backend": "modal",
-      "claude_profile": null,
       "cloudflare_enabled": true,
-      "codex_profile": null,
       "device_id": null,
       "device_name": null,
       "device_port": null,
@@ -971,9 +945,7 @@
     },
     "response": {
       "backend": "modal",
-      "claude_profile": null,
       "cloudflare_enabled": true,
-      "codex_profile": null,
       "device_id": null,
       "device_name": null,
       "device_port": null,
@@ -1042,9 +1014,7 @@
     },
     "response": {
       "backend": "modal",
-      "claude_profile": null,
       "cloudflare_enabled": true,
-      "codex_profile": null,
       "device_id": null,
       "device_name": null,
       "device_port": null,
@@ -1115,9 +1085,7 @@
     },
     "response": {
       "backend": "modal",
-      "claude_profile": null,
       "cloudflare_enabled": true,
-      "codex_profile": null,
       "device_id": null,
       "device_name": null,
       "device_port": null,
@@ -1190,9 +1158,7 @@
     },
     "response": {
       "backend": "modal",
-      "claude_profile": null,
       "cloudflare_enabled": true,
-      "codex_profile": null,
       "device_id": null,
       "device_name": null,
       "device_port": null,
@@ -1264,9 +1230,7 @@
     },
     "response": {
       "backend": "modal",
-      "claude_profile": null,
       "cloudflare_enabled": true,
-      "codex_profile": null,
       "device_id": null,
       "device_name": null,
       "device_port": null,

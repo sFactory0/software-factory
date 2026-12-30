@@ -47,8 +47,6 @@ _SANDBOX_ENV_PASSTHROUGH_KEYS: tuple[str, ...] = (
     "SSH_AUTHORIZED_KEY",
     "MODAL_SANDBOX_ENDPOINT_URL",
     "MODAL_PROFILE",
-    "CODEX_PROFILE_VOLUME_PREFIX",
-    "CLAUDE_PROFILE_VOLUME_PREFIX",
 )
 
 # Admin Sandboxes only (ADR 0208 decision 1): the age key under its SOPS name.

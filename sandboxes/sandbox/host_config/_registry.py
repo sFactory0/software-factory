@@ -7,7 +7,6 @@ from typing import Literal
 from . import _validators as validators
 from . import _connection_validators as connection_validators
 from ._github_app_verify import verify_github_app_private_key
-from ._pool_prefix import DEFAULT_PREFIXES, prefix_guard
 from sandbox.docker_cloud_sizes import DEFAULT_DOCKER_CLOUD_SIZE, DOCKER_CLOUD_SIZE_CHOICES, DOCKER_CLOUD_SIZES
 ADMIN_SANDBOX_ENV = "ADMIN_SANDBOX"
 ADMIN_SANDBOX_MARKER = "1"
@@ -34,7 +33,7 @@ class Key:
     name: str
     label: str
     type: Literal[
-        "volume-prefix", "text", "email", "timezone", "domain", "ssh-public-key", "github-org", "github-token",
+        "text", "email", "timezone", "domain", "ssh-public-key", "github-org", "github-token",
         "github-app-id", "github-app-installation", "github-app-private-key",
         "tunnel-token", "age-private-key", "resource-plane-token", "resource-plane-domain",
         "factory-host-connection", "cpu-count", "memory-gib", "sandbox-size", "boolean",
@@ -139,11 +138,6 @@ def validate_registry(registry: Registry) -> Registry:
             raise ValueError(f"age private key {key.name!r} needs a public-value derivation")
     _require_unique("launch variable", [key.launch_env for key in registry.keys if key.launch_env])
     _require_unique("seed variable", [variable for key in registry.keys for variable in key.seed_env])
-    # The Sign-in working-copy reader (_pools) names these keys by provider.
-    for provider in DEFAULT_PREFIXES:
-        reference = f"{provider}_pool_prefix"
-        if reference not in names:
-            raise ValueError(f"the {provider} Sign-in working-copy layout refers to {reference!r}, which is not registered")
     return registry
 
 
@@ -154,12 +148,6 @@ REGISTRY = validate_registry(Registry((
     # No maintainer default: the dashboard proposes the browser's timezone until one is saved.
     Key("timezone", "Timezone", type="timezone", seed_env=("DEFAULT_TIMEZONE",), launch_env="DEFAULT_TIMEZONE", validate=validators.timezone),
     Key("tunnel_domain", "Tunnel domain", type="domain", seed_env=("MODAL_SANDBOX_TUNNEL_DOMAIN", "CLOUDFLARE_TUNNEL_DOMAIN"), launch_env="MODAL_SANDBOX_TUNNEL_DOMAIN", validate=validators.domain),
-    # Sign-in working-Volume prefixes (ADR 0130, decision 9). Not exportable: a prefix names the Modal Volumes of one
-    # workspace, and importing one would orphan the working copies held there.
-    Key("codex_pool_prefix", "Codex Modal working-Volume prefix", type="volume-prefix", seed_env=("CODEX_PROFILE_VOLUME_PREFIX",),
-        default=DEFAULT_PREFIXES["codex"], validate=validators.volume_prefix, guard=prefix_guard("codex"), exportable=False, section="providers"),
-    Key("claude_pool_prefix", "Claude Modal working-Volume prefix", type="volume-prefix", seed_env=("CLAUDE_PROFILE_VOLUME_PREFIX",),
-        default=DEFAULT_PREFIXES["claude"], validate=validators.volume_prefix, guard=prefix_guard("claude"), exportable=False, section="providers"),
     # Generated secrets: created on first use, an existing .env value imported once.
     Key("t3_usage_secret", "T3 usage sync secret", secret=True, generated=True, seed_env=("T3_USAGE_SECRET",)),
     # SSH_AUTHORIZED_KEY in the environment never had an effect, so nothing is imported for it.
