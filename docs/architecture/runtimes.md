@@ -33,6 +33,8 @@ The Workstation Context of a Docker Cloud sandbox reports the size the launch ch
 
 The Shared Base Image and its optional layers are declared in [`sandboxes/shared/image/manifest.yaml`](https://github.com/YoungMahesh/software-factory/blob/main/sandboxes/shared/image/manifest.yaml). Edit the manifest and run `python -m sandbox.docgen`; the test suite fails when this table is stale.
 
+**Shared Agent Skills** are no longer baked into the environment image or its fingerprint. On a fresh Modal, OpenShell or Docker Cloud launch the Factory Backend reads and validates `skills/` from the GitHub `config` repository host-side before creating the sandbox, then injects the files at `.agents/skills/` before T3 and agent services start. Unreadable, missing or invalid skills fail the launch before sandbox creation with an error naming the `config` repository, `skills/` path and GitHub connection check. Running sandboxes keep their copy, and a Modal Filesystem Snapshot launch skips injection to keep the skills captured in the snapshot; the public `sandboxes/shared/skills/` tree remains the Built-in Default seed ([ADR 0253](https://github.com/YoungMahesh/software-factory/blob/main/docs/adr/0253-shared-agent-skills-live-in-the-config-repository.md)).
+
 <!-- generated:image-tools - edit the registry, then run python -m sandbox.docgen -->
 | Tool | Version | Provided by |
 | :--- | :--- | :--- |

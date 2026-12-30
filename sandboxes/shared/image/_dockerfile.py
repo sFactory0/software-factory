@@ -26,7 +26,7 @@ from pathlib import Path
 
 from ._manifest import manifest
 from ._paths import REPO_ROOT, SHARED_DIR
-from ._render import render_skills_commands, render_steps
+from ._render import render_steps
 from ._tools import BASE_TOOL_COMMANDS
 from ._versions import VERSION_CONTEXT
 
@@ -45,8 +45,10 @@ _SKIPPED_NAMES = frozenset({"__pycache__", ".DS_Store", ".git", "node_modules", 
 _SKIPPED_SUFFIXES = (".pyc",)
 _CONTEXT_APP_TEMPLATE = "app-template"
 _CONTEXT_SANDBOX = "sandboxes/sandbox"
-# The local paths that belong to the OpenShell policy at launch time, not to the image.
+# The local paths that belong to launch-time inputs, not to the image. Shared Agent Skills live in the config
+# repository and are injected host-side on each fresh launch (ADR 0253).
 _RUNTIME_ONLY = frozenset({f"shared/{POLICY_NAME}"})
+_EXCLUDED_CONTEXT_PATHS = ("shared/skills",)
 
 
 def _relative_context_path(path: Path) -> str:
@@ -158,19 +160,13 @@ def _layer_cleanup(layer_id: str) -> list[str]:
 
 
 def _home_commands(layers: Iterable[str]) -> list[str]:
-    """Install the tools, startup files and skills under root's home, and stage the factory runtime."""
+    """Install the tools, startup files and runtime under root's home, and stage the factory runtime."""
     startup = manifest.base.startup_stages
-    skills = manifest.base.skills
     commands = ["mkdir -p /sandbox", *_tool_commands()]
     commands.append(
         f"mkdir -p {_home_path(startup.install)}; "
         f"cp -a /tmp/factory/{_relative_context_path(Path(startup.source))}/. {_home_path(startup.install)}/"
     )
-    commands.append(
-        f"mkdir -p {_home_path(skills.install)} {ROOT_HOME}/.agents; "
-        f"cp -a /tmp/factory/{_relative_context_path(Path(skills.source))}/. {_home_path(skills.install)}/"
-    )
-    commands.extend(_home_path(command) for command in render_skills_commands(skills))
     commands.extend(_home_path(command) for command in BASE_TOOL_COMMANDS)
     commands.extend(
         [
@@ -314,7 +310,13 @@ def _context_files(sources: Iterable[tuple[Path, str]] | None = None) -> dict[st
                 continue
             if tracked is not None and relative.as_posix() not in tracked:
                 continue
-            files[f"{target}/{relative.as_posix()}"] = path
+            arcname = f"{target}/{relative.as_posix()}"
+            if any(
+                arcname == excluded or arcname.startswith(f"{excluded}/")
+                for excluded in _EXCLUDED_CONTEXT_PATHS
+            ):
+                continue
+            files[arcname] = path
     for name in _RUNTIME_ONLY:
         files.pop(name, None)
     return files

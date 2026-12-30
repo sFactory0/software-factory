@@ -11,6 +11,7 @@ from __future__ import annotations
 import base64
 import posixpath
 import shlex
+from collections.abc import Mapping
 from typing import Any, Callable
 
 from sandbox.openshell._providers import (
@@ -78,8 +79,11 @@ def stage_signins(
     plan: ProviderPlan,
     *,
     log: Callable[[str], None] | None = None,
+    extra_files: Mapping[str, bytes] | None = None,
 ) -> None:
-    """Write each leased account's credential and the Provider Plan files, then release the startup gate."""
+    """Write each leased account's credential, plan files and extra files, then release the startup gate."""
+    if extra_files:
+        client.exec(sandbox, ["/bin/sh", "-lc", f"rm -rf {shlex.quote(HOME + '/.agents/skills')}"])
     for index, lease in plan.staged:
         expected = sign_in_blob_names(lease.provider)
         for filename, content in lease.files.items():
@@ -91,7 +95,12 @@ def stage_signins(
         if clean.startswith("/") or clean == ".." or clean.startswith("../"):
             raise DockerError("A Provider Plan file must stay under the sandbox home")
         _write(client, sandbox, posixpath.join(HOME, clean), _plan_bytes(content), 0o644)
-    if plan.waits_for_staging:
+    for relative, content in sorted((extra_files or {}).items()):
+        clean = posixpath.normpath(str(relative))
+        if clean.startswith("/") or clean == ".." or clean.startswith("../"):
+            raise DockerError("A Shared Agent Skills file must stay under the sandbox home")
+        _write(client, sandbox, posixpath.join(HOME, clean), bytes(content), 0o644)
+    if plan.waits_for_staging or extra_files:
         result = client.exec(sandbox, ["/bin/sh", "-lc", f"touch {shlex.quote(READY_MARKER)}"])
         if result.exit_code != 0:
             raise DockerError(f"Provider credentials are staged, but the startup gate could not be released: {result.output[-400:]}")

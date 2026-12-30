@@ -62,6 +62,12 @@ The sandbox automatically provisions provider backends:
 
 ---
 
+### Shared Agent Skills
+
+**Shared Agent Skills** are installed globally in each Development Sandbox at `.agents/skills/`. Their runtime home is `skills/` in the GitHub `config` repository, managed from the Factory Dashboard **Skills** page (`/skills`) as described in [ADR 0253](../adr/0253-shared-agent-skills-live-in-the-config-repository.md). The public `sandboxes/shared/skills/` tree is the **Built-in Default** and one-time seed: when `skills/` is absent, the Factory Backend seeds it once from the public blueprint in one atomic commit and later public-default edits never overwrite it. The Dashboard validates every commit (required `SKILL.md` with matching `name` and non-empty `description`, Claude/Codex user-only flag parity, relative link resolution inside `skills/`, and no instruction to invoke a user-only skill), commits one skill's text-file changes atomically with stale-head protection, and requires a verified GitHub Organization Connection whose installation includes the `config` repository.
+
+Every fresh Modal, OpenShell and Docker Cloud launch reads and validates `config/skills/` host-side before creating its sandbox and injects the bundle at `.agents/skills/` before T3 or other agent services start. An unreadable, missing or invalid bundle fails the launch before sandbox creation with an error naming the `config` repository, the `skills/` path and the GitHub connection check. No config-repository credential enters the sandbox. Running sandboxes are unchanged; relaunch fresh to pick up a committed skill. A Modal launch from a Filesystem Snapshot skips injection and keeps the skills captured in that snapshot; OpenShell and Docker Cloud snapshots remain unsupported.
+
 ### Skill discovery in the composer
 
 The `$` picker lists skills from the selected Provider for the thread's current workspace; it does not scan `.agents/skills` itself. In the pinned T3 Code 0.1.15, T3 Code keeps the Provider's skill list for each workspace for five minutes and refreshes it when you type after the snapshot expires.

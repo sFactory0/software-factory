@@ -19,7 +19,6 @@ from ._manifest import (
     NpmGlobalStep,
     PythonConstantStep,
     RunStep,
-    SkillsSpec,
     SymlinkStep,
     TemplateStep,
     UvToolStep,
@@ -65,14 +64,6 @@ def render_step(step: InstallStep, context: Mapping[str, str | int]) -> tuple[st
         except KeyError as exc:
             raise ValueError(f"unknown python constant: {step.name}") from exc
     raise TypeError(f"unknown install step: {step!r}")
-
-
-def render_skills_commands(skills: SkillsSpec) -> tuple[str, ...]:
-    """The one `run_commands` block that prepares and links the skills directory."""
-    return (
-        skills.prepare,
-        *(f"ln -s {link.target} {link.link}" for link in skills.links),
-    )
 
 
 def _render_node(
