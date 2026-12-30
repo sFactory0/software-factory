@@ -2,93 +2,28 @@
 
 from __future__ import annotations
 
-import base64
+from contextlib import contextmanager
 import json
 import os
 from pathlib import Path
+import re
 import shlex
-import stat
-import struct
+import shutil
 import subprocess
 
 import pytest
 
-from startup_support import inlined_startup, prepare_startup_fake_root, render_startup
+from startup_session_support import (
+    BASH, HOST, PORT, PRIVATE_KEY, clean_pam_env, interactive_bash_env, mode,
+    pam_environment, pin, run_startup, session_env_vars, startup,
+)
 
 pytestmark = pytest.mark.slow_sandbox
 
-BASH = "/bin/bash"
-HOST = "factory.example"
-PORT = 2222
-PRIVATE_KEY = (
-    "-----BEGIN OPENSSH PRIVATE KEY-----\n"
-    "SECRET_PRIVATE_KEY_BODY_ONE\n"
-    "SECRET_PRIVATE_KEY_BODY_TWO\n"
-    "-----END OPENSSH PRIVATE KEY-----\n"
-)
-
-
-def _key_blob(seed: int = 1) -> str:
-    name = b"ssh-ed25519"
-    body = bytes([seed]) * 32
-    return base64.b64encode(struct.pack(">I", len(name)) + name + struct.pack(">I", len(body)) + body).decode("ascii")
-
-
-def _pin(seed: int = 1) -> str:
-    return f"[{HOST}]:{PORT} ssh-ed25519 {_key_blob(seed)}\n"
-
-
-def _base_env(fake, **extra: str) -> dict[str, str]:
-    path = os.environ.get("PATH", "/usr/local/bin:/usr/bin:/bin")
-    env = {
-        "HOME": str(fake.root),
-        "PATH": f"{fake.bin_dir}:{path}",
-        "LANG": "C",
-        "RESUME_SNAPSHOT": "1",
-        "TZ": "UTC",
-        "ENABLE_CLOUDFLARE": "0",
-        "ENABLE_T3": "0",
-        "ENABLE_MODAL": "0",
-        "ENABLE_SOPS": "0",
-        "ENABLE_REACT_NATIVE": "0",
-        "ENABLE_DOCKER": "0",
-        "ENABLE_XFCE": "0",
-        **extra,
-    }
-    return env
-
-
-def _run_startup(fake, **extra: str) -> subprocess.CompletedProcess[str]:
-    script = render_startup(fake, startup_sh=inlined_startup())
-    result = subprocess.run([BASH, str(script)], env=_base_env(fake, **extra), capture_output=True, text=True)
-    assert result.returncode == 0, f"{result.stderr}\n{result.stdout}"
-    return result
-
-
-def _startup(tmp_path: Path, **extra: str) -> tuple:
-    fake = prepare_startup_fake_root(tmp_path)
-    repo = fake.root / "software-factory"
-    (repo / ".git").mkdir(parents=True)
-    return fake, _run_startup(fake, **extra)
-
-
-def _session_env_vars(session_env: Path, home: Path) -> dict[str, str]:
-    """Read the environment a noninteractive SSH bash command sees through BASH_ENV."""
-    result = subprocess.run(
-        [BASH, "-c", "env -0"],
-        env={"HOME": str(home), "PATH": "/usr/bin:/bin", "BASH_ENV": str(session_env)},
-        capture_output=True, text=True, check=True,
-    )
-    return dict(line.split("=", 1) for line in result.stdout.split("\0") if "=" in line)
-
-
-def _mode(path: Path) -> int:
-    return stat.S_IMODE(path.stat().st_mode)
-
 
 def test_admin_launch_env_reaches_noninteractive_and_login_shells_with_private_files(tmp_path):
-    pin = _pin(1)
-    fake, result = _startup(
+    pin_value = pin(1)
+    fake, result = startup(
         tmp_path,
         WORKSTATION_KIND="modal-vm-sandbox",
         WORKSTATION_LABEL="Modal VM Sandbox",
@@ -103,7 +38,7 @@ def test_admin_launch_env_reaches_noninteractive_and_login_shells_with_private_f
         FACTORY_HOST_SSH_USER="root",
         FACTORY_HOST_SSH_PORT=str(PORT),
         FACTORY_HOST_SSH_PRIVATE_KEY=PRIVATE_KEY,
-        FACTORY_HOST_KNOWN_HOSTS=pin,
+        FACTORY_HOST_KNOWN_HOSTS=pin_value,
         FACTORY_PROVIDER_STAGE_TOKEN="SECRET_STAGE_TOKEN_SENTINEL",
         MODAL_TOKENS="SECRET_MODAL_TOKENS_SENTINEL",
         GH_TOKEN="SECRET_BROAD_TOKEN_SENTINEL",
@@ -116,14 +51,14 @@ def test_admin_launch_env_reaches_noninteractive_and_login_shells_with_private_f
     key_file = config_dir / "factory_host_key"
     known_hosts = config_dir / "known_hosts"
 
-    assert _mode(session_env) == 0o600
-    assert _mode(config_dir) == 0o700
-    assert _mode(key_file) == 0o600
-    assert _mode(known_hosts) == 0o600
+    assert mode(session_env) == 0o600
+    assert mode(config_dir) == 0o700
+    assert mode(key_file) == 0o600
+    assert mode(known_hosts) == 0o600
     assert key_file.read_text() == PRIVATE_KEY
-    assert known_hosts.read_text() == pin
+    assert known_hosts.read_text() == pin_value
 
-    shell_env = _session_env_vars(session_env, fake.root)
+    shell_env = session_env_vars(session_env, fake.root)
     assert shell_env["WORKSTATION_KIND"] == "modal-vm-sandbox"
     assert shell_env["WORKSTATION_ACCESS_FACTORY_HOST"] == "available"
     assert shell_env["WORKSTATION_ACCESS_GITHUB"] == "available"
@@ -136,7 +71,7 @@ def test_admin_launch_env_reaches_noninteractive_and_login_shells_with_private_f
     assert shell_env["FACTORY_HOST_SSH_USER"] == "root"
     assert shell_env["FACTORY_HOST_SSH_PORT"] == str(PORT)
     assert shell_env["FACTORY_HOST_SSH_KEY"] == str(key_file)
-    assert shell_env["FACTORY_HOST_KNOWN_HOSTS"] == pin
+    assert shell_env["FACTORY_HOST_KNOWN_HOSTS"] == pin_value
     assert "/opt/sf-worktree-bin" in shell_env["PATH"].split(":")
     assert "FACTORY_HOST_SSH_PRIVATE_KEY" not in shell_env
     for secret in ("SECRET_PRIVATE_KEY_BODY", "SECRET_STAGE_TOKEN_SENTINEL", "SECRET_MODAL_TOKENS_SENTINEL", "SECRET_BROAD_TOKEN_SENTINEL"):
@@ -146,7 +81,7 @@ def test_admin_launch_env_reaches_noninteractive_and_login_shells_with_private_f
     assert "GH_REPO" not in shell_env
     assert "GH_TOKEN" not in shell_env
 
-    assert _mode(env_file) == 0o600
+    assert mode(env_file) == 0o600
     environment = env_file.read_text()
     assert f"BASH_ENV={session_env}" in environment
     assert "PATH=\"" in environment and "/opt/sf-worktree-bin" in environment
@@ -154,24 +89,24 @@ def test_admin_launch_env_reaches_noninteractive_and_login_shells_with_private_f
     assert "FACTORY_GITHUB_CAPABILITY='SECRET_CAPABILITY_SENTINEL'" in environment
     assert "FACTORY_CREDENTIAL_SOURCES='{\"FACTORY_API_TOKEN\": \"dashboard\"}'" in environment
     assert "SECRET_PRIVATE_KEY_BODY" not in environment
-    assert pin.strip() not in environment  # multiline values go only in the root-only shell file and pin file
+    assert pin_value.strip() not in environment
     assert (fake.etc / "profile.d" / "zz-factory-session-env.sh").is_file()
-    assert f". {shlex.quote(str(session_env))}" in (fake.root / ".bashrc").read_text()
+    assert (fake.root / ".bashrc").read_text().splitlines()[0] == f". {shlex.quote(str(session_env))}"
 
 
 def test_admin_session_env_keeps_strict_host_key_checking_on_the_delivered_pin(tmp_path, monkeypatch):
-    pin = _pin(2)
-    fake, _ = _startup(
+    pin_value = pin(2)
+    fake, _ = startup(
         tmp_path,
         WORKSTATION_KIND="modal-vm-sandbox",
         FACTORY_HOST_SSH_HOST=HOST,
         FACTORY_HOST_SSH_USER="root",
         FACTORY_HOST_SSH_PORT=str(PORT),
         FACTORY_HOST_SSH_PRIVATE_KEY=PRIVATE_KEY,
-        FACTORY_HOST_KNOWN_HOSTS=pin,
+        FACTORY_HOST_KNOWN_HOSTS=pin_value,
     )
     session_env = fake.etc / "factory" / "session-env.sh"
-    shell_env = _session_env_vars(session_env, fake.root)
+    shell_env = session_env_vars(session_env, fake.root)
     from sandbox.host_key import _resolve
     from sandbox._infra_helpers import build_ssh_cmd
 
@@ -183,72 +118,157 @@ def test_admin_session_env_keeps_strict_host_key_checking_on_the_delivered_pin(t
     from sandbox.infra_deploy import resolve_vps_ssh_config
 
     config = resolve_vps_ssh_config(dotenv={})
-    assert config.host == HOST and config.port == PORT and config.key_path == fake.root / ".config" / "software-factory" / "factory_host_key"
-    assert _mode(config.key_path) == 0o600
+    assert config.host == HOST and config.port == PORT
+    assert config.key_path == fake.root / ".config" / "software-factory" / "factory_host_key"
+    assert mode(config.key_path) == 0o600
     command = build_ssh_cmd(config, "exit 0")
     assert "StrictHostKeyChecking=yes" in command
     assert "GlobalKnownHostsFile=/dev/null" in command
     known_option = next(item for item in command if item.startswith("UserKnownHostsFile="))
     known_path = Path(known_option.split("=", 1)[1].strip('"'))
     assert known_path == fake.root / ".config" / "software-factory" / "known_hosts"
-    assert known_path.read_text() == pin
+    assert known_path.read_text() == pin_value
     assert str(config.key_path) in command
 
 
+def test_clean_pam_environment_and_profile_source_work_without_bash_env(tmp_path, monkeypatch):
+    pin_value = pin(6)
+    fake, _ = startup(
+        tmp_path,
+        WORKSTATION_KIND="modal-vm-sandbox",
+        WORKSTATION_ACCESS_FACTORY_HOST="available",
+        WORKSTATION_ACCESS_GITHUB="available",
+        FACTORY_API_TOKEN="SECRET_API_TOKEN_SENTINEL",
+        FACTORY_HOST_SSH_HOST=HOST,
+        FACTORY_HOST_SSH_USER="root",
+        FACTORY_HOST_SSH_PORT=str(PORT),
+        FACTORY_HOST_SSH_PRIVATE_KEY=PRIVATE_KEY,
+        FACTORY_HOST_KNOWN_HOSTS=pin_value,
+    )
+    env_file = fake.etc / "environment"
+    session_env = fake.etc / "factory" / "session-env.sh"
+    key_file = fake.root / ".config" / "software-factory" / "factory_host_key"
+    known_hosts = fake.root / ".config" / "software-factory" / "known_hosts"
+    venv_bin = fake.root / "software-factory" / ".venv" / "bin"
+    venv_bin.mkdir(parents=True)
+    stub = venv_bin / "modal-sandbox"
+    stub.write_text("#!/bin/sh\nprintf 'mock-modal-sandbox:%s\\n' \"$*\"\n")
+    stub.chmod(0o755)
+    check_stub = fake.bin_dir / "check-sf"
+    check_stub.write_text("#!/bin/sh\necho mock-check-sf\n")
+    check_stub.chmod(0o755)
+
+    parsed = pam_environment(env_file)
+    assert parsed["WORKSTATION_KIND"] == "modal-vm-sandbox"
+    assert parsed["FACTORY_API_TOKEN"] == "SECRET_API_TOKEN_SENTINEL"
+    assert parsed["FACTORY_HOST_SSH_HOST"] == HOST
+    assert parsed["FACTORY_HOST_SSH_KEY"] == str(key_file)
+    assert "FACTORY_HOST_SSH_PRIVATE_KEY" not in parsed
+    assert "FACTORY_HOST_SSH_PRIVATE_KEY_B64" not in parsed
+    assert "FACTORY_HOST_KNOWN_HOSTS" not in parsed
+    assert "BASH_ENV" in parsed
+    clean = clean_pam_env(fake)
+    assert "FACTORY_HOST_KNOWN_HOSTS" not in clean
+    neutral = tmp_path / "neutral"
+    neutral.mkdir()
+
+    modal = shutil.which("modal-sandbox", path=clean["PATH"])
+    check_sf = shutil.which("check-sf", path=clean["PATH"])
+    assert modal == "/opt/sf-worktree-bin/modal-sandbox"
+    assert check_sf == str(check_stub)
+    resolved = subprocess.run(
+        ["/bin/sh", "-c", "command -v modal-sandbox; command -v check-sf"],
+        cwd=neutral, env=clean, capture_output=True, text=True, check=True,
+    )
+    lines = resolved.stdout.splitlines()
+    assert lines[0] == "/opt/sf-worktree-bin/modal-sandbox"
+    assert lines[1] == str(check_stub)
+    ran = subprocess.run(
+        ["modal-sandbox", "probe"], cwd=neutral, env=clean,
+        capture_output=True, text=True, check=True,
+    )
+    assert ran.stdout.strip() == "mock-modal-sandbox:probe"
+
+    from sandbox.host_key import _resolve
+    from sandbox._infra_helpers import build_ssh_cmd
+    from sandbox.infra_deploy import resolve_vps_ssh_config
+
+    monkeypatch.setattr("sandbox.host_key.ensure_known_hosts", _resolve.ensure_known_hosts)
+    with _patched_environ(clean):
+        config = resolve_vps_ssh_config(dotenv={})
+        command = build_ssh_cmd(config, "exit 0")
+    assert config.host == HOST and config.port == PORT
+    assert config.key_path == key_file
+    assert "StrictHostKeyChecking=yes" in command
+    assert "GlobalKnownHostsFile=/dev/null" in command
+    assert str(known_hosts) in " ".join(command)
+    assert known_hosts.read_text() == pin_value
+    assert "BASH_ENV" not in clean
+
+    profile = fake.etc / "profile.d" / "zz-factory-session-env.sh"
+    login = subprocess.run(
+        ["/usr/bin/env", "-i", f"HOME={fake.root}", "PATH=/usr/bin:/bin", BASH, "--noprofile", "--norc",
+         "-c", f". {shlex.quote(str(profile))}; env -0"],
+        capture_output=True, text=True, check=True,
+    )
+    login_env = dict(item.split("=", 1) for item in login.stdout.split("\0") if "=" in item)
+    assert login_env["WORKSTATION_KIND"] == "modal-vm-sandbox"
+    assert login_env["FACTORY_API_TOKEN"] == "SECRET_API_TOKEN_SENTINEL"
+    assert "/opt/sf-worktree-bin" in login_env["PATH"].split(":")
+    assert "BASH_ENV" not in clean
+    assert (fake.etc / "profile.d" / "zz-factory-session-env.sh").read_text().find(str(session_env)) >= 0
+
+
 def test_non_admin_and_snapshot_restore_remove_stale_host_files_and_env(tmp_path):
-    pin = _pin(3)
-    fake, _ = _startup(
+    pin_value = pin(3)
+    fake, _ = startup(
         tmp_path,
         WORKSTATION_KIND="modal-vm-sandbox",
         FACTORY_HOST_SSH_HOST=HOST,
         FACTORY_HOST_SSH_USER="root",
         FACTORY_HOST_SSH_PORT=str(PORT),
         FACTORY_HOST_SSH_PRIVATE_KEY=PRIVATE_KEY,
-        FACTORY_HOST_KNOWN_HOSTS=pin,
+        FACTORY_HOST_KNOWN_HOSTS=pin_value,
         FACTORY_API_TOKEN="OLD_TOKEN_SENTINEL",
     )
     config_dir = fake.root / ".config" / "software-factory"
-    assert (config_dir / "factory_host_key").exists() and (config_dir / "known_hosts").exists()
     environment = fake.etc / "environment"
-    environment.write_text(environment.read_text() + "SOFTWARE_FACTORY_COMMIT=stale\nGH_REPO=example/stale\n")
+    environment.write_text(environment.read_text() + "SOFTWARE_FACTORY_COMMIT=stale\nGH_REPO=example/stale\nSTAGING_AGE_PRIVATE_KEY='STALE_STAGING_SENTINEL'\n")
     bashrc = fake.root / ".bashrc"
     bashrc.write_text(bashrc.read_text() + "export SOFTWARE_FACTORY_COMMIT=stale\nexport GH_REPO=example/stale\n")
-    # Simulate a restored snapshot: old state is present before the new launch refreshes it.
-    _run_startup(
-        fake,
-        WORKSTATION_KIND="modal-vm-sandbox",
-        FACTORY_API_TOKEN="NEW_TOKEN_SENTINEL",
-    )
-    session_env = fake.etc / "factory" / "session-env.sh"
-    shell_env = _session_env_vars(session_env, fake.root)
+    run_startup(fake, WORKSTATION_KIND="modal-vm-sandbox", FACTORY_API_TOKEN="NEW_TOKEN_SENTINEL")
     assert not (config_dir / "factory_host_key").exists()
     assert not (config_dir / "known_hosts").exists()
+    session_env = fake.etc / "factory" / "session-env.sh"
+    shell_env = session_env_vars(session_env, fake.root, {"STAGING_AGE_PRIVATE_KEY": "STALE_STAGING_SENTINEL"})
+    session_text = session_env.read_text()
+    host_assignment = r"(?m)^\s*(?:export\s+)?(?:FACTORY_HOST_SSH_\w+|FACTORY_HOST_KNOWN_HOSTS)="
+    assert not re.search(host_assignment, session_text)
+    assert not re.search(host_assignment, environment.read_text())
+    assert not any(key.startswith("FACTORY_HOST_SSH_") or key == "FACTORY_HOST_KNOWN_HOSTS" for key in pam_environment(environment))
+    assert HOST not in session_text and HOST not in environment.read_text()
     assert "FACTORY_HOST_SSH_HOST" not in shell_env and "FACTORY_HOST_SSH_KEY" not in shell_env
     assert "FACTORY_HOST_KNOWN_HOSTS" not in shell_env
+    assert "STAGING_AGE_PRIVATE_KEY" not in shell_env
     assert shell_env["FACTORY_API_TOKEN"] == "NEW_TOKEN_SENTINEL"
-    assert "OLD_TOKEN_SENTINEL" not in session_env.read_text()
+    assert "OLD_TOKEN_SENTINEL" not in session_text
     assert "SOFTWARE_FACTORY_COMMIT" not in shell_env
     assert "GH_REPO" not in shell_env
     assert "SOFTWARE_FACTORY_COMMIT" not in environment.read_text()
     assert "GH_REPO" not in environment.read_text()
-    assert "SECRET_PRIVATE_KEY_BODY" not in session_env.read_text()
+    assert "STALE_STAGING_SENTINEL" not in session_text and "STALE_STAGING_SENTINEL" not in environment.read_text()
+    assert "SECRET_PRIVATE_KEY_BODY" not in session_text
+    login_env = interactive_bash_env(fake)
+    assert "SOFTWARE_FACTORY_COMMIT" not in login_env and "GH_REPO" not in login_env
     from sandbox.infra_deploy import resolve_vps_ssh_config
 
     with pytest.raises(ValueError, match="Missing VPS SSH host"):
         resolve_vps_ssh_config(dotenv={})
-    # Interactive login shells source .bashrc after the appended export lines, so the stale exports are cleared there too.
-    login = subprocess.run(
-        [BASH, "--noprofile", "--norc", "-c", f". {shlex.quote(str(bashrc))}; env -0"],
-        env={"HOME": str(fake.root), "PATH": "/usr/bin:/bin"},
-        capture_output=True, text=True, check=True,
-    )
-    login_env = dict(line.split("=", 1) for line in login.stdout.split("\0") if "=" in line)
-    assert "SOFTWARE_FACTORY_COMMIT" not in login_env and "GH_REPO" not in login_env
 
 
 def test_snapshot_restore_replaces_old_admin_connection_and_pin(tmp_path):
-    first_pin, second_pin = _pin(4), _pin(5)
-    fake, _ = _startup(
+    first_pin, second_pin = pin(4), pin(5)
+    fake, _ = startup(
         tmp_path,
         WORKSTATION_KIND="modal-vm-sandbox",
         FACTORY_HOST_SSH_HOST=HOST,
@@ -258,7 +278,7 @@ def test_snapshot_restore_replaces_old_admin_connection_and_pin(tmp_path):
         FACTORY_GITHUB_CAPABILITY="OLD_CAPABILITY_SENTINEL",
     )
     new_key = PRIVATE_KEY.replace("SECRET_PRIVATE_KEY_BODY_ONE", "SECRET_PRIVATE_KEY_BODY_NEW")
-    _run_startup(
+    run_startup(
         fake,
         WORKSTATION_KIND="modal-vm-sandbox",
         FACTORY_HOST_SSH_HOST=HOST,
@@ -275,4 +295,16 @@ def test_snapshot_restore_replaces_old_admin_connection_and_pin(tmp_path):
     assert known_hosts.read_text() == second_pin
     assert "OLD_CAPABILITY_SENTINEL" not in text and "NEW_CAPABILITY_SENTINEL" in text
     assert "SECRET_PRIVATE_KEY_BODY_ONE" not in key_file.read_text()
-    assert _mode(session_env) == 0o600 and _mode(key_file) == 0o600 and _mode(known_hosts) == 0o600
+    assert mode(session_env) == 0o600 and mode(key_file) == 0o600 and mode(known_hosts) == 0o600
+
+
+@contextmanager
+def _patched_environ(values: dict[str, str]):
+    old = os.environ.copy()
+    os.environ.clear()
+    os.environ.update(values)
+    try:
+        yield
+    finally:
+        os.environ.clear()
+        os.environ.update(old)

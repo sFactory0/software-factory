@@ -138,6 +138,27 @@ def test_explicit_environment_identity_still_wins_over_the_installed_file(tmp_pa
     assert detected.kind == "openshell-sandbox"
 
 
+def test_custom_environment_mapping_never_falls_back_to_the_host_context_file(tmp_path, monkeypatch):
+    host_file = tmp_path / "host-workstation.json"
+    host_file.write_text(json.dumps(WorkstationContext(kind="modal-vm-sandbox").document()), encoding="utf-8")
+    monkeypatch.setattr("sandbox.workstation._context.DEFAULT_CONTEXT_PATH", host_file)
+
+    detected = detect({}, home=tmp_path)
+
+    assert detected.kind == "unknown"
+    assert detected.unknown == ("workstation kind",)
+
+
+def test_custom_environment_mapping_uses_only_an_explicit_missing_context_file_as_unknown(tmp_path, monkeypatch):
+    host_file = tmp_path / "host-workstation.json"
+    host_file.write_text(json.dumps(WorkstationContext(kind="modal-vm-sandbox").document()), encoding="utf-8")
+    monkeypatch.setattr("sandbox.workstation._context.DEFAULT_CONTEXT_PATH", host_file)
+
+    detected = detect({"WORKSTATION_CONTEXT_FILE": str(tmp_path / "missing.json")}, home=tmp_path)
+
+    assert detected.kind == "unknown"
+
+
 def test_access_survives_the_environment_contract():
     context = WorkstationContext(
         kind="modal-sandbox", backend="modal", isolation="gvisor",

@@ -22,8 +22,7 @@ SESSION_KEYS = (
     "FACTORY_API_URL", "FACTORY_API_TOKEN", "FACTORY_CREDENTIAL_SOURCES",
     "FACTORY_PROVIDER_PLAN_B64", "RESOURCE_PLANE_DOMAIN", "RESOURCE_PLANE_ADMIN_TOKEN",
     "APPS_BASE_DOMAIN", "MODAL_SANDBOX_ENDPOINT_URL", "MODAL_SANDBOX_TUNNEL_DOMAIN",
-    "MODAL_PROFILE", "AGE_RECIPIENT", "AGE_PRIVATE_KEY", "SOPS_AGE_KEY", "SOPS_AGE_KEY_FILE",
-    "STAGING_AGE_PRIVATE_KEY", "CLOUDFLARE_TUNNEL_TOKEN", "OPENCODE_GO_API_KEY",
+    "MODAL_PROFILE", "AGE_RECIPIENT", "CLOUDFLARE_TUNNEL_TOKEN", "OPENCODE_GO_API_KEY",
     "FACTORY_OPENCODE_ACCOUNTS", "ANTIGRAVITY_TOKENS", "ANTIGRAVITY_CLIENT_ID",
     "ANTIGRAVITY_CLIENT_SECRET", "EXA_API_KEY", "CONTEXT7_API_KEY", "OPENCODE_ENV_PATH",
     "CODEX_HOME", "CLAUDE_CONFIG_DIR", "CODEX_PROFILE", "CLAUDE_PROFILE",
@@ -56,9 +55,8 @@ WORKSTATION_KEYS = (
     "WORKSTATION_ACCESS_FACTORY_HOST", "WORKSTATION_ACCESS_GITHUB",
 )
 CLEAR_KEYS = {
-    "GH_REPO", "GH_ORG_NAME", "GH_TOKEN", "GITHUB_TOKEN",
-    "SOFTWARE_FACTORY_COMMIT", "SOFTWARE_FACTORY_COMMIT_SHORT", "SOFTWARE_FACTORY_REF",
-    "SOFTWARE_FACTORY_DIRTY", "FACTORY_HOST_KNOWN_HOSTS", "FACTORY_PROVIDER_STAGE",
+    "GH_REPO", "GH_ORG_NAME", "GH_TOKEN", "GITHUB_TOKEN", "STAGING_AGE_PRIVATE_KEY",
+    "FACTORY_HOST_KNOWN_HOSTS", "FACTORY_PROVIDER_STAGE",
     "FACTORY_PROVIDER_STAGE_TOKEN", "VAULT_ENV_BUNDLE_B64", "VAULT_DOTENV_B64",
     "TARGET_GIT_AUTHOR_NAME", "TARGET_GIT_AUTHOR_EMAIL", "MODAL_TOKENS",
 }
@@ -81,8 +79,8 @@ def remove(path):
     try:
         if path.is_symlink() or path.is_file():
             path.unlink()
-    except OSError:
-        pass
+    except OSError as exc:
+        print(f"Warning: stale session file {path} could not be removed ({exc.strerror or type(exc).__name__}).", file=sys.stderr)
 
 def first_value(names, strip=True):
     for name in names:
@@ -90,6 +88,28 @@ def first_value(names, strip=True):
         if isinstance(value, str) and value.strip():
             return value.strip() if strip else value
     return ""
+
+def line_key(line):
+    text = line.strip()
+    if not text or text.startswith("#"):
+        return None
+    if text.startswith("export "):
+        text = text[7:].lstrip()
+    return text.split("=", 1)[0].strip() if "=" in text else None
+
+def workspace_venv_dirs():
+    dirs = []
+    virtual_env = os.environ.get("VIRTUAL_ENV", "").strip()
+    if virtual_env:
+        dirs.append(str(Path(virtual_env) / "bin"))
+    try:
+        target = Path("/etc/workspace-target-dir").read_text(encoding="utf-8").strip()
+    except OSError:
+        target = ""
+    if target:
+        dirs.append(str(Path(target) / ".venv" / "bin"))
+    dirs.append("/root/software-factory/.venv/bin")
+    return list(dict.fromkeys(dirs))
 
 try:
     wanted = {key: value for key, value in os.environ.items()
@@ -129,9 +149,13 @@ try:
     ]
     if clear:
         lines.append("unset " + " ".join(sorted(clear)) + "\n")
+    preferred_path = (
+        "/opt/sf-worktree-bin", *workspace_venv_dirs(), "/opt/modal-env/bin",
+        "/opt/opencode/bin", "/root/.opencode/bin", "/usr/local/bin", "/usr/local/sbin",
+    )
     lines.extend([
         'if [ -z "${PATH:-}" ]; then PATH=/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin; fi\n',
-        'for _factory_dir in /usr/local/sbin /usr/local/bin /root/.opencode/bin /opt/opencode/bin /opt/modal-env/bin /root/software-factory/.venv/bin /opt/sf-worktree-bin; do\n',
+        'for _factory_dir in ' + " ".join(shlex.quote(d) for d in reversed(preferred_path)) + '; do\n',
         '    case ":$PATH:" in\n',
         '        *":$_factory_dir:"*) ;;\n',
         '        *) PATH="$_factory_dir:$PATH" ;;\n',
@@ -145,20 +169,15 @@ try:
     write(PROFILE_FILE, f"[ -r {source} ] && . {source}\n", 0o644, 0o755)
     source_line = f". {source}"
     existing = BASHRC.read_text(encoding="utf-8") if BASHRC.is_file() else ""
-    kept = [line for line in existing.splitlines() if line.strip() != source_line]
+    fixed_keys = {"GH_REPO", "SOFTWARE_FACTORY_COMMIT", "SOFTWARE_FACTORY_COMMIT_SHORT",
+                  "SOFTWARE_FACTORY_REF", "SOFTWARE_FACTORY_DIRTY"}
+    kept = [line for line in existing.splitlines()
+            if line.strip() != source_line and line_key(line) not in fixed_keys]
     body = "\n".join(kept)
-    write(BASHRC, (body + "\n" if body else "") + source_line + "\n", 0o644)
-
-    def line_key(line):
-        text = line.strip()
-        if not text or text.startswith("#"):
-            return None
-        if text.startswith("export "):
-            text = text[7:].lstrip()
-        return text.split("=", 1)[0].strip() if "=" in text else None
+    write(BASHRC, source_line + "\n" + (body + "\n" if body else ""), 0o644)
 
     managed = set(SESSION_KEYS) | set(HOST_NAMES) | set(WORKSTATION_KEYS) | CLEAR_KEYS | {"BASH_ENV", "PATH"}
-    prefixes = ("WORKSTATION_", "SOFTWARE_FACTORY_", "FACTORY_", "GH_", "GITHUB_", "SOPS_AGE_", "AGE_", "OPENCODE_")
+    prefixes = ("WORKSTATION_", "SOFTWARE_FACTORY_", "FACTORY_", "GH_", "GITHUB_", "OPENCODE_")
     old_lines = ENV_FILE.read_text(encoding="utf-8").splitlines() if ENV_FILE.is_file() else []
     kept, existing_path = [], ""
     for line in old_lines:
@@ -172,7 +191,7 @@ try:
         kept.append(line)
     base_path = existing_path or "/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin:/usr/games:/usr/local/games:/snap/bin"
     parts = [part for part in base_path.split(":") if part]
-    for directory in reversed(("/opt/sf-worktree-bin", "/root/software-factory/.venv/bin", "/opt/modal-env/bin", "/opt/opencode/bin", "/root/.opencode/bin", "/usr/local/bin")):
+    for directory in reversed(preferred_path):
         if directory not in parts:
             parts.insert(0, directory)
     kept.extend([f"BASH_ENV={SESSION_ENV}", f'PATH="{":".join(parts)}"'])

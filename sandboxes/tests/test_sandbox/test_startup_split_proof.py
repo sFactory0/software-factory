@@ -317,7 +317,8 @@ def test_the_registry_order_is_the_order_the_blocks_had_in_the_old_script():
 
 def test_only_cross_cutting_enable_checks_stay_in_the_main_script():
     """Credentials setup and the Python requirements install read several options at once, so they stay in main."""
-    kept = [line.strip() for line in MAIN.splitlines() if "ENABLE_" in line and line.lstrip().startswith("if [")]
+    without_session_env = MAIN.replace(SESSION_ENV_BLOCK, "")
+    kept = [line.strip() for line in without_session_env.splitlines() if "ENABLE_" in line and not line.startswith("#")]
     assert kept == [
         'if [ "${ENABLE_MODAL:-}" = "1" ] || [ "${ENABLE_SOPS:-}" = "1" ] || [ "${ENABLE_T3:-}" = "1" ]; then',
         'if [ "${ENABLE_MODAL:-}" = "1" ]; then',

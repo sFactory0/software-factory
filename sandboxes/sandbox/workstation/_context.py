@@ -444,7 +444,4 @@ def detect(env: Mapping[str, str] | None = None, *, home: Path | None = None) ->
             ),
         )
 
-    installed = _read_context_file(Path(context_file or DEFAULT_CONTEXT_PATH))
-    if installed is not None:
-        return installed
     return WorkstationContext(kind="unknown", unknown=("workstation kind",))
