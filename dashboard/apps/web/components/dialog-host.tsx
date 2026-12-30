@@ -9,6 +9,7 @@ import { SnapshotCreateModal, type SnapshotTarget } from "@/components/modals/sn
 import { SnapshotLaunchModal, type SnapshotLaunchTarget } from "@/components/modals/snapshot-launch-modal";
 import { HostT3LinksModal } from "@/components/modals/host-t3-links-modal";
 import { SandboxContextModal } from "@/components/modals/sandbox-context-modal";
+import { T3FavoritesModal } from "@/components/modals/t3-favorites-modal";
 import { T3LinksModal } from "@/components/modals/t3-links-modal";
 import {
   useDashboardModules,
@@ -36,6 +37,7 @@ export function DialogHost({ children }: { children: ReactNode }) {
   const [launchSnapshotTarget, setLaunchSnapshotTarget] = useState<SnapshotLaunchTarget | null>(null);
   const [t3LinksTarget, setT3LinksTarget] = useState<SandboxSummary | null>(null);
   const [sandboxContextTarget, setSandboxContextTarget] = useState<SandboxSummary | null>(null);
+  const [t3FavoritesTarget, setT3FavoritesTarget] = useState<SandboxSummary | null>(null);
   const [hostT3LinksOpen, setHostT3LinksOpen] = useState(false);
   const [result, setResult] = useState<{ result: LaunchResponse | null; logs: string[] }>({
     result: null,
@@ -58,6 +60,7 @@ export function DialogHost({ children }: { children: ReactNode }) {
       },
       openT3Links: (sandbox) => setT3LinksTarget(sandbox),
       openSandboxContext: (sandbox) => setSandboxContextTarget(sandbox),
+      openT3Favorites: (sandbox) => setT3FavoritesTarget(sandbox),
       openHostT3Links: () => setHostT3LinksOpen(true),
     }),
     [inventory],
@@ -124,6 +127,12 @@ export function DialogHost({ children }: { children: ReactNode }) {
       <SandboxContextModal
         target={sandboxContextTarget}
         onClose={() => setSandboxContextTarget(null)}
+        onToast={notify}
+      />
+
+      <T3FavoritesModal
+        target={t3FavoritesTarget}
+        onClose={() => setT3FavoritesTarget(null)}
         onToast={notify}
       />
 

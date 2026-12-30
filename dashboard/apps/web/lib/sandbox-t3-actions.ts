@@ -16,3 +16,12 @@ export function usesDirectT3Link(sandbox: SandboxSummary): boolean {
 export function supportsT3ConnectToggle(sandbox: SandboxSummary): boolean {
   return sandbox.backend !== "openshell";
 }
+
+/**
+ * Whether a sandbox offers Sync T3Code favorites. Only a running Modal or Docker Cloud sandbox has a
+ * backend exec handle to read its T3 Code settings.json; OpenShell, stopped, and booting sandboxes do not.
+ */
+export function supportsT3FavoritesSync(sandbox: SandboxSummary): boolean {
+  const backend = sandbox.backend ?? "modal";
+  return Boolean(sandbox.running) && !sandbox.booting && (backend === "modal" || backend === "docker");
+}

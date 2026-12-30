@@ -10,6 +10,7 @@ export interface Dialogs {
   openLaunchFromSnapshot(target: SnapshotLaunchTarget): void;
   openT3Links(sandbox: SandboxSummary): void;
   openSandboxContext(sandbox: SandboxSummary): void;
+  openT3Favorites(sandbox: SandboxSummary): void;
   openHostT3Links(): void;
 }
 

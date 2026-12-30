@@ -13,6 +13,7 @@ import {
   SandboxCostsResponseSchema,
   SandboxSummarySchema,
   SandboxContextResponseSchema,
+  SandboxT3FavoritesResponseSchema,
   SandboxT3LinksResponseSchema,
   ToolsReportSchema,
   FactorySettingsViewSchema,
@@ -271,6 +272,36 @@ describe("@dashboard/types Zod contracts", () => {
         sandbox_id: "sb-1",
         available: true,
         instructions: [{ agent: "claude", path: "/etc/claude-code/CLAUDE.md", state: "stale" }],
+      }),
+    ).toThrow();
+  });
+
+  it("parses a sandbox's T3Code favorites diff and rejects a non-string provider", () => {
+    const parsed = SandboxT3FavoritesResponseSchema.parse({
+      sandbox_id: "sb-1",
+      available: true,
+      favorites: [{ provider: "codex", model: "gpt-6.1-sol" }],
+      saved: [],
+      diff: { removed: [], added: [{ provider: "codex", model: "gpt-6.1-sol" }], reordered: false, identical: false },
+    });
+    expect(parsed.diff.added).toHaveLength(1);
+    expect(parsed.diff.reordered).toBe(false);
+
+    const offline = SandboxT3FavoritesResponseSchema.parse({
+      sandbox_id: "sb-1",
+      available: false,
+      reason: "Sandbox is not running.",
+      diff: {},
+    });
+    expect(offline.saved).toEqual([]);
+    expect(offline.diff.identical).toBe(true);
+
+    expect(() =>
+      SandboxT3FavoritesResponseSchema.parse({
+        sandbox_id: "sb-1",
+        available: true,
+        favorites: [{ provider: 7, model: "gpt-6.1-sol" }],
+        diff: {},
       }),
     ).toThrow();
   });
