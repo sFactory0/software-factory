@@ -381,14 +381,6 @@ base:
     source: shared/startup.d
     install: /root/.startup/startup.d
 
-  skills:
-    source: shared/skills
-    install: /root/.agents/skills
-    prepare: mkdir -p /root/.gemini/config
-    links:
-      - target: /root/.agents/skills
-        link: /root/.gemini/config/skills
-
 layers:
   - id: react_native
     rank: 10

@@ -12,6 +12,7 @@ from uuid import uuid4
 from sandbox.config import TIMEOUT_SECS
 from sandbox.core import LaunchRequest, LaunchResponse
 from sandbox.github_app import GitHubAppError, issue_for_launch, revoke_launch
+from sandbox.skills import SkillsError, launch_files, load_skills_for_launch
 from sandbox.host_config import factory_host_delivered, sandbox_limits, workstation_resources
 from sandbox.sign_in_consumers import AccountLease, release_all, settle_removed
 from sandbox.sign_ins import ProviderLeases
@@ -64,29 +65,21 @@ class _Recorder:
 
     def __init__(self, log_cb=None) -> None:
         self._log_cb = log_cb
-
     def log(self, line: str) -> None:
         if self._log_cb:
             self._log_cb(redact(line))
-
     def phase(self, phase: str, label: str, *, transport: str | None = None) -> None:
         self.log(label)
-
     def sandbox_id(self, sandbox_id: str) -> None:
         return None
-
     def sandbox(self, name: str, port: int | None = None, *, sandbox_id: str | None = None) -> None:
         return None
-
     def provider_leases(self, leases: list[dict[str, Any]]) -> None:
         return None
-
     def succeed(self, response: Any) -> None:
         return None
-
     def fail(self, detail: str) -> None:
         return None
-
     def cancelled(self, detail: str = "Launch cancelled.") -> None:
         return None
 
@@ -139,6 +132,10 @@ def launch(
     """Run one tracked OpenShell launch over Tailscale SSH, with live logs and a cancel path."""
     if req.from_snapshot:
         raise OpenShellError("OpenShell does not support filesystem snapshots in the initial scope.")
+    try:
+        skills = load_skills_for_launch()
+    except SkillsError as exc:
+        raise OpenShellError(str(exc)) from None
     launch_id = launch_id or uuid4().hex
     control = control or _control.register(launch_id)
     recorder = recorder or _Recorder(log_cb)
@@ -196,6 +193,8 @@ def launch(
         provider_plan = _providers.build_plan(
             env_base=_providers.launch_environment(provider_env, leases), workstation=context, leases=leases,
         )
+        if skills.files:
+            provider_plan.env["FACTORY_PROVIDER_STAGE"] = "1"
         env_args, labels = _create_arguments(
             context, req, repository_name, sandbox_name, device.id,
             access_env=access_env, provider_env=provider_plan.env, factory_env=factory_env,
@@ -240,10 +239,14 @@ def launch(
                 "The Trusted Device's OpenShell gateway returned a device-local T3 URL. "
                 "Enable Tailscale on the device or configure the OpenShell gateway service domain, then retry."
             )
-        if provider_plan.waits_for_staging:
-            recorder.phase("providers", "Staging Provider credentials")
+        if provider_plan.waits_for_staging or skills.files:
+            label = "Staging Provider credentials and Shared Agent Skills" if skills.files else "Staging Provider credentials"
+            recorder.phase("providers", label)
             stage_attempted = True  # a failure from here on saves the Sign-ins back before the removal
-            _providers.stage_signins(device, sandbox_name, provider_plan, client=client)
+            _providers.stage_signins(
+                device, sandbox_name, provider_plan, client=client,
+                extra_files=launch_files(skills) if skills.files else None,
+            )
             recorder.log("factory: Provider credentials are ready")
         recorder.sandbox(sandbox_name, device_port)
         pair = _scripts.pair(
@@ -305,7 +308,6 @@ def _label_value(value: str, *, fallback: str = "unknown") -> str:
     cleaned = re.sub(r"[^A-Za-z0-9_.-]+", "-", (value or "").strip()).strip("-._")
     return cleaned[:63] or fallback
 
-
 def _repository_access(
     repository: str | None, sandbox_id: str, recorder: LaunchRecorder | _Recorder
 ) -> dict[str, str]:
@@ -318,7 +320,6 @@ def _repository_access(
         recorder.log("factory: GitHub access is scoped to this launch and repository")
     return env
 
-
 def _revoke_access(sandbox_id: str, recorder: LaunchRecorder | _Recorder | None = None) -> None:
     """Disable the launch capability and its tokens; a GitHub failure stays visible."""
     try:
@@ -327,7 +328,6 @@ def _revoke_access(sandbox_id: str, recorder: LaunchRecorder | _Recorder | None 
         result = {"pending": 1, "error": str(exc)}
     if result.get("error") and recorder is not None:
         recorder.log(f"factory: {result['error']}")
-
 
 def _create_arguments(
     context: WorkstationContext,

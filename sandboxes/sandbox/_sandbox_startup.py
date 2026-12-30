@@ -70,6 +70,7 @@ def _sandbox_has_t3(sandbox: Any) -> bool | None:
 # failed write exits before any service starts. argv: JSON {path: text or
 # [text, mode]} (a bare text is written 0644), command...
 INSTALL_DEFAULTS = """
+import base64
 import json
 import os
 from pathlib import Path
@@ -78,11 +79,16 @@ import shutil
 import sys
 
 for name, value in json.loads(sys.argv[1]).items():
-    text, mode = (value, 0o644) if isinstance(value, str) else value
+    if isinstance(value, dict):
+        mode = int(value.get('mode', 0o644))
+        content = base64.b64decode(value['base64'])
+    else:
+        text, mode = (value, 0o644) if isinstance(value, str) else value
+        content = text.encode('utf-8')
     path = Path(name)
     path.parent.mkdir(parents=True, exist_ok=True)
     temporary = path.with_name(path.name + '.tmp')
-    temporary.write_text(text, encoding='utf-8')
+    temporary.write_bytes(content)
     temporary.chmod(mode)
     temporary.replace(path)
 opencode_env_path = os.environ.get('OPENCODE_ENV_PATH')

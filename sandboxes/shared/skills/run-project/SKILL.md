@@ -45,7 +45,7 @@ Decide where a fix belongs before editing anything. Every file in the project ch
 | --- | --- | --- |
 | Project | `.env.example`, application code, project tables and migrations, local workspace modules under `packages/`, Dockerfile, compose files, build and test scripts | Change it in the project repository through the project's own plan and pull-request process. This skill never edits project code. |
 | Repository environment records | `env/<repo>/default.env` (Local Environment) and `env/<repo>/staging.env` (Staging Credentials) | Operator-owned private data on the Factory Host. Pull only `default.env` with `pull-repo-env`; never commit `.env` and never read Staging Credentials. |
-| This skill | Sandbox gates, environment reconciliation, local login, timing, diagnosis and reporting | Edit the files in `sandboxes/shared/skills/run-project/`. |
+| This skill | Sandbox gates, environment reconciliation, local login, timing, diagnosis and reporting | Edit the runtime files under `config/skills/run-project/` from the Factory Dashboard **Skills** page (`/skills`), then launch a fresh sandbox. `sandboxes/shared/skills/run-project/` is the public seed blueprint; a running sandbox keeps its copy until relaunched. |
 
 - The checkout's `.env` is the only file in the checkout this skill may write; its logs and temporary overrides go under `/tmp`. Keep `.env` untracked and mode `0600`.
 - A workaround (for example, a temporary Compose override) is reported in section 8, never left as a silent project edit.

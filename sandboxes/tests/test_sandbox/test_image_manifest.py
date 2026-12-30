@@ -41,6 +41,19 @@ def test_an_unknown_manifest_field_is_rejected():
         Manifest.model_validate(data)
 
 
+def test_the_manifest_no_longer_accepts_or_declares_baked_skills():
+    data = _manifest_data()
+    assert "skills" not in data["base"]
+    data["base"]["skills"] = {
+        "source": "shared/skills",
+        "install": "/root/.agents/skills",
+        "prepare": "mkdir -p /root/.gemini/config",
+        "links": [],
+    }
+    with pytest.raises(ValidationError, match="Extra inputs are not permitted"):
+        Manifest.model_validate(data)
+
+
 def test_a_tool_source_must_exist():
     data = _manifest_data()
     data["base"]["tools"][0]["source"] = "shared/does-not-exist.sh"

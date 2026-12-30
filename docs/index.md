@@ -25,6 +25,8 @@ Software Factory combines development environments, persistent application resou
 
 The [project workflow guide](guides/project-workflows.md) maps user goals to the right skill, explains where it runs, and describes its completion handoff. The lifecycle skills are `create-project`, `run-app`, `run-project`, `modify-project`, and `deploy-project`. Cross-workflow skills include [`detailed-questions`](https://github.com/YoungMahesh/software-factory/blob/main/sandboxes/shared/skills/detailed-questions/SKILL.md) for asking the operator clear decision questions, [`report-bug`](https://github.com/YoungMahesh/software-factory/blob/main/sandboxes/shared/skills/report-bug/SKILL.md) for reporting a failed step and its owner, [`agent-feedback`](https://github.com/YoungMahesh/software-factory/blob/main/sandboxes/shared/skills/agent-feedback/SKILL.md) for filing GitHub issues for factory problems and improvements after a change merges into `main`, and [`create-pr`](https://github.com/YoungMahesh/software-factory/blob/main/sandboxes/shared/skills/create-pr/SKILL.md) for preparing and opening a pull request.
 
+The runtime **Shared Agent Skills** live under `skills/` in the GitHub `config` repository and are edited from the Factory Dashboard **Skills** page (`/skills`). The public `sandboxes/shared/skills/` links above are the Built-in Default and one-time seed blueprint. Every fresh launch reads and validates the committed bundle host-side and injects it at `.agents/skills/` before agent services start; running sandboxes and Filesystem Snapshots keep their captured skills ([ADR 0253](adr/0253-shared-agent-skills-live-in-the-config-repository.md)).
+
 ## Reference
 
 - [Domain glossary](reference/glossary.md)

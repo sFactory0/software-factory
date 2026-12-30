@@ -19,6 +19,7 @@ import {
   Search,
   Server,
   Settings,
+  Sparkles,
   TrendingUp,
   X,
 } from "lucide-react";
@@ -165,6 +166,7 @@ function ShellFrame({ children, externalLinks = [] }: DashboardShellProps) {
       Icon: ImageIcon,
       id: "nav-tab-snapshots",
     },
+    { href: "/skills", label: "Skills", count: null, Icon: Sparkles, id: "nav-tab-skills" },
     { href: "/database", label: "Database", count: null, Icon: Database, id: "nav-tab-database" },
     { href: "/settings", label: "Settings", count: null, Icon: Settings, id: "nav-tab-settings" },
   ];

@@ -35,7 +35,7 @@ function shellHtml(pathname: string): string {
 }
 
 describe("Factory Dashboard section sidebar", () => {
-  it("places the six sections in one sidebar before the scrolling page, not inside it", () => {
+  it("places the seven sections in one sidebar before the scrolling page, not inside it", () => {
     const html = shellHtml("/quotas");
     const navStart = html.indexOf('<nav id="dashboard-nav"');
     const navEnd = html.indexOf("</nav>", navStart);
@@ -46,7 +46,9 @@ describe("Factory Dashboard section sidebar", () => {
     expect(navEnd).toBeLessThan(mainStart);
 
     const navHtml = html.slice(navStart, navEnd);
-    expect(navHtml.match(/id="nav-tab-/g)).toHaveLength(6);
+    expect(navHtml.match(/id="nav-tab-/g)).toHaveLength(7);
+    expect(navHtml).toContain('id="nav-tab-skills"');
+    expect(navHtml).toContain('href="/skills"');
     expect(navHtml).toContain('id="nav-tab-database"');
     expect(navHtml).not.toContain('id="nav-tab-builder"');
     expect(navHtml).not.toContain('id="nav-tab-scratchpad"');
@@ -56,8 +58,14 @@ describe("Factory Dashboard section sidebar", () => {
 
   it("keeps a single copy of each section, so the mobile drawer and the sidebar share one set of links", () => {
     const html = shellHtml("/quotas");
-    expect(html.match(/id="nav-tab-/g)).toHaveLength(6);
+    expect(html.match(/id="nav-tab-/g)).toHaveLength(7);
     expect(html.match(/id="dashboard-nav"/g)).toHaveLength(1);
+  });
+
+  it("marks the Skills section active on /skills", () => {
+    const html = shellHtml("/skills");
+    expect(html).toMatch(/id="nav-tab-skills"[^>]*aria-current="page"/);
+    expect(html.match(/aria-current="page"/g)).toHaveLength(1);
   });
 
   it("connects the header menu button to the navigation it opens, closed by default", () => {

@@ -216,6 +216,22 @@ def test_a_clean_checkout_fingerprints_like_a_copy_of_its_files(tmp_path):
     )
 
 
+def test_skills_are_not_baked_into_the_image_context_or_fingerprint(tmp_path):
+    shared = tmp_path / "shared"
+    (shared / "skills" / "tool").mkdir(parents=True)
+    (shared / "startup.sh").write_text("echo start\n", encoding="utf-8")
+    (shared / "skills" / "tool" / "run.py").write_text("print('ok')\n", encoding="utf-8")
+    sources = ((shared, "shared"),)
+    first = environment_fingerprint(sources=sources)
+    assert "agents/skills" not in dockerfile()
+    assert "shared/skills" not in dockerfile()
+    with tarfile.open(fileobj=io.BytesIO(build_context()), mode="r:gz") as archive:
+        assert not [name for name in archive.getnames() if "shared/skills" in name]
+    (shared / "skills" / "tool" / "run.py").write_text("print('changed')\n", encoding="utf-8")
+    (shared / "skills" / "tool" / "new.py").write_text("print('new')\n", encoding="utf-8")
+    assert environment_fingerprint(sources=sources) == first
+
+
 def test_the_fingerprint_names_the_layer_set_so_a_modal_variant_is_a_different_image(repository_fingerprint):
     assert repository_fingerprint(layers=DEFAULT_LAYERS) != repository_fingerprint(layers=(*DEFAULT_LAYERS, "modal_tooling"))
     assert repository_fingerprint() == repository_fingerprint(layers=DEFAULT_LAYERS)

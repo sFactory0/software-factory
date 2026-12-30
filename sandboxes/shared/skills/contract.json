@@ -1,7 +1,7 @@
 {
   "schemaVersion": 1,
   "contract": 1,
-  "refresh": "Relaunch the sandbox from the current Factory image, or use the skills in the current software-factory checkout.",
+  "refresh": "Edit Shared Agent Skills under config/skills/ (the skills/ path in the GitHub config repository) from the Factory Dashboard Skills page (/skills), then launch a fresh sandbox. sandboxes/shared/skills/ is the public seed blueprint; running sandboxes and Filesystem Snapshots keep their captured skills.",
   "skills": [
     "agent-feedback",
     "create-pr",

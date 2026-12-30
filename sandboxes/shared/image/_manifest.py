@@ -216,17 +216,6 @@ class DirectorySpec(SourceModel):
     copy_files: bool = True
 
 
-class LinkSpec(StrictModel):
-    target: str
-    link: str
-
-
-class SkillsSpec(SourceModel):
-    install: str
-    prepare: str
-    links: tuple[LinkSpec, ...] = ()
-
-
 class FileSpec(SourceModel):
     name: str
     install: str
@@ -240,7 +229,6 @@ class BaseSpec(StrictModel):
     install: tuple[InstallStep, ...]
     tools: tuple[ToolSpec, ...]
     startup_stages: DirectorySpec
-    skills: SkillsSpec
 
 
 class LayerSpec(StrictModel):
@@ -293,12 +281,10 @@ class Manifest(StrictModel):
         for tool in self.base.tools:
             if not tool.source.is_file():
                 raise ValueError(f"tool {tool.name}: source not found: {tool.source}")
-        for directory, label in (
-            (self.base.startup_stages.source, "startup_stages"),
-            (self.base.skills.source, "skills"),
-        ):
-            if not directory.is_dir():
-                raise ValueError(f"{label}: source directory not found: {directory}")
+        if not self.base.startup_stages.source.is_dir():
+            raise ValueError(
+                f"startup_stages: source directory not found: {self.base.startup_stages.source}"
+            )
         for layer in self.layers:
             _require_unique(
                 [file.name for file in layer.files], f"{layer.id} file name"

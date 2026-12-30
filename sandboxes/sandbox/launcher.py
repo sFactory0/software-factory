@@ -12,7 +12,6 @@ from pathlib import Path
 import json
 from typing import Any, Callable
 import uuid
-
 from datetime import datetime, timezone
 import base64
 import modal
@@ -39,6 +38,7 @@ from sandbox.running_sandbox import RunningSandbox
 from sandbox.launch_options import apply_launch_options, launch_values, resolve_snapshot_launch_request
 from sandbox._sandbox_startup import STARTUP_READY_CHECK, _sandbox_has_t3, sandbox_startup_args, wait_for_startup
 from sandbox.agent_config._compiler import install_modal_context, resolve_effective_spec
+from sandbox.skills import load_skills_for_launch, modal_startup_files
 from sandbox.formatting import append_ssh_config, generate_ssh_config_snippet
 from sandbox.t3 import configure_t3 as _configure_t3
 from shared.image import REMOTE_STARTUP_SCRIPT, build_sandbox_image, load_ssh_pub_key
@@ -47,14 +47,12 @@ from shared.image import REMOTE_STARTUP_SCRIPT, build_sandbox_image, load_ssh_pu
 def _snapshot_repository(image_id: str) -> str | None:
     """Returns a snapshot's recorded source repository for launch-scope evaluation."""
     from sandbox.snapshots import snapshot_repository
-
     return snapshot_repository(image_id)
 
 
 def _snapshot_repository_identity(image_id: str) -> str | None:
     """Returns the fully qualified source repository, or None when its owner was not recorded."""
     from sandbox.snapshots import snapshot_repository_identity
-
     return snapshot_repository_identity(image_id)
 
 
@@ -169,6 +167,7 @@ class SandboxLauncher:
             if snapshot_t3 is None:
                 from sandbox.snapshots import snapshot_has_t3 as read_snapshot_t3
                 snapshot_t3 = read_snapshot_t3(req.from_snapshot)
+        skills = None if req.from_snapshot else load_skills_for_launch()
 
         pubkey_content = self.load_pubkey_fn()
         target_client = self.client
@@ -369,8 +368,9 @@ class SandboxLauncher:
                 separators=(",", ":"),
             ).encode("utf-8")).decode("ascii")
             self._emit_log("🚀 Instantiating Modal Sandbox container...")
+            startup_defaults = {**compiled_defaults, **(modal_startup_files(skills) if skills is not None else {})}
             startup_args = sandbox_startup_args(
-                req.github_branch, REMOTE_STARTUP_SCRIPT, from_snapshot=bool(req.from_snapshot), defaults=compiled_defaults,
+                req.github_branch, REMOTE_STARTUP_SCRIPT, from_snapshot=bool(req.from_snapshot), defaults=startup_defaults,
             )
             with modal.enable_output():
                 sandbox = modal.Sandbox.create(

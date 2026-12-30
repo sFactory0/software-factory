@@ -33,6 +33,7 @@ def include_routers(router) -> None:
     from sandbox.factory_records import config_records_router
     from sandbox.modal_launches._api import router as modal_launches_router
     from sandbox.modal_apps import create_router as create_modal_apps_router
+    from sandbox.skills import create_router as create_skills_router
     from sandbox.openshell._api import router as openshell_launches_router
     from sandbox.environment_records._record_routes import router as project_records_router
     from sandbox.providers import router as providers_router
@@ -135,5 +136,6 @@ def include_routers(router) -> None:
             sources=SourceArchiveStore(),
         ),
         create_commit_status_router(),
+        create_skills_router(),
     ):
         router.include_router(feature)
