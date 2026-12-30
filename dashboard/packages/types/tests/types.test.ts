@@ -125,9 +125,12 @@ describe("@dashboard/types Zod contracts", () => {
     expect(freshDefaults.vm).toBe(true);
     expect(freshDefaults.modal).toBe(false);
     expect(freshDefaults.sops).toBe(false);
+    expect(freshDefaults.t3_connect).toBe(false);
+    expect(FreshSandboxLaunchPayloadSchema.parse({ t3_connect: true }).t3_connect).toBe(true);
     const legacyFreshPayload = FreshSandboxLaunchPayloadSchema.parse({ t3: false, browser: false });
     expect(legacyFreshPayload).not.toHaveProperty("t3");
     expect(legacyFreshPayload).not.toHaveProperty("browser");
+    expect("t3_connect" in SnapshotLaunchPayloadSchema.shape).toBe(false);
     const legacySnapshotPayload = SnapshotLaunchPayloadSchema.parse({ t3: false });
     expect(legacySnapshotPayload).not.toHaveProperty("t3");
 
