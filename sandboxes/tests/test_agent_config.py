@@ -4,7 +4,7 @@ import pytest
 from fastapi import FastAPI
 from fastapi.testclient import TestClient
 
-from sandbox.agent_config._core import load_default, section_hash, validate_document
+from sandbox.agent_config._core import load_default, normalize_legacy_writing_model, section_hash, validate_document
 from sandbox.apps._store import FactoryStateStore
 from sandbox.agent_config._routes import get_schema, validate_agent_config, YamlDocument
 from sandbox.agent_config._core import yaml_text
@@ -388,3 +388,18 @@ def test_opencode_model_is_appended_to_a_customized_t3_section_without_overwriti
     factory.save_agent_config({"t3": removed})
     final, _ = factory.get_agent_config()
     assert all(entry["provider"] != "opencode" for entry in final["t3"]["models"])
+
+
+@pytest.mark.parametrize(("saved", "effort", "expected_effort"), [
+    ("antigravity-hydrogen", "high", "high"),           # saved Hydrogen keeps the saved effort
+    ("antigravity-hydrogen-low", None, "low"),          # the retired -low id maps to Helium at low effort
+])
+def test_saved_hydrogen_writing_model_normalizes_to_helium(saved, effort, expected_effort):
+    entries = [{"id": "antigravity-helium"}, {"id": "codex-luna"}]
+    cfg = {"selected": saved, **({"effort": effort} if effort else {})}
+    assert normalize_legacy_writing_model(cfg, entries) == {"selected": "antigravity-helium", "effort": expected_effort}
+
+
+def test_helium_selection_is_not_rewritten():
+    cfg = {"selected": "antigravity-helium", "effort": "low"}
+    assert normalize_legacy_writing_model(cfg, [{"id": "antigravity-helium"}]) == cfg
