@@ -10,7 +10,6 @@ from ._factory_host import factory_host_delivered
 from ._factory_host_routes import router as factory_host_router
 from ._factory_test_user_routes import router as factory_test_user_router
 from ._launch import apply_to_secrets, drop_stale_aliases, git_identity, modal_tokens, on_factory_host, ssh_public_key, timezone, tunnel_domain
-from ._pools import pool_prefix
 from ._registry import REGISTRY, Key, Registry
 from ._routes import router
 from ._sandbox_resources import (
@@ -25,6 +24,6 @@ __all__ = [
     "factory_test_user_router",
     "factory_host_delivered",
     "age_private_key", "drop_stale_aliases", "overlay_connections", "resource_plane_domain", "resource_plane_token",
-    "pool_prefix", "SandboxLimits", "docker_cloud_limits", "modal_limits", "modal_resource_kwargs", "sandbox_limits",
+    "SandboxLimits", "docker_cloud_limits", "modal_limits", "modal_resource_kwargs", "sandbox_limits",
     "workstation_resources",
 ]

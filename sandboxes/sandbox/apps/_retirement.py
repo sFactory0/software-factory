@@ -32,6 +32,7 @@ RETIRED_TABLES = (
     "test_runs",
     "test_worker_presence",
     "issue_drafts",
+    "sign_in_working_copies",
 )
 
 # Singleton rows of removed features. No code reads the Model Fallback row any more (ADR 0239 decision 6).

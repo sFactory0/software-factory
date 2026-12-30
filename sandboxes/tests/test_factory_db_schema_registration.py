@@ -20,7 +20,6 @@ from sandbox.github_app._connection_store import GitHubConnectionStore
 from sandbox.github_app._store import GitHubLaunchStore
 from sandbox.provider_snapshots._store import ProviderSnapshotStore
 from sandbox.sandbox_credentials._store import SandboxCredentialStore
-from sandbox.sign_in_volumes._service import held_for_profile
 from sandbox.sign_ins._service import SignIns
 from sandbox.vercel._store import VercelStore
 
@@ -119,7 +118,6 @@ def test_a_fresh_database_still_registers_every_store_schema(tmp_path):
     VercelStore(database)
     AgentSessionStore(database)
     FactoryRecordStore(database, roots=(str(tmp_path),))
-    held_for_profile(database, "default")
 
     assert _tables(path) >= {
         "apps", "launches", "singletons",  # factory_state
@@ -129,6 +127,16 @@ def test_a_fresh_database_still_registers_every_store_schema(tmp_path):
         "provider_snapshots", "sandbox_credentials", "agent_workflows", "agent_session_bootstraps", "agent_sessions",
         "vercel_connection", "vercel_sign_in", "vercel_token_refresh",  # vercel
         "factory_project_records",  # factory_records
-        "sign_in_working_copies",  # sign_in_volumes
     }
+    assert "sign_in_working_copies" not in _tables(path)
     assert _rows(path, "PRAGMA journal_mode")[0][0].lower() == "wal"
+
+
+def test_a_stale_working_copies_table_is_dropped_on_start(tmp_path):
+    path = tmp_path / "factory.db"
+    database = FactoryDatabase(path)
+    with database.transaction() as connection:
+        connection.execute("CREATE TABLE sign_in_working_copies (lease_token TEXT PRIMARY KEY)")
+        connection.execute("INSERT INTO sign_in_working_copies (lease_token) VALUES ('stale')")
+    FactoryStateStore(db_path=path)
+    assert "sign_in_working_copies" not in _tables(path)

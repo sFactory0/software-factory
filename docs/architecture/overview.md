@@ -43,7 +43,7 @@ flowchart TD
             WorkspaceDir["/root/<workspace>"]
             AIStack["T3 Code providers<br/>Antigravity / OpenCode / Codex / Claude"]
         end
-        Volumes["Modal working Volumes (leased Codex and Claude Sign-in copies)"]
+        SignIns["Staged Codex and Claude Sign-ins (inside sandbox)"]
         SnapshotStorage["Modal Image Registry (from_id)"]
     end
 
@@ -67,7 +67,7 @@ flowchart TD
     Launcher --> ProfileManager
     Launcher --> EnvStore
     Launcher --> SandboxRuntime
-    SandboxRuntime -.-> Volumes
+    SandboxRuntime -.-> SignIns
     SandboxRuntime -.-> SnapshotStorage
 
     SandboxRuntime -- "TLS Connection (configured port)" --> RPPostgres
@@ -89,8 +89,8 @@ Every new Development Sandbox includes T3 Code on port `3775`; its SSH alias is 
 - **`sandboxes/shared/image/`**: Composable base and runtime image definitions. `manifest.yaml` declares the pinned versions, apt packages, install steps, staged tools and optional layers; a typed loader compiles it into Modal image calls (ADR 0162).
 - **`sandboxes/sandbox/env_store.py`**: Retrieves and decrypts target repository environment records (`env/<repo>/` in `factory.db`) before injecting them into sandboxes via `modal.Secret`.
 - **`sandboxes/shared/startup.sh`**: Runs as the entrypoint inside the sandbox container. Starts `sshd`, executes cloudflared ingress, configures AI developer harnesses, clones target repositories, and materializes local `.env` files.
-- **Sign-ins**: Every LLM Sign-in (Codex, Claude, Antigravity, and OpenCode) is held in Factory Backend's host-local SQLite state (`factory.db`) and leased to consumers. A Modal sandbox receives a per-lease working Volume for an exclusive Sign-in, and launches receive a launch-time environment copy of a shared one ([ADR 0214](../adr/0214-sign-ins-are-held-on-the-factory-host-and-leased.md)).
-- **Filesystem Snapshots & Volumes**: Copy-on-write image capture using `modal.Image.from_id()`, Factory Host `t3-usage/` storage for cross-profile T3 usage records, and the per-lease working Modal Volumes that hold Codex and Claude Sign-in copies while their leases are active.
+- **Sign-ins**: Every LLM Sign-in (Codex, Claude, Antigravity, and OpenCode) is held in Factory Backend's host-local SQLite state (`factory.db`) and leased to consumers. Every sandbox backend stages each leased exclusive Sign-in directly inside the sandbox at its account home (Modal included, with no working Volume), and launches receive a launch-time environment copy of a shared one ([ADR 0214](../adr/0214-sign-ins-are-held-on-the-factory-host-and-leased.md)).
+- **Filesystem Snapshots & Volumes**: Copy-on-write image capture using `modal.Image.from_id()`, Factory Host `t3-usage/` storage for cross-profile T3 usage records, and snapshot restore scrubbing of copied Codex and Claude credential files before startup. Modal working Volumes for Sign-ins are retired; only unrelated volumes such as React Native caches remain.
 
 ### 2. Factory Dashboard (`dashboard/`) and Deployment Surface
 

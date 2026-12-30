@@ -14,15 +14,23 @@ import pytest
 pytestmark = pytest.mark.slow_sandbox
 
 
-def _claims(instance_plan=None, report=None):
-    """Working copies of a launch that holds the given extra-account plan and lease report (ADR 0214)."""
+def _claims(plan=None, report=None):
+    """Modal Sign-in claims of a launch with the given secret-free plan and lease report (ADR 0214)."""
     @contextmanager
-    def working_copies(*args, **kwargs):
+    def modal_claims(*args, **kwargs):
+        body = plan or {"home": "/root", "t3_base": "/root/.t3",
+                        "opencode_env": "/root/.config/opencode/opencode.env",
+                        "t3_defaults_path": "/run/factory/t3-defaults.json"}
+        encoded = base64.b64encode(json.dumps(body, separators=(",", ":")).encode()).decode()
+
+        def apply_env(env):
+            env["FACTORY_PROVIDER_PLAN_B64"] = encoded
+
         yield SimpleNamespace(
-            secrets=[], bind=lambda sandbox_id: None, label=lambda provider: None,
-            instance_plan=lambda: instance_plan or {}, report=lambda: list(report or []),
+            secrets=[], apply_env=apply_env, attach=lambda sandbox: None, rollback=lambda: None,
+            report=lambda: list(report or []),
         )
-    return working_copies
+    return modal_claims
 
 
 class TestModalProviderPlan(unittest.TestCase):
@@ -38,8 +46,7 @@ class TestModalProviderPlan(unittest.TestCase):
         launcher = SandboxLauncher(
             build_image_fn=MagicMock(),
             load_pubkey_fn=MagicMock(return_value="key"),
-            # Providers with no extra account plan nothing extra: an empty list adds no accounts key.
-            working_copies_fn=_claims(instance_plan={"codex": [], "claude": [], "opencode": [], "antigravity": []}),
+            modal_sign_ins_fn=_claims(),
         )
         launcher.launch(LaunchRequest(name="provider-plan-app"))
 
@@ -71,7 +78,7 @@ class TestModalProviderPlan(unittest.TestCase):
         launcher = SandboxLauncher(
             build_image_fn=MagicMock(),
             load_pubkey_fn=MagicMock(return_value="key"),
-            working_copies_fn=_claims(instance_plan={"codex": extra, "claude": []}, report=rows),
+            modal_sign_ins_fn=_claims(plan={"accounts": {"codex": extra}}, report=rows),
         )
 
         running = launcher.launch(LaunchRequest(name="provider-accounts-app"))

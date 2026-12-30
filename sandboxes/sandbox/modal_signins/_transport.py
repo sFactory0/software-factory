@@ -1,4 +1,4 @@
-"""A CLI launch's client for the Factory Backend's Sign-in endpoints. It carries slots, lease tokens and names, never blobs."""
+"""A CLI launch's client for the Factory Backend's Sign-in endpoints. It carries lease tokens and names, never blobs."""
 
 from __future__ import annotations
 

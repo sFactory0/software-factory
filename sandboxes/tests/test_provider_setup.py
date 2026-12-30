@@ -131,7 +131,7 @@ def test_plan_rejects_files_outside_the_home(tmp_path, name):
         apply_plan(_plan(tmp_path, files={name: "eA=="}), env=_env(tmp_path))
 
 
-def test_modal_plan_infers_claimed_homes_and_reads_t3_defaults(tmp_path):
+def test_modal_plan_reads_homes_and_t3_defaults_without_legacy_profile_claims(tmp_path):
     defaults = tmp_path / "t3-defaults.json"
     defaults.write_text(json.dumps({"defaultThreadEnvMode": "worktree", "favorites": [{"provider": "codex", "model": "m"}]}))
     env = {
@@ -139,9 +139,7 @@ def test_modal_plan_infers_claimed_homes_and_reads_t3_defaults(tmp_path):
         "CODEX_RUNTIME_INSTALLED": "1",
         "CLAUDE_RUNTIME_INSTALLED": "1",
         "CODEX_HOME": str(tmp_path / "codex"),
-        "CODEX_PROFILE": "A",
         "CLAUDE_CONFIG_DIR": str(tmp_path / "claude"),
-        "CLAUDE_PROFILE": "C",
     }
     settings = apply_plan(
         {"home": str(tmp_path), "t3_base": str(tmp_path / ".t3"), "t3_defaults_path": str(defaults)},
@@ -149,8 +147,8 @@ def test_modal_plan_infers_claimed_homes_and_reads_t3_defaults(tmp_path):
     )
 
     assert settings["providerInstances"]["codex"]["homePath"] == str(tmp_path / "codex")
-    assert settings["providerInstances"]["codex"]["config"] == {"setupMode": "existing"}
-    assert settings["providerInstances"]["claudeAgent"]["config"] == {"setupMode": "existing"}
+    assert settings["providerInstances"]["codex"]["config"] == {"setupMode": "managed"}
+    assert settings["providerInstances"]["claudeAgent"]["config"] == {"setupMode": "managed"}
     assert settings["defaultThreadEnvMode"] == "worktree"
     assert settings["favorites"] == [{"provider": "codex", "model": "m"}]
 

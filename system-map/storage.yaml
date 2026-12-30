@@ -164,19 +164,19 @@ entries:
     terms: ["Object Storage", "Storage Credentials", "Storage Lifecycle Operation", "Resource Plane Project"]
     related: ["store-resource-plane-system-db"]
 
-  - id: store-sign-in-working-volumes
-    name: Sign-in working Volumes
-    kind: modal-volume
-    summary: "Modal Volumes in a Modal Profile's environment that hold a leased working copy of one Codex or Claude Sign-in while a sandbox or run holds its lease, mounted at the provider home and wiped when the lease ends."
+  - id: store-modal-staged-signins
+    name: Staged Modal Sign-ins
+    kind: sandbox-file
+    summary: "Exclusive Codex and Claude credential files staged directly inside a Modal sandbox at the primary and numbered account homes while their leases are active; controlled termination saves the latest files back before stopping, snapshot restore scrubs copied files before startup, and no Modal working Volume exists."
     code:
-      - "sandboxes/sandbox/sign_in_volumes/"
+      - "sandboxes/sandbox/modal_signins/"
       - "sandboxes/sandbox/codex_profiles.py"
       - "sandboxes/sandbox/claude_profiles.py"
     docs:
       - "docs/architecture/secrets.md"
       - "docs/architecture/snapshots.md"
-    adrs: ["0077", "0117", "0124", "0204", "0206", "0214"]
-    terms: ["Sign-in Lease", "Sign-in", "Modal Profile"]
+    adrs: ["0204", "0206", "0214"]
+    terms: ["Sign-in Lease", "Sign-in", "Provider Attachment"]
     related: ["store-factory-state-db"]
 
   - id: store-t3code-usage-modal-volumes

@@ -1,5 +1,5 @@
 import { createSignInApi, type RequestFn, type SignInApi } from "@/lib/sign-ins/api";
-import { isActiveLogin, usesBrowserLogin, type ModalImportReport, type ProviderAccount, type SignInProvider } from "@/lib/sign-ins/types";
+import { isActiveLogin, usesBrowserLogin, type ProviderAccount, type SignInProvider } from "@/lib/sign-ins/types";
 import { createStore, type Observable } from "./store";
 
 /** Every Provider Account card and Sign-in of the Factory Host (spec section 9), as the Providers tabs and Quotas show them. */
@@ -42,8 +42,6 @@ export interface SignInAccounts extends Observable<SignInAccountsState> {
   saveKey(signInId: string, key: string): Promise<boolean>;
   check(signInId: string): Promise<boolean>;
   recover(signInId: string): Promise<boolean>;
-  /** Upgrade path: import saved Codex and Claude logins from configured Modal working volumes once. Returns the report, or null on failure. */
-  importModalVolumes(): Promise<ModalImportReport | null>;
   clearError(): void;
 }
 
@@ -154,20 +152,6 @@ export function createSignInAccounts(
     saveKey: (signInId, key) => act(signInId, () => api.saveKey(signInId, key)),
     check: (signInId) => act(signInId, () => api.check(signInId)),
     recover: (signInId) => act(signInId, () => api.recover(signInId)),
-    async importModalVolumes() {
-      if (store.snapshot().busyId !== null) return null;
-      store.set({ busyId: "import-modal", error: "" });
-      try {
-        const report = await api.importModalVolumes();
-        await load();
-        return report;
-      } catch (error) {
-        store.set({ error: failure(error) });
-        return null;
-      } finally {
-        store.set({ busyId: null });
-      }
-    },
     clearError: () => store.set({ error: "" }),
   };
 }

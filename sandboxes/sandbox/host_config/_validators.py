@@ -11,7 +11,6 @@ MAX_VALUE_LENGTH = 8192
 _EMAIL = re.compile(r"^[^@\s<>]+@[^@\s<>]+\.[^@\s<>]+$")
 _TIMEZONE = re.compile(r"^[A-Za-z][A-Za-z0-9_+\-]*(/[A-Za-z0-9_+\-]+)*$")
 _DOMAIN = re.compile(r"^(https?://)?([A-Za-z0-9]([A-Za-z0-9-]{0,61}[A-Za-z0-9])?)(\.[A-Za-z0-9]([A-Za-z0-9-]{0,61}[A-Za-z0-9])?)*(:\d{1,5})?$")
-_VOLUME_PREFIX = re.compile(r"^[A-Za-z0-9][A-Za-z0-9._-]*$")
 _GITHUB_ORG = re.compile(r"^[A-Za-z0-9](?:[A-Za-z0-9-]{0,38})$")
 _SSH_KEY_TYPES = frozenset({
     "ssh-ed25519", "ssh-rsa", "ecdsa-sha2-nistp256", "ecdsa-sha2-nistp384", "ecdsa-sha2-nistp521",
@@ -68,14 +67,6 @@ def domain(value: str) -> str:
     value = _single_line(value, "a domain", 253)
     if not _DOMAIN.match(value):
         raise Rejected("Enter a domain such as sandboxes.example.com, optionally with http:// or https://.")
-    return value
-
-
-def volume_prefix(value: str) -> str:
-    """A Modal working-Volume prefix: the working Volumes are ``<prefix>-a`` and ``<prefix>-c``, at most 64 characters."""
-    value = _single_line(value, "a prefix", 61)
-    if not _VOLUME_PREFIX.match(value):
-        raise Rejected("Use letters, digits, dots, dashes, and underscores only.")
     return value
 
 

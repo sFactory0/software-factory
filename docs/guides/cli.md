@@ -152,7 +152,21 @@ claudeprofile login
 claudeprofile status
 ```
 
-`current` prints the Claude Sign-in leased to this sandbox, or `none`. `login` runs Claude Code sign-in and saves it to the sandbox's leased working copy; without a lease, sign-in stays local to the sandbox. `status` reports local authentication. Sign-ins are leased through the Factory Backend, and the CLI never receives a credential. See [Claude Sign-ins](ai-tooling.md#claude-sign-ins) for dashboard login and [ADR 0214](../adr/0214-sign-ins-are-held-on-the-factory-host-and-leased.md) for the lease rules.
+`current` prints the Claude Sign-in leased to this sandbox, or `none`. `login` runs Claude Code sign-in and saves it in the sandbox's staged credential files; without a lease, sign-in stays local to the sandbox. `status` reports local authentication. Sign-ins are leased through the Factory Backend, and the CLI never receives a credential. See [Claude Sign-ins](ai-tooling.md#claude-sign-ins) for dashboard login and [ADR 0214](../adr/0214-sign-ins-are-held-on-the-factory-host-and-leased.md) for the lease rules.
+
+## Retired Modal Sign-in Working-Volume Cleanup
+
+Modal sandboxes now stage leased Codex and Claude Sign-in credentials directly inside the sandbox; the old per-lease working Volumes are retired. After the new staging path is live, inventory the configured Modal Profiles and environments without changing anything, then clear only the listed Codex and Claude working Volumes:
+
+```bash
+# Read-only inventory; --json prints the machine-readable report
+python sandboxes/scripts/clear_modal_signin_volumes.py --db-path /opt/sandbox-dashboard/.data/factory.db
+
+# Delete only the listed retired <prefix>-{a,b,c} Volumes
+python sandboxes/scripts/clear_modal_signin_volumes.py --db-path /opt/sandbox-dashboard/.data/factory.db --delete
+```
+
+`--db-path` defaults to the configured Factory Host state database (`FACTORY_DATA_DIR`, `FACTORY_STATE_DIR`, or `FACTORY_STATE_DB_PATH`). Only exact names ending in `-a`, `-b`, or `-c` under the Codex and Claude working-Volume prefixes are targets; unrelated Modal Volumes such as T3 usage storage are never touched. The command never deletes a Volume without `--delete`, and reports every deletion or error.
 
 ## Repository Environment Records (`env/`)
 

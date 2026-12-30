@@ -341,7 +341,7 @@ _Avoid_: Per-conversation venv, branch venv
 ### Snapshots and persistence
 
 **Filesystem Snapshot**:
-A retained capture of a Development Sandbox's root filesystem that can seed a new sandbox, including all workspaces in that filesystem. Running processes, separately stored Builder Workspace tracking records, and persistent volumes are outside its scope.
+A retained capture of a Development Sandbox's root filesystem that can seed a new sandbox, including all workspaces in that filesystem. Running processes, separately stored Builder Workspace tracking records, and persistent volumes are outside its scope. A restored snapshot strips copied Codex and Claude credential files from primary and numbered account homes before Provider and T3 startup; the image itself still holds their raw bytes until deleted.
 _Avoid_: Container backup, sandbox image
 
 **Source Sandbox**:
@@ -426,7 +426,7 @@ The card for one external identity under a Provider: a ChatGPT account, an Anthr
 _Avoid_: Unqualified account
 
 **Provider Attachment**:
-The binding of one Provider for one Development Sandbox to a Sign-in Lease: the working copy of a leased exclusive Sign-in, the environment of a leased Shared Sign-in, or manual sign-in. The sandbox receives the attachment, never the parent Trusted Device's credentials (ADR 0206, ADR 0214).
+The binding of one Provider for one Development Sandbox to a Sign-in Lease: the credential files of a leased exclusive Sign-in staged directly inside the sandbox at its account home, the environment of a leased Shared Sign-in, or manual sign-in. The sandbox receives the attachment, never the parent Trusted Device's credentials (ADR 0206, ADR 0214).
 _Avoid_: Profile mount, credential copy
 
 **Provider Plan**:
@@ -461,7 +461,7 @@ _Avoid_: Multi-account launch, Sign-in list
 The first of a launch's Selected Accounts in the Provider's account order. It takes the default T3 provider instance and the default CLI home of its Provider, and the Writing Model of that sandbox follows it. The Primary Selected Account is shown before launch and stays fixed for that sandbox.
 
 **Unknown Sign-in**:
-A Sign-in held because a lease could not be confirmed as saved or stopped, or because an exclusive lease outlived its time limit. It stays unavailable until an operator recovers it, which clears the held lease. The stored copy may then be older than the consumer's copy.
+A Sign-in held because a lease could not be confirmed as saved or stopped, because an exclusive lease outlived its time limit, or because a Modal sandbox with staged credentials stopped abruptly (timeout, crash, or termination outside Factory). It stays unavailable until an operator recovers it, which clears the held lease. The stored copy may then be older than the consumer's copy, and any credential rotation may require signing in again.
 
 **Sign-in Removal**:
 Removing a Sign-in or a Provider Account from Factory. A Sign-in marked removal pending receives no new lease at once, and it is deleted when its last active or held lease ends; removing the last Sign-in of an exclusive card removes the card. Removal forgets the Sign-in in Factory and never revokes the provider's authorization.
