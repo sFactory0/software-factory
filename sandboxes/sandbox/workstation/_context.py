@@ -9,8 +9,9 @@ unknown fact stays explicit rather than being guessed.
 from __future__ import annotations
 
 from dataclasses import dataclass, field
+import json
 from pathlib import Path
-from typing import Callable, Mapping, TypeVar
+from typing import Any, Callable, Mapping, TypeVar
 
 KINDS = (
     "modal-sandbox",
@@ -317,6 +318,61 @@ def _int(value: str | None) -> int | None:
         return None
 
 
+def _from_document(document: Mapping[str, Any]) -> WorkstationContext | None:
+    """Rebuild the context from its installed JSON document, refusing an unknown or malformed kind."""
+    kind = _clean(document.get("kind"))
+    if kind not in KINDS:
+        return None
+    manifest = document.get("manifest") if isinstance(document.get("manifest"), dict) else {}
+    resources = document.get("resources") if isinstance(document.get("resources"), dict) else {}
+    cpu = resources.get("cpu") if isinstance(resources.get("cpu"), dict) else {}
+    memory = resources.get("memory") if isinstance(resources.get("memory"), dict) else {}
+
+    def number(raw: object, convert: Callable[[str], _NumberT]) -> float | int | None:
+        if isinstance(raw, bool):
+            return None
+        if isinstance(raw, (int, float)):
+            return convert(raw)
+        return _parse(raw if isinstance(raw, str) else None, convert)
+
+    burst = resources.get("burst")
+    access_raw = document.get("access") if isinstance(document.get("access"), dict) else {}
+    capabilities = document.get("capabilities")
+    unknown = document.get("unknown")
+    return WorkstationContext(
+        kind=kind,
+        backend=_clean(document.get("backend")),
+        isolation=_clean(document.get("isolation")),
+        parent_device=_clean(document.get("parent_device")),
+        device_id=_clean(document.get("device_id")),
+        sandbox_id=_clean(document.get("sandbox_id")),
+        hostname=_clean(document.get("hostname")),
+        repository=_clean(document.get("repository")),
+        manifest_version=_int(str(manifest["version"])) if manifest.get("version") is not None else None,
+        manifest_digest=_clean(manifest.get("digest")),
+        playwright_image=_clean(document.get("playwright_image")),
+        capabilities=tuple(sorted({str(item) for item in capabilities if item})) if isinstance(capabilities, list) else (),
+        access={str(key): str(value) for key, value in access_raw.items() if _clean(value)},
+        resources=Resources(
+            size=_clean(resources.get("size")),
+            cpu_request=number(cpu.get("request"), float),
+            cpu_limit=number(cpu.get("limit"), int),
+            memory_request_mib=number(memory.get("request_mib"), int),
+            memory_limit_mib=number(memory.get("limit_mib"), int),
+            burst=_clean(burst) if burst != UNKNOWN else None,
+        ),
+        unknown=tuple(str(item) for item in unknown if item) if isinstance(unknown, list) else (),
+    )
+
+
+def _read_context_file(path: Path) -> WorkstationContext | None:
+    try:
+        document = json.loads(path.read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return None
+    return _from_document(document) if isinstance(document, dict) else None
+
+
 def detect(env: Mapping[str, str] | None = None, *, home: Path | None = None) -> WorkstationContext:
     """Detect the current workstation, preferring an explicit launcher identity."""
     import os
@@ -326,6 +382,11 @@ def detect(env: Mapping[str, str] | None = None, *, home: Path | None = None) ->
     explicit = _from_environment(values, home_dir)
     if explicit is not None:
         return explicit
+    context_file = _clean(values.get("WORKSTATION_CONTEXT_FILE"))
+    if env is None or context_file:
+        installed = _read_context_file(Path(context_file or DEFAULT_CONTEXT_PATH))
+        if installed is not None:
+            return installed
 
     sandbox_name = _clean(values.get("SANDBOX_NAME")) or _clean(values.get("MODAL_SANDBOX_ID"))
     if _clean(values.get("OPENSHELL_SANDBOX_ID")) or values.get("OPENSHELL_SANDBOX_NAME"):
@@ -383,4 +444,7 @@ def detect(env: Mapping[str, str] | None = None, *, home: Path | None = None) ->
             ),
         )
 
+    installed = _read_context_file(Path(context_file or DEFAULT_CONTEXT_PATH))
+    if installed is not None:
+        return installed
     return WorkstationContext(kind="unknown", unknown=("workstation kind",))

@@ -27,8 +27,10 @@ from typing import Any
 
 try:  # imported as shared.sandbox_context in the repository
     from .sandbox_context_format import format_context, format_python
+    from .sandbox_context_repo import launch_commit, repository_identity
 except ImportError:  # installed as a script beside sandbox_context_format.py
     from sandbox_context_format import format_context, format_python
+    from sandbox_context_repo import launch_commit, repository_identity
 
 SCHEMA = 1
 DEFAULT_VERSION_FILE = Path("/etc/software-factory-version.json")
@@ -104,8 +106,12 @@ def _git(root: Path, *args: str, env: dict[str, str] | None = None) -> str | Non
 def _git_report(cwd: Path, env: dict[str, str]) -> dict[str, Any]:
     inside = _git(cwd, "rev-parse", "--is-inside-work-tree", env=env) == "true"
     if not inside:
-        return {"inside": False, "worktree": None, "branch": None, "commit": None, "commit_short": None, "dirty": None, "linked": False, "main_checkout": None, "worktrees": []}
+        return {"inside": False, "identity": None, "worktree": None, "branch": None, "commit": None, "commit_short": None, "dirty": None, "linked": False, "main_checkout": None, "worktrees": []}
     top = Path(_git(cwd, "rev-parse", "--show-toplevel", env=env) or cwd)
+    remote_url = _git(top, "remote", "get-url", "origin", env=env)
+    if not remote_url:
+        names = (_git(top, "remote", env=env) or "").splitlines()
+        remote_url = _git(top, "remote", "get-url", names[0].strip(), env=env) if names else None
     git_dir_text = _git(top, "rev-parse", "--absolute-git-dir", env=env)
     common_text = _git(top, "rev-parse", "--git-common-dir", env=env)
     git_dir = Path(git_dir_text) if git_dir_text else None
@@ -124,6 +130,7 @@ def _git_report(cwd: Path, env: dict[str, str]) -> dict[str, Any]:
             worktrees.append(line.removeprefix("worktree ").strip())
     return {
         "inside": True,
+        "identity": repository_identity(remote_url),
         "worktree": str(top),
         "branch": branch,
         "commit": commit,
@@ -417,6 +424,7 @@ def gather(
             "version_file": str(version_path),
             "version_recorded": bool(version),
             "version": version,
+            "launch_commit": launch_commit(version),
             **git,
         },
         "python": python,

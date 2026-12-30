@@ -65,11 +65,13 @@ def format_context(data: dict[str, Any]) -> str:
     lines.extend(["", "Repository"])
     lines.extend([
         _row("Working directory", repo["working_directory"]),
+        _row("Repository", repo.get("identity")),
         _row("Worktree", repo["worktree"]),
         _row("Linked worktree", "yes" if repo["linked"] else "no" if repo["inside"] else "unknown"),
         _row("Main checkout", repo["target_dir"] or repo["main_checkout"]),
         _row("Branch", repo["branch"]),
         _row("Commit", repo["commit_short"]),
+        _row("Launch commit", repo.get("launch_commit")),
         _row("Dirty", "yes" if repo["dirty"] else "no" if repo["inside"] else "unknown"),
         _row("Launch record", repo["version_file"] if repo["version_recorded"] else "missing"),
     ])

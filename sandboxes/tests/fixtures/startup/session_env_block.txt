@@ -1,0 +1,190 @@
+# sshd builds a new PAM session with only /etc/environment, profile.d and ~/.bashrc. Persist the launch
+# environment those sessions need without widening what the sandbox received. Secrets stay in root-only files.
+python3 - <<'PY'
+import base64
+import os
+import shlex
+import sys
+import tempfile
+from pathlib import Path
+
+HOME = Path(os.environ.get("HOME") or "/root")
+ENV_FILE = Path("/etc/environment")
+SESSION_ENV = Path("/etc/factory/session-env.sh")
+PROFILE_FILE = Path("/etc/profile.d/zz-factory-session-env.sh")
+BASHRC = HOME / ".bashrc"
+CONFIG = (Path(os.environ["XDG_CONFIG_HOME"]).expanduser() if os.environ.get("XDG_CONFIG_HOME") else HOME / ".config") / "software-factory"
+KNOWN_HOSTS = CONFIG / "known_hosts"
+KEY_FILE = CONFIG / "factory_host_key"
+
+SESSION_KEYS = (
+    "ADMIN_SANDBOX", "FACTORY_GITHUB_TOKEN_URL", "FACTORY_GITHUB_CAPABILITY",
+    "FACTORY_API_URL", "FACTORY_API_TOKEN", "FACTORY_CREDENTIAL_SOURCES",
+    "FACTORY_PROVIDER_PLAN_B64", "RESOURCE_PLANE_DOMAIN", "RESOURCE_PLANE_ADMIN_TOKEN",
+    "APPS_BASE_DOMAIN", "MODAL_SANDBOX_ENDPOINT_URL", "MODAL_SANDBOX_TUNNEL_DOMAIN",
+    "MODAL_PROFILE", "AGE_RECIPIENT", "AGE_PRIVATE_KEY", "SOPS_AGE_KEY", "SOPS_AGE_KEY_FILE",
+    "STAGING_AGE_PRIVATE_KEY", "CLOUDFLARE_TUNNEL_TOKEN", "OPENCODE_GO_API_KEY",
+    "FACTORY_OPENCODE_ACCOUNTS", "ANTIGRAVITY_TOKENS", "ANTIGRAVITY_CLIENT_ID",
+    "ANTIGRAVITY_CLIENT_SECRET", "EXA_API_KEY", "CONTEXT7_API_KEY", "OPENCODE_ENV_PATH",
+    "CODEX_HOME", "CLAUDE_CONFIG_DIR", "CODEX_PROFILE", "CLAUDE_PROFILE",
+    "T3_USAGE_URL", "T3_USAGE_TOKEN", "T3_USAGE_WRITER_ID",
+    "APP_NAME", "SANDBOX_NAME", "MODAL_APP_NAME", "MODAL_SANDBOX_ID", "MODAL_TASK_ID",
+    "MODAL_REGION", "MODAL_IMAGE_ID", "T3_PUBLIC_URL", "T3_SSH_HOST",
+    "PORT", "T3_PORT", "METRO_PORT", "XFCE_PORT", "TZ", "DEFAULT_TIMEZONE",
+    "DEFAULT_GIT_NAME", "DEFAULT_GIT_EMAIL", "ENABLE_T3", "ENABLE_T3_PERSISTENCE",
+    "ENABLE_BROWSER", "ENABLE_MODAL", "ENABLE_SOPS", "ENABLE_REACT_NATIVE", "ENABLE_XFCE",
+    "ENABLE_DOCKER", "ENABLE_CLOUDFLARE", "FULL_CLONE", "NO_REPO", "IS_SANDBOX",
+    "RESUME_SNAPSHOT",
+)
+HOSTS = {
+    "FACTORY_HOST_SSH_HOST": ("FACTORY_HOST_SSH_HOST", "DEPLOYMENT_HOST_SSH_HOST", "RESOURCE_PLANE_SSH_HOST"),
+    "FACTORY_HOST_SSH_USER": ("FACTORY_HOST_SSH_USER", "DEPLOYMENT_HOST_SSH_USER", "RESOURCE_PLANE_SSH_USER"),
+    "FACTORY_HOST_SSH_PORT": ("FACTORY_HOST_SSH_PORT", "DEPLOYMENT_HOST_SSH_PORT", "RESOURCE_PLANE_SSH_PORT"),
+}
+KEY_NAMES = ("FACTORY_HOST_SSH_KEY", "DEPLOYMENT_HOST_SSH_KEY", "RESOURCE_PLANE_SSH_KEY")
+PRIVATE_KEY_NAMES = ("FACTORY_HOST_SSH_PRIVATE_KEY", "RESOURCE_PLANE_SSH_PRIVATE_KEY")
+PRIVATE_KEY_B64_NAMES = ("FACTORY_HOST_SSH_PRIVATE_KEY_B64", "RESOURCE_PLANE_SSH_PRIVATE_KEY_B64")
+HOST_NAMES = tuple(name for group in (*HOSTS.values(), KEY_NAMES, PRIVATE_KEY_NAMES, PRIVATE_KEY_B64_NAMES) for name in group)
+WORKSTATION_KEYS = (
+    "WORKSTATION_KIND", "WORKSTATION_LABEL", "WORKSTATION_BACKEND", "WORKSTATION_ISOLATION",
+    "WORKSTATION_PARENT_DEVICE", "WORKSTATION_DEVICE_ID", "WORKSTATION_SANDBOX_ID",
+    "WORKSTATION_HOSTNAME", "WORKSTATION_REPOSITORY", "WORKSTATION_MANIFEST_VERSION",
+    "WORKSTATION_MANIFEST_DIGEST", "WORKSTATION_PLAYWRIGHT_IMAGE", "WORKSTATION_CAPABILITIES",
+    "WORKSTATION_UNKNOWN", "WORKSTATION_CONTEXT_FILE", "WORKSTATION_CONTEXT_MARKDOWN",
+    "WORKSTATION_CPU_REQUEST", "WORKSTATION_CPU_LIMIT", "WORKSTATION_MEMORY_REQUEST_MIB",
+    "WORKSTATION_MEMORY_LIMIT_MIB", "WORKSTATION_BURST", "WORKSTATION_SIZE",
+    "WORKSTATION_ACCESS_FACTORY_HOST", "WORKSTATION_ACCESS_GITHUB",
+)
+CLEAR_KEYS = {
+    "GH_REPO", "GH_ORG_NAME", "GH_TOKEN", "GITHUB_TOKEN",
+    "SOFTWARE_FACTORY_COMMIT", "SOFTWARE_FACTORY_COMMIT_SHORT", "SOFTWARE_FACTORY_REF",
+    "SOFTWARE_FACTORY_DIRTY", "FACTORY_HOST_KNOWN_HOSTS", "FACTORY_PROVIDER_STAGE",
+    "FACTORY_PROVIDER_STAGE_TOKEN", "VAULT_ENV_BUNDLE_B64", "VAULT_DOTENV_B64",
+    "TARGET_GIT_AUTHOR_NAME", "TARGET_GIT_AUTHOR_EMAIL", "MODAL_TOKENS",
+}
+
+def write(path, text, mode, dir_mode=None):
+    path.parent.mkdir(parents=True, exist_ok=True)
+    if dir_mode is not None:
+        path.parent.chmod(dir_mode)
+    fd, tmp = tempfile.mkstemp(prefix="." + path.name + "-", dir=str(path.parent))
+    try:
+        with os.fdopen(fd, "w", encoding="utf-8") as out:
+            out.write(text)
+        os.chmod(tmp, mode)
+        os.replace(tmp, path)
+    except BaseException:
+        Path(tmp).unlink(missing_ok=True)
+        raise
+
+def remove(path):
+    try:
+        if path.is_symlink() or path.is_file():
+            path.unlink()
+    except OSError:
+        pass
+
+def first_value(names, strip=True):
+    for name in names:
+        value = os.environ.get(name, "")
+        if isinstance(value, str) and value.strip():
+            return value.strip() if strip else value
+    return ""
+
+try:
+    wanted = {key: value for key, value in os.environ.items()
+              if value and (key in SESSION_KEYS or key.startswith("WORKSTATION_"))}
+    for canonical, names in HOSTS.items():
+        value = first_value(names)
+        if value:
+            wanted[canonical] = value
+    private_key = first_value(PRIVATE_KEY_NAMES, strip=False)
+    if not private_key:
+        encoded = first_value(PRIVATE_KEY_B64_NAMES)
+        if encoded:
+            try:
+                private_key = base64.b64decode(encoded).decode("utf-8")
+            except Exception:
+                private_key = ""
+    if private_key:
+        write(KEY_FILE, private_key.replace("\r\n", "\n").rstrip() + "\n", 0o600, 0o700)
+        wanted["FACTORY_HOST_SSH_KEY"] = str(KEY_FILE)
+    else:
+        remove(KEY_FILE)
+        delivered_key = first_value(KEY_NAMES)
+        if delivered_key:
+            wanted["FACTORY_HOST_SSH_KEY"] = delivered_key
+    pin = os.environ.get("FACTORY_HOST_KNOWN_HOSTS", "")
+    if isinstance(pin, str) and pin.strip():
+        pin_text = pin if pin.endswith("\n") else pin + "\n"
+        write(KNOWN_HOSTS, pin_text, 0o600, 0o700)
+        wanted["FACTORY_HOST_KNOWN_HOSTS"] = pin_text
+    else:
+        remove(KNOWN_HOSTS)
+    clear = (set(CLEAR_KEYS) | set(SESSION_KEYS) | set(HOST_NAMES) | set(WORKSTATION_KEYS)) - set(wanted)
+    lines = [
+        "# Generated by Software Factory startup for SSH sessions; do not edit.\n",
+        f"export BASH_ENV={shlex.quote(str(SESSION_ENV))}\n",
+        *(f"export {name}={shlex.quote(wanted[name])}\n" for name in sorted(wanted)),
+    ]
+    if clear:
+        lines.append("unset " + " ".join(sorted(clear)) + "\n")
+    lines.extend([
+        'if [ -z "${PATH:-}" ]; then PATH=/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin; fi\n',
+        'for _factory_dir in /usr/local/sbin /usr/local/bin /root/.opencode/bin /opt/opencode/bin /opt/modal-env/bin /root/software-factory/.venv/bin /opt/sf-worktree-bin; do\n',
+        '    case ":$PATH:" in\n',
+        '        *":$_factory_dir:"*) ;;\n',
+        '        *) PATH="$_factory_dir:$PATH" ;;\n',
+        '    esac\n',
+        'done\n',
+        'unset _factory_dir\n',
+        'export PATH\n',
+    ])
+    write(SESSION_ENV, "".join(lines), 0o600, 0o755)
+    source = shlex.quote(str(SESSION_ENV))
+    write(PROFILE_FILE, f"[ -r {source} ] && . {source}\n", 0o644, 0o755)
+    source_line = f". {source}"
+    existing = BASHRC.read_text(encoding="utf-8") if BASHRC.is_file() else ""
+    kept = [line for line in existing.splitlines() if line.strip() != source_line]
+    body = "\n".join(kept)
+    write(BASHRC, (body + "\n" if body else "") + source_line + "\n", 0o644)
+
+    def line_key(line):
+        text = line.strip()
+        if not text or text.startswith("#"):
+            return None
+        if text.startswith("export "):
+            text = text[7:].lstrip()
+        return text.split("=", 1)[0].strip() if "=" in text else None
+
+    managed = set(SESSION_KEYS) | set(HOST_NAMES) | set(WORKSTATION_KEYS) | CLEAR_KEYS | {"BASH_ENV", "PATH"}
+    prefixes = ("WORKSTATION_", "SOFTWARE_FACTORY_", "FACTORY_", "GH_", "GITHUB_", "SOPS_AGE_", "AGE_", "OPENCODE_")
+    old_lines = ENV_FILE.read_text(encoding="utf-8").splitlines() if ENV_FILE.is_file() else []
+    kept, existing_path = [], ""
+    for line in old_lines:
+        key = line_key(line)
+        if key == "PATH":
+            raw = line.split("=", 1)[1].strip()
+            existing_path = raw[1:-1] if len(raw) >= 2 and raw[0] == raw[-1] and raw[0] in "\"'" else raw
+            continue
+        if key in managed or (key and key.startswith(prefixes)):
+            continue
+        kept.append(line)
+    base_path = existing_path or "/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin:/usr/games:/usr/local/games:/snap/bin"
+    parts = [part for part in base_path.split(":") if part]
+    for directory in reversed(("/opt/sf-worktree-bin", "/root/software-factory/.venv/bin", "/opt/modal-env/bin", "/opt/opencode/bin", "/root/.opencode/bin", "/usr/local/bin")):
+        if directory not in parts:
+            parts.insert(0, directory)
+    kept.extend([f"BASH_ENV={SESSION_ENV}", f'PATH="{":".join(parts)}"'])
+    for name in sorted(wanted):
+        value = wanted[name]
+        if any(character in value for character in "\n\r\x00"):
+            continue
+        if "'" not in value:
+            kept.append(f"{name}='{value}'")
+        elif '"' not in value:
+            kept.append(f'{name}="{value}"')
+    write(ENV_FILE, "\n".join(kept) + "\n", 0o600)
+except Exception as exc:
+    print(f"Warning: session environment could not be updated ({type(exc).__name__}).", file=sys.stderr)
+PY
