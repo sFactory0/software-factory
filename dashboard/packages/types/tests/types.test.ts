@@ -33,6 +33,9 @@ import {
   StoredModalProfilesViewSchema,
   ModalLoginAttemptSchema,
   T3PairingLinkEntrySchema,
+  SandboxSshConnectionsResponseSchema,
+  SshConnectionDeleteResponseSchema,
+  SshConnectionEntrySchema,
 } from "../src/index";
 
 describe("@dashboard/types Zod contracts", () => {
@@ -254,6 +257,36 @@ describe("@dashboard/types Zod contracts", () => {
     expect(() =>
       T3PairingLinkEntrySchema.parse({ url: "https://t3.modal.host", status: "revoked" }),
     ).toThrow();
+  });
+
+  it("parses SSH Connection entries, list availability, and delete acknowledgement", () => {
+    const entry = SshConnectionEntrySchema.parse({
+      username: "sf-a1b2c3d4",
+      host: "modal.host",
+      port: 22,
+      password: "pw-32-char-url-safe-value",
+      created_at: null,
+      command: "ssh sf-a1b2c3d4@modal.host -p 22",
+    });
+    expect(entry.command).toBe("ssh sf-a1b2c3d4@modal.host -p 22");
+
+    const response = SandboxSshConnectionsResponseSchema.parse({
+      sandbox_id: "sb-1",
+      available: true,
+      reason: null,
+      connections: [entry],
+    });
+    expect(response.connections).toHaveLength(1);
+
+    expect(
+      SshConnectionDeleteResponseSchema.parse({ deleted: true, username: entry.username }),
+    ).toEqual({ deleted: true, username: entry.username });
+    expect(() =>
+      SshConnectionEntrySchema.parse({ username: "sf-a1b2c3d4", host: "modal.host", port: 22 }),
+    ).toThrow();
+    expect(
+      SandboxSshConnectionsResponseSchema.parse({ sandbox_id: "sb-1", available: false }).connections,
+    ).toEqual([]);
   });
 
   it("parses a sandbox's View context and rejects an instruction-copy state the viewer does not know", () => {

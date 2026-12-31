@@ -1,11 +1,13 @@
 import { createElement } from "react";
-import { describe, expect, it } from "vitest";
-import type { T3ConnectView } from "@dashboard/types";
+import { renderToStaticMarkup } from "react-dom/server";
+import { describe, expect, it, vi } from "vitest";
+import type { SandboxSummary, T3ConnectView } from "@dashboard/types";
 
 import SandboxesPage from "@/app/sandboxes/page";
+import { SshConnectionsModal } from "@/components/modals/ssh-connections-modal";
 import { createDashboard } from "@/lib/dashboard";
 import type { SandboxProfileStatus } from "@/lib/dashboard/inventory";
-import { renderWithDashboard } from "./support/render";
+import { noopDialogs, renderWithDashboard } from "./support/render";
 
 const signedIn: T3ConnectView = {
   status: "signed_in",
@@ -389,7 +391,71 @@ describe("Sandboxes page", () => {
     expect(html).toMatch(/<button[^>]*disabled=""[^>]*title="Docker Cloud does not support filesystem snapshots"/);
     expect(html).toMatch(/<button[^>]*disabled=""[^>]*title="Docker Cloud sandboxes are reached through their T3 Code link"/);
     expect(html).not.toMatch(/<button[^>]*title="Capture a filesystem snapshot"[^>]*>/);
-    expect(html).not.toMatch(/<button[^>]*title="Copy SSH command"[^>]*>/);
+    expect(html).not.toContain("Copy SSH");
+    expect(html.match(/<button[^>]*>SSH<\/button>/g)?.length).toBe(2);
     expect(html).toContain("Link docker-1 to T3 Connect");
+  });
+
+  it("keeps OpenShell SSH buttons disabled with the OpenShell tooltip on mobile and desktop", () => {
+    const openshellSandbox = {
+      id: "openshell-1",
+      name: "Trusted One",
+      running: true,
+      backend: "openshell",
+      device_name: "Trusted Device",
+    } as never;
+    const html = renderWithDashboard(
+      createElement(SandboxesPage),
+      createDashboard({ path: "/sandboxes", initial: { inventory: { sandboxes: [openshellSandbox] } } }),
+    );
+    const sshButtons = (html.match(/<button\b[^>]*>SSH<\/button>/g) ?? []);
+    expect(sshButtons.length).toBe(2);
+    for (const button of sshButtons) {
+      expect(button).toContain('disabled=""');
+      expect(button).toContain('title="OpenShell sandboxes are reached through their T3 Pairing URL"');
+    }
+    expect(html).not.toContain("Copy SSH");
+  });
+
+  it("shows enabled SSH buttons on a running Modal card and row and opens SSH Connections from the dialog opener", () => {
+    const modalSandbox = {
+      id: "sb-modal",
+      name: "Modal One",
+      running: true,
+      profile: "alpha",
+      backend: "modal",
+      ssh_command: "ssh -i ~/.ssh/modal-sandbox root@modal.host -p 22",
+    };
+    let openedModalHtml = "";
+    const openSshConnections = vi.fn((sandbox: SandboxSummary) => {
+      openedModalHtml = renderToStaticMarkup(
+        createElement(SshConnectionsModal, {
+          target: sandbox,
+          onClose: () => {},
+          onToast: () => {},
+        }),
+      );
+    });
+    const html = renderWithDashboard(
+      createElement(SandboxesPage),
+      createDashboard({ path: "/sandboxes", initial: { inventory: { sandboxes: [modalSandbox] as never } } }),
+      { ...noopDialogs, openSshConnections },
+    );
+
+    const sshButtons = html.match(/<button\b[^>]*>SSH<\/button>/g) ?? [];
+    expect(sshButtons.length).toBe(2);
+    for (const button of sshButtons) {
+      expect(button).not.toMatch(/\sdisabled=/);
+      expect(button).not.toContain("Copy SSH command");
+      expect(button).not.toContain("Copy ~/.ssh/config snippet");
+    }
+    expect(html).not.toContain("Copy SSH");
+
+    openSshConnections(modalSandbox as SandboxSummary);
+    expect(openSshConnections).toHaveBeenCalledWith(modalSandbox);
+    expect(openedModalHtml).toContain('role="dialog"');
+    expect(openedModalHtml).toContain('aria-label="SSH Connections"');
+    expect(openedModalHtml).toContain("Loading SSH connections...");
+    expect(openedModalHtml).not.toContain(modalSandbox.ssh_command);
   });
 });

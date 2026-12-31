@@ -103,6 +103,33 @@ export const SandboxT3LinksResponseSchema = z.object({
 });
 export type SandboxT3LinksResponse = z.infer<typeof SandboxT3LinksResponseSchema>;
 
+/** One active username/password SSH Connection inside a running Modal Development Sandbox. */
+export const SshConnectionEntrySchema = z.object({
+  username: z.string(),
+  host: z.string(),
+  port: z.number().int(),
+  password: z.string(),
+  created_at: z.string().nullable().optional(),
+  command: z.string(),
+});
+export type SshConnectionEntry = z.infer<typeof SshConnectionEntrySchema>;
+
+/** `GET /api/sandboxes/{id}/ssh-connections`: active connections and availability. */
+export const SandboxSshConnectionsResponseSchema = z.object({
+  sandbox_id: z.string(),
+  available: z.boolean(),
+  reason: z.string().nullable().optional(),
+  connections: z.array(SshConnectionEntrySchema).default([]),
+});
+export type SandboxSshConnectionsResponse = z.infer<typeof SandboxSshConnectionsResponseSchema>;
+
+/** `DELETE /api/sandboxes/{id}/ssh-connections?username=...`: removal acknowledgement. */
+export const SshConnectionDeleteResponseSchema = z.object({
+  deleted: z.literal(true),
+  username: z.string(),
+});
+export type SshConnectionDeleteResponse = z.infer<typeof SshConnectionDeleteResponseSchema>;
+
 /** One T3 Code favorite model entry in the Orchestration Spec and a running sandbox's settings.json. */
 export const T3FavoriteSchema = z.object({
   provider: z.string(),
