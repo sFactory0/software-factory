@@ -1,8 +1,8 @@
-"""Release claims: the owner's own release, and the operator's explicit named release or `all`.
+"""Release claims: the owner's own release, and the operator's explicit named release or all claims.
 
 An owner removes only a claim comment that names its own thread. An explicit request removes the
-claims it names, or every claim with `all`, whatever their owner. Both delete the claim comment
-first and the label last.
+claims it names, or every claim when given no arguments, whatever their owner. Both delete the
+claim comment first and the label last.
 """
 
 from __future__ import annotations
@@ -24,9 +24,9 @@ class Named:
 
 
 def parse_release_arguments(text: str) -> Named:
-    """Parse `all` or `issues:<n,...> prs:<n,...>`. Mixed, repeated, or unknown tokens are refused."""
+    """Parse no arguments (every claim) or `issues:<n,...> prs:<n,...>`. Mixed, repeated, or unknown tokens are refused."""
     tokens = re.sub(r":\s+", ":", text.strip()).split()
-    if tokens == ["all"]:
+    if not tokens:
         return Named(all=True)
     issues: tuple[int, ...] = ()
     prs: tuple[int, ...] = ()
@@ -84,7 +84,7 @@ def release_named(
     wait_seconds: float = LOCK_WAIT_SECONDS,
     poll_seconds: float = LOCK_POLL_SECONDS,
 ) -> list[str]:
-    """The operator's explicit release: the named items, or every claimed item with `all`, whatever their owner."""
+    """The operator's explicit release: the named items, or every claimed item with no arguments, whatever their owner."""
     named = parse_release_arguments(request)
     if named.all:
         return _release_all(gh, lock_path, wait_seconds, poll_seconds)

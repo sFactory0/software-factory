@@ -43,9 +43,9 @@ def build_parser() -> argparse.ArgumentParser:
         named_parser.add_argument("--repo", required=True)
         named_parser.add_argument("--issues", default="", help="comma-separated issue numbers")
         named_parser.add_argument("--prs", default="", help="comma-separated pull request numbers")
-    release_parser = commands.add_parser("release-named", help="explicit user release: all, or issues:/prs: lists")
+    release_parser = commands.add_parser("release-named", help="explicit user release: no arguments (every claim), or issues:/prs: lists")
     release_parser.add_argument("--repo", required=True)
-    release_parser.add_argument("request", nargs="+", help="`all` or `issues:<n,...> prs:<n,...>`")
+    release_parser.add_argument("request", nargs="*", help="omit to release every claim, or pass issues:<n,...> prs:<n,...>")
     merge_parser = commands.add_parser("with-merge-lock", help="run a command while holding the merge lock")
     merge_parser.add_argument("command_args", nargs=argparse.REMAINDER)
     return parser

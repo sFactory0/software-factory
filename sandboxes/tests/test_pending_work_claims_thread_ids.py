@@ -222,7 +222,7 @@ def test_release_named_all_removes_colon_percent_and_long_claim_markers(tmp_path
         gh.comments_by_number[number] = [claim_comment_for(owner, number)]
         assert claim_owner(gh.comments_by_number[number][0][1]) == owner
 
-    lines = release_named(gh, request="all", lock_path=tmp_path / "claim.lock")
+    lines = release_named(gh, request="", lock_path=tmp_path / "claim.lock")
 
     assert lines == [f"released #{number} (issue)" for number in (1, 2, 3, 4)]
     assert gh.claimed_numbers() == set()
