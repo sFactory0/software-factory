@@ -11,6 +11,7 @@ import { HostT3LinksModal } from "@/components/modals/host-t3-links-modal";
 import { SandboxContextModal } from "@/components/modals/sandbox-context-modal";
 import { T3FavoritesModal } from "@/components/modals/t3-favorites-modal";
 import { T3LinksModal } from "@/components/modals/t3-links-modal";
+import { SshConnectionsModal } from "@/components/modals/ssh-connections-modal";
 import {
   useDashboardModules,
   useFactorySettings,
@@ -36,6 +37,7 @@ export function DialogHost({ children }: { children: ReactNode }) {
   const [snapshotTarget, setSnapshotTarget] = useState<SnapshotTarget | null>(null);
   const [launchSnapshotTarget, setLaunchSnapshotTarget] = useState<SnapshotLaunchTarget | null>(null);
   const [t3LinksTarget, setT3LinksTarget] = useState<SandboxSummary | null>(null);
+  const [sshConnectionsTarget, setSshConnectionsTarget] = useState<SandboxSummary | null>(null);
   const [sandboxContextTarget, setSandboxContextTarget] = useState<SandboxSummary | null>(null);
   const [t3FavoritesTarget, setT3FavoritesTarget] = useState<SandboxSummary | null>(null);
   const [hostT3LinksOpen, setHostT3LinksOpen] = useState(false);
@@ -59,6 +61,7 @@ export function DialogHost({ children }: { children: ReactNode }) {
         });
       },
       openT3Links: (sandbox) => setT3LinksTarget(sandbox),
+      openSshConnections: (sandbox) => setSshConnectionsTarget(sandbox),
       openSandboxContext: (sandbox) => setSandboxContextTarget(sandbox),
       openT3Favorites: (sandbox) => setT3FavoritesTarget(sandbox),
       openHostT3Links: () => setHostT3LinksOpen(true),
@@ -152,6 +155,12 @@ export function DialogHost({ children }: { children: ReactNode }) {
           inventory.recordPairUrl(sandboxId, url);
           setT3LinksTarget((prev) => (prev && prev.id === sandboxId ? { ...prev, t3_pair_url: url } : prev));
         }}
+      />
+
+      <SshConnectionsModal
+        target={sshConnectionsTarget}
+        onClose={() => setSshConnectionsTarget(null)}
+        onToast={notify}
       />
     </DialogsContext.Provider>
   );

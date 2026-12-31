@@ -29,7 +29,6 @@ import {
   formatDurationCompact,
   formatTimeout,
   formatUsdCost,
-  getSandboxCopyTarget,
   summarizeSandboxCosts,
 } from "@/lib/format";
 
@@ -216,7 +215,7 @@ function ProfileListingNotice({ profiles }: { profiles: SandboxProfileStatus[] }
 }
 
 export default function SandboxesPage() {
-  const { openSnapshot, openT3Links, openSandboxContext, openT3Favorites, openHostT3Links } = useDialogs();
+  const { openSnapshot, openT3Links, openSshConnections, openSandboxContext, openT3Favorites, openHostT3Links } = useDialogs();
   const instanceRole = useInstanceRole();
   const { selected: selectedProfile, loaded: profilesLoaded } = useModalProfile();
   const {
@@ -266,12 +265,6 @@ export default function SandboxesPage() {
     () => summarizeSandboxCosts(filteredSandboxes.filter((sandbox) => sandbox.running && !isDeviceOrCloudBackend(sandbox)), sandboxCosts),
     [filteredSandboxes, sandboxCosts],
   );
-
-  async function handleCopySsh(sb: (typeof sandboxes)[number]) {
-    const { text, toast } = getSandboxCopyTarget(sb);
-    await copyToClipboard(text);
-    showToast(toast);
-  }
 
   return (
     <div className="space-y-4">
@@ -442,11 +435,11 @@ export default function SandboxesPage() {
               <button
                 type="button"
                 disabled={!sb.running || isDeviceOrCloudBackend(sb)}
-                onClick={() => void handleCopySsh(sb)}
+                onClick={() => openSshConnections(sb)}
                 title={sshUnavailableTitle(sb)}
                 className="inline-flex items-center justify-center px-3 py-2 rounded-lg bg-canvas hover:bg-surface-card text-ink border border-hairline text-xs font-medium transition-colors disabled:opacity-40"
               >
-                Copy SSH
+                SSH
               </button>
 
               {usesDirectT3Link(sb) ? (
@@ -640,13 +633,8 @@ export default function SandboxesPage() {
                     <button
                       type="button"
                       disabled={!sb.running || isDeviceOrCloudBackend(sb)}
-                      onClick={() => void handleCopySsh(sb)}
-                      title={
-                        sshUnavailableTitle(sb)
-                          ?? (sb.ssh_config
-                            ? "Copy ~/.ssh/config snippet"
-                            : "Copy SSH command")
-                      }
+                      onClick={() => openSshConnections(sb)}
+                      title={sshUnavailableTitle(sb)}
                       className="inline-flex items-center px-2.5 py-1.5 rounded-md bg-surface-soft hover:bg-surface-card text-ink border border-hairline text-xs font-medium transition-colors disabled:opacity-40"
                     >
                       SSH
