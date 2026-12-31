@@ -132,6 +132,11 @@ class SandboxHarness:
         return FakeProc(0, "{}", "")
 
 
+def start_sighup_target(marker: Path) -> subprocess.Popen:
+    """Spawn a child that appends one line to marker when it receives SIGHUP."""
+    return subprocess.Popen([sys.executable, "-c", _RELOAD_SCRIPT.format(marker=str(marker))])
+
+
 def spawn_sshd_session(argv0: str) -> subprocess.Popen:
     """Spawn a child whose /proc/<pid>/cmdline starts with an OpenSSH-style session label."""
     return subprocess.Popen([argv0, "-c", _SLEEP_SCRIPT], executable=sys.executable)
@@ -156,4 +161,5 @@ __all__ = [
     "cleanup_process",
     "signal",
     "spawn_sshd_session",
+    "start_sighup_target",
 ]

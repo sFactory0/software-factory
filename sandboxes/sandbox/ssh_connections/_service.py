@@ -211,6 +211,11 @@ def delete_ssh_connection(
             status_code=status.HTTP_404_NOT_FOUND,
             detail=f"SSH connection '{username}' does not exist on this sandbox.",
         )
+    if isinstance(result, dict) and result.get("error") == "reload_failed":
+        raise HTTPException(
+            status_code=status.HTTP_502_BAD_GATEWAY,
+            detail="OpenSSH reload failed; SSH connection deletion was rolled back.",
+        )
     if not isinstance(result, dict) or result.get("ok") is not True:
         raise HTTPException(
             status_code=status.HTTP_502_BAD_GATEWAY,

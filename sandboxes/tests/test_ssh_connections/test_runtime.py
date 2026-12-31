@@ -8,6 +8,7 @@ from pathlib import Path
 import re
 import shutil
 import signal
+import stat
 import subprocess
 import sys
 
@@ -15,10 +16,15 @@ import pytest
 
 from sandbox.ssh_connections._paths import DROP_IN_CONTENT
 from sandbox.ssh_connections._runtime import SSH_CONNECTIONS_RUNTIME
+from sandbox.ssh_connections._runtime_accounts import ACCOUNT_HELPERS
+from sandbox.ssh_connections._runtime_sshd import SSHD_HELPERS
+from sandbox.ssh_connections._scrub import SSH_CONNECTIONS_SCRUB
 from test_ssh_connections.support import (
     SandboxHarness,
     assert_no_pids_left,
+    cleanup_process,
     spawn_sshd_session,
+    start_sighup_target,
 )
 
 pytestmark = pytest.mark.slow_sandbox
@@ -102,6 +108,7 @@ def test_real_sshd_evaluates_alias_password_access_without_enabling_root_passwor
     if not sshd:
         pytest.skip("OpenSSH sshd binary is unavailable")
     harness = SandboxHarness(tmp_path)
+    harness.start_reload_target()
     try:
         result = _run_runtime(harness, "create", env=harness.real_sshd_env())
         assert result.returncode == 0, result.stderr
@@ -162,6 +169,7 @@ def test_delete_kills_only_exact_sshd_sessions_and_leaves_root_and_other_connect
 
 def test_sshd_validation_failure_rolls_back_create_and_delete(tmp_path):
     harness = SandboxHarness(tmp_path)
+    harness.start_reload_target()
     try:
         initial = json.loads(_run_runtime(harness, "create").stdout)
         store = harness.root / "etc/factory/ssh-connections.json"
@@ -186,6 +194,7 @@ def test_sshd_validation_failure_rolls_back_create_and_delete(tmp_path):
 
 def test_delete_unknown_and_invalid_usernames_leave_state_intact(tmp_path):
     harness = SandboxHarness(tmp_path)
+    harness.start_reload_target()
     try:
         created = json.loads(_run_runtime(harness, "create").stdout)
         before = (harness.root / "etc/factory/ssh-connections.json").read_bytes()
@@ -198,4 +207,190 @@ def test_delete_unknown_and_invalid_usernames_leave_state_intact(tmp_path):
         assert (harness.root / "etc/factory/ssh-connections.json").read_bytes() == before
         assert created["username"] in (harness.root / "etc/passwd").read_text(encoding="utf-8")
     finally:
+        harness.stop()
+
+
+def _snapshot_artifacts(harness: SandboxHarness) -> tuple[bytes | None, ...]:
+    return tuple(
+        (path.read_bytes() if path.is_file() else None)
+        for path in (
+            harness.root / "etc/factory/ssh-connections.json",
+            harness.root / "etc/passwd",
+            harness.root / "etc/shadow",
+            harness.root / "etc/ssh/sshd_config.d/00-sf-connections.conf",
+        )
+    )
+
+
+def test_reload_accepts_real_openssh_listener_proctitle_and_sighups(tmp_path):
+    """Exercise the root='/' reload branch with the exact Ubuntu 24.04 OpenSSH 9.6p1 proctitle."""
+    marker = tmp_path / "hup-marker"
+    child = start_sighup_target(marker)
+    proc_root = tmp_path / "proc"
+    pid_dir = proc_root / str(child.pid)
+    pid_dir.mkdir(parents=True)
+    (pid_dir / "cmdline").write_bytes(
+        b"sshd: /usr/sbin/sshd [listener] 0 of 10-100 startups\0"
+    )
+    (tmp_path / "bin").mkdir()
+    fake_exe = tmp_path / "bin/sshd"
+    fake_exe.write_text("#!/bin/sh\n", encoding="utf-8")
+    (pid_dir / "exe").symlink_to(fake_exe)
+    pid_file = tmp_path / "run/sshd.pid"
+    pid_file.parent.mkdir()
+    pid_file.write_text(f"{child.pid}\n", encoding="utf-8")
+
+    script = "\n\n".join((ACCOUNT_HELPERS, SSHD_HELPERS)) + """
+class _RootSlash:
+    # str(root) == '/' takes the production /proc validation branch while keeping
+    # the pid file inside a temporary directory.
+    def __str__(self):
+        return '/'
+    def __truediv__(self, other):
+        return Path(PID_FILE) if str(other) == 'run/sshd.pid' else Path('/') / other
+
+assert _is_sshd_master(Path(PROC_ROOT), PID), 'listener proctitle/exe must be accepted'
+assert reload_sshd(_RootSlash()) is True, 'SIGHUP must be sent to the master PID'
+""".replace("PID_FILE", repr(str(pid_file))).replace("PROC_ROOT", repr(str(proc_root))).replace("PID", repr(child.pid))
+    try:
+        completed = subprocess.run(
+            [sys.executable, "-c", script],
+            env={**os.environ, "SF_SSHD_PROC_ROOT": str(proc_root)},
+            capture_output=True,
+            text=True,
+            timeout=10,
+            check=False,
+        )
+        assert completed.returncode == 0, completed.stderr
+        assert marker.read_text(encoding="utf-8").count("hup\n") == 1
+    finally:
+        cleanup_process(child)
+
+
+def test_reload_rejects_non_sshd_master_in_root_branch(tmp_path):
+    marker = tmp_path / "hup-marker"
+    child = start_sighup_target(marker)
+    proc_root = tmp_path / "proc"
+    pid_dir = proc_root / str(child.pid)
+    pid_dir.mkdir(parents=True)
+    (pid_dir / "cmdline").write_bytes(b"/usr/bin/python3 -c sleep\0")
+    (pid_dir / "exe").symlink_to(sys.executable)
+    script = "\n\n".join((ACCOUNT_HELPERS, SSHD_HELPERS)) + """
+assert _is_sshd_master(Path(PROC_ROOT), PID) is False
+""".replace("PROC_ROOT", repr(str(proc_root))).replace("PID", repr(child.pid))
+    try:
+        completed = subprocess.run(
+            [sys.executable, "-c", script], capture_output=True, text=True, timeout=10, check=False,
+        )
+        assert completed.returncode == 0, completed.stderr
+        assert not marker.exists()
+    finally:
+        cleanup_process(child)
+
+
+def test_atomic_writes_restrict_temp_mode_at_creation(tmp_path):
+    target = tmp_path / "etc/shadow"
+    target.parent.mkdir(parents=True)
+    target.write_text("root:!:0::0:99999:7:::\n", encoding="utf-8")
+    target.chmod(0o600)
+    script = (
+        ACCOUNT_HELPERS
+        + "\nimport json, stat\n"
+        + "real_open = os.open\n"
+        + "modes = []\n"
+        + "def tracking_open(path, flags, mode=None, *args, **kwargs):\n"
+        + "    fd = real_open(path, flags, mode, *args, **kwargs)\n"
+        + "    modes.append((Path(path).name, stat.S_IMODE(os.fstat(fd).st_mode)))\n"
+        + "    return fd\n"
+        + "os.open = tracking_open\n"
+        + f"_atomic_write(Path({str(target)!r}), 'synthetic-secret\\n', 0o600)\n"
+        + "print(json.dumps(modes))\n"
+    )
+    completed = subprocess.run(
+        [sys.executable, "-c", script], capture_output=True, text=True, timeout=10, check=False,
+    )
+    assert completed.returncode == 0, completed.stderr
+    modes = json.loads(completed.stdout.strip())
+    assert len(modes) == 1
+    assert modes[0][0].startswith("shadow.tmp.")
+    assert modes[0][1] == 0o600
+    assert stat.S_IMODE(target.stat().st_mode) == 0o600
+    assert not list(target.parent.glob("shadow.tmp.*"))
+
+
+def test_scrub_restricts_temp_mode_at_creation(tmp_path):
+    root = tmp_path / "root"
+    (root / "etc/shadow").parent.mkdir(parents=True)
+    (root / "etc/shadow").write_text(
+        "root:!:0::0:99999:7:::\nsf-12345678:$6$synth:0::0:99999:7:::\n", encoding="utf-8",
+    )
+    (root / "etc/shadow").chmod(0o600)
+    script = (
+        "import json, os, stat\n"
+        "real_open = os.open\n"
+        "modes = []\n"
+        "def tracking_open(path, flags, mode=None, *args, **kwargs):\n"
+        "    fd = real_open(path, flags, mode, *args, **kwargs)\n"
+        "    modes.append((Path(path).name, stat.S_IMODE(os.fstat(fd).st_mode)))\n"
+        "    return fd\n"
+        "os.open = tracking_open\n"
+        + SSH_CONNECTIONS_SCRUB
+        + "\nprint(json.dumps(modes))\n"
+    )
+    completed = subprocess.run(
+        [sys.executable, "-c", script, str(root)], capture_output=True, text=True, timeout=10, check=False,
+    )
+    assert completed.returncode == 0, completed.stderr
+    modes = json.loads(completed.stdout.strip())
+    shadow_modes = [mode for name, mode in modes if name.startswith("shadow.tmp.")]
+    assert shadow_modes == [0o600]
+    assert stat.S_IMODE((root / "etc/shadow").stat().st_mode) == 0o600
+    assert not list((root / "etc").glob("shadow.tmp.*"))
+
+
+def test_delete_validation_failure_kills_no_sessions_and_leaves_files_intact(tmp_path):
+    harness = SandboxHarness(tmp_path)
+    harness.start_reload_target()
+    sessions: list[subprocess.Popen] = []
+    try:
+        created = json.loads(_run_runtime(harness, "create").stdout)
+        sessions.append(spawn_sshd_session(f"sshd: {created['username']} [priv]"))
+        before = _snapshot_artifacts(harness)
+
+        harness.sshd_deny = True
+        failed = _run_runtime(harness, "delete", created["username"])
+        assert failed.returncode != 0
+        assert sessions[0].poll() is None
+        assert _snapshot_artifacts(harness) == before
+    finally:
+        assert_no_pids_left(sessions)
+        harness.stop()
+
+
+def test_reload_failure_rolls_back_create_and_delete_without_killing_sessions(tmp_path):
+    harness = SandboxHarness(tmp_path)
+    harness.start_reload_target()
+    sessions: list[subprocess.Popen] = []
+    try:
+        before = _snapshot_artifacts(harness)
+        (harness.root / "run/sshd.pid").unlink()
+        failed_create = _run_runtime(harness, "create")
+        assert failed_create.returncode != 0
+        assert failed_create.stderr.strip() == "SSH connection operation failed"
+        assert _snapshot_artifacts(harness) == before
+
+        harness.stop()
+        harness.start_reload_target()
+        created = json.loads(_run_runtime(harness, "create").stdout)
+        sessions.append(spawn_sshd_session(f"sshd: {created['username']} [priv]"))
+        before_delete = _snapshot_artifacts(harness)
+        (harness.root / "run/sshd.pid").unlink()
+
+        failed_delete = _run_runtime(harness, "delete", created["username"])
+        assert failed_delete.returncode == 0
+        assert json.loads(failed_delete.stdout) == {"ok": False, "error": "reload_failed"}
+        assert sessions[0].poll() is None
+        assert _snapshot_artifacts(harness) == before_delete
+    finally:
+        assert_no_pids_left(sessions)
         harness.stop()

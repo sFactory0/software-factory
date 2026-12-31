@@ -6,6 +6,7 @@ ACCOUNT_HELPERS = r"""
 import crypt
 import os
 import re
+import secrets
 import signal
 import stat
 import warnings
@@ -15,18 +16,47 @@ warnings.filterwarnings('ignore', category=DeprecationWarning)
 
 USERNAME_RE = re.compile(r'^sf-[0-9a-f]{8}$')
 
-def _atomic_write(path, text, mode):
+def _atomic_write_bytes(path, data, mode):
+    # Create the temporary file with the target mode from the start; never expose a 0644
+    # plaintext password or /etc/shadow hash before chmod.
     path.parent.mkdir(parents=True, exist_ok=True)
-    temporary = path.with_name(path.name + '.tmp.' + str(os.getpid()))
-    temporary.write_text(text, encoding='utf-8', errors='surrogateescape')
-    temporary.chmod(mode)
-    temporary.replace(path)
+    temporary = path.with_name(path.name + '.tmp.' + str(os.getpid()) + '.' + secrets.token_hex(4))
+    fd = None
+    try:
+        fd = os.open(str(temporary), os.O_WRONLY | os.O_CREAT | os.O_EXCL, mode)
+        view = memoryview(data)
+        while view:
+            view = view[os.write(fd, view):]
+        os.fchmod(fd, mode)
+        os.close(fd)
+        fd = None
+        os.replace(temporary, path)
+    except BaseException:
+        if fd is not None:
+            os.close(fd)
+        try:
+            temporary.unlink(missing_ok=True)
+        except OSError:
+            pass
+        raise
+
+def _atomic_write(path, text, mode):
+    _atomic_write_bytes(path, text.encode('utf-8', 'surrogateescape'), mode)
 
 def _existing_mode(path, default):
     try:
         return stat.S_IMODE(path.stat().st_mode)
     except OSError:
         return default
+
+def _restore_bytes(path, data):
+    if data is None:
+        path.unlink(missing_ok=True)
+    else:
+        _atomic_write_bytes(path, data, _existing_mode(path, 0o600 if path.name == 'shadow' else 0o644))
+
+def _read_optional_bytes(path):
+    return path.read_bytes() if path.is_file() else None
 
 def _rewrite_entries(path, username, add_line=None):
     # Replace only one username's lines atomically; never delete /root or other users.
@@ -56,8 +86,15 @@ def add_alias_user(root, username, password):
     digest = crypt.crypt(password, crypt.mksalt(crypt.METHOD_SHA512))
     if not digest:
         raise RuntimeError('password hashing failed')
-    _rewrite_entries(passwd, username, f'{username}:x:0:0::/root:/bin/bash\n')
-    _rewrite_entries(shadow, username, f'{username}:{digest}:0::0:99999:7:::\n')
+    previous_passwd = _read_optional_bytes(passwd)
+    previous_shadow = _read_optional_bytes(shadow)
+    try:
+        _rewrite_entries(passwd, username, f'{username}:x:0:0::/root:/bin/bash\n')
+        _rewrite_entries(shadow, username, f'{username}:{digest}:0::0:99999:7:::\n')
+    except BaseException:
+        _restore_bytes(shadow, previous_shadow)
+        _restore_bytes(passwd, previous_passwd)
+        raise
 
 def remove_alias_user(root, username):
     # Atomically remove only this alias user from passwd and shadow; /root is untouched.

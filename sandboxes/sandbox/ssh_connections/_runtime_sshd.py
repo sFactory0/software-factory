@@ -51,6 +51,22 @@ def validate_sshd(root):
         return False
     return result.returncode == 0
 
+def _is_sshd_master(proc_root, pid):
+    # OpenSSH 9.6p1 on Ubuntu 24.04 rewrites argv[0] to
+    # 'sshd: /usr/sbin/sshd [listener] 0 of 10-100 startups', so checking the exe symlink
+    # (or the listener proctitle) is required to recognize the master process.
+    try:
+        if Path(os.path.realpath(str(proc_root / str(pid) / 'exe'))).name == 'sshd':
+            return True
+    except OSError:
+        pass
+    try:
+        raw = (proc_root / str(pid) / 'cmdline').read_bytes().rstrip(b'\0').split(b'\0')
+        cmd = [part.decode('utf-8', 'replace') for part in raw if part]
+    except OSError:
+        return False
+    return bool(cmd) and cmd[0].startswith('sshd: ') and '[listener]' in cmd[0]
+
 def reload_sshd(root):
     # Send SIGHUP to the sshd master PID recorded in /run/sshd.pid, never to arbitrary processes.
     pid_file = root / 'run/sshd.pid'
@@ -63,12 +79,8 @@ def reload_sshd(root):
     if pid <= 1:
         return False
     if str(root) == '/':
-        try:
-            raw = Path(f'/proc/{pid}/cmdline').read_bytes().rstrip(b'\0').split(b'\0')
-            cmd = [part.decode('utf-8', 'replace') for part in raw if part]
-        except OSError:
-            return False
-        if not cmd or Path(cmd[0]).name != 'sshd':
+        proc_root = Path(os.environ.get('SF_SSHD_PROC_ROOT') or '/proc')
+        if not _is_sshd_master(proc_root, pid):
             return False
     try:
         os.kill(pid, signal.SIGHUP)

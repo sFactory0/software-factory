@@ -24,8 +24,23 @@ for relative in ('etc/passwd', 'etc/shadow'):
     if len(kept) == len(lines):
         continue
     mode = stat.S_IMODE(path.stat().st_mode)
-    temporary = path.with_name(path.name + '.tmp.scrub')
-    temporary.write_text(''.join(kept), encoding='utf-8', errors='surrogateescape')
-    temporary.chmod(mode)
-    temporary.replace(path)
+    temporary = path.with_name(path.name + '.tmp.scrub.' + str(os.getpid()))
+    fd = None
+    try:
+        fd = os.open(str(temporary), os.O_WRONLY | os.O_CREAT | os.O_EXCL, mode)
+        view = memoryview(''.join(kept).encode('utf-8', 'surrogateescape'))
+        while view:
+            view = view[os.write(fd, view):]
+        os.fchmod(fd, mode)
+        os.close(fd)
+        fd = None
+        os.replace(temporary, path)
+    except BaseException:
+        if fd is not None:
+            os.close(fd)
+        try:
+            temporary.unlink(missing_ok=True)
+        except OSError:
+            pass
+        raise
 """.strip()

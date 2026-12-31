@@ -1,6 +1,6 @@
 # Password SSH Connections for Modal Sandboxes
 
-**Status**: Accepted (operator design confirmation through Align Design, issue #1169); implemented in the repository. Amends [ADR 0003](0003-externalize-ssh-private-key-and-decouple-runners.md), [ADR 0041](0041-automatic-ssh-config-registration-for-sandboxes.md), and [ADR 0130](0130-host-configuration-in-the-factory-dashboard.md) decision 8; complements [ADR 0229](0229-factory-database-browser.md).
+**Status**: Accepted (operator design confirmation through Align Design, issue #1169); implemented in the repository. Complements [ADR 0003](0003-externalize-ssh-private-key-and-decouple-runners.md), [ADR 0041](0041-automatic-ssh-config-registration-for-sandboxes.md), [ADR 0130](0130-host-configuration-in-the-factory-dashboard.md) decision 8, and [ADR 0229](0229-factory-database-browser.md) alongside the unchanged key-based SSH surfaces.
 
 ## Context
 

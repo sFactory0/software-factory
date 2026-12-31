@@ -58,7 +58,10 @@ def test_scrub_removes_only_generated_connection_files_and_alias_entries(tmp_pat
     assert not store.exists()
     assert not drop_in.exists()
     assert (root / "etc/ssh/sshd_config.d/modal.conf").is_file()
-    assert "synthetic-password" not in (root / "etc/factory").as_uri()
+    assert all(
+        "synthetic-password" not in path.read_text(encoding="utf-8", errors="replace")
+        for path in root.rglob("*") if path.is_file()
+    )
     assert passwd.read_text(encoding="utf-8") == (
         "root:x:0:0:root:/root:/bin/bash\n"
         "sf-custom:x:1000:1000::/home/sf-custom:/bin/bash\n"

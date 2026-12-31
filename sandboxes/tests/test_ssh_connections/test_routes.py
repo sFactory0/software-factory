@@ -247,3 +247,40 @@ def test_router_is_registered_in_authenticated_backend():
     assert operations["get"]["tags"] == ["ssh-connections"]
     assert "profile" in {param["name"] for param in operations["get"]["parameters"]}
     assert "username" in {param["name"] for param in operations["delete"]["parameters"]}
+
+
+def test_reload_failure_maps_create_and_delete_to_502_and_rolls_back(client, modal_sandbox):
+    base = "/api/sandboxes/sb-ssh-1/ssh-connections"
+    before = (
+        (modal_sandbox.root / "etc/passwd").read_bytes(),
+        (modal_sandbox.root / "etc/shadow").read_bytes(),
+    )
+    (modal_sandbox.root / "run/sshd.pid").unlink()
+    assert client.post(base).status_code == 502
+    assert not (modal_sandbox.root / "etc/factory/ssh-connections.json").exists()
+    assert (
+        (modal_sandbox.root / "etc/passwd").read_bytes(),
+        (modal_sandbox.root / "etc/shadow").read_bytes(),
+    ) == before
+
+    modal_sandbox.stop()
+    modal_sandbox.start_reload_target()
+    created = client.post(base)
+    assert created.status_code == 200
+    username = created.json()["username"]
+    (modal_sandbox.root / "run/sshd.pid").unlink()
+    before_delete = (
+        (modal_sandbox.root / "etc/passwd").read_bytes(),
+        (modal_sandbox.root / "etc/shadow").read_bytes(),
+        (modal_sandbox.root / "etc/factory/ssh-connections.json").read_bytes(),
+        (modal_sandbox.root / "etc/ssh/sshd_config.d/00-sf-connections.conf").read_bytes(),
+    )
+    deleted = client.delete(base, params={"username": username})
+    assert deleted.status_code == 502
+    assert "reload failed" in deleted.json()["detail"].lower()
+    assert (
+        (modal_sandbox.root / "etc/passwd").read_bytes(),
+        (modal_sandbox.root / "etc/shadow").read_bytes(),
+        (modal_sandbox.root / "etc/factory/ssh-connections.json").read_bytes(),
+        (modal_sandbox.root / "etc/ssh/sshd_config.d/00-sf-connections.conf").read_bytes(),
+    ) == before_delete
