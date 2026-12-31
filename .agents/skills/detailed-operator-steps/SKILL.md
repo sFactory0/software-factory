@@ -1,6 +1,6 @@
 ---
 name: detailed-operator-steps
-description: Confirm manual operator steps that no agent can perform with their origin, capability boundary, compact Mermaid diagram, S1-Sn numbering, exact next actions, and pending state.
+description: Confirm manual operator steps with their origin, purpose, compact Mermaid diagram, S1-Sn numbering, concrete complete-pending-work next steps, shared round cap, and pending state.
 ---
 
 # Detailed Operator Steps
@@ -13,9 +13,10 @@ Own the formatting of manual operator-step confirmations, `S1`–`Sn` numbering,
 
 ## When and how to present
 
-- Present only manual operator steps that no agent can perform even when asked ([ADR 0250](../../../docs/adr/0250-approvals-are-decisions-and-operator-steps-are-the-only-operator-actions.md)).
-- Present operator steps once in Round 1 when called by a multi-round flow, uncapped and outside [detailed-questions](../detailed-questions/SKILL.md)' 5-question cap.
-- Number steps `S1`, `S2`, ... keeping numbering unique across rounds and separate from `detailed-questions`' `Q1`–`Qn` numbering.
+- Present only manual operator steps that satisfy the [ADR 0250](../../../docs/adr/0250-approvals-are-decisions-and-operator-steps-are-the-only-operator-actions.md) capability boundary (steps no agent can perform even when asked: credential entry, interactive sign-in, external account action, or host-only/out-of-band confirmation).
+- When called by `list-operator-decisions` (or another multi-round flow), respect the caller's shared 5-prompt-per-round cap (`Q` + `S` ≤ 5) and continue remaining steps into Round 2+ with continuous `S1`–`Sn` numbering.
+- Number steps `S1`, `S2`, ... keeping numbering unique across rounds and separate from [detailed-questions](../detailed-questions/SKILL.md)' `Q1`–`Qn` numbering.
+- **Round intro:** emit the report-only disclaimer **once** before the first `Sn` block in any round that presents operator steps — stating that replying `yes` saves the completion report with `Action state: pending`, and that the calling listing skill changes no labels, verifies nothing, implements nothing, and deploys nothing until `complete-pending-work` runs — rather than repeating it inside every step block.
 - Follow crisp bullets over paragraphs and standard industry terms ([ADR 0243](../../../docs/adr/0243-one-owner-per-agent-skill-rule-and-mechanical-skill-checks.md) decision 7; [VISION](../../../VISION.md) principle 13).
 
 ## Format every operator step
@@ -26,17 +27,18 @@ Use this exact six-part order for every step. Separate step blocks with `---`, o
    - Name the task, work item, current state, blocking gate, and relevant actions or results.
    - Put supporting links after the explanation.
 2. **Why:**
-   - State why the operator specifically must perform this step.
-   - State why no agent can perform it even when asked (for example, an [ADR 0250](../../../docs/adr/0250-approvals-are-decisions-and-operator-steps-are-the-only-operator-actions.md) capability boundary: credential entry, interactive sign-in, external account action, or host-only/out-of-band confirmation).
+   - Explain why the underlying step itself matters — its purpose and the risk, safety property, or outcome it protects (for example, why an off-host recovery archive must be confirmed before deleting migration code).
+   - Do not restate capability-boundary boilerplate inside `Why:` (such as "only the operator can perform this" or "no agent can inspect it"); the [ADR 0250](../../../docs/adr/0250-approvals-are-decisions-and-operator-steps-are-the-only-operator-actions.md) capability boundary is already enforced as the selection filter in `## When and how to present`.
 3. **Mermaid diagram:**
-   - Include a compact `flowchart TD` showing the observed state, the operator step, and its branch into `yes` (the agent's exact next action) vs staying pending otherwise.
+   - Include a compact `flowchart TD` showing the observed state, the operator step, and its branch into `yes` (`complete-pending-work`'s concrete next steps for that item, matching `5. If you reply yes:`) vs staying pending otherwise.
    - Use solid edges for observed or existing state and dotted edges for proposed or unresolved paths.
 
    ```mermaid
    flowchart TD
        O["Observed state and blocking gate"] --> S["S1: Manual operator step"]
-       S -.->|yes| Y["Record completion report; Action state stays pending"]
-       Y -.-> V["Later read-only verification and label update by owner"]
+       S -.->|yes| C["complete-pending-work Phase 1: check <target> read-only (or note no automated check)"]
+       C -.->|verified| U["Mark Action state: done, update labels, unblock <item or PR>"]
+       C -.->|blocked or missing| B["Keep Action state: pending and record gap"]
        S -.->|not done yet| P["Stays pending and blocked"]
    ```
 
@@ -44,8 +46,12 @@ Use this exact six-part order for every step. Separate step blocks with `---`, o
    - Name the target, exact manual step, preconditions, and completing evidence (no secrets or private details).
    - Phrase the step so replying `yes` or `S1, yes` confirms completion.
 5. **If you reply yes:**
-   - List the exact further actions the agent will take next.
-   - Explicitly distinguish recording the completion report now from later read-only verification, label updates, implementation, or deployment ([ADR 0250](../../../docs/adr/0250-approvals-are-decisions-and-operator-steps-are-the-only-operator-actions.md), [ADR 0254](../../../docs/adr/0254-merge-create-pending-work-into-complete-pending-work.md)).
+   - List the exact, step-specific actions `complete-pending-work` will perform once the report is saved ([ADR 0250](../../../docs/adr/0250-approvals-are-decisions-and-operator-steps-are-the-only-operator-actions.md), [ADR 0254](../../../docs/adr/0254-merge-create-pending-work-into-complete-pending-work.md)):
+     - what it checks read-only (honestly state when no automated check exists and it inspects only recorded evidence or the report — never invent commands);
+     - which `Action state`, task status, and label updates follow when verified (or if blocked or missing);
+     - which phase runs it (`Phase 1` vs `Phase 2` with `deploy`);
+     - what downstream work, PR, issue, or conditional branch it unblocks (including any prerequisite still gating it).
+   - Do not repeat the `list-operator-decisions` report-only disclaimer inside individual step blocks; emit it once in the round intro (`## Reading replies` owns keeping `Action state: pending` until `complete-pending-work` verifies read-only).
 6. **If not done yet / skipped:**
    - State what remains pending and blocked until the step is completed and verified.
 

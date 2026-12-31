@@ -81,10 +81,20 @@ def test_complete_and_list_skills_reference_repeat_rules_and_drop_the_old_operat
         "detailed-questions",
         "detailed-operator-steps",
         "S1",
-        "outside `detailed-questions`' 5-question cap",
+        "shared 5-prompt-per-round cap (`Q` + `S` ≤ 5)",
         "../../../docs/agents/pending-work.md",
     ):
         assert phrase in listed, f"list-operator-decisions lost rule: {phrase}"
+    steps = (SKILLS / "detailed-operator-steps/SKILL.md").read_text()
+    for name, text in (
+        ("list-operator-decisions", listed),
+        ("detailed-operator-steps", steps),
+    ):
+        assert "uncapped" not in text.lower(), f"{name} kept stale uncapped wording"
+        assert "outside `detailed-questions`' 5-question cap" not in text, (
+            f"{name} kept stale outside-5-question-cap wording"
+        )
+        assert "once in Round 1" not in text, f"{name} kept stale once-in-Round-1 wording"
 
 
 def test_repeat_amendments_and_status_summaries_agree():

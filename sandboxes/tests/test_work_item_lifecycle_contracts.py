@@ -201,8 +201,44 @@ def test_work_item_lifecycle_skills_glossary_and_targeted_id_contracts():
         "missing evidence",
         "never invent",
         "capability boundary",
+        "shared 5-prompt-per-round cap (`Q` + `S` ≤ 5)",
+        "**Round intro:** emit the report-only disclaimer **once** before the first `Sn` block",
+        "rather than repeating it inside every step block",
+        "Do not repeat the `list-operator-decisions` report-only disclaimer inside individual step blocks",
+        "underlying step itself matters",
+        "Do not restate capability-boundary boilerplate inside `Why:`",
+        "concrete next steps for that item, matching `5. If you reply yes:`",
+        "exact, step-specific actions `complete-pending-work` will perform",
+        "when no automated check exists",
+        "never invent commands",
+        "Phase 1",
+        "Phase 2",
     ):
         assert phrase in steps_text, f"detailed-operator-steps lost rule: {phrase}"
+    assert "### Follow-up amendment (2026-12-31): shared 5-per-round cap and action-focused operator steps" in (
+        ROOT / "docs/adr/0254-merge-create-pending-work-into-complete-pending-work.md"
+    ).read_text(encoding="utf-8")
+    for relative in (
+        ".agents/skills/list-operator-decisions/SKILL.md",
+        "docs/agents/pending-work.md",
+        "readme.md",
+        "docs/adr/0254-merge-create-pending-work-into-complete-pending-work.md",
+        "docs/adr/index.md",
+    ):
+        text = (ROOT / relative).read_text(encoding="utf-8")
+        assert "`Q` + `S` ≤ 5" in text, f"{relative} missing shared Q + S <= 5 cap"
+    for relative in (
+        ".agents/skills/list-operator-decisions/SKILL.md",
+        ".agents/skills/detailed-operator-steps/SKILL.md",
+        "docs/agents/pending-work.md",
+        "readme.md",
+    ):
+        text = (ROOT / relative).read_text(encoding="utf-8")
+        assert "uncapped" not in text.lower(), f"{relative} kept stale uncapped wording"
+        assert "once in Round 1" not in text, f"{relative} kept stale once-in-Round-1 wording"
+        assert "outside `detailed-questions`' 5-question cap" not in text, (
+            f"{relative} kept stale outside-5-question-cap wording"
+        )
     assert "eleven **Work-Item Lifecycle Skills**" not in (ROOT / "docs/agents/pending-work.md").read_text(encoding="utf-8")
     assert "eleven-skill **Work-Item Lifecycle Skills**" not in (ROOT / "docs/agents/pending-work.md").read_text(encoding="utf-8")
     assert "eleven **Work-Item Lifecycle Skills**" not in (ROOT / "readme.md").read_text(encoding="utf-8")
