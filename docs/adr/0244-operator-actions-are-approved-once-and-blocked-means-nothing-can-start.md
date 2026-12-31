@@ -69,3 +69,7 @@ Details live in [triage labels](../agents/triage-labels.md) and the [pending-wor
 ## Amendment: approvals are decisions (2026-12-29)
 
 The [ADR 0250](0250-approvals-are-decisions-and-operator-steps-are-the-only-operator-actions.md) amendment reverses decisions 2 and 4 of this ADR. An approval is an operator decision carrying `needs-operator-decision`, asked by `create-pending-work`. `needs-operator-action` marks only steps no agent can perform. An approved action that has not run carries `approved-action-pending`. `complete-pending-work` deploy mode asks nothing and runs the approved actions it claims; [ADR 0252](0252-merge-complete-live-verification-into-complete-pending-work.md) merges that mode and gives `create-pending-work` sole ownership of verifying and clearing the operator-step labels. Decisions 1, 3, 5–8 stand, except as they name the labels above.
+
+## Amendment: provider-request budget retired (2026-12-31)
+
+Per the 2026-12-31 amendment to [ADR 0233](0233-core-factory-stack-acceptance-drives-redeployment-and-rollback.md), the manual provider-request budget cited in decision 6 is retired. Transient resubmissions and deployment-bug redeployments remain bounded by ADR 0233's attempt limit and elapsed-time deadline (4 hours by default).

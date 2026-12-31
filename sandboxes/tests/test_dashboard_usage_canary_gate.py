@@ -1,6 +1,6 @@
-"""The Live Factory deploy proves public usage routing after it wires the apex route (ADR 0215, decision 2).
+"""The Live Factory deploy proves public usage routing and /api/version commit match after wiring the apex route.
 
-The three public requests of verify_public_usage are replaced at httpx, so no test reaches the network or mints a writer token.
+Public requests are replaced at httpx, so no test reaches the network or mints a writer token (ADR 0215, ADR 0233).
 """
 
 from __future__ import annotations
@@ -28,8 +28,18 @@ DOTENV = {
 }
 
 
-def _script_public_requests(monkeypatch, events, *, token=200, manifest=200, upload=400):
-    """Answers the three requests verify_public_usage makes; a status other than the passing one fails that step."""
+def _script_public_requests(
+    monkeypatch,
+    events,
+    *,
+    token=200,
+    manifest=200,
+    upload=400,
+    version_status=200,
+    version_response=None,
+    version_raw=None,
+):
+    """Answers the usage canary and /api/version requests; non-passing statuses or payloads fail that step."""
 
     def post(url, **kwargs):
         assert url.endswith("/api/t3-usage/tokens"), url
@@ -38,7 +48,15 @@ def _script_public_requests(monkeypatch, events, *, token=200, manifest=200, upl
             return httpx.Response(token, text="stub body", request=httpx.Request("POST", url))
         return httpx.Response(200, json={"T3_USAGE_TOKEN": "writer-token"}, request=httpx.Request("POST", url))
 
-    def get(url, **_kwargs):
+    def get(url, **kwargs):
+        if url.endswith("/api/version"):
+            events.append(f"GET {url} auth={kwargs['auth']}")
+            if version_status != 200:
+                return httpx.Response(version_status, text="version error", request=httpx.Request("GET", url))
+            if version_raw is not None:
+                return httpx.Response(200, content=version_raw, request=httpx.Request("GET", url))
+            payload = {"commit": COMMIT} if version_response is None else version_response
+            return httpx.Response(200, json=payload, request=httpx.Request("GET", url))
         assert url.endswith("/api/t3-usage/manifest"), url
         events.append(f"GET {url}")
         if manifest != 200:
@@ -108,8 +126,11 @@ def test_a_passing_usage_canary_lets_the_live_deploy_finish(tmp_path, monkeypatc
     assert events[1] == f"POST {ORIGIN}/api/t3-usage/tokens auth=('admin', 'secret')"
     assert events[2] == f"GET {ORIGIN}/api/t3-usage/manifest"
     assert events[3].startswith(f"PUT {ORIGIN}/api/t3-usage/files/cache/deltas/deployment-canary-")
-    assert events[4:] == ["cleanup"], "the deploy finishes only after the canary passes"
-    assert f"verified at {ORIGIN}" in capsys.readouterr().out
+    assert events[4] == f"GET {ORIGIN}/api/version auth=('admin', 'secret')"
+    assert events[5:] == ["cleanup"], "the deploy finishes only after usage routing and /api/version pass"
+    out = capsys.readouterr().out
+    assert f"verified at {ORIGIN}" in out
+    assert f"/api/version verified at {ORIGIN} ({COMMIT[:7]})" in out
 
 
 @pytest.mark.parametrize(
@@ -172,3 +193,74 @@ def test_the_canary_targets_the_configured_factory_host_api_origin(tmp_path, mon
 
     assert code == 0
     assert events[1] == "POST https://factory-host.example.net/api/t3-usage/tokens auth=('admin', 'secret')"
+    assert events[4] == "GET https://factory-host.example.net/api/version auth=('admin', 'secret')"
+
+
+@pytest.mark.parametrize(
+    ("scripted", "expected_error"),
+    [
+        ({"version_response": {"commit": "b" * 40}}, f"reports commit '{'b' * 40}', expected {COMMIT}"),
+        ({"version_response": {}}, f"reports no commit, expected {COMMIT}"),
+        ({"version_response": ["not-a-dict"]}, "non-object JSON payload"),
+        ({"version_raw": b"not-json"}, "invalid JSON"),
+        ({"version_status": 401}, "/api/version request failed (HTTP 401): version error"),
+    ],
+    ids=["mismatch", "missing-commit", "non-dict", "invalid-json", "http-error"],
+)
+def test_a_failing_backend_version_check_exits_1_before_the_legacy_cleanup(
+    tmp_path, monkeypatch, capsys, scripted, expected_error,
+):
+    events: list[str] = []
+    _script_public_requests(monkeypatch, events, **scripted)
+
+    with patch.object(dashboard_deploy, "BACKEND_VERSION_DEADLINE_SECONDS", 0.0):
+        code = _deploy_live(tmp_path, events)
+
+    assert code == 1
+    assert events[0] == "route"
+    assert f"GET {ORIGIN}/api/version auth=('admin', 'secret')" in events
+    assert "cleanup" not in events
+    assert expected_error in capsys.readouterr().err
+
+
+def test_the_backend_version_check_retries_three_seconds_apart_until_commit_matches():
+    attempts: list[str] = []
+    sleeps: list[float] = []
+
+    def stale_then_matching(origin, auth, expected_commit, *, timeout):
+        attempts.append(expected_commit)
+        if len(attempts) < 3:
+            raise RuntimeError(f"/api/version reports commit '{'b' * 40}', expected {expected_commit}.")
+
+    with patch.object(dashboard_deploy, "_check_backend_version", side_effect=stale_then_matching):
+        dashboard_deploy._verify_backend_version(
+            ORIGIN, ("admin", "secret"), COMMIT, deadline_seconds=120.0, sleep=sleeps.append,
+        )
+
+    assert attempts == [COMMIT, COMMIT, COMMIT]
+    assert sleeps == [3.0, 3.0]
+
+
+def test_a_version_transport_error_becomes_a_runtime_error():
+    def unreachable(origin, auth, expected_commit, *, timeout):
+        raise httpx.ConnectError("connection refused")
+
+    with (
+        patch.object(dashboard_deploy, "_check_backend_version", side_effect=unreachable),
+        pytest.raises(RuntimeError, match=f"Factory Backend version did not verify at {ORIGIN}: connection refused"),
+    ):
+        dashboard_deploy._verify_backend_version(
+            ORIGIN, ("admin", "secret"), COMMIT, deadline_seconds=0.0, sleep=lambda _s: None,
+        )
+
+
+@pytest.mark.parametrize("missing", [None, "", "  ", "unknown"], ids=["none", "empty", "blank", "unknown"])
+def test_a_missing_or_unknown_expected_commit_fails_closed_without_requesting(missing):
+    with (
+        patch.object(dashboard_deploy, "_check_backend_version") as check,
+        pytest.raises(RuntimeError, match="expected full commit SHA is missing or unknown"),
+    ):
+        dashboard_deploy._verify_backend_version(
+            ORIGIN, ("admin", "secret"), missing, deadline_seconds=120.0, sleep=lambda _s: None,
+        )
+    check.assert_not_called()

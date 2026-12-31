@@ -64,6 +64,8 @@ def _secrets_store_upstream(root_env: dict[str, str]) -> str | None:
 
 USAGE_CANARY_DEADLINE_SECONDS = 120.0
 USAGE_CANARY_RETRY_SECONDS = 3.0
+BACKEND_VERSION_DEADLINE_SECONDS = 120.0
+BACKEND_VERSION_RETRY_SECONDS = 3.0
 
 
 def _verify_usage_canary(
@@ -87,6 +89,60 @@ def _verify_usage_canary(
         sleep(USAGE_CANARY_RETRY_SECONDS)
 
 
+def _check_backend_version(
+    origin: str,
+    auth: tuple[str, str],
+    expected_commit: str,
+    *,
+    timeout: float = 15.0,
+) -> None:
+    """Requests authenticated GET /api/version and asserts commit equals expected_commit (ADR 0233)."""
+    url = f"{origin.rstrip('/')}/api/version"
+    response = httpx.get(url, auth=auth, timeout=timeout, follow_redirects=False)
+    if response.status_code != 200:
+        snippet = response.text.strip()[:200]
+        detail = f": {snippet}" if snippet else ""
+        raise RuntimeError(f"/api/version request failed (HTTP {response.status_code}){detail}")
+    try:
+        payload = response.json()
+    except ValueError as exc:
+        raise RuntimeError("/api/version returned invalid JSON.") from exc
+    if not isinstance(payload, dict):
+        raise RuntimeError("/api/version returned a non-object JSON payload.")
+    actual = payload.get("commit")
+    if not isinstance(actual, str) or not actual.strip():
+        raise RuntimeError(f"/api/version reports no commit, expected {expected_commit}.")
+    if actual != expected_commit:
+        raise RuntimeError(f"/api/version reports commit {actual!r}, expected {expected_commit}.")
+
+
+def _verify_backend_version(
+    origin: str,
+    auth: tuple[str, str],
+    expected_commit: str | None,
+    *,
+    deadline_seconds: float,
+    sleep: Callable[[float], None] = time.sleep,
+) -> None:
+    """Retries authenticated GET /api/version 3 seconds apart until it reports expected_commit."""
+    expected = (expected_commit or "").strip()
+    if not expected or expected == "unknown":
+        raise RuntimeError(
+            "Cannot verify Factory Backend /api/version: expected full commit SHA is missing or unknown."
+        )
+    stop_at = time.monotonic() + deadline_seconds
+    last_error = "no response"
+    while True:
+        try:
+            _check_backend_version(origin, auth, expected, timeout=15)
+            return
+        except (httpx.HTTPError, ValueError, RuntimeError) as exc:
+            last_error = str(exc)
+        if time.monotonic() >= stop_at:
+            raise RuntimeError(f"Factory Backend version did not verify at {origin}: {last_error}")
+        sleep(BACKEND_VERSION_RETRY_SECONDS)
+
+
 def deploy_dashboard(
     vps_config: VpsSshConfig,
     *,
@@ -100,7 +156,7 @@ def deploy_dashboard(
     stream: bool = True,
     log_cb: Callable[[str], None] | None = None,
 ) -> int:
-    """Deploys the Factory Backend and host API/CLI routes to /opt/sandbox-dashboard, then proves the public usage route."""
+    """Deploys the Factory Backend and host API/CLI routes to /opt/sandbox-dashboard, then proves usage routing and /api/version."""
     def _wire_apex(
         target_cfg: VpsSshConfig,
         resolved_base: str,
@@ -132,17 +188,34 @@ def deploy_dashboard(
         )
         return (ok, msg if ok else f"Apex routing failed: {msg}")
 
-    def _verify_usage(resolved_base: str, creds: dict[str, str]) -> None:
-        """Proves /api/t3-usage/* reaches the Factory Backend on the Factory Host API origin sandboxes use (ADR 0215)."""
+    def _resolve_api_origin(resolved_base: str) -> str:
         root = factory_root or resolve_factory_root()
         env_map = dotenv if dotenv is not None else (parse_env_file(root / ".env") if (root / ".env").is_file() else {})
-        origin = resolve_host_api_origin(resolved_base, dotenv=env_map)
+        return resolve_host_api_origin(resolved_base, dotenv=env_map)
+
+    def _verify_usage(resolved_base: str, creds: dict[str, str]) -> None:
+        """Proves /api/t3-usage/* reaches the Factory Backend on the Factory Host API origin sandboxes use (ADR 0215)."""
+        origin = _resolve_api_origin(resolved_base)
         _verify_usage_canary(
             origin,
             (creds["WEB_UI_USERNAME"], creds["WEB_UI_PASSWORD"]),
             deadline_seconds=USAGE_CANARY_DEADLINE_SECONDS,
         )
         emit_log(f"   ✓ Public T3 usage routing verified at {origin}", log_cb=log_cb)
+
+    def _verify_version(resolved_base: str, creds: dict[str, str], resolved_full_commit: str | None) -> None:
+        """Proves authenticated GET /api/version serves the expected commit before legacy cleanup (ADR 0233)."""
+        origin = _resolve_api_origin(resolved_base)
+        _verify_backend_version(
+            origin,
+            (creds["WEB_UI_USERNAME"], creds["WEB_UI_PASSWORD"]),
+            resolved_full_commit,
+            deadline_seconds=BACKEND_VERSION_DEADLINE_SECONDS,
+        )
+        emit_log(
+            f"   ✓ Factory Backend /api/version verified at {origin} ({(resolved_full_commit or '').strip()[:7]})",
+            log_cb=log_cb,
+        )
 
     return deploy_vps_nextjs_stack(
         vps_config,
@@ -159,6 +232,7 @@ def deploy_dashboard(
         ensure_images_fn=ensure_images_fn,
         services=services,
         after_wire_fn=_verify_usage,
+        verify_commit_fn=_verify_version,
         stream=stream,
         log_cb=log_cb,
     )

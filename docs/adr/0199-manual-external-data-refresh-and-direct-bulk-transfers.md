@@ -44,3 +44,7 @@ The dashboard can show older data, and the operator chooses when to update it. A
 ## Amendment: Scratchpad retirement (2026-12-29)
 
 **Status**: Accepted and implemented under [ADR 0251](0251-retire-scratchpad-from-the-core-factory-stack.md). The Scratchpad open-issues saved snapshot (`provider_snapshots` dataset `github-open-issues`), its panel and refresh routes, and the single-note body-read example in decision 5 are retired with Scratchpad; startup retirement deletes existing `github-open-issues` snapshot rows. The manual-refresh policy, decision 1, decision 2 for retained datasets, and the remaining bulk-transfer rules stand. The `open-issues-panel.tsx` implementation-gap bullet and the open-issues example in the status line are historical.
+
+## Amendment: provider-request budget retired (2026-12-31)
+
+Per the 2026-12-31 amendment to [ADR 0233](0233-core-factory-stack-acceptance-drives-redeployment-and-rollback.md), the manual 300 provider-request budget cited in the invocation exception above is retired. The explicit invocation still authorizes only scoped status/verification calls within its declared elapsed-time deadline (4 hours by default) and attempt limit, with no background polling or unrelated refresh.

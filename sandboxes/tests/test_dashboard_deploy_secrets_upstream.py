@@ -66,6 +66,7 @@ def _apex_route(tmp_path: Path, monkeypatch: pytest.MonkeyPatch, root_env_lines:
     monkeypatch.setattr(dashboard_stack_deploy, "cleanup_legacy_staging_dashboard", lambda *args, **kwargs: None)
     monkeypatch.setattr(dashboard_stack_deploy, "cleanup_legacy_deployment_stack", lambda *args, **kwargs: False)
     monkeypatch.setattr(dashboard_deploy, "verify_public_usage", lambda *args, **kwargs: None)
+    monkeypatch.setattr(dashboard_deploy, "_check_backend_version", lambda *args, **kwargs: None)
 
     code = dashboard_deploy.deploy_dashboard(
         vps,

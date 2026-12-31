@@ -65,3 +65,7 @@ flowchart TD
 ## Amendment: separate verification skill (ADR 0242)
 
 [ADR 0242](0242-complete-live-verification-deploys-and-verifies.md) removes this phase from Complete Pending Work. The five-task threshold (decisions 1 and 2), keeping an original open until its live check passes (decision 9) and the repair pass for batch findings (decision 7) no longer apply. Post-merge checks moved to a separate record under ADR 0242, then to their origin issue's `## Live checks` section under [ADR 0249](0249-post-merge-checks-stay-on-their-issues-and-labels-have-categories.md); [ADR 0252](0252-merge-complete-live-verification-into-complete-pending-work.md) retires the separate legacy issue and its label. The rollout bounds, evidence rules and retry rules (decisions 3 to 6) now apply to `complete-pending-work` deploy mode, which only an operator invocation with `deploy` runs. The `needs-live-verification` label is retired.
+
+## Amendment: provider-request budget retired (2026-12-31)
+
+Per the 2026-12-31 amendment to [ADR 0233](0233-core-factory-stack-acceptance-drives-redeployment-and-rollback.md), the manual provider-request budget cited in decision 4 is retired. Rollout runs remain bounded by the declared elapsed-time deadline (4 hours by default) and attempt limit, with no background polling or unrelated refresh.
