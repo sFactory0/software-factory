@@ -12,6 +12,7 @@ written.
 Each extra account of a launch (``accounts`` in the plan) becomes one more provider instance. Every OpenCode
 account gets a ``0600`` ``auth.json`` under its own data home, and an extra account reads its key from
 ``FACTORY_OPENCODE_ACCOUNTS`` into a ``0600`` file under the home and runs through a wrapper that holds no key.
+Provider instance ``environment`` is written in T3 Code's list-of-variables schema; legacy mappings are migrated.
 
 Codex and Claude instances are enabled only when the plan says the Provider is attached and its CLI runtime is
 installed; the plan's value overwrites any saved ``enabled``, including on snapshot restore. Favorites for a disabled
@@ -129,6 +130,34 @@ def _write_existing_runtime(settings: dict[str, Any], plan: dict[str, Any], env:
 
 # An extra account's instance id: the characters Factory uses for instance ids, so it is safe as a file name.
 _INSTANCE_ID = re.compile(r"[A-Za-z0-9][A-Za-z0-9_-]{0,127}")
+_ENV_NAME = re.compile(r"[A-Za-z_][A-Za-z0-9_]*")
+_SECRET_ENV_NAME = re.compile(r"(KEY|TOKEN|SECRET|PASSWORD)", re.IGNORECASE)
+
+
+def _normalize_instance_environments(settings: dict[str, Any]) -> None:
+    """Keep every provider instance ``environment`` in T3 Code's list-of-variables schema.
+
+    T3 Code 0.1.15 parses ``environment`` as an array of ``{name, value}`` entries and rejects
+    a mapping with ``SchemaError: Expected array``, which makes every settings read fail. The
+    2026-12-30 OpenCode amendment wrote a mapping; migrate it without copying a credential into
+    ``settings.json``.
+    """
+    for instance in settings["providerInstances"].values():
+        if not isinstance(instance, dict):
+            continue
+        environment = instance.get("environment")
+        if not isinstance(environment, dict):
+            continue
+        entries = [
+            {"name": name, "value": value}
+            for name, value in environment.items()
+            if isinstance(name, str) and _ENV_NAME.fullmatch(name)
+            and not _SECRET_ENV_NAME.search(name) and isinstance(value, str)
+        ]
+        if entries:
+            instance["environment"] = entries
+        else:
+            del instance["environment"]
 
 
 def _account_rows(plan: dict[str, Any], provider: str) -> list[dict[str, Any]]:
@@ -252,7 +281,7 @@ def _write_extra_opencode(settings: dict[str, Any], plan: dict[str, Any], env: d
             "enabled": True,
             "displayName": str(row.get("display_name") or instance_id),
             "binaryPath": str(wrapper),
-            "environment": {"XDG_DATA_HOME": str(data_home)},
+            "environment": [{"name": "XDG_DATA_HOME", "value": str(data_home)}],
         })
 
 
@@ -303,6 +332,7 @@ def apply_plan(plan: dict[str, Any], *, env: dict[str, str] | None = None, home:
     instances = settings.get("providerInstances")
     if not isinstance(instances, dict):
         settings["providerInstances"] = {}
+    _normalize_instance_environments(settings)
     _write_antigravity(plan, settings, values, base, t3_base)
     _write_opencode(plan, settings, values, base)
     _write_existing_runtime(settings, plan, values, base)

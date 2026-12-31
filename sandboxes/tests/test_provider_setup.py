@@ -293,7 +293,7 @@ def test_an_extra_opencode_account_gets_a_key_file_and_a_wrapper_that_holds_no_k
     assert "opencode-work-key" not in wrapper.read_text()
     assert settings["providerInstances"]["opencode-work"] == {
         "driver": "opencode", "enabled": True, "displayName": "Work", "binaryPath": str(wrapper),
-        "environment": {"XDG_DATA_HOME": str(data_home)}, "usageAccess": "allowed",
+        "environment": [{"name": "XDG_DATA_HOME", "value": str(data_home)}], "usageAccess": "allowed",
     }
     assert "opencode-work-key" not in (tmp_path / ".t3/userdata/settings.json").read_text()
     run = subprocess.run([str(wrapper), "run", "a task"], capture_output=True, text=True, check=True)
@@ -422,16 +422,38 @@ def test_extra_opencode_instance_environment_has_only_xdg_data_home_and_preserve
     settings_path.parent.mkdir(parents=True)
     settings_path.write_text(json.dumps({"providerInstances": {"opencode-work": {
         "driver": "opencode", "displayName": "Saved", "custom": "kept",
-        "usageAccess": "denied", "environment": {"OPENCODE_API_KEY": "old-secret"},
+        "usageAccess": "denied", "environment": [{"name": "OPENCODE_API_KEY", "value": "old-secret"}],
     }}}))
     settings = apply_plan(_extra_plan(tmp_path), env=_extra_env(tmp_path))
     expected_home = str(tmp_path / ".local/share/opencode-accounts/opencode-work")
     assert settings["providerInstances"]["opencode-work"] == {
         "driver": "opencode", "enabled": True, "displayName": "Work", "custom": "kept",
         "binaryPath": str(tmp_path / ".config/opencode/accounts/opencode-work.sh"),
-        "environment": {"XDG_DATA_HOME": expected_home}, "usageAccess": "denied",
+        "environment": [{"name": "XDG_DATA_HOME", "value": expected_home}], "usageAccess": "denied",
     }
     assert "opencode-work-key" not in settings_path.read_text()
+    assert "old-secret" not in settings_path.read_text()
+
+
+def test_legacy_dict_environment_is_migrated_to_t3_code_variable_list(tmp_path):
+    """T3 Code 0.1.15 rejects a dict environment with SchemaError: Expected array."""
+    settings_path = tmp_path / ".t3/userdata/settings.json"
+    settings_path.parent.mkdir(parents=True)
+    settings_path.write_text(json.dumps({"providerInstances": {"opencode-work": {
+        "driver": "opencode", "enabled": True, "binaryPath": "/old/wrapper",
+        "environment": {"XDG_DATA_HOME": "/old/data", "OPENCODE_API_KEY": "old-secret"},
+    }}}))
+    env = _extra_env(tmp_path, accounts=[])
+    settings = apply_plan(_extra_plan(tmp_path), env=env)
+
+    assert settings["providerInstances"]["opencode-work"]["environment"] == [
+        {"name": "XDG_DATA_HOME", "value": "/old/data"},
+    ]
+    for instance in settings["providerInstances"].values():
+        environment = instance.get("environment", [])
+        assert isinstance(environment, list)
+        assert all(isinstance(entry, dict) and isinstance(entry.get("name"), str) and isinstance(entry.get("value"), str)
+                   for entry in environment)
     assert "old-secret" not in settings_path.read_text()
 
 
