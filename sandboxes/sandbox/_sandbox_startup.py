@@ -8,6 +8,7 @@ import zlib
 from sandbox._t3_snapshot import RESET_PROVIDER_CREDENTIALS, snapshot_startup_args
 from sandbox.agent_config._compiler import CLAUDE_PATH, CODEX_PATH, compile_files
 from sandbox.agent_config._core import load_default
+from sandbox.ssh_connections._scrub import SSH_CONNECTIONS_SCRUB
 from shared.image import (
     LEGACY_REMOTE_STARTUP_SCRIPT,
     restore_provider_plan_files,
@@ -111,12 +112,19 @@ def _load_files(payload):
     return json.loads(payload)
 
 _PROVIDER_CREDENTIALS_SCRUB = __PROVIDER_CREDENTIALS_SCRUB__
+_SSH_CONNECTIONS_SCRUB = __SSH_CONNECTIONS_SCRUB__
 SNAPSHOT_RESTORE = __SNAPSHOT_RESTORE__
 if SNAPSHOT_RESTORE:
     original_argv = sys.argv
     try:
         sys.argv = ['factory-provider-scrub', '/root']
         exec(compile(_PROVIDER_CREDENTIALS_SCRUB, 'factory-provider-scrub', 'exec'), {'__name__': '__main__'})
+    finally:
+        sys.argv = original_argv
+    original_argv = sys.argv
+    try:
+        sys.argv = ['factory-ssh-connections-scrub', '/']
+        exec(compile(_SSH_CONNECTIONS_SCRUB, 'factory-ssh-connections-scrub', 'exec'), {'__name__': '__main__'})
     finally:
         sys.argv = original_argv
     scrub_marker = Path('/root/.factory-snapshot-scrubbed')
@@ -215,6 +223,7 @@ def _install_defaults_script(*, snapshot_restore: bool) -> str:
     return (
         _INSTALL_DEFAULTS_TEMPLATE
         .replace("__PROVIDER_CREDENTIALS_SCRUB__", repr(RESET_PROVIDER_CREDENTIALS))
+        .replace("__SSH_CONNECTIONS_SCRUB__", repr(SSH_CONNECTIONS_SCRUB))
         .replace("__SNAPSHOT_RESTORE__", repr(snapshot_restore))
         .replace("__PAYLOAD_PREFIX__", repr(STARTUP_PAYLOAD_PREFIX))
     )
