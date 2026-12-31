@@ -427,10 +427,11 @@ def test_cli_release_named_no_args_releases_all(tmp_path, capsys):
     assert gh.claimed_numbers() == set()
 
 
-def test_cli_release_named_rejects_literal_all_without_writing(tmp_path, capsys):
+@pytest.mark.parametrize("bad_args", [["all"], [""], ["   "], ["issues:12", ""]])
+def test_cli_release_named_rejects_invalid_and_blank_args_without_writing(tmp_path, capsys, bad_args):
     gh = FakeGitHub([make_item(1, labels=("ready-for-agent", CLAIM_LABEL))])
     gh.comments_by_number[1] = [claim_comment_for("t-a", 1)]
-    code = main(["release-named", "--repo", "o/r", "all"], environ={"T3CODE_THREAD_ID": "t-op"}, gh_factory=lambda _repo: gh, lock_dir=tmp_path)
+    code = main(["release-named", "--repo", "o/r", *bad_args], environ={"T3CODE_THREAD_ID": "t-op"}, gh_factory=lambda _repo: gh, lock_dir=tmp_path)
     out = capsys.readouterr()
     assert code == 2 and out.out == ""
     assert "Usage: $release-claims [issues:<n[,n...]> prs:<n[,n...]>]   (example: issues:12,37 prs:40)" in out.err

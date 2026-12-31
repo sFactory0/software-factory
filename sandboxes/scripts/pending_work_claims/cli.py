@@ -17,6 +17,7 @@ from .model import (
     ORDERINGS,
     SELECTIONS,
     THREAD_ID,
+    USAGE,
     ClaimError,
     UsageError,
     parse_number_list,
@@ -105,6 +106,8 @@ def main(
                 return 2
             return 1 if result["failed"] else 0
         if args.command == "release-named":
+            if args.request and any(not part.strip() for part in args.request):
+                raise UsageError(USAGE)
             lines = release_named(gh, request=" ".join(args.request), lock_path=lock_path)
         else:
             issues = parse_number_list(args.issues)
