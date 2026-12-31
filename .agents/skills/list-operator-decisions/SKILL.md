@@ -1,44 +1,56 @@
 ---
 name: list-operator-decisions
-description: List pending operator questions, approvals, and operator steps from open work items, collect the operator's answers in chat, and save them in the item bodies without implementing, verifying, or changing labels.
+description: List pending operator questions, approvals, and operator steps from open work items (all, oldest count, or explicit #<id> items), collect answers in multi-round detailed-questions chat with per-round saving in item bodies, and keep all non-editing limits.
 disable-model-invocation: true
 ---
 
 # List Operator Decisions
 
-Scan the open work items in one repository, present every pending operator question, approval request, and operator step to the operator in one chat round, and save the operator's answers in the item bodies. The next [`complete-pending-work`](https://github.com/YoungMahesh/software-factory/blob/main/.agents/skills/complete-pending-work/SKILL.md) run verifies reported-done operator steps, updates labels, and continues the work.
+Scan the open work items in one repository (all matching items, the oldest `count` matching items, or explicitly named `#<id>` items), present pending operator questions, approval requests, and operator steps across multi-round [`detailed-questions`](../detailed-questions/SKILL.md) chat, and save clear answers, step reports, and newly raised follow-up questions in the item bodies after each round. The next [`complete-pending-work`](https://github.com/YoungMahesh/software-factory/blob/main/.agents/skills/complete-pending-work/SKILL.md) run verifies reported-done operator steps, updates labels, and continues the work.
 
 The shared [pending-work contract](../../../docs/agents/pending-work.md) owns request records, routing, labels, and decision authority; this file holds the invocation, the steps, and this skill's own limits.
 
 ## Limits
 
-- This skill is the only operator-facing pending-work skill for answering requests. It asks in one [`detailed-questions`](../detailed-questions/SKILL.md) chat round and records clear answers and reports in the item bodies.
+- This skill is the only operator-facing pending-work skill for answering requests. It asks in multi-round [`detailed-questions`](../detailed-questions/SKILL.md) chat (the single owner of the 5-question-per-round cap, no upper cap on rounds, unique `Q1`–`Qn` numbering, plain-chat rule, question format, and answer interpretation) and records clear answers and reports in the item bodies after each round (plus newly raised follow-up `Status: pending` blocks in the same originating item body).
 - It changes no labels, verifies nothing, implements nothing, runs no action, creates or closes nothing, ticks no checklists, opens no pull requests, changes no repository files or branches, and never merges or deploys.
 - It records only clear operator answers or reports from the current run. Ambiguous or partial replies leave the affected request pending and unchanged; never invent or infer an answer.
-- Routine questions are not operator requests. Report any routine pending question for `complete-pending-work` to resolve; do not ask it.
+- Routine questions are not operator requests. Report any routine pending question (including any routine follow-up surfaced during chat) for `complete-pending-work` to resolve; do not ask it.
+- It is claim-free: it never calls `pending_work_claims` or holds claims while waiting on chat replies.
 - Follow the delegation rules in [`AGENTS.md`](../../../AGENTS.md). Read open items and bodies; do not change code or labels.
 
 ## Invocation
 
-- `$list-operator-decisions` takes no arguments. On any argument print exactly `Usage: list-operator-decisions` and change nothing.
+- `$list-operator-decisions [count | #<id> ...]` accepts either an optional positive integer `count` OR one or more explicit `#<positive-integer>` GitHub IDs (mutually exclusive).
+- On invalid input (non-integer or non-positive `count`, mixed `count` and `#<id>`, duplicate IDs, malformed IDs such as `#0` or `#abc`, repeated `count`, or unknown flags such as `deploy`), print exactly `Usage: list-operator-decisions [count | #<id> ...]` and change nothing.
+- This skill stays claim-free: it never calls `pending_work_claims` or holds claims while waiting on chat replies.
 - It resolves the target repository from the checkout with `git remote`/`gh repo view` as described in [`issue-tracker.md`](../../../docs/agents/issue-tracker.md) and scans only that repository.
-- Every invocation is one bounded pass over open issues and open non-draft pull requests targeting `main`. It never repeats automatically, waits, sleeps, or polls.
+- Every invocation is one bounded pass: a single bounded initial scan of open issues and open non-draft pull requests targeting `main`, followed by multi-round chat for that fixed initial selection. It never repeats automatically: no GitHub re-scan, no polling, no waiting or sleeping, and no re-asking unanswered, ambiguous, or declined items in the same run.
 
 ## Flow
 
 ```mermaid
 flowchart TD
-    A{"No arguments?"} -->|No| U["Print Usage: list-operator-decisions, change nothing"]
-    A -->|Yes| B["1. Read all open work items and extract pending operator requests"]
-    B --> C["2. Present questions, approvals, and operator steps in one detailed-questions round"]
-    C --> D["3. Record clear answers and reports in each item body"]
-    D --> E["4. Report recorded, pending, and routine items; stop"]
+    A{"Valid args?"} -->|No| U["Print Usage: list-operator-decisions [count | #<id> ...], change nothing"]
+    A -->|"Yes: #<id> ..."| T["Pre-check every requested ID (fail-all)"]
+    T -->|Any fails| F["Ask nothing, write nothing; report failing IDs"]
+    T -->|All valid| B["1. Read selected open items and extract pending requests"]
+    A -->|"Yes: count or omitted"| Q["Single read-only scan; filter pending, then oldest count or all"]
+    Q --> B
+    B --> S["2. Present Round N via detailed-questions (Round 1 lists operator steps; Round 2+ recaps settled answers)"]
+    S -->|"No reply"| E["4. Report saved, pending, follow-up, and routine items; stop"]
+    S -->|"Reply received"| D["3. Save clear answers, reports, and new pending follow-up blocks in place"]
+    D --> P{"Follow-ups or queued items left?"}
+    P -->|"Yes (routine follow-ups filtered out)"| S
+    P -->|"No"| E
 ```
 
 ## 1. Collect pending operator requests
 
 1. Resolve the repository with `gh repo view --json nameWithOwner --jq .nameWithOwner`.
-2. Read every open issue and open non-draft pull request targeting `main`, including its body and labels. Include existing open decision issues that still hold pending blocks.
+2. Apply the selection mode before asking or writing anything:
+   - **Targeted `#<id> ...`:** run a fail-all pre-check across every requested ID before asking or writing anything. If any ID is missing, closed, a draft PR, or a non-`main` PR, ask nothing, write nothing, and report each failing ID with its reason. Include any directly linked open origin or legacy decision issue holding a canonical block for a named item as read-only context only.
+   - **Queue (`count` or omitted):** perform a single read-only scan of open issues, open non-draft pull requests targeting `main`, and existing open decision issues (including bodies and labels). Filter to open work items with at least one pending operator question, approval request, or operator step first — skipping routine-only pending items and listing them in the final report for `complete-pending-work`. Then take the oldest `count` matching work items (a legacy decision issue plus its open origin counts as 1 work item) when `count` is given, or all matching items when omitted. `count` limits work items, never questions.
 3. Extract only the pending [operator requests](../../../docs/agents/pending-work.md#operator-requests-and-list-operator-decisions):
    - **Operator questions:** decision blocks with `Status: pending` that are reserved to the operator under [decision authority](../../../docs/agents/pending-work.md#decision-authority). Leave questions settled as `answered` or `resolved-by-agent` alone.
    - **Approval requests:** pending [operator actions](../../../docs/agents/pending-work.md#operator-actions) that an agent carries out only after the operator approves, where no clear `approved` result is recorded. Show the target, exact commands, effect, and how to undo it; mark an irreversible action "Irreversible: cannot be undone". A declined approval stays pending so it is shown again on the next run.
@@ -48,34 +60,42 @@ flowchart TD
 
 ## 2. Ask the operator
 
-- Present every answerable question and approval request in one [`detailed-questions`](../detailed-questions/SKILL.md) chat round (plain chat text, never a multiple-choice question tool).
-- Use the detailed-questions order for each question: origin, compact Mermaid diagram, numbered question with recommended answer, and consequences of the recommendation and the main alternative. Question and approval blocks are separated by `---`.
-- Present operator steps in the same round as a short numbered list naming the item, exact step, target, and what evidence completes it.
+- Ask in multi-round [`detailed-questions`](../detailed-questions/SKILL.md) chat. [`detailed-questions`](../detailed-questions/SKILL.md) is the single owner of the 5-question-per-round cap, no upper cap on rounds, unique `Q1`–`Qn` numbering across rounds, plain-chat rule, question format, and answer interpretation; do not duplicate its formatting rules here ([ADR 0243](../../../docs/adr/0243-one-owner-per-agent-skill-rule-and-mechanical-skill-checks.md)).
+- Present pending operator steps for the selected items once in Round 1 as a short numbered list naming the item, exact step, target, and what evidence completes it (outside the 5-question cap).
+- Open Round 2+ with a brief recap of settled answers from earlier rounds. Follow-up questions follow `detailed-questions`' per-question compact Mermaid diagram (solid settled choice leading into dotted new options), with no combined cross-issue diagram and no extra final confirmation round ([ADR 0250](../../../docs/adr/0250-approvals-are-decisions-and-operator-steps-are-the-only-operator-actions.md)).
+- Before asking Round N+1, investigate discoverable facts and filter out routine follow-up questions under [decision authority](../../../docs/agents/pending-work.md#decision-authority) ([ADR 0236](../../../docs/adr/0236-routine-engineering-decisions-belong-to-agents.md)); note them in the final report for `complete-pending-work`.
+- Batch newly surfaced follow-up operator questions first, then remaining unasked queued items from the initial scan (oldest first), respecting `detailed-questions`' round cap.
+- Never re-ask items already answered, declined, unanswered, or ambiguous in an earlier round of this run. Wait for the operator's reply after each round; if the operator does not reply to Round N+1, proceed directly to Step 4.
 - Include no secret value or private project detail. Use a placeholder or configuration name instead; omit sensitive material and report the omission.
-- Wait for the operator's reply. Ask no follow-up round for unanswered requests; the operator can invoke the skill again later.
 
-## 3. Record answers and reports
+## 3. Record answers, reports, and follow-up blocks
+
+Immediately after Round N's reply and before presenting Round N+1:
 
 1. For each clear operator answer to an operator question, update its canonical decision block in place in the item body (or existing decision issue):
    - Change `Status: pending` to `Status: answered`.
    - Preserve the numbered question, origin, Mermaid diagram, recommended answer, consequences, and links.
    - Record the unambiguous answer, the date, and its required outcomes: ADR change, implementation change, both, revert/cleanup, or rejection.
-   - Never create a second record or a separate answer issue.
+   - Never create a separate answer issue.
 2. For each clear approval or rejection of an approval request, update its action record in the item body:
    - Add `Result: approved` or `Result: declined`, with the date and the operator's exact scope (target and effect).
    - Keep `Action state: pending`; only the next `complete-pending-work` run sets `approved-action-pending` or executes the action.
-   - Approval covers only the named target and effect.
-3. For each operator report that a step is done, add the operator's report, date, and observed evidence to the action record in the item body. Do not mark `Action state` done; `complete-pending-work` verifies the report read-only and records completion.
-4. For ambiguous, partial, or missing answers, leave the relevant block or action unchanged. Record nothing inferred.
-5. Change no labels, comments (other than the updated body block), checklist items, or other text.
+   - Approval covers only the named target and effect. If an approval's final target or effect still depends on a follow-up question, keep the approval `pending` until that follow-up is settled.
+3. For each operator report that a step is done, add the operator's report, date, and observed evidence to the action record in the item body while keeping `Action state: pending`. Do not mark `Action state` done; `complete-pending-work` verifies the report read-only and records completion.
+4. **Follow-up question blocks (narrow exception to "never create a second record"):** record each newly raised follow-up operator question from Round N's answers (whether about to be asked in Round N+1 or left unanswered/ambiguous after its round) as a new `Status: pending` canonical decision block in the **same originating item body**, linked to its parent question. Never create a new decision issue. Update that follow-up block in place to `Status: answered` if clearly answered in a later round.
+5. For ambiguous, partial, or missing answers, leave the relevant block or action unchanged. Record nothing inferred.
+6. Change no labels, other comments (other than the updated body blocks), checklist items, or unrelated text.
+7. If the operator does not reply to Round N+1, proceed directly to Step 4: Rounds 1..N's clear answers and all newly saved pending follow-up blocks are already saved on GitHub so `complete-pending-work` can act on any unblocked partial work while keeping `needs-operator-decision` for pending blocks.
 
 ## 4. Report
 
 Report:
-- the repository and number of open items scanned;
-- requests presented: questions, approvals, and operator steps, with item links;
-- answers and reports saved, and requests left pending or ambiguous;
-- routine pending questions returned for `complete-pending-work`;
-- no labels, code, actions, or verification changed.
+- the repository and selection mode (`all`, `count`, or `#<id>`);
+- open items scanned and matched (plus any failing targeted IDs and reasons when refused);
+- requests presented (questions, approvals, and operator steps, with item links) and rounds held;
+- answers and reports saved;
+- pending and newly saved follow-up blocks left open or ambiguous;
+- routine pending questions (including routine follow-ups) returned for `complete-pending-work`;
+- confirmation that no labels, code, actions, or verification changed.
 
 Then stop. The operator's next `complete-pending-work` run consumes the recorded answers, verifies reported-done operator steps read-only, recomputes labels, and continues the work.

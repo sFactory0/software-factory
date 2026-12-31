@@ -29,7 +29,12 @@ def test_repeat_rules_own_single_procedure_progress_and_singular_outcomes():
         "With `count` omitted, it repeats its own procedure while another free item in its deploy claim sets can make progress now, within the invocation's one coordinated rollout and its declared deadline, request and retry budgets.",
         "A pass whose remaining items only wait on operator steps, open bug fixes, missing prerequisites or exhausted budgets stops and reports them.",
         "A failed check's `ready-for-agent` bug issue waits for a later `complete-pending-work` run, not the same invocation.",
-        "`list-operator-decisions`.** One bounded pass over open work items",
+        "`list-operator-decisions`.** One bounded pass (a single bounded initial scan of open work items, claim-free)",
+        "filter to pending operator requests (all, oldest `count`, or fail-all `#<id>`)",
+        "max 5 questions per round via `detailed-questions`, no upper cap on rounds",
+        "immediately after each round before presenting Round N+1",
+        "newly raised follow-up `Status: pending` blocks in place",
+        "never re-scans, repeats automatically, waits, polls",
     ):
         assert phrase in text, f"pending-work.md lost repeat rule: {phrase}"
 
@@ -65,6 +70,13 @@ def test_complete_and_list_skills_reference_repeat_rules_and_drop_the_old_operat
         "one bounded pass",
         "changes no labels",
         "never repeats automatically",
+        "claim-free",
+        "Usage: list-operator-decisions [count | #<id> ...]",
+        "multi-round",
+        "before presenting Round N+1",
+        "Status: pending",
+        "same originating item body",
+        "Filter to open work items with at least one pending operator question",
         "detailed-questions",
         "../../../docs/agents/pending-work.md",
     ):
@@ -122,6 +134,7 @@ def test_repeat_amendments_and_status_summaries_agree():
     assert "Amended 2026-12-30" in rows["| **0252**"], "ADR 0252 index summary lost targeted-ID amendment"
     assert "Merge Create Pending Work Into Complete Pending Work" in rows["| **0254**"]
     assert "list-operator-decisions" in rows["| **0254**"]
+    assert "Amended 2026-12-31" in rows["| **0254**"]
     readme = README.read_text()
     for phrase in (
         "no cross-skill handoff",
