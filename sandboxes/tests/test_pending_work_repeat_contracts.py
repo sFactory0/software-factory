@@ -79,6 +79,9 @@ def test_complete_and_list_skills_reference_repeat_rules_and_drop_the_old_operat
         "same originating item body",
         "Filter to open work items with at least one pending operator question",
         "detailed-questions",
+        "detailed-operator-steps",
+        "S1",
+        "outside `detailed-questions`' 5-question cap",
         "../../../docs/agents/pending-work.md",
     ):
         assert phrase in listed, f"list-operator-decisions lost rule: {phrase}"

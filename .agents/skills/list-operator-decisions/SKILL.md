@@ -12,7 +12,7 @@ The shared [pending-work contract](../../../docs/agents/pending-work.md) owns re
 
 ## Limits
 
-- This skill is the only operator-facing pending-work skill for answering requests. It asks in multi-round [`detailed-questions`](../detailed-questions/SKILL.md) chat (the single owner of the 5-question-per-round cap, no upper cap on rounds, unique `Q1`–`Qn` numbering, plain-chat rule, question format, and answer interpretation) and records clear answers and reports in the item bodies after each round (plus newly raised follow-up `Status: pending` blocks in the same originating item body).
+- This skill is the only operator-facing pending-work skill for answering requests. It asks in multi-round [`detailed-questions`](../detailed-questions/SKILL.md) chat (the single owner of the 5-question-per-round cap, no upper cap on rounds, unique `Q1`–`Qn` numbering, plain-chat rule, question format, and answer interpretation), presents pending operator steps once in Round 1 via [`detailed-operator-steps`](../detailed-operator-steps/SKILL.md) (uncapped, outside the 5-question cap, unique `S1`–`Sn` numbering, operator-step confirmation formatting, and reply interpretation), and records clear answers and reports in the item bodies after each round (plus newly raised follow-up `Status: pending` blocks in the same originating item body).
 - It changes no labels, verifies nothing, implements nothing, runs no action, creates or closes nothing, ticks no checklists, opens no pull requests, changes no repository files or branches, and never merges or deploys.
 - It records only clear operator answers or reports from the current run. Ambiguous or partial replies leave the affected request pending and unchanged; never invent or infer an answer.
 - Routine questions are not operator requests. Report any routine pending question (including any routine follow-up surfaced during chat) for `complete-pending-work` to resolve; do not ask it.
@@ -37,7 +37,7 @@ flowchart TD
     T -->|All valid| B["1. Read selected open items and extract pending requests"]
     A -->|"Yes: count or omitted"| Q["Single read-only scan; filter pending, then oldest count or all"]
     Q --> B
-    B --> S["2. Present Round N via detailed-questions (Round 1 lists operator steps; Round 2+ recaps settled answers)"]
+    B --> S["2. Present Round N via detailed-questions (Round 1 adds operator steps via detailed-operator-steps; Round 2+ recaps settled answers)"]
     S -->|"No reply"| E["4. Report saved, pending, follow-up, and routine items; stop"]
     S -->|"Reply received"| D["3. Save clear answers, reports, and new pending follow-up blocks in place"]
     D --> P{"Follow-ups or queued items left?"}
@@ -61,7 +61,7 @@ flowchart TD
 ## 2. Ask the operator
 
 - Ask in multi-round [`detailed-questions`](../detailed-questions/SKILL.md) chat. [`detailed-questions`](../detailed-questions/SKILL.md) is the single owner of the 5-question-per-round cap, no upper cap on rounds, unique `Q1`–`Qn` numbering across rounds, plain-chat rule, question format, and answer interpretation; do not duplicate its formatting rules here ([ADR 0243](../../../docs/adr/0243-one-owner-per-agent-skill-rule-and-mechanical-skill-checks.md)).
-- Present pending operator steps for the selected items once in Round 1 as a short numbered list naming the item, exact step, target, and what evidence completes it (outside the 5-question cap).
+- Read and follow [`detailed-operator-steps`](../detailed-operator-steps/SKILL.md) for all pending operator steps of the selected items, once in Round 1 (uncapped, outside `detailed-questions`' 5-question cap); it is the single owner of `S1`–`Sn` numbering, operator-step confirmation formatting, and reply interpretation. Do not duplicate its formatting rules here ([ADR 0243](../../../docs/adr/0243-one-owner-per-agent-skill-rule-and-mechanical-skill-checks.md)).
 - Open Round 2+ with a brief recap of settled answers from earlier rounds. Follow-up questions follow `detailed-questions`' per-question compact Mermaid diagram (solid settled choice leading into dotted new options), with no combined cross-issue diagram and no extra final confirmation round ([ADR 0250](../../../docs/adr/0250-approvals-are-decisions-and-operator-steps-are-the-only-operator-actions.md)).
 - Before asking Round N+1, investigate discoverable facts and filter out routine follow-up questions under [decision authority](../../../docs/agents/pending-work.md#decision-authority) ([ADR 0236](../../../docs/adr/0236-routine-engineering-decisions-belong-to-agents.md)); note them in the final report for `complete-pending-work`.
 - Batch newly surfaced follow-up operator questions first, then remaining unasked queued items from the initial scan (oldest first), respecting `detailed-questions`' round cap.
@@ -81,7 +81,7 @@ Immediately after Round N's reply and before presenting Round N+1:
    - Add `Result: approved` or `Result: declined`, with the date and the operator's exact scope (target and effect).
    - Keep `Action state: pending`; only the next `complete-pending-work` run sets `approved-action-pending` or executes the action.
    - Approval covers only the named target and effect. If an approval's final target or effect still depends on a follow-up question, keep the approval `pending` until that follow-up is settled.
-3. For each operator report that a step is done, add the operator's report, date, and observed evidence to the action record in the item body while keeping `Action state: pending`. Do not mark `Action state` done; `complete-pending-work` verifies the report read-only and records completion.
+3. For each operator report that a step is done, add the operator's report, date, and observed evidence to the action record in the item body while keeping `Action state: pending`. Do not mark `Action state` done; `complete-pending-work` verifies the report read-only and records completion. Follow `detailed-operator-steps`' reply rules: restate any `Yes, but …` note or variation, record any missing required non-secret evidence explicitly without inventing it, and leave ambiguous or partial replies pending.
 4. **Follow-up question blocks (narrow exception to "never create a second record"):** record each newly raised follow-up operator question from Round N's answers (whether about to be asked in Round N+1 or left unanswered/ambiguous after its round) as a new `Status: pending` canonical decision block in the **same originating item body**, linked to its parent question. Never create a new decision issue. Update that follow-up block in place to `Status: answered` if clearly answered in a later round.
 5. For ambiguous, partial, or missing answers, leave the relevant block or action unchanged. Record nothing inferred.
 6. Change no labels, other comments (other than the updated body blocks), checklist items, or unrelated text.

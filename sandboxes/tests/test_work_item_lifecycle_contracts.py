@@ -1,5 +1,6 @@
 """Keep Work-Item Lifecycle Skills glossary wording and targeted #<id> contracts aligned across docs and ADRs."""
 
+import json
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[2]
@@ -15,6 +16,7 @@ def test_work_item_lifecycle_skills_glossary_and_targeted_id_contracts():
         "create-issue",
         "implement-work",
         "detailed-questions",
+        "detailed-operator-steps",
         "pr",
         "save-changes",
         "deploy-core-factory-stack",
@@ -23,6 +25,8 @@ def test_work_item_lifecycle_skills_glossary_and_targeted_id_contracts():
     ):
         assert f"`{skill}`" in entry, f"Work-Item Lifecycle Skills entry lost {skill}"
     assert "`create-pending-work`" not in entry, "retired create-pending-work remains in the lifecycle list"
+    assert "twelve" in entry, "Work-Item Lifecycle Skills entry must count twelve skills"
+    assert "eleven" not in entry, "Work-Item Lifecycle Skills entry kept stale count eleven"
     assert "Shared Agent Skill" in entry
     assert "operator-only crash recovery" in entry
     assert "/" not in entry.replace("commit/sync/merge/feedback", ""), "glossary entry must not include file paths"
@@ -37,6 +41,8 @@ def test_work_item_lifecycle_skills_glossary_and_targeted_id_contracts():
             "Filter to open work items with at least one pending operator question",
             "multi-round",
             "detailed-questions",
+            "detailed-operator-steps",
+            "S1",
             "before presenting Round N+1",
             "Status: pending",
             "same originating item body",
@@ -60,6 +66,12 @@ def test_work_item_lifecycle_skills_glossary_and_targeted_id_contracts():
         ),
         "docs/agents/pending-work.md": (
             "**Work-Item Lifecycle Skills**",
+            "twelve **Work-Item Lifecycle Skills**",
+            "twelve-skill **Work-Item Lifecycle Skills**",
+            "detailed-operator-steps",
+            "S1",
+            "Origin`/`Why`/`If you reply yes",
+            "Action state: pending",
             "$list-operator-decisions [count | #<id> ...]",
             "Usage: list-operator-decisions [count | #<id> ...]",
             "filtering to pending operator requests first",
@@ -80,6 +92,11 @@ def test_work_item_lifecycle_skills_glossary_and_targeted_id_contracts():
         ),
         "readme.md": (
             "**Work-Item Lifecycle Skills**",
+            "twelve **Work-Item Lifecycle Skills**",
+            "detailed-operator-steps",
+            "S1",
+            "Origin`/`Why`/`If you reply yes",
+            "Action state: pending",
             "$complete-pending-work [count | #<id> ...] [deploy]",
             "Usage: complete-pending-work [count | #<id> ...] [deploy]",
             "$list-operator-decisions [count | #<id> ...]",
@@ -102,7 +119,25 @@ def test_work_item_lifecycle_skills_glossary_and_targeted_id_contracts():
             "list-operator-decisions",
             "No new separate decision issues are created",
             "## Amendment: multi-round chat, per-round saving, and bounded selection for list-operator-decisions (2026-12-31)",
+            "### Follow-up amendment (2026-12-31): detailed-operator-steps",
+            "detailed-operator-steps",
+            "Action state: pending",
             "$list-operator-decisions [count | #<id> ...]",
+        ),
+        "docs/adr/0243-one-owner-per-agent-skill-rule-and-mechanical-skill-checks.md": (
+            "## Amendment: add detailed-operator-steps as single owner of operator-step confirmation (2026-12-31)",
+            "detailed-operator-steps",
+            "11 -> 12",
+            "flowchart TD",
+            "no `sandboxes/shared/skills/` mirror",
+            "no `app-template/skills.json` entry",
+        ),
+        "VISION.md": (
+            "detailed-operator-steps",
+        ),
+        "docs/adr/index.md": (
+            "detailed-operator-steps",
+            "11 -> 12",
         ),
         "docs/adr/0237-pending-work-counts-bound-the-queue-and-labels-are-the-handoff.md": (
             "## Amendment: targeted `#<id>` selection and Work-Item Lifecycle Skills (2026-12-30)",
@@ -132,3 +167,42 @@ def test_work_item_lifecycle_skills_glossary_and_targeted_id_contracts():
         for phrase in phrases:
             assert phrase in text, f"{relative} lost targeted-ID / lifecycle-skills contract: {phrase}"
     assert not (ROOT / ".agents/skills/create-pending-work").exists(), "retired create-pending-work skill directory remains"
+
+    # detailed-operator-steps helper skill contract (factory-repo only, model-invocable).
+    steps_skill_path = ROOT / ".agents/skills/detailed-operator-steps/SKILL.md"
+    assert steps_skill_path.is_file(), "missing detailed-operator-steps SKILL.md"
+    steps_text = steps_skill_path.read_text(encoding="utf-8")
+    assert "disable-model-invocation" not in steps_text
+    assert not (ROOT / ".agents/skills/detailed-operator-steps/agents/openai.yaml").exists()
+    assert not (ROOT / "sandboxes/shared/skills/detailed-operator-steps").exists()
+    app_skills = json.loads((ROOT / "app-template/skills.json").read_text(encoding="utf-8"))
+    assert "detailed-operator-steps" not in app_skills.get("skills", [])
+    assert "detailed-operator-steps" not in app_skills.get("factorySkills", [])
+    assert "AskUserQuestion" not in steps_text
+    ordered_markers = [
+        "1. **Origin:**",
+        "2. **Why:**",
+        "3. **Mermaid diagram:**",
+        "4. **S1 — Descriptive title:**",
+        "5. **If you reply yes:**",
+        "6. **If not done yet / skipped:**",
+    ]
+    positions = [steps_text.index(marker) for marker in ordered_markers]
+    assert positions == sorted(positions), "detailed-operator-steps six-part order drifted"
+    for phrase in (
+        "../detailed-questions/SKILL.md",
+        "unique across rounds",
+        "Q1",
+        "Qn",
+        "flowchart TD",
+        "Action state: pending",
+        "Yes, but",
+        "Not yet",
+        "missing evidence",
+        "never invent",
+        "capability boundary",
+    ):
+        assert phrase in steps_text, f"detailed-operator-steps lost rule: {phrase}"
+    assert "eleven **Work-Item Lifecycle Skills**" not in (ROOT / "docs/agents/pending-work.md").read_text(encoding="utf-8")
+    assert "eleven-skill **Work-Item Lifecycle Skills**" not in (ROOT / "docs/agents/pending-work.md").read_text(encoding="utf-8")
+    assert "eleven **Work-Item Lifecycle Skills**" not in (ROOT / "readme.md").read_text(encoding="utf-8")

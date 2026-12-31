@@ -1,6 +1,6 @@
 # Each Agent-Skill Rule Has One Owner, and Skill Checks Are Mechanical
 
-**Status**: Accepted (operator design confirmation, 2026-12-25); implemented in the skills and `docs:agent-skills`. Amends [ADR 0187](0187-developer-checks-and-prepared-test-run-builds.md) (the agent-skill check's scope). Builds on [ADR 0087](0087-app-template-and-scaffolder-integration.md), [ADR 0237](0237-pending-work-counts-bound-the-queue-and-labels-are-the-handoff.md), [ADR 0242](0242-complete-live-verification-deploys-and-verifies.md) and [ADR 0252](0252-merge-complete-live-verification-into-complete-pending-work.md). **Amended by** [ADR 0254](0254-merge-create-pending-work-into-complete-pending-work.md): the lifecycle skill inventory swaps `create-pending-work` for the user-only `list-operator-decisions`.
+**Status**: Accepted (operator design confirmation, 2026-12-25); implemented in the skills and `docs:agent-skills`. Amends [ADR 0187](0187-developer-checks-and-prepared-test-run-builds.md) (the agent-skill check's scope). Builds on [ADR 0087](0087-app-template-and-scaffolder-integration.md), [ADR 0237](0237-pending-work-counts-bound-the-queue-and-labels-are-the-handoff.md), [ADR 0242](0242-complete-live-verification-deploys-and-verifies.md) and [ADR 0252](0252-merge-complete-live-verification-into-complete-pending-work.md). **Amended by** [ADR 0254](0254-merge-create-pending-work-into-complete-pending-work.md): the lifecycle skill inventory swaps `create-pending-work` for the user-only `list-operator-decisions`. **Amended 2026-12-31**: adds `detailed-operator-steps` as the single owner of manual operator-step confirmation (11 -> 12 **Work-Item Lifecycle Skills**), factory-repo only, with a compact per-step `flowchart TD`.
 
 Skill rules were copied between files and drifted apart. Some skills told the agent to invoke a skill that only the user may invoke, which Claude refuses. Codex ignored Claude's user-only flag, and links broke in the copies shipped to generated apps and sandboxes.
 
@@ -19,3 +19,11 @@ Skill rules were copied between files and drifted apart. Some skills told the ag
 - The checks cannot find rules that contradict each other in prose.
 - The invocation check matches `invoke`, `call`, `use` and `run` before a skill's name or link. Other phrasings pass.
 - The link checks read Markdown links, not paths written in code spans.
+
+## Amendment: add detailed-operator-steps as single owner of operator-step confirmation (2026-12-31)
+
+Operator confirmation through Align Design (`Q1`–`Q4` yes, 2026-12-31) adds [`detailed-operator-steps`](https://github.com/YoungMahesh/software-factory/blob/main/.agents/skills/detailed-operator-steps/SKILL.md) as the twelfth member of the **Work-Item Lifecycle Skills** (11 -> 12):
+
+- **One owner for operator-step confirmation.** `detailed-operator-steps` is the single owner of `S1`–`Sn` numbering (unique across rounds, separate from `detailed-questions`' `Q1`–`Qn` numbering), operator-step confirmation formatting, and reply interpretation. It references `detailed-questions` for the plain-chat channel rule rather than restating it.
+- **Factory-repo only.** It lives only at `.agents/skills/detailed-operator-steps/SKILL.md` (model-invocable), with no `sandboxes/shared/skills/` mirror and no `app-template/skills.json` entry yet.
+- **Per-step Mermaid convention.** Extending decision 7 for operator-step confirmations, each step uses a compact `flowchart TD` that branches into `yes` (exact next agent action) vs `not done yet` (stays pending and blocked), with solid edges for observed or existing state and dotted edges for proposed or unresolved paths.
