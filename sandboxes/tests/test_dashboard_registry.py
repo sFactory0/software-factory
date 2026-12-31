@@ -78,6 +78,7 @@ elif sys.argv[1] == "inspect":
         patch("sandbox.dashboard_stack_deploy.execute_remote_dashboard_deploy", side_effect=run_deploy),
         patch("sandbox.dashboard_deploy.setup_reverse_proxy", return_value=(True, "ok")),
         patch("sandbox.dashboard_deploy.verify_public_usage"),
+        patch("sandbox.dashboard_deploy._check_backend_version"),
         patch("sandbox.dashboard_stack_deploy.cleanup_legacy_staging_dashboard"),
         patch("sandbox.dashboard_stack_deploy.cleanup_legacy_deployment_stack", return_value=False),
         # The live stack's .env names its data directory; the deploy refuses a directory that is missing (issue #765).

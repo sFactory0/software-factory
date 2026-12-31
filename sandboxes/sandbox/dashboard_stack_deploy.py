@@ -162,6 +162,7 @@ def deploy_vps_nextjs_stack(
     services: tuple[str, ...] = (),
     ensure_images_fn: Callable[..., dict[str, str]] | None = None,
     after_wire_fn: Callable[[str, dict[str, str]], None] | None = None,
+    verify_commit_fn: Callable[[str, dict[str, str], str | None], None] | None = None,
     stream: bool = True,
     log_cb: Callable[[str], None] | None = None,
 ) -> int:
@@ -311,6 +312,13 @@ def deploy_vps_nextjs_stack(
     if after_wire_fn is not None:
         try:
             after_wire_fn(resolved_base, creds)
+        except (RuntimeError, ValueError) as exc:
+            _emit(f"❌ {exc}", err=True)
+            return 1
+
+    if verify_commit_fn is not None:
+        try:
+            verify_commit_fn(resolved_base, creds, full_commit)
         except (RuntimeError, ValueError) as exc:
             _emit(f"❌ {exc}", err=True)
             return 1
