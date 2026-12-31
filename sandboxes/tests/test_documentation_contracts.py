@@ -364,8 +364,8 @@ def test_complete_pending_work_uses_optional_count_and_bounded_claim_rounds():
             "claiming every currently free open item each round and starting another round in the same invocation only when the pass made durable progress (updates, labels, closures or recorded requests created or freed new ready work, or a walk claimed at least one item) and free open work exists",
         ),
         ".agents/skills/list-operator-decisions/SKILL.md": (
-            "$list-operator-decisions",
-            "Usage: list-operator-decisions",
+            "$list-operator-decisions [count | #<id> ...]",
+            "Usage: list-operator-decisions [count | #<id> ...]",
             "one bounded pass",
             "changes no labels",
         ),
@@ -423,6 +423,7 @@ def test_sandbox_detailed_questions_matches_the_owner_skill():
     mirror = (ROOT / "sandboxes/shared/skills/detailed-questions/SKILL.md").read_bytes()
     assert mirror == owner, "sandboxes/shared/skills/detailed-questions drifted from the owner"
     assert b"Instruction contract" not in mirror
+    assert b"up to 5 questions" in owner and b"no upper cap on chat rounds" in owner and b"unique across rounds" in owner
 
 
 def test_removed_shared_skills_and_routes_are_absent():
