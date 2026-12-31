@@ -39,6 +39,7 @@ def include_routers(router) -> None:
     from sandbox.quotas import quota_router
     from sandbox.sandbox_credentials import router as sandbox_credentials_router
     from sandbox.settings_transfer import router as settings_transfer_router
+    from sandbox.ssh_connections import ssh_connections_router
     from sandbox.t3_connect import create_router as create_t3_connect_router
     from sandbox.t3_pairing import host_t3_router, t3_pairing_router
     from sandbox.workstation._installed_context import installed_context_router
@@ -124,6 +125,7 @@ def include_routers(router) -> None:
         create_host_api_router(),
         settings_transfer_router,
         t3_pairing_router,
+        ssh_connections_router,
         host_t3_router,
         installed_context_router,
         trusted_devices_router,
