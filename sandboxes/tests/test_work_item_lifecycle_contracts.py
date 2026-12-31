@@ -76,6 +76,7 @@ def test_work_item_lifecycle_skills_glossary_and_targeted_id_contracts():
             "whose required code failed to merge in Phase 1 keeps `waiting-for-deployment`",
             "no new separate decision issues are created",
             "list-operator-decisions` asks the operator",
+            "**Stop message and in-hand work (`complete-pending-work`).**",
         ),
         "readme.md": (
             "**Work-Item Lifecycle Skills**",
@@ -91,6 +92,7 @@ def test_work_item_lifecycle_skills_glossary_and_targeted_id_contracts():
             "run-wide hard cap",
             "records new operator questions, approvals and operator steps in item bodies",
             "never creates new decision issues",
+            "clear user stop message",
         ),
         "docs/adr/0254-merge-create-pending-work-into-complete-pending-work.md": (
             "Merge Create Pending Work Into Complete Pending Work",
@@ -105,6 +107,7 @@ def test_work_item_lifecycle_skills_glossary_and_targeted_id_contracts():
         "docs/adr/0237-pending-work-counts-bound-the-queue-and-labels-are-the-handoff.md": (
             "## Amendment: targeted `#<id>` selection and Work-Item Lifecycle Skills (2026-12-30)",
             "## Amendment: additive deploy phase (2026-12-30)",
+            "## Amendment: stop-message drain and in-hand work (2026-12-31)",
             "Work-Item Lifecycle Skills",
             "claim-ids",
             "ready-or-deploy",

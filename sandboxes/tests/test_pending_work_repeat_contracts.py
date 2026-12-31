@@ -1,6 +1,7 @@
 """Keep the no-count repeat contract aligned across docs, skills, ADRs and readme."""
 
 from pathlib import Path
+import re
 
 ROOT = Path(__file__).resolve().parents[2]
 CONTRACT = ROOT / "docs/agents/pending-work.md"
@@ -242,3 +243,113 @@ def test_complete_pending_work_modes_arguments_and_operator_label_ownership():
         "never creates new decision issues",
     ):
         assert phrase in readme, f"readme lost merged-mode rule: {phrase}"
+
+
+def test_stop_message_drain_and_in_hand_work_contract():
+    contract = CONTRACT.read_text(encoding="utf-8")
+    skill = (SKILLS / "complete-pending-work/SKILL.md").read_text(encoding="utf-8")
+    readme = README.read_text(encoding="utf-8")
+    adr_0237 = ADR_0237.read_text(encoding="utf-8")
+    index = INDEX.read_text(encoding="utf-8")
+
+    for phrase in (
+        "**Stop message and in-hand work (`complete-pending-work`).**",
+        "thread.steerQueuedMessage",
+        "sandboxes/shared/t3-keybindings.json",
+        "distinct from T3 Code's hard stop button and from operator answers or step reports recorded in item bodies",
+        "Unrelated user messages do not trigger drain.",
+        "never poll, wait, or sleep for messages",
+        "Reply once in chat:",
+        "This one-time reply is a statement, not a question, and does not change the never-ask rule.",
+        "distinct from selected or claimed work items",
+        "**In-hand work** is only work already started — implementation, repair, review, merge, post-merge check, or a Phase 2 action or check already under way.",
+        "Classification alone does not start an item.",
+        "delivery PRs, bug-filing gate, repair budget, labels, and item updates; those records are not new work started by the run",
+        "leave them untouched and release their claims in the normal single final claim release for a later run",
+        "start no claim round, backlog refill, repeat pass, selection, `walk` claim, delivery of a new work item, or work on any issue or PR not already in hand",
+        "start no deployment, approved action, or Phase 2 pass after the stop message",
+        "finish that operation and verify the in-hand checks it belongs to",
+        "Leave untouched Phase 2 items with `approved-action-pending` / `waiting-for-deployment` for a later run.",
+        "one final record/report, one Agent Feedback submission after the final merge, and one claim release",
+        "states the stop, completed in-hand work, and items left for later",
+        "No new invocation starts.",
+    ):
+        assert phrase in contract, f"pending-work.md lost stop-message rule: {phrase}"
+
+    for phrase in (
+        "../../../docs/agents/pending-work.md#repeat-rules",
+        "stop-message drain rule",
+        "is not a question and does not change this rule",
+        "thread.steerQueuedMessage",
+        "If a stop message was received, start no further claim round, backlog refill, repeat pass, selection or `walk` claim",
+        "step 7 applies work-item updates, operator request records, and label updates **only** to already-started **in-hand work**",
+        "leave claimed-but-unstarted items untouched (even if classified), and skip claiming or relabeling newly unblocked items for a next walk that will not run",
+        "Skipped when draining after a stop message (no new claims or relabeling of unstarted or outside-selection items).",
+        "do **not** enter Phase 2 even when `deploy` was passed",
+        "If a stop message was received, start no Phase 2 pass, run no `walk --select deploy`",
+        "leave classified-but-unstarted items untouched and proceed to the final record/report/release step without pinning `main`, deploying, or starting actions",
+        "If a stop message was received and nothing is already under way, skip pinning `main` and start no action or rollout",
+        "If a stop message was received, start no new approved action.",
+        "If a stop message was received, start no new deployment or rollout-dependent approved action.",
+        "verify only the in-hand checks that belong to an already-under-way rollout or approved action",
+        "record bugs, operator requests, and blockers in this step **only** for already-started **in-hand work**",
+        "close, rewrite, or relabel **only** already-started **in-hand work** and leave untouched Phase 2 items",
+        "If a stop message was received, start no further Phase 2 pass or `walk --select deploy`",
+        "reporting those waiting items. A run draining after a stop message likewise stops and continues to the final record/report/release step",
+        "when stopped by a user stop message: the stop, completed in-hand work, and items left for later",
+    ):
+        assert phrase in skill, f"complete-pending-work SKILL.md lost stop-message rule: {phrase}"
+
+    for phrase in (
+        "clear user stop message",
+        "steered message",
+        "hard stop button",
+        "replies once in chat",
+        "**in-hand work**",
+        "claimed-but-unstarted items untouched",
+        "approved-action-pending",
+        "waiting-for-deployment",
+        "completed in-hand work, and items left for later",
+        "docs/agents/pending-work.md#repeat-rules",
+    ):
+        assert phrase in readme, f"readme.md lost stop-message rule: {phrase}"
+
+    for phrase in (
+        "**Amended 2026-12-31** (#1166)",
+        "## Amendment: stop-message drain and in-hand work (2026-12-31)",
+        "Q1 — In-hand work boundary (confirmed yes).",
+        "Q2 — Deploy and Phase 2 boundary (confirmed yes).",
+        "thread.steerQueuedMessage",
+        "No runtime parser, claim-helper change, dashboard surface, or state store is added.",
+        "ADR 0243",
+        "ADR 0252",
+        "ADR 0254",
+    ):
+        assert phrase in adr_0237, f"ADR 0237 lost stop-message amendment rule: {phrase}"
+
+    row_0237 = next(line for line in index.splitlines() if line.startswith("| **0237**"))
+    assert "Amended 2026-12-29" in row_0237
+    assert "Amended 2026-12-30" in row_0237
+    assert "Amended 2026-12-31" in row_0237
+    assert "#1166" in row_0237
+    assert "no runtime change" in row_0237
+
+    retired = (
+        "needs-info",
+        "next-issue",
+        "needs-live-verification",
+        "needs-decision",
+        "needs-operator",
+        "complete-live-verification",
+        "only-live-verification",
+        "create-pending-work",
+    )
+    for path, text in (
+        ("docs/agents/pending-work.md", contract),
+        (".agents/skills/complete-pending-work/SKILL.md", skill),
+        ("readme.md", readme),
+    ):
+        for word in retired:
+            # Match whole label/skill tokens so needs-operator-decision/action stay allowed
+            pattern = rf"(?<![A-Za-z0-9_-]){re.escape(word)}(?![A-Za-z0-9_-])"
+            assert not re.search(pattern, text), f"retired token {word!r} found in {path}"
