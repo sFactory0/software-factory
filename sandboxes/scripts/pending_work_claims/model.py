@@ -27,7 +27,7 @@ CLAIM_MARKER = re.compile(
 )
 LINKED_ISSUE = re.compile(r"(?<![\w/&])#(\d+)(?!\d)")
 ITEM_LIST = re.compile(r"[1-9]\d*(?:,[1-9]\d*)*")
-USAGE = "Usage: $release-claims all | issues:<n[,n...]> prs:<n[,n...]>   (example: issues:12,37 prs:40)"
+USAGE = "Usage: $release-claims [issues:<n[,n...]> prs:<n[,n...]>]   (example: issues:12,37 prs:40)"
 
 
 class ClaimError(Exception):

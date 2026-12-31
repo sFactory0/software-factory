@@ -373,7 +373,7 @@ def test_release_all_releases_every_claim_whatever_its_owner(tmp_path):
     gh.comments_by_number[3] = [claim_comment_for("t-wait", 3)]
     gh.comments_by_number[5] = [claim_comment_for("t-gone", 5)]
 
-    lines = release_named(gh, request="all", lock_path=tmp_path / "claim.lock")
+    lines = release_named(gh, request="", lock_path=tmp_path / "claim.lock")
 
     assert lines == [
         "released #1 (issue)",
@@ -389,7 +389,7 @@ def test_release_all_releases_every_claim_whatever_its_owner(tmp_path):
 def test_release_all_with_no_claims_changes_nothing(tmp_path):
     gh = FakeGitHub([make_item(6)])
 
-    assert release_named(gh, request="all", lock_path=tmp_path / "claim.lock") == []
+    assert release_named(gh, request="", lock_path=tmp_path / "claim.lock") == []
     assert gh.writes() == []
 
 
@@ -399,7 +399,8 @@ def test_release_all_with_no_claims_changes_nothing(tmp_path):
         ("issues:12,37 prs:40", Named(issues=(12, 37), prs=(40,))),
         ("issues: 12,37 prs: 40", Named(issues=(12, 37), prs=(40,))),
         ("prs:40", Named(prs=(40,))),
-        ("all", Named(all=True)),
+        ("", Named(all=True)),
+        ("   ", Named(all=True)),
     ],
 )
 def test_release_arguments_accept_typed_ids_and_all(text, expected):
@@ -408,11 +409,33 @@ def test_release_arguments_accept_typed_ids_and_all(text, expected):
 
 @pytest.mark.parametrize(
     "text",
-    ["", "12", "all issues:1", "issues:12,37. prs:40", "issues:0", "issues:12 issues:13", "issues:12 prs:12", "issues:", "issues:12, 37"],
+    ["all", "12", "all issues:1", "issues:12,37. prs:40", "issues:0", "issues:12 issues:13", "issues:12 prs:12", "issues:", "issues:12, 37"],
 )
 def test_release_arguments_refuse_bare_mixed_and_malformed_input(text):
     with pytest.raises(UsageError):
         parse_release_arguments(text)
+
+
+def test_cli_release_named_no_args_releases_all(tmp_path, capsys):
+    gh = FakeGitHub([make_item(1, labels=("ready-for-agent", CLAIM_LABEL)), make_item(2, kind="pr", labels=("ready-for-agent", CLAIM_LABEL))])
+    gh.comments_by_number[1] = [claim_comment_for("t-a", 1)]
+    gh.comments_by_number[2] = [claim_comment_for("t-b", 2)]
+    code = main(["release-named", "--repo", "o/r"], environ={"T3CODE_THREAD_ID": "t-op"}, gh_factory=lambda _repo: gh, lock_dir=tmp_path)
+    out = capsys.readouterr()
+    assert code == 0 and out.err == ""
+    assert out.out.splitlines() == ["released #1 (issue)", "released #2 (pr)"]
+    assert gh.claimed_numbers() == set()
+
+
+@pytest.mark.parametrize("bad_args", [["all"], [""], ["   "], ["issues:12", ""]])
+def test_cli_release_named_rejects_invalid_and_blank_args_without_writing(tmp_path, capsys, bad_args):
+    gh = FakeGitHub([make_item(1, labels=("ready-for-agent", CLAIM_LABEL))])
+    gh.comments_by_number[1] = [claim_comment_for("t-a", 1)]
+    code = main(["release-named", "--repo", "o/r", *bad_args], environ={"T3CODE_THREAD_ID": "t-op"}, gh_factory=lambda _repo: gh, lock_dir=tmp_path)
+    out = capsys.readouterr()
+    assert code == 2 and out.out == ""
+    assert "Usage: $release-claims [issues:<n[,n...]> prs:<n[,n...]>]   (example: issues:12,37 prs:40)" in out.err
+    assert gh.writes() == []
 
 
 def test_commands_refuse_to_run_without_a_thread_id(tmp_path, capsys):
