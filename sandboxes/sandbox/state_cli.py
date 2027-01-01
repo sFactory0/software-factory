@@ -1,4 +1,4 @@
-"""CLI for migrating legacy Modal Volume state into SQLite and running online hot backups."""
+"""CLI for backing up and restoring Factory Host SQLite state and settling builder workspaces."""
 
 from __future__ import annotations
 
@@ -7,10 +7,7 @@ import getpass
 import os
 from pathlib import Path
 import sys
-import tempfile
-from typing import Any, Sequence
-
-import modal
+from typing import Sequence
 
 from sandbox.apps import LaunchCoordinator
 from sandbox.apps._retire import settle_builder_workspaces
@@ -20,45 +17,13 @@ from sandbox.apps._sqlite_io import is_encrypted_backup
 from sandbox.apps._store import FactoryStateStore
 from sandbox.factory_reservations import scope_for_factory_db
 from sandbox.factory_reservations._remote import run_reserved
-from sandbox.profiles import get_client_for_profile
 from sandbox.t3_usage import T3UsageStore
 
-LEGACY_STATE_VOLUME_NAME = "factory-state-v1"
 PASSPHRASE_ENV = "FACTORY_BACKUP_PASSPHRASE"
 PLAIN_BACKUP_WARNING = (
     "Warning: this backup is not encrypted. It contains every credential in the Factory Backend store (Modal tokens, the "
     "GitHub token, Sign-ins, Factory App passwords). Keep it private, or write it with --encrypt."
 )
-
-
-def _open_volume(volume_name: str, *, profile: str | None = None) -> modal.Volume:
-    client = get_client_for_profile(profile) if profile else None
-    kwargs: dict[str, Any] = {"create_if_missing": False}
-    if client is not None:
-        kwargs["client"] = client
-    return modal.Volume.from_name(volume_name, **kwargs)
-
-
-def export_modal_volume_to_dir(volume: Any, dest_dir: Path | str) -> int:
-    """Downloads all regular files from a Modal Volume into dest_dir safely."""
-    root = Path(dest_dir).resolve()
-    root.mkdir(parents=True, exist_ok=True)
-    written = 0
-    for entry in volume.listdir("/", recursive=True):
-        entry_type = getattr(getattr(entry, "type", None), "name", None) or str(getattr(entry, "type", ""))
-        if "DIRECTORY" in entry_type.upper():
-            continue
-        rel = str(getattr(entry, "path", "")).lstrip("/")
-        if not rel or ".." in Path(rel).parts:
-            continue
-        target = (root / rel).resolve()
-        if target != root and root not in target.parents:
-            raise ValueError(f"Unsafe volume entry path: {rel!r}")
-        target.parent.mkdir(parents=True, exist_ok=True)
-        payload = b"".join(volume.read_file(entry.path))
-        target.write_bytes(payload)
-        written += 1
-    return written
 
 
 def _default_db_path(explicit: str | None) -> Path:
@@ -91,19 +56,9 @@ def _passphrase_options(command: argparse.ArgumentParser) -> None:
 def build_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(
         prog="modal-sandbox state",
-        description="Migrate Factory Backend JSON state into SQLite and run online hot backups.",
+        description="Back up and restore Factory Host SQLite state and settle builder workspaces.",
     )
     sub = parser.add_subparsers(dest="command", required=True)
-
-    mig = sub.add_parser("migrate", help="Idempotently import factory-state-v1 JSON files into factory.db.")
-    mig.add_argument("--from-dir", default=None, help="Import directly from an exported local JSON directory.")
-    mig.add_argument(
-        "--volume",
-        default=LEGACY_STATE_VOLUME_NAME,
-        help=f"Source Modal Volume name when --from-dir is omitted (default: {LEGACY_STATE_VOLUME_NAME}).",
-    )
-    mig.add_argument("--profile", default=None, help="Modal profile owning the source Volume.")
-    mig.add_argument("--db-path", default=None, help="Target SQLite factory.db path.")
 
     bak = sub.add_parser("backup", help="Write an online integrity-checked SQLite hot backup.")
     bak.add_argument("--db-path", default=None, help="Source SQLite factory.db path.")
@@ -166,7 +121,7 @@ def _find_companion_usage_path(input_path: Path) -> Path | None:
     return None
 
 
-STATE_WRITE_COMMANDS = frozenset({"migrate", "restore"})
+STATE_WRITE_COMMANDS = frozenset({"restore"})
 
 
 def main(argv: Sequence[str] | None = None) -> int:
@@ -195,19 +150,6 @@ def _settle_builder_workspaces(store: FactoryStateStore) -> int:
 
 def _run_command(args: argparse.Namespace, parser: argparse.ArgumentParser, db_path: Path) -> int:
     store = FactoryStateStore(db_path=db_path)
-
-    if args.command == "migrate":
-        if args.from_dir:
-            counts = store.import_json_directory(Path(args.from_dir))
-        else:
-            vol = _open_volume(args.volume, profile=args.profile)
-            with tempfile.TemporaryDirectory(prefix="factory-state-export-") as tmpdir:
-                exported = export_modal_volume_to_dir(vol, Path(tmpdir))
-                print(f"Downloaded {exported} file(s) from Modal Volume '{args.volume}'.")
-                counts = store.import_json_directory(Path(tmpdir))
-        summary = ", ".join(f"{k}={v}" for k, v in counts.items())
-        print(f"Migrated state into {db_path}: {summary}")
-        return 0
 
     if args.command == "backup":
         encrypt = args.encrypt or bool(args.passphrase_file)

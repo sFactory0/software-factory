@@ -66,7 +66,7 @@ def test_a_live_deploy_is_refused_while_the_factory_host_is_reserved(operator_ho
     deploy.assert_not_called()
 
 
-def test_a_factory_database_write_is_refused_while_its_factory_is_reserved(
+def test_a_factory_database_restore_is_refused_while_its_factory_is_reserved(
     factory_reservation_ledger, operator_holds, tmp_path, monkeypatch
 ):
     operator_holds("live")
@@ -74,18 +74,22 @@ def test_a_factory_database_write_is_refused_while_its_factory_is_reserved(
     ran = []
     monkeypatch.setattr(state_cli, "_run_command", lambda *args: ran.append(args) or 0)
 
-    status = state_cli.main(["migrate", "--from-dir", str(tmp_path), "--db-path", str(tmp_path / "factory.db")])
+    status = state_cli.main([
+        "restore", "--input", str(tmp_path / "backup.db"), "--db-path", str(tmp_path / "factory.db"), "--yes",
+    ])
 
     assert status == 3
     assert ran == []
 
 
-def test_a_local_factory_database_write_needs_no_reservation(monkeypatch, tmp_path):
+def test_a_local_factory_database_restore_needs_no_reservation(monkeypatch, tmp_path):
     monkeypatch.setattr(state_cli, "run_reserved", lambda *a, **k: pytest.fail("a Local Factory takes no reservation"))
     ran = []
     monkeypatch.setattr(state_cli, "_run_command", lambda *args: ran.append(args) or 0)
 
-    assert state_cli.main(["migrate", "--from-dir", str(tmp_path), "--db-path", str(tmp_path / "factory.db")]) == 0
+    assert state_cli.main([
+        "restore", "--input", str(tmp_path / "backup.db"), "--db-path", str(tmp_path / "factory.db"), "--yes",
+    ]) == 0
     assert len(ran) == 1
 
 
