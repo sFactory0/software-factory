@@ -128,6 +128,38 @@ def test_startup_retirement_deletes_scratchpad_rows_and_keeps_unrelated_state(tm
     assert rows_after == rows_before
 
 
+def test_startup_purges_retired_factory_test_user_host_config_rows(tmp_path):
+    from sandbox.host_config import _state
+
+    path = tmp_path / "factory.db"
+    store = FactoryStateStore(db_path=path)
+
+    def seed_settings(record):
+        record.entries["factory_test_user_enabled"] = _state.Entry(value="true")
+        record.entries["factory_test_user_email"] = _state.Entry(value="tester@example.test")
+        record.entries["factory_test_user_name"] = _state.Entry(value="Factory Tester")
+        record.entries["tunnel_domain"] = _state.Entry(value="box.example.com")
+
+    def seed_credentials(record):
+        record.entries["factory_test_user_password"] = _state.Entry(value="correct-horse-battery")
+        record.entries["test_token"] = _state.Entry(value="tok-live-0123456789abcd")
+
+    _state.modify(store, _state.SETTINGS_RECORD, seed_settings)
+    _state.modify(store, _state.CREDENTIALS_RECORD, seed_credentials)
+    FactoryStateStore(db_path=path)
+    reopened = FactoryStateStore(db_path=path)
+    with reopened._tx(read_only=True) as connection:
+        settings = reopened._db_get_singleton(connection, _state.SETTINGS_RECORD, _state.Record)
+        credentials = reopened._db_get_singleton(connection, _state.CREDENTIALS_RECORD, _state.Record)
+    assert set(settings.entries) == {"tunnel_domain"}
+    assert set(credentials.entries) == {"test_token"}
+    assert {"factory_test_user_enabled", "factory_test_user_password"} <= set(settings.seeded) | set(credentials.seeded)
+    assert "correct-horse-battery" not in settings.model_dump_json() + credentials.model_dump_json()
+    with sqlite3.connect(path) as connection:
+        stored = "".join(row[0] for row in connection.execute("SELECT data_json FROM singletons"))
+    assert "correct-horse-battery" not in stored
+
+
 def test_a_fresh_database_creates_no_retired_scratchpad_storage(tmp_path):
     from sandbox.factory_records import ConfigRecordStore
     from sandbox.provider_snapshots import ProviderSnapshotStore

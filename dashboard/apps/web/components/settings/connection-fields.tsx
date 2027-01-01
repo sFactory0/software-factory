@@ -51,15 +51,9 @@ interface FieldProps {
   publicKeyLabel?: string;
 }
 
-/** The value a secret control sends: trimmed, except a verbatim secret (the Factory Test User password) keeps every character (ADR 0234). */
-export function submittedSecret(draft: string, verbatim: boolean): string {
-  return verbatim ? draft : draft.trim();
-}
-
 /**
  * A write-only Connection value: shown only as its `…last4` hint, never read back. Saving replaces it; nothing is
- * checked over the network, so a saved value is well formed but not proven to work. A secret with no hint (ADR 0234)
- * shows only that it is saved.
+ * checked over the network, so a saved value is well formed but not proven to work.
  */
 export function SecretField({
   itemKey,
@@ -67,8 +61,7 @@ export function SecretField({
   help,
   placeholder,
   publicKeyLabel = "Public key",
-  verbatim = false,
-}: FieldProps & { verbatim?: boolean }) {
+}: FieldProps) {
   const hostConfig = useHostConfig();
   const drafts = useOptionalSettingsDrafts();
   const item = hostConfig.credentials.find((entry) => entry.key === itemKey);
@@ -85,7 +78,7 @@ export function SecretField({
     setError("");
     const outcome =
       action === "save"
-        ? await hostConfig.save(itemKey, submittedSecret(draft, verbatim))
+        ? await hostConfig.save(itemKey, draft.trim())
         : await hostConfig.remove(itemKey);
     if (!outcome.ok) setError(outcome.error);
     else if (action === "save") setDraft("");
@@ -101,15 +94,8 @@ export function SecretField({
       <p className="text-xs text-muted" data-secret-state={item?.configured ? "saved" : "missing"}>
         {item?.configured ? (
           <>
-            {item.hint ? (
-              <>
-                Saved <span className="font-mono text-ink">{item.hint}</span>
-              </>
-            ) : (
-              "Saved"
-            )}
-            {/* A secret with no hint says "Saved" once: its source is that same saved value. */}
-            {item.source && (item.hint || item.source !== "saved") ? ` · ${SOURCE[item.source]}` : ""}
+            Saved <span className="font-mono text-ink">{item.hint}</span>
+            {item.source ? ` · ${SOURCE[item.source]}` : ""}
             {item.updated_at ? ` · ${formatDate(item.updated_at)}` : ""}. Paste a new one to replace it.
           </>
         ) : (

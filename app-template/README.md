@@ -62,16 +62,6 @@ In order, `create-app`:
 
 The generated browser auth client omits `baseURL`, so Better Auth uses its same-origin `/api/auth` default; it does not bake `NEXT_PUBLIC_APP_URL` into the browser bundle. The auth server keeps reading `NEXT_PUBLIC_APP_URL` from its runtime environment. `EXPO_PUBLIC_API_URL` remains in `.env.example` for the optional mobile app, which reads it in its own Expo build.
 
-### Factory Test User ensure (ADR 0234)
-
-The auth module has a local-only capability that makes the Factory Test User exist with a known email, name and password, so `run-project` can sign a local session in. It is served by `POST /api/auth/factory-test-user/ensure` with the JSON body `{ email, name, password }`. In code, `ensureFactoryTestUser(auth, identity, { env })` does the same in-process. The contract is in [`packages/auth/README.md`](packages/auth/README.md), and the decision in [ADR 0234](../docs/adr/0234-factory-test-user.md).
-
-- **Local only.** It acts only when `NODE_ENV` is `development` or `test` and the app is served from a loopback host (`localhost`, `127.0.0.1`, `[::1]`). Anything else answers 403 `FACTORY_TEST_USER_NOT_LOCAL` and changes nothing.
-- **Stable ID.** The row keeps the ID `factory-test-user`, and reconciliation looks up that ID, never the email.
-- **Session revocation.** A new email or password is a credential change: it revokes every session of that user. Identical identity writes nothing.
-- **Collision refusal.** If the email belongs to another user, it answers 409 `FACTORY_TEST_USER_EMAIL_TAKEN` and changes neither account.
-- **Input and output.** A valid email, non-blank name, and 8–128 character password with no control characters are required; otherwise it answers 400 `FACTORY_TEST_USER_INVALID`. The password is never returned or logged.
-
 ### Styling and the web base
 
 `@import "@repo/styling/theme.css"` under Tailwind v4 supplies the colors and radii as one `@theme` block. The starter always copies and imports the local `@repo/styling` module, replacing the base `@theme` block with that import. Fonts and spacing stay in the TypeScript tokens, because a `--font-sans` in the theme would change the base font.

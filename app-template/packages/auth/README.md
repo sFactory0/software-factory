@@ -16,10 +16,6 @@ import { authMigrations, authSchema, createAuth, toNextJsHandler } from "@repo/a
 - `authSchema` is exported and is the default `createAuth` schema. Keep `apps/web/db/schema.ts` limited to project tables.
 - The `bearer` plugin is enabled so the mobile client can send the session token as a bearer token.
 
-## Factory Test User (ADR 0234)
-
-`ensureFactoryTestUser(auth, { email, name, password }, { env })` ensures the local-only Factory Test User in-process, and the auth route also serves `POST /api/auth/factory-test-user/ensure`. It acts only for loopback development/test requests, keeps the stable ID `factory-test-user`, revokes sessions on credential changes, refuses collisions with 409, validates input with 400, and never returns the password.
-
 ## Glue files
 
 `create-app --auth` writes these project-owned files:

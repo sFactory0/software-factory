@@ -87,14 +87,12 @@ def test_run_project_skill_has_the_sandbox_gates_and_local_environment_rules():
         "SANDBOX_NAME",
         "ADMIN_SANDBOX=1",
         "FACTORY_API_TOKEN",
-        "GET /api/factory-test-user",
-        "local-dev-login --prepare-env",
         "pull-repo-env",
         "report-bug",
     ):
         assert phrase in skill, f"run-project skill lost the rule: {phrase}"
     assert "Central Config Store" not in skill
-    assert "RUN_ORG_APP_LOGIN_" not in skill, "run-project still names the retired login variables (ADR 0234)"
+    assert all(name not in skill for name in ("RUN_ORG_APP_LOGIN_", "factory-test-user", "local-dev-login", "Factory Test User"))
     for removed in ("projects status", "projects detect", "Project Store", "adopt-project", "maintain-project", "current-state"):
         assert removed not in skill
 
@@ -106,14 +104,13 @@ def test_admin_sandbox_skill_and_doc_contracts():
         "sandboxes/shared/skills/modify-project/SKILL.md": ("Admin Sandbox", "non-admin sandbox"),
         "sandboxes/shared/skills/report-bug/SKILL.md": ("Non-admin sandboxes are refused",),
         "sandboxes/shared/skills/run-project/SKILL.md": ("ADMIN_SANDBOX=1", "Admin Sandbox"),
-        "sandboxes/shared/skills/run-project/signal-ownership.md": ("Admin Sandbox", "factory-test-user"),
         "docs/architecture/secrets.md": ("Admin Sandbox", "non-admin sandboxes", "Fresh dashboard Admin Sandbox launches", "Non-admin sandboxes receive no age private key; they receive only `AGE_RECIPIENT`, the public half."),
         "docs/architecture/runtimes.md": ("Admin Sandbox", "non-admin launch gets neither default", "Fresh Dashboard/API Admin Sandbox launches", "A Modal launch targeting the Software Factory repository with Modal tooling enabled"),
         "docs/architecture/snapshots.md": ("`admin`", "restores non-admin rather than becoming frozen"),
         "docs/guides/deploying-documentation.md": ("Fresh Modal launches targeting the Software Factory repository with Modal tooling enabled (the fresh Admin Sandbox default) install these requirements automatically.",),
         "docs/guides/resource-plane-deployment.md": ("non-admin project sandboxes never receive",),
-        "docs/reference/credentials.md": ("Admin Sandbox", "Never an Admin Sandbox", "non-admin sandboxes remain refused"),
-        "docs/reference/environment.md": ("Admin Sandboxes", "factory-test-user"),
+        "docs/reference/credentials.md": ("Admin Sandbox", "non-admin sandboxes remain refused"),
+        "docs/reference/environment.md": ("Admin Sandboxes", "non-admin launches receive none"),
         "system-map/auth.yaml": ("Admin Sandboxes", "never delivered to a non-admin sandbox"),
     }
     for relative, phrases in checks.items():

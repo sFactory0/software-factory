@@ -5,7 +5,6 @@ export type SettingsSectionId =
   | "orchestration"
   | "opencode"
   | "host-defaults"
-  | "factory-test-user"
   | "connections"
   | "modal"
   | "devices"
@@ -146,38 +145,6 @@ export const SETTINGS_SECTIONS: readonly SettingsSectionMeta[] = [
         label: "Sandbox resources",
         description: "CPU and memory limits for new Modal gVisor, Modal VM, OpenShell and Docker Cloud sandboxes.",
         keywords: ["cpu", "memory", "ram", "gib", "limit", "resources", "size", "gvisor", "vm", "openshell", "docker"],
-      },
-    ],
-  },
-  {
-    id: "factory-test-user",
-    group: "workspace",
-    label: "Factory Test User",
-    description: "One local-only sign-in identity that run-project uses on local sandboxes. Every project shares it, and it is never created in staging or production.",
-    entries: [
-      {
-        id: "settings-factory-test-user-enabled",
-        label: "Enabled",
-        description: "Let run-project sign in as the Factory Test User on local sandboxes.",
-        keywords: ["enable", "switch", "sign-in", "login", "local", "test", "user"],
-      },
-      {
-        id: "settings-factory-test-user-email",
-        label: "Email",
-        description: "The address the Factory Test User signs in with. A non-.test address shows a warning.",
-        keywords: ["email", "address", "login", "test", "user"],
-      },
-      {
-        id: "settings-factory-test-user-name",
-        label: "Name",
-        description: "The display name of the Factory Test User.",
-        keywords: ["name", "display", "test", "user"],
-      },
-      {
-        id: "settings-factory-test-user-password",
-        label: "Password",
-        description: "Write-only password for the Factory Test User. A saved password is never shown again.",
-        keywords: ["password", "secret", "write-only", "test", "user", "login"],
       },
     ],
   },
@@ -406,7 +373,6 @@ export const SETTINGS_SECTIONS: readonly SettingsSectionMeta[] = [
 const HASH_SECTION_PREFIXES: readonly [string, SettingsSectionId][] = [
   ["settings-orchestration-", "orchestration"],
   ["settings-host-", "host-defaults"],
-  ["settings-factory-test-user", "factory-test-user"],
   ["settings-providers", "providers"],
   ["settings-quota-", "quota-refresher"],
 ];
@@ -430,6 +396,11 @@ const HASH_TO_SECTION: Record<string, SettingsSectionId> = {
   "settings-orchestration-yaml": "orchestration",
   "settings-orchestration-apply": "general",
   "settings-issue-improvement": "general",
+  "settings-factory-test-user": "general",
+  "settings-factory-test-user-enabled": "general",
+  "settings-factory-test-user-email": "general",
+  "settings-factory-test-user-name": "general",
+  "settings-factory-test-user-password": "general",
   "settings-opencode-settings": "opencode",
   "settings-host-defaults": "host-defaults",
   "settings-connections": "connections",
@@ -502,6 +473,7 @@ const LEGACY_SCHEMA_SECTIONS: Record<string, SettingsSectionId> = {
 /** Legacy section ids and the current section that now owns them. */
 const LEGACY_SECTION_ALIASES: Record<string, SettingsSectionId> = {
   prompts: "general",
+  "factory-test-user": "general",
 };
 
 /** Legacy moved anchors and the real element each now reveals. */
@@ -514,6 +486,11 @@ const LEGACY_ANCHOR_TARGETS: Record<string, string> = {
   "settings-orchestration-schema-t3": "settings-orchestration-structured",
   "settings-prompts": "settings-general",
   "settings-issue-improvement": "settings-general",
+  "settings-factory-test-user": "settings-general",
+  "settings-factory-test-user-enabled": "settings-general",
+  "settings-factory-test-user-email": "settings-general",
+  "settings-factory-test-user-name": "settings-general",
+  "settings-factory-test-user-password": "settings-general",
 };
 
 export function resolveLegacySchemaSection(schema: string | null | undefined): SettingsSectionId | null {

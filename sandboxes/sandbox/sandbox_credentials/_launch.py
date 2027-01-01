@@ -15,16 +15,10 @@ from sandbox.config import resolve_factory_endpoint
 # its repository environment records. A standalone launch has no Target Repository, so its credential is feedback-only.
 _REPOSITORY_ACTIONS: tuple[str, ...] = ("project-records", "agent-feedback")
 _FEEDBACK_ACTIONS: tuple[str, ...] = ("agent-feedback",)
-# ADR 0234: run-project reads the Factory Test User through this action. Admin Sandboxes never run run-project,
-# so they receive no such action; every non-admin launch (repository or standalone) keeps it.
-_FACTORY_TEST_USER_ACTION = "factory-test-user"
 
 
-def _launch_actions(repository: str | None, *, admin: bool) -> tuple[str, ...]:
-    base = _REPOSITORY_ACTIONS if repository else _FEEDBACK_ACTIONS
-    if admin:
-        return base
-    return (*base, _FACTORY_TEST_USER_ACTION)
+def _launch_actions(repository: str | None) -> tuple[str, ...]:
+    return _REPOSITORY_ACTIONS if repository else _FEEDBACK_ACTIONS
 
 
 def _remote_credential(
@@ -88,13 +82,13 @@ def mint_launch_credential(
     """Return the launch variables for this sandbox's Factory API credential, or an empty map.
 
     A repository launch passes its resolved ``owner/name``; a standalone launch passes None and receives a
-    feedback-only credential. An Admin Sandbox launch omits the ``factory-test-user`` action. A launch never fails
-    because a credential could not be issued: it proceeds without
-    the variables, and ``warn`` receives one line naming what is missing. The sandbox then cannot use the Project
-    Record API or submit Agent Feedback, which is safer than falling back to the operator's Dashboard password.
+    feedback-only credential. Admin and non-admin launches carry the same actions. A launch never fails because a
+    credential could not be issued: it proceeds without the variables, and ``warn`` receives one line naming what is
+    missing. The sandbox then cannot use the Project Record API or submit Agent Feedback, which is safer than falling
+    back to the operator's Dashboard password.
     """
     scope = "project records and agent feedback" if repository else "agent feedback"
-    actions = _launch_actions(repository, admin=admin)
+    actions = _launch_actions(repository)
     try:
         endpoint = resolve_factory_endpoint(config)
     except Exception:  # noqa: BLE001 - a launch never fails for want of a credential
