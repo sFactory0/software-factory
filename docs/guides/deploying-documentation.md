@@ -9,7 +9,7 @@ From the factory checkout and its active Python environment:
 ```bash
 python -m pip install -r requirements.txt
 zensical build --strict
-pytest sandboxes/tests/test_docs.py sandboxes/tests/test_documentation_contracts.py
+pytest sandboxes/tests/test_docs.py sandboxes/tests/test_documentation_contracts.py sandboxes/tests/test_documentation_links.py
 ```
 
 The requirements select `.[dev,docs]`, including pytest, Zensical, MkDocs Material, and Markdown extensions. Fresh Modal launches targeting the Software Factory repository with Modal tooling enabled (the fresh Admin Sandbox default) install these requirements automatically. Snapshot resumption skips dependency installation, so update requirements manually in an existing or resumed sandbox when needed.
@@ -18,7 +18,7 @@ The requirements select `.[dev,docs]`, including pytest, Zensical, MkDocs Materi
 zensical serve
 ```
 
-This serves a local development preview. The static build output goes to `site/`. The documentation test builds in strict mode when Zensical is on `PATH`; the manually dispatched CI workflow installs the docs extras so this check is exercised. Contract checks cover local links, CLI option references, registered MCP tool names, ADR indexing, and Factory Backend API routes.
+This serves a local development preview. The static build output goes to `site/`. The documentation test builds in strict mode when Zensical is on `PATH`; the manually dispatched CI workflow installs the docs extras so this check is exercised. Contract checks cover local links, Markdown links that must stay inside `docs/` for the strict Zensical build, CLI option references, registered MCP tool names, ADR indexing, and Factory Backend API routes.
 
 ## One-time Vercel project & DNS setup
 

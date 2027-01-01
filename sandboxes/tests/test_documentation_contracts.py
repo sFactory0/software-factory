@@ -6,7 +6,6 @@ import os
 import re
 import shlex
 import tomllib
-from urllib.parse import unquote, urlsplit
 
 import pytest
 import yaml
@@ -184,33 +183,6 @@ def test_mcp_reference_uses_registered_tool_names():
         reference = (ROOT / relative).read_text()
         documented = set(re.findall(r"\| `([a-z_]+)` \|", reference))
         assert documented == tools, f"MCP reference differs from registered tools: {relative}"
-
-
-def test_current_documentation_local_links_resolve():
-    # Historical ADRs retain their original context and paths. Symlinked site
-    # pages are checked through their canonical root documents instead.
-    sources = [
-        ROOT / name
-        for name in (
-            "AGENTS.md", "readme.md", "CONTRIBUTING.md", "SECURITY.md", "GLOSSARY.md",
-            "app-template/README.md", "dashboard/README.md", "resource-plane/README.md", "resource-plane/GLOSSARY.md",
-        )
-    ]
-    sources.extend(
-        path for path in (ROOT / "docs").rglob("*.md")
-        if "adr" not in path.relative_to(ROOT / "docs").parts and not path.is_symlink()
-    )
-    broken = []
-    for source in sources:
-        for target in re.findall(r"\]\(([^\s)]+)", source.read_text()):
-            parsed = urlsplit(target)
-            if parsed.scheme == "file":
-                broken.append(f"{source.relative_to(ROOT)}: machine-local URL {target}")
-            elif not parsed.scheme and parsed.path:
-                destination = source.parent / unquote(parsed.path)
-                if not destination.exists():
-                    broken.append(f"{source.relative_to(ROOT)}: {target}")
-    assert not broken, "Unresolved documentation links:\n" + "\n".join(broken)
 
 
 def test_all_adrs_are_indexed_and_in_nav():
