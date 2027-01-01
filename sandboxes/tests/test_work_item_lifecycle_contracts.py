@@ -465,6 +465,8 @@ def test_verification_contradiction_followup_contract():
             "`Q` + `S` ≤ 5",
             "decision/waiver note",
             "date and exact quote",
+            "corrected facts or evidence can let it mark `Action state: done`",
+            "a clear waiver can mark it `Action state: obsolete`",
             "recommended",
             "explicit waiver",
             "single-clarification bound",

@@ -413,5 +413,10 @@ def test_verification_contradiction_followup_repeat_and_ordering_contract():
         "### Follow-up amendment (2027-01-01): verification-contradiction follow-up questions",
     ):
         assert phrase in adr_0254, f"ADR 0254 missing contradiction amendment: {phrase}"
+    new_amendment = adr_0254.split("### Follow-up amendment (2027-01-01): verification-contradiction follow-up questions", 1)[1]
+    assert "never edits repository files, code, or branches" in new_amendment
+    assert "never performs manual operator steps" in new_amendment
+    assert "`reconcile-work-items` remains owner of read-only verification and label changes" in new_amendment
+    assert "`changes no labels`" not in new_amendment
     for phrase in ('Fifth follow-up amendment (2027-01-01, "Implement now")', "verification-contradiction follow-up `Q`", "2027-01-01"):
         assert phrase in row_0254, f"docs/adr/index.md row 0254 missing: {phrase}"
