@@ -21,8 +21,15 @@ def test_repeat_rules_own_single_procedure_progress_and_singular_outcomes():
         "A repeat pass belongs to the same invocation and never resets run-level limits or budgets.",
         "the at most two consolidated repair and focused re-review rounds per PR",
         "the single coordinated rollout and its declared deadline and attempt limit",
-        "one final report, one Agent Feedback submission after the final merge, and one final claim release stay singular across passes",
-        "Selected-item and conflict-check claims stay held across repeat passes and batches and release once at the final claim release.",
+        "one final report, one Agent Feedback submission after the final merge, and one final safety-net claim release",
+        "**Per-batch claim release.**",
+        "releases via `release-own` right after the batch's processed gate finishes and before moving to the next batch",
+        "Concurrent runs may pick up released items immediately.",
+        "walk --exclude-ids <n,...>",
+        "clearing `waiting-on-issue` and applying `ready-for-agent`",
+        "tracks released IDs in memory to skip them on later queue scans in the same run",
+        "stay claimed across remaining Phase 1 batches and release when their Phase 2 batch completes",
+        "If a per-batch `release-own` exits `1`, keep those failed IDs recorded as still held, report them, still exclude them from later batches in this run, and retry releasing them in the final safety-net `release-own`.",
         "Never wait, sleep or poll for future work. A pass that makes no durable progress ends the run.",
         "only when the pass made durable progress",
         "An unchanged pending operator request is not durable progress.",
@@ -35,7 +42,8 @@ def test_repeat_rules_own_single_procedure_progress_and_singular_outcomes():
         "max 5 questions per round via `detailed-questions`, no upper cap on rounds",
         "immediately after each round before presenting Round N+1",
         "newly raised follow-up `Status: pending` blocks in place",
-        "keeps earlier batch claims held until the single final `release-own`, re-scans unclaimed open items for the next batch of up to 4",
+        "releases every item in the completed batch (including `linked_issues` and `linked_prs`) via `release-own` right after the processed gate finishes and before moving to the next batch (or next targeted chunk)",
+        "re-scans unclaimed open items (excluding the in-run released set) for the next batch of up to 4",
         "Never re-asks skipped/unanswered items or clear declines in the same run",
         "ambiguous, uncertain, or factual-premise replies trigger one in-session investigation",
     ):
@@ -55,7 +63,7 @@ def test_complete_and_list_skills_reference_repeat_rules_and_drop_the_old_operat
     for phrase in (
         "bounded claim rounds",
         "Run-level outcomes remain singular across all claim rounds",
-        "one final claim release",
+        "one final safety-net claim release",
         "## Phase 1: Triage and delivery",
         "## Phase 2: Deploy and verify (only with `deploy`)",
         "Record run outcomes, report and release (once after the final pass)",
@@ -293,12 +301,12 @@ def test_stop_message_drain_and_in_hand_work_contract():
         "**In-hand work** is only work already started — implementation, repair, review, merge, post-merge check, or a Phase 2 action or check already under way.",
         "Classification alone does not start an item.",
         "delivery PRs, bug-filing gate, repair budget, labels, and item updates; those records are not new work started by the run",
-        "leave them untouched and release their claims in the normal single final claim release for a later run",
+        "leave them untouched and release their claims in the final safety-net claim release for a later run (completed earlier batches were already released between batches)",
         "start no claim round, backlog refill, repeat pass, selection, `walk` claim, delivery of a new work item, or work on any issue or PR not already in hand",
         "start no deployment, approved action, or Phase 2 pass after the stop message",
         "finish that operation and verify the in-hand checks it belongs to",
         "Leave untouched Phase 2 items with `approved-action-pending` / `waiting-for-deployment` for a later run.",
-        "one final record/report, one Agent Feedback submission after the final merge, and one claim release",
+        "one final record/report, one Agent Feedback submission after the final merge, and one final safety-net claim release",
         "states the stop, completed in-hand work, and items left for later",
         "No new invocation starts.",
     ):
@@ -419,3 +427,71 @@ def test_verification_contradiction_followup_repeat_and_ordering_contract():
     assert "`changes no labels`" not in new_amendment
     for phrase in ('Fifth follow-up amendment (2027-01-01, "Implement now")', "verification-contradiction follow-up `Q`", "2027-01-01"):
         assert phrase in row_0254, f"docs/adr/index.md row 0254 missing: {phrase}"
+
+
+def test_per_batch_claim_release_and_exclude_ids_contract():
+    contract = CONTRACT.read_text(encoding="utf-8")
+    complete = (SKILLS / "complete-pending-work/SKILL.md").read_text(encoding="utf-8")
+    listed = (SKILLS / "list-operator-decisions/SKILL.md").read_text(encoding="utf-8")
+    readme = README.read_text(encoding="utf-8")
+    adr_0237 = ADR_0237.read_text(encoding="utf-8")
+    adr_0254 = (ROOT / "docs/adr/0254-merge-create-pending-work-into-complete-pending-work.md").read_text(encoding="utf-8")
+    index = INDEX.read_text(encoding="utf-8")
+    row_0237 = next(line for line in index.splitlines() if line.startswith("| **0237**"))
+    row_0254 = next(line for line in index.splitlines() if line.startswith("| **0254**"))
+
+    for phrase in (
+        "--exclude-ids <n,...>",
+        "omit `--exclude-ids` when empty",
+        "remove that ID from this run's `--exclude-ids`",
+        "conflict-check claims taken during this batch",
+        "waiting-for-deployment` or `approved-action-pending",
+        "If a per-batch `release-own` exits `1`, keep those failed IDs recorded as still held, report them, still add them to `--exclude-ids` for later batches in this run, and retry releasing them in the final safety-net `release-own`.",
+        "Claims (final safety-net release).",
+        "claims released per batch",
+        "Phase 2 batch's claims",
+    ):
+        assert phrase in complete, f"complete-pending-work lost per-batch release rule: {phrase}"
+    assert "Keep every claim held." not in complete
+    assert "selected claims stay held across passes and both phases and release once at the end." not in complete
+
+    for phrase in (
+        "releasing each completed chunk's claims via `release-own` before moving to the next chunk while remaining chunks stay held until finished",
+        "skip claimed and in-run released IDs",
+        "if `release-own` exits `1`, keep those failed IDs recorded as still held, report them, still skip them on later scans in this run, and retry releasing them in Step 4's final safety-net `release-own`",
+        "Final safety-net claim release:",
+        "claims released per batch/chunk",
+    ):
+        assert phrase in listed, f"list-operator-decisions lost per-batch release rule: {phrase}"
+    assert "keep earlier batch claims held" not in listed
+    assert "Keep all earlier batch claims held" not in listed
+
+    for stale in (
+        "Claims stay held.",
+        "keeps earlier batch claims held until the single final",
+        "holding earlier batch claims until the single final",
+        "Selected-item and conflict-check claims stay held across repeat passes",
+    ):
+        assert stale not in contract, f"pending-work.md kept stale hold wording: {stale}"
+    assert "removes an ID when a later batch's merge or closure directly unblocks it" in contract or "removing an ID when a later batch's merge or closure directly unblocks it" in contract
+    assert "remaining targeted chunks stay held until finished" in contract
+
+    for phrase in (
+        "walk --exclude-ids <n,...>",
+        "directly unblocked IDs",
+        "conflict-check claims",
+        "final safety-net claim release",
+        "keeping remaining chunks held until finished",
+        "skipped in memory on later queue scans",
+    ):
+        assert phrase in readme, f"readme.md lost per-batch release rule: {phrase}"
+    assert "keeps earlier batch claims held" not in readme
+
+    assert "## Amendment: release completed batch claims between batches (2027-01-01)" in adr_0237
+    assert "**Amended 2027-01-01** (per-batch claim release, Q1–Q2 yes)" in adr_0237
+    assert "### Follow-up amendment (2027-01-01): release completed batch claims between batches" in adr_0254
+    assert "**Seventh follow-up amendment (2027-01-01)**" in adr_0254
+    for row, name in ((row_0237, "0237"), (row_0254, "0254")):
+        assert "per-batch" in row.lower() or "release" in row.lower(), f"row {name} missing release update"
+        assert "walk --exclude-ids" in row, f"row {name} missing walk --exclude-ids"
+        assert "safety-net `release-own`" in row, f"row {name} missing safety-net release-own"

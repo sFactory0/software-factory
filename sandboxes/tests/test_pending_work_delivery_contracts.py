@@ -118,7 +118,7 @@ def test_two_delivery_lanes_with_serial_merges_preserve_run_limits():
     assert "at most 2 active independent lanes" in flow
     assert "one PR at a time" in flow
     assert "the at most two consolidated repair and focused re-review rounds per PR" in contract_text
-    assert "one final report, one Agent Feedback submission after the final merge, and one final claim release" in contract_text
+    assert "one final report, one Agent Feedback submission after the final merge, and one final safety-net claim release" in contract_text
 
 
 def test_targeted_id_cap_is_scoped_to_complete_pending_work():

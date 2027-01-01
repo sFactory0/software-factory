@@ -300,7 +300,7 @@ def test_complete_pending_work_uses_optional_count_and_bounded_claim_rounds():
             "Release each claim made only to relabel the item after relabeling and before the next walk",
             "remaining = count - total claimed",
             "Record run outcomes, report and release (once after the final pass)",
-            "one final claim release",
+            "one final safety-net claim release",
             "never wait, sleep or poll for future work",
         ),
         ".agents/skills/implement-work/SKILL.md": (

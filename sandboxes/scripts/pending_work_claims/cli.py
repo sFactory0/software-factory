@@ -35,6 +35,10 @@ def build_parser() -> argparse.ArgumentParser:
     walk_parser.add_argument("--count", type=int, help="items to claim; omit to claim every free match")
     walk_parser.add_argument("--order", choices=ORDERINGS, default="newest", help="selection order (default newest)")
     walk_parser.add_argument("--dry-run", action="store_true", help="report what would be claimed; write nothing")
+    walk_parser.add_argument(
+        "--exclude-ids",
+        help="comma-separated unique positive integer IDs to skip (already processed by this run)",
+    )
     claim_ids_parser = commands.add_parser("claim-ids", help="claim explicit IDs with fail-all pre-claim checks")
     claim_ids_parser.add_argument("--repo", required=True)
     claim_ids_parser.add_argument("--select", required=True, choices=SELECTIONS)
@@ -84,6 +88,11 @@ def main(
                 raise UsageError("--max-ids must be a positive integer")
             if len(parsed_ids) > args.max_ids:
                 raise UsageError(f"--ids accepts at most {args.max_ids} IDs")
+        exclude_ids = (
+            parse_unique_id_list(args.exclude_ids)
+            if args.command == "walk" and args.exclude_ids is not None
+            else ()
+        )
         gh = gh_factory(args.repo)
         claimed_at = datetime.now(timezone.utc)
         lock_path = locks / LOCK_FILES["claim"]
@@ -94,6 +103,7 @@ def main(
                 select=args.select,
                 count=args.count,
                 order=args.order,
+                exclude_ids=exclude_ids,
                 claimed_at=claimed_at,
                 lock_path=lock_path,
                 dry_run=args.dry_run,
