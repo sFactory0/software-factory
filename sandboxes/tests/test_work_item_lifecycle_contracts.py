@@ -40,6 +40,7 @@ def test_work_item_lifecycle_skills_glossary_and_targeted_id_contracts():
             "Usage: list-operator-decisions [count | #<id> ...]",
             "no longer claim-free",
             "T3CODE_THREAD_ID",
+            "read this thread's own ID from T3 tooling",
             "claim-ids --repo <owner/name> --select open --ids <n,...>",
             "chunks of at most 4",
             "4 grouped work items",
@@ -89,6 +90,7 @@ def test_work_item_lifecycle_skills_glossary_and_targeted_id_contracts():
             "4 grouped work items",
             "never omit `--count`",
             "no longer claim-free",
+            "read this thread's own ID from T3 tooling",
             "release-own",
             "$list-operator-decisions [count | #<id> ...]",
             "Usage: list-operator-decisions [count | #<id> ...]",
@@ -146,6 +148,7 @@ def test_work_item_lifecycle_skills_glossary_and_targeted_id_contracts():
             "reconcile-work-items",
             "detailed-operator-steps",
             "Action state: pending",
+            "### Follow-up amendment (2027-01-01): calling thread id from T3 tooling",
             "$list-operator-decisions [count | #<id> ...]",
         ),
         "docs/adr/0243-one-owner-per-agent-skill-rule-and-mechanical-skill-checks.md": (
