@@ -17,10 +17,9 @@ Configure provider tokens, `MODAL_TOKENS`, vault decryption, and ingress credent
 
 Factory App, Launch Request, Sandbox Features, Snapshot registry cache, Repository Catalog, repository environment records, Factory Config records (the pinned host key), Quota, Codex Sign-in and Claude Sign-in reservation, and maintenance-gate state is coordinated by `FactoryStateStore` against a host-local WAL SQLite database (`/opt/sandbox-dashboard/.data/factory.db` on the Factory Host today; `/opt/factory-production/.data/factory.db` after the #765 Production cutover) using `BEGIN IMMEDIATE` write transactions and an in-process lock inside a single-worker uvicorn container (`uvicorn sandbox.server:app --workers 1`). The environment records use the same database, so `state backup` and `restore` cover them. Never place SQLite on a distributed Modal Volume. See [ADR 0111](../adr/0111-factory-host-backend-and-sqlite-state.md) and [ADR 0182](../adr/0182-project-environments-live-in-the-project-store.md).
 
-If upgrading from the retired `factory-state-v1` Modal Volume, export/import records idempotently into SQLite before starting the host container, or use online SQLite hot backups:
+Use online SQLite hot backups and integrity-checked restore:
 
 ```bash
-modal-sandbox state migrate --volume factory-state-v1 --db-path /tmp/factory.db
 modal-sandbox state backup --output ./factory-backup.db
 modal-sandbox state restore --input ./factory-backup.db --yes
 ```

@@ -92,13 +92,24 @@ The first host CLI deployment or upgrade after the Core Deployment Stack removal
 
 **Operator guidance:** no automatic backup is taken. Before the first upgrade, archive anything you need from `/opt/deployment-backend` (its `.data/state` database, configuration snapshots, and logs) because the upgrade deletes that directory. The old `FACTORY_DEPLOYER_VERCEL_PROJECT_ID` and `FACTORY_DEPLOYER_VERCEL_FINGERPRINT` settings are no longer read or removed automatically; retire the external `factory-deployer` Vercel project and its DNS records manually when ready.
 
+### Historical Modal deployment archive
+
+The Modal Deployment Backend controller was retired after handover ([ADR 0112](../adr/0112-factory-host-deployment-backend.md) step 7) and the Core Deployment Stack was removed ([ADR 0247](../adr/0247-remove-the-core-deployment-stack.md)), so its `modal-sandbox deployment export-modal` command is no longer available. The verified archive kept outside the Factory Host is an age-encrypted ZIP containing `manifest.json` (`schema_version` 1 with the historical job records, admission/fence state and disabled control state) and `snapshots/factory-config-<hash>.json` (canonical configuration JSON). Decrypt it with the separately kept age identity, for example:
+
+```bash
+age --decrypt --identity <identity-file> --output legacy-deployment.zip <archive>.age
+unzip legacy-deployment.zip
+```
+
+The archive is a pre-cutover point-in-time export, not the current execution ledger. Before using it for recovery, reconcile the jobs executed since cutover ([ADR 0112](../adr/0112-factory-host-deployment-backend.md) step 7). It holds historical configuration values, so keep the archive and its identity private.
+
 <a id="factory-host-state-and-backups"></a>
 
 ## Factory Host state and backups
 
 `factory.db` in the Production Factory's `.data/` directory holds the Factory Host's durable state. T3 usage records live beside it in `.data/t3-usage/` ([ADR 0169](../adr/0169-t3-usage-records-stored-on-factory-host.md)). Factory Settings → Backup & Transfer can keep the newest 30 age-encrypted T3 usage snapshots in Google Drive every day at 03:00 UTC, using one shared `drive.file` connection and a dedicated **Software Factory Backups** folder; **Restore T3 usage** validates a Drive or uploaded archive, previews it, pauses usage writes, and replaces the store only after confirmation ([ADR 0172](../adr/0172-off-host-t3-usage-backups-in-google-drive.md)). Keep the recovery passphrase in a password manager, outside the Factory Host. This protects usage records only; full host recovery still needs `factory.db`.
 
-The normal `modal-sandbox state backup` command backs up SQLite and, when `t3-usage/` exists beside `factory.db`, writes a companion `.t3-usage.tar.gz` archive (`.age` when encrypted). Use `--encrypt` for an age-encrypted backup and `modal-sandbox state restore --input <file> --yes` to restore it; `--passphrase-file` or a hidden prompt supplies the passphrase, never a command-line value. A plain backup contains all credentials and warns before writing. Keep encrypted backups outside the Factory Host and keep the decryption identity separately available. See the [Factory State Migration & Backup reference](cli.md).
+The normal `modal-sandbox state backup` command backs up SQLite and, when `t3-usage/` exists beside `factory.db`, writes a companion `.t3-usage.tar.gz` archive (`.age` when encrypted). Use `--encrypt` for an age-encrypted backup and `modal-sandbox state restore --input <file> --yes` to restore it; `--passphrase-file` or a hidden prompt supplies the passphrase, never a command-line value. A plain backup contains all credentials and warns before writing. Keep encrypted backups outside the Factory Host and keep the decryption identity separately available. See the [Factory State Backup & Restore reference](cli.md).
 
 The retired Automations and Testing features are removed from the Core Factory Stack ([ADR 0225](../adr/0225-retire-automations-and-testing-from-the-core-factory-stack.md)). On the first start of the upgraded backend against an existing `factory.db`, the retirement drops their SQLite tables and deletes `.data/automations/`, `.data/testing-reports/`, `.data/testing-state/`, `automation-worker.heartbeat` and `automation-worker.lock`. The Factory Host deploy script and Local Factory installer remove retired worker containers, run containers labeled `software-factory.automation-run*`, retired images, the `automations.enabled` marker, and the configured Testing Worker host state directory. No automatic backup is taken; run `modal-sandbox state backup` before upgrading if the retired data is still needed.
 

@@ -274,15 +274,11 @@ pnpm run test:dev                   # run the runner's unit tests
 
 The doctor report lists *required* tools (Python 3.11+, Node, `git`), *provisioned* tools (`codex` and `claude-code` from the pinned workspace dev dependencies, and `sops` downloaded into the data directory with a SHA-256 check), and *detected* tools (`antigravity`, Linux x64 only, and `opencode`) whose features stay gated until they are found. Linux x64, macOS, and WSL2 are supported; native Windows is not. The runner saves the report as `tools.json` in the data directory, and the Factory Dashboard's Setup Checklist lists the provider CLIs it could not find and what each blocks; the report is a snapshot taken at startup, so restart `pnpm run dev` after installing a tool. See [Local development](https://github.com/YoungMahesh/software-factory#local-development).
 
-## Factory State Migration & Backup (`modal-sandbox state`)
+## Factory State Backup & Restore (`modal-sandbox state`)
 
 Manages the host-local SQLite state database (`factory.db`). The database is the `--db-path` given, else `FACTORY_STATE_DB_PATH` or `FACTORY_STATE_DIR`, else `factory.db` in `FACTORY_DATA_DIR`. With none of them set, the command refuses. A directory that exists on disk never selects a factory, so on the Factory Host export `FACTORY_DATA_DIR` (the Production Factory's `.data`, `/opt/sandbox-dashboard/.data`, until its cutover) before running a state command:
 
 ```bash
-# One-time migration from legacy Modal Volume factory-state-v1 (or an exported JSON directory):
-modal-sandbox state migrate --volume factory-state-v1 --db-path /opt/sandbox-dashboard/.data/factory.db
-modal-sandbox state migrate --from-dir ./exported-state --db-path ./factory.db
-
 # Integrity-checked online SQLite hot backup via sqlite3.Connection.backup():
 modal-sandbox state backup --output ./factory-backup.db
 
@@ -469,8 +465,8 @@ The commands below reserve automatically for their own duration. A session reser
 
 | Scope | Commands |
 | :--- | :--- |
-| `live` | `infra dashboard`; `host-service install|update|rollback|cutover` (including `cutover --undo`) `--role live`; `state migrate` and `restore` on the Production Factory database. |
-| `staging` | `infra dashboard --staging` and `--staging --down`; `host-service install|update|rollback|cutover` (including `cutover --undo`) `--role staging`; `state` writes on the Preview Factory database. |
+| `live` | `infra dashboard`; `host-service install|update|rollback|cutover` (including `cutover --undo`) `--role live`; `state restore` on the Production Factory database. |
+| `staging` | `infra dashboard --staging` and `--staging --down`; `host-service install|update|rollback|cutover` (including `cutover --undo`) `--role staging`; `state restore` on the Preview Factory database. |
 | `host` | `infra deploy`, `caddy` (including `caddy restore`), and `t3-host`. |
 
 Backups, `host-service status`, status, logs, docs publishing, sandbox launches, and a Local Factory database take no reservation.
