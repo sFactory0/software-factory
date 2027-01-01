@@ -445,3 +445,52 @@ def test_list_operator_decisions_ambiguous_reply_investigation_contract():
     owner = (ROOT / ".agents/skills/detailed-questions/SKILL.md").read_bytes()
     mirror = (ROOT / "sandboxes/shared/skills/detailed-questions/SKILL.md").read_bytes()
     assert owner == mirror
+
+
+def test_verification_contradiction_followup_contract():
+    paths = (
+        ".agents/skills/list-operator-decisions/SKILL.md",
+        "docs/agents/pending-work.md",
+        "readme.md",
+        "docs/adr/0254-merge-create-pending-work-into-complete-pending-work.md",
+    )
+    texts = {path: (ROOT / path).read_text(encoding="utf-8") for path in paths}
+    for path, text in texts.items():
+        for phrase in (
+            "verification-contradiction follow-up `Q`",
+            "positively contradicts",
+            "distinct from missing or inconclusive evidence",
+            "Action state: pending",
+            "no new `Status: pending` block",
+            "`Q` + `S` ≤ 5",
+            "decision/waiver note",
+            "date and exact quote",
+            "recommended",
+            "explicit waiver",
+            "single-clarification bound",
+            "per contradicted step per run",
+        ):
+            assert phrase in text, f"{path} missing verification-contradiction rule: {phrase}"
+    skill = texts[paths[0]]
+    for phrase in (
+        "never mark `Action state: done` or `obsolete` directly from chat",
+        "no new question template",
+        "original action record as the single record",
+        "Missing or inconclusive evidence never triggers this `Q`",
+        "correct facts or supply evidence for re-verification",
+        "Step 4 chat only",
+    ):
+        assert phrase in skill, f"list-operator-decisions lost contradiction rule: {phrase}"
+    reconcile = (ROOT / ".agents/skills/reconcile-work-items/SKILL.md").read_text(encoding="utf-8")
+    for phrase in (
+        "positively contradicted",
+        "record the exact contradiction and gap",
+        "mark the step as contradicted in the report",
+        "explicitly distinguishing contradicted reports from missing or inconclusive evidence",
+    ):
+        assert phrase in reconcile, f"reconcile-work-items lost contradiction distinction: {phrase}"
+    row_0254 = next(
+        line for line in (ROOT / "docs/adr/index.md").read_text(encoding="utf-8").splitlines() if line.startswith("| **0254**")
+    )
+    for phrase in ('Fifth follow-up amendment (2027-01-01, "Implement now")', "verification-contradiction follow-up `Q`", "positively contradicts", "`Q` + `S` ≤ 5", "Action state: pending"):
+        assert phrase in row_0254, f"docs/adr/index.md row 0254 missing: {phrase}"

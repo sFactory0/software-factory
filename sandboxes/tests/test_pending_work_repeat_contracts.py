@@ -383,3 +383,35 @@ def test_stop_message_drain_and_in_hand_work_contract():
             # Match whole label/skill tokens so needs-operator-decision/action stay allowed
             pattern = rf"(?<![A-Za-z0-9_-]){re.escape(word)}(?![A-Za-z0-9_-])"
             assert not re.search(pattern, text), f"retired token {word!r} found in {path}"
+
+
+def test_verification_contradiction_followup_repeat_and_ordering_contract():
+    contract = CONTRACT.read_text(encoding="utf-8")
+    skill = (SKILLS / "list-operator-decisions/SKILL.md").read_text(encoding="utf-8")
+    adr_0254 = (ROOT / "docs/adr/0254-merge-create-pending-work-into-complete-pending-work.md").read_text(encoding="utf-8")
+    row_0254 = next(line for line in INDEX.read_text(encoding="utf-8").splitlines() if line.startswith("| **0254**"))
+    repeat_rule = contract.split("- **`list-operator-decisions`.**", 1)[1].split("\n- **Stop message", 1)[0]
+    for phrase in (
+        "verification-contradiction follow-up `Q` per contradicted step per run",
+        "distinct from missing or inconclusive evidence",
+        "follow-up `Q`s (including verification-contradiction follow-ups) → queued `Q`s oldest first → queued `S`s oldest first",
+        "Never re-asks skipped/unanswered items or clear declines in the same run, with the single narrow exception of that one verification-contradiction follow-up `Q` per contradicted step per run",
+        "existing `detailed-questions` format",
+        "no new `Status: pending` block",
+        "Step 4 chat only",
+    ):
+        assert phrase in repeat_rule, f"pending-work.md repeat rule missing contradiction rule: {phrase}"
+    for phrase in (
+        "follow-up `Q`s first (verification-contradiction follow-up `Q`s queued by post-save read-only verification",
+        "with the single narrow exception of one verification-contradiction follow-up `Q` per contradicted reported-done operator step per run",
+        "at most one contradiction follow-up `Q` per contradicted step per run",
+    ):
+        assert phrase in skill, f"list-operator-decisions missing contradiction ordering/re-ask rule: {phrase}"
+    for phrase in (
+        "**Fifth follow-up amendment (2027-01-01)**",
+        'operator confirmation through Align Design, "Implement now"',
+        "### Follow-up amendment (2027-01-01): verification-contradiction follow-up questions",
+    ):
+        assert phrase in adr_0254, f"ADR 0254 missing contradiction amendment: {phrase}"
+    for phrase in ('Fifth follow-up amendment (2027-01-01, "Implement now")', "verification-contradiction follow-up `Q`", "2027-01-01"):
+        assert phrase in row_0254, f"docs/adr/index.md row 0254 missing: {phrase}"
