@@ -1,5 +1,9 @@
 # Remove the Core Deployment Stack
 
+> **Amended by [ADR 0260](0260-serverless-vercel-control-plane.md) (2026-12-31, issue #1176).**
+
+The serverless Vercel control plane retires the Factory Reservation ledger (superseding decision 3) and the obsolete `infra` runtime commands (`infra dashboard`, `infra caddy`, `infra t3-host` and the Resource Plane Docker stack path) along with the host app runtime. Decision 5's Official Release image set shrinks to the remaining consumers: the Development Sandbox Environment Image, the Playwright companion image and any image the Local Factory still requires; inputs with no consumer retire. The Core Deployment Stack removal and CLI-only deployment decisions stand.
+
 **Status**: Accepted (operator-confirmed decisions Q1–Q4, 2026-12-27; issue #1028); implemented in the repository. **Amended by [ADR 0248](0248-factory-backend-host-service.md)**: host-service packaging does not restore the removed Core Deployment Stack, jobs, accepted-deployment record, or automatic rollback; `factory-backend` remains in the manifest until cutover. **Amended by** [ADR 0252](0252-merge-complete-live-verification-into-complete-pending-work.md): `deploy-core-factory-stack` is used by `complete-pending-work` deploy mode.
 
 The **Core Deployment Stack** is the separate deployment machinery Software Factory used to deploy itself and its other targets: the Deployment Backend at `/opt/deployment-backend`, the Vercel Deployment Dashboard at `deploy.<APPS_BASE_DOMAIN>`, the `deployment-backend-api` and `deployment-backend-worker` images, the Host Ingress Proxy routes for `deploy.` and `/deployment-api`, and the deployment job queue, waiting checkpoints, UI, CLI commands, and accepted-deployment record.

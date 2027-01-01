@@ -1,5 +1,9 @@
 # Local Factory
 
+> **Amended by [ADR 0260](0260-serverless-vercel-control-plane.md) (2026-12-31, issue #1176).**
+
+The serverless Vercel control plane replaces the Local Factory's SQLite database with a local PostgreSQL container using the same schema as the VPS PostgreSQL 16 databases; `factory.db` and the SQLite state path retire. The Local Factory remains supported: its generated login, data directory for non-database local state, provider CLI tiers, platforms and in-process timer behavior stand, and the retained Factory Backend and Factory Dashboard images remain for it and other remaining consumers.
+
 **Status**: Accepted; implemented by the Host Configuration migration (S0–S7); **Extended by**: [ADR 0209](0209-installed-local-factory-on-linux.md).
 
 ADR 0209 adds the installed Linux x64 distribution and implements the tunnel option decision 6 deferred. Adds a second way to run the Factory Dashboard and Factory Backend beside the Factory Host of [ADR 0096](0096-nextjs-sandbox-dashboard-and-bff.md) and [ADR 0111](0111-factory-host-backend-and-sqlite-state.md), and supersedes the `quota-cron` sidecar scheduling of [ADR 0104](0104-quota-refresher-and-vps-cron.md) and [ADR 0127](0127-configurable-quota-refresher-settings.md). The bodies of those ADRs are unchanged.

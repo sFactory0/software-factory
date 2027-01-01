@@ -315,6 +315,7 @@ nav:
     - '0256: Bound Complete Pending Work Delivery and Review Cost': adr/0256-bound-complete-pending-work-delivery-and-review-cost.md
     - '0258: Password SSH Connections for Modal Sandboxes': adr/0258-password-ssh-connections-for-modal-sandboxes.md
     - '0259: Remove the Factory Test User': adr/0259-remove-the-factory-test-user.md
+    - '0260: The Serverless Vercel Control Plane': adr/0260-serverless-vercel-control-plane.md
 - Agent Guidelines:
   - Domain Documentation: agents/domain.md
   - External Downloads: agents/downloads.md
