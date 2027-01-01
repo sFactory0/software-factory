@@ -57,7 +57,7 @@ Apply [operator actions](../../../docs/agents/pending-work.md#operator-actions) 
 - Classify each reported-done step as verified, positively contradicted (read-only evidence shows the reported completion does not hold), missing evidence, or inconclusive; only verified evidence sets `Action state: done`.
 - Mark `Action state: done` (with date, attribution, and verified evidence) **only** when read-only evidence confirms completion.
 - When no automated check exists, or evidence is missing or inconclusive, keep `Action state: pending` and `needs-operator`, and record the exact gap without inventing commands or evidence.
-- When read-only evidence positively contradicts the completion report (distinct from missing or inconclusive evidence), keep `Action state: pending` and `needs-operator`, record the exact contradiction and gap without inventing commands or evidence, and mark the step as contradicted in the report so `list-operator-decisions` can queue its one verification-contradiction follow-up `Q`.
+- When read-only evidence positively contradicts the completion report (distinct from missing or inconclusive evidence), keep `Action state: pending` and `needs-operator`, record the exact contradiction and gap without inventing commands or evidence, and mark the step as contradicted in the report so `list-operator-decisions` can queue a verification-contradiction follow-up `Q`.
 - Keep `Action state: pending` for unreported steps and for steps whose only update is a note or partial reply.
 
 ### 3. Classify against `main`

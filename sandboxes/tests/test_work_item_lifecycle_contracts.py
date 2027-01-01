@@ -106,7 +106,7 @@ def test_work_item_lifecycle_skills_glossary_and_targeted_id_contracts():
             "no redirect to a retired skill",
             "shared run-wide `count` cap across both phases",
             "whose required code failed to merge in Phase 1 keeps `waiting-for-deployment`",
-            "no new separate decision issues are created",
+            "standalone or cross-item decisions with no single owning open item",
             "list-operator-decisions` asks the operator",
             "**Stop message and in-hand work (`complete-pending-work`).**",
         ),
@@ -132,7 +132,7 @@ def test_work_item_lifecycle_skills_glossary_and_targeted_id_contracts():
             "same originating item body",
             "claim-ids --select open",
             "run-wide hard cap",
-            "never creates new decision issues",
+            "standalone or cross-item decisions with no single owning open item",
             "clear user stop message",
         ),
         "docs/adr/0254-merge-create-pending-work-into-complete-pending-work.md": (
@@ -354,11 +354,11 @@ def test_list_operator_decisions_ambiguous_reply_investigation_contract():
                 "Status: resolved-by-agent",
                 "Action state: done",
                 "override an accepted ADR",
-                "at most one clarifying follow-up round",
+                "no per-item clarifying-follow-up round cap",
                 "Do not write a new `Status: pending` block for a clarifying follow-up `Q`",
                 "from Round N's **clear** answers",
                 "Step 4 chat report only",
-                "skipped/unanswered items or clear declines",
+                "skipped/unanswered items, or clear declines",
                 "waiver/obsolescence `Q`",
                 "Action state: pending",
                 "date and exact quote",
@@ -374,7 +374,7 @@ def test_list_operator_decisions_ambiguous_reply_investigation_contract():
                 "Status: resolved-by-agent",
                 "Action state: done",
                 "overriding an accepted ADR",
-                "at most one clarifying follow-up `Q`",
+                "no per-item round cap",
                 "from Round N's **clear** answers",
                 "no new `Status: pending` block",
                 "Step 4 chat report only",
@@ -394,7 +394,7 @@ def test_list_operator_decisions_ambiguous_reply_investigation_contract():
                 "Status: resolved-by-agent",
                 "Action state: done",
                 "overriding an accepted ADR",
-                "at most one clarifying follow-up `Q`",
+                "no per-item round cap",
                 "from clear answers",
                 "no new `Status: pending` block",
                 "Step 4 chat summary only",
@@ -467,34 +467,26 @@ def test_verification_contradiction_followup_contract():
             "`Q` + `S` ≤ 5",
             "decision/waiver note",
             "date and exact quote",
-            "corrected facts or evidence can let it mark `Action state: done`",
-            "a clear waiver can mark it `Action state: obsolete`",
             "recommended",
             "explicit waiver",
-            "single-clarification bound",
-            "per contradicted step per run",
+            "no per-step, per-run cap",
+            '"keep pending"',
+            "newly supplied facts/evidence claiming completion",
         ):
             assert phrase in text, f"{path} missing verification-contradiction rule: {phrase}"
+    assert "single-clarification bound" in texts[paths[3]] and "per contradicted step per run" in texts[paths[3]]
+    for active in (paths[0], paths[1], paths[2], "docs/agents/triage-labels.md", ".agents/skills/reconcile-work-items/SKILL.md"):
+        body = (ROOT / active).read_text(encoding="utf-8")
+        for removed in ("single-clarification bound", "single clarification bound", "per contradicted step per run", "at most one clarifying", "files no bug issues", "creates no decision issues", "runs no conflict check", "never files bug issues", "never creates decision issues", "never runs conflict checks"):
+            assert removed not in body, f"{active} kept removed constraint: {removed}"
     skill = texts[paths[0]]
-    for phrase in (
-        "never mark `Action state: done` or `obsolete` directly from chat",
-        "no new question template",
-        "original action record as the single record",
-        "Missing or inconclusive evidence never triggers this `Q`",
-        "correct facts or supply evidence for re-verification",
-        "Step 4 chat only",
-    ):
+    for phrase in ("never mark `Action state: done` or `obsolete` directly from chat", "no new question template", "original action record as the single record", "Missing or inconclusive evidence never triggers this `Q`", "correct facts or supply evidence for re-verification", "Step 4 chat only"):
         assert phrase in skill, f"list-operator-decisions lost contradiction rule: {phrase}"
     reconcile = (ROOT / ".agents/skills/reconcile-work-items/SKILL.md").read_text(encoding="utf-8")
-    for phrase in (
-        "positively contradicted",
-        "record the exact contradiction and gap",
-        "mark the step as contradicted in the report",
-        "explicitly distinguishing contradicted reports from missing or inconclusive evidence",
-    ):
+    for phrase in ("positively contradicted", "record the exact contradiction and gap", "mark the step as contradicted in the report", "explicitly distinguishing contradicted reports from missing or inconclusive evidence", "queue a verification-contradiction follow-up `Q`"):
         assert phrase in reconcile, f"reconcile-work-items lost contradiction distinction: {phrase}"
-    row_0254 = next(
-        line for line in (ROOT / "docs/adr/index.md").read_text(encoding="utf-8").splitlines() if line.startswith("| **0254**")
-    )
-    for phrase in ('Fifth follow-up amendment (2027-01-01, "Implement now")', "verification-contradiction follow-up `Q`", "positively contradicts", "`Q` + `S` ≤ 5", "Action state: pending"):
+    create_issue = (ROOT / ".agents/skills/create-issue/SKILL.md").read_text(encoding="utf-8")
+    assert "standalone or cross-item decisions with no single owning open item" in create_issue and "`complete-pending-work` and `reconcile-work-items` never create decision issues" in create_issue
+    row_0254 = next(line for line in (ROOT / "docs/adr/index.md").read_text(encoding="utf-8").splitlines() if line.startswith("| **0254**"))
+    for phrase in ('Ninth follow-up amendment (2027-01-01', "verification-contradiction follow-up `Q`", "positively contradicts", "`Q` + `S` ≤ 5", "Action state: pending", "standalone or cross-item decisions"):
         assert phrase in row_0254, f"docs/adr/index.md row 0254 missing: {phrase}"

@@ -42,10 +42,12 @@ def test_repeat_rules_own_single_procedure_progress_and_singular_outcomes():
         "max 5 questions per round via `detailed-questions`, no upper cap on rounds",
         "immediately after each round before presenting Round N+1",
         "newly raised follow-up `Status: pending` blocks in place",
-        "releases every item in the completed batch (including `linked_issues` and `linked_prs`) via `release-own` right after the processed gate finishes and before moving to the next batch (or next targeted chunk)",
+        "releases every item in the completed batch (including `linked_issues` and `linked_prs`) and any outside-batch conflict-check claims via `release-own` right after the processed gate finishes and before moving to the next batch (or next targeted chunk)",
         "re-scans unclaimed open items (excluding the in-run released set) for the next batch of up to 4",
         "Never re-asks skipped/unanswered items or clear declines in the same run",
-        "ambiguous, uncertain, or factual-premise replies trigger one in-session investigation",
+        "trigger in-session investigation",
+        "no per-item round cap",
+        "no per-step, per-run cap",
     ):
         assert phrase in text, f"pending-work.md lost repeat rule: {phrase}"
     assert "re-asks unanswered/ambiguous/declined" not in text
@@ -98,7 +100,7 @@ def test_complete_and_list_skills_reference_repeat_rules_and_drop_the_old_operat
         "S1",
         "shared 5-prompt-per-round cap (`Q` + `S` ≤ 5)",
         "in-session investigation",
-        "at most one clarifying follow-up round",
+        "no per-item clarifying-follow-up round cap",
         "../../../docs/agents/pending-work.md",
     ):
         assert phrase in listed, f"list-operator-decisions lost rule: {phrase}"
@@ -244,7 +246,7 @@ def test_complete_pending_work_modes_arguments_and_operator_label_ownership():
         "clears `needs-operator` when no operator decision, unanswered/declined approval, or pending operator step remains",
         "clears `waiting-for-deployment` from each claimed issue after the rollout has run or failed with its blocker recorded (keeping it on any item whose required code failed to merge in Phase 1)",
         "retires the separate verification issue and its label",
-        "no new separate decision issues are created",
+        "standalone or cross-item decisions with no single owning open item",
     ):
         assert phrase in contract, f"pending-work contract lost merged-mode rule: {phrase}"
     for phrase in (
@@ -253,9 +255,10 @@ def test_complete_pending_work_modes_arguments_and_operator_label_ownership():
         "never opens pull requests",
         "never merges",
         "never deploys",
-        "never files bug issues",
-        "never creates decision issues",
-        "never runs conflict checks",
+        "never creates separate answer issues",
+        "per-batch [conflict checks]",
+        "bug-filing gate",
+        "standalone or cross-item decisions",
         "never runs approved actions",
         "never performs manual operator steps",
         "release-own",
@@ -276,7 +279,7 @@ def test_complete_pending_work_modes_arguments_and_operator_label_ownership():
         "clears `approved-action-pending`",
         "operator-invoked companion",
         "newly discovered request recording in item bodies",
-        "never creates new decision issues",
+        "standalone or cross-item decisions with no single owning open item",
     ):
         assert phrase in readme, f"readme lost merged-mode rule: {phrase}"
 
@@ -399,33 +402,32 @@ def test_verification_contradiction_followup_repeat_and_ordering_contract():
     row_0254 = next(line for line in INDEX.read_text(encoding="utf-8").splitlines() if line.startswith("| **0254**"))
     repeat_rule = contract.split("- **`list-operator-decisions`.**", 1)[1].split("\n- **Stop message", 1)[0]
     for phrase in (
-        "verification-contradiction follow-up `Q` per contradicted step per run",
+        "verification-contradiction follow-up `Q`",
+        "no per-step, per-run cap",
+        "newly supplied facts/evidence claiming completion",
         "distinct from missing or inconclusive evidence",
+        'clear `"keep pending"` without a new completion claim or evidence does not re-trigger it',
         "follow-up `Q`s (including verification-contradiction follow-ups) → queued `Q`s oldest first → queued `S`s oldest first",
-        "Never re-asks skipped/unanswered items or clear declines in the same run, with the single narrow exception of that one verification-contradiction follow-up `Q` per contradicted step per run",
+        "narrow exception of a verification-contradiction follow-up `Q`",
         "existing `detailed-questions` format",
         "no new `Status: pending` block",
         "Step 4 chat only",
     ):
         assert phrase in repeat_rule, f"pending-work.md repeat rule missing contradiction rule: {phrase}"
-    for phrase in (
-        "follow-up `Q`s first (verification-contradiction follow-up `Q`s queued by post-save read-only verification",
-        "with the single narrow exception of one verification-contradiction follow-up `Q` per contradicted reported-done operator step per run",
-        "at most one contradiction follow-up `Q` per contradicted step per run",
-    ):
-        assert phrase in skill, f"list-operator-decisions missing contradiction ordering/re-ask rule: {phrase}"
-    for phrase in (
-        "**Fifth follow-up amendment (2027-01-01)**",
-        'operator confirmation through Align Design, "Implement now"',
-        "### Follow-up amendment (2027-01-01): verification-contradiction follow-up questions",
-    ):
-        assert phrase in adr_0254, f"ADR 0254 missing contradiction amendment: {phrase}"
+    for stale in ("single-clarification bound", "single clarification bound", "per contradicted step per run", "at most one clarifying"):
+        assert stale not in repeat_rule, f"pending-work.md repeat rule kept removed bound: {stale}"
+    for phrase in ("follow-up `Q`s first (verification-contradiction follow-up `Q`s queued by post-save read-only verification", "no per-step, per-run cap", "no per-item round cap", "never creates separate answer issues"):
+        assert phrase in skill, f"list-operator-decisions missing lifted-cap rule: {phrase}"
+    for stale in ("never files bug issues", "never creates decision issues", "never runs conflict checks", "single-clarification bound", "single clarification bound", "per contradicted step per run", "at most one clarifying"):
+        assert stale not in skill, f"list-operator-decisions kept removed limit/bound: {stale}"
+    for phrase in ("**Fifth follow-up amendment (2027-01-01)**", "**Ninth follow-up amendment (2027-01-01)**", "### Follow-up amendment (2027-01-01): verification-contradiction follow-up questions", "### Follow-up amendment (2027-01-01): unbounded follow-up clarification, conflict checks, bug filing, and standalone decision issues"):
+        assert phrase in adr_0254, f"ADR 0254 missing amendment: {phrase}"
     new_amendment = adr_0254.split("### Follow-up amendment (2027-01-01): verification-contradiction follow-up questions", 1)[1]
     assert "never edits repository files, code, or branches" in new_amendment
     assert "never performs manual operator steps" in new_amendment
     assert "`reconcile-work-items` remains owner of read-only verification and label changes" in new_amendment
     assert "`changes no labels`" not in new_amendment
-    for phrase in ('Fifth follow-up amendment (2027-01-01, "Implement now")', "verification-contradiction follow-up `Q`", "2027-01-01"):
+    for phrase in ("Ninth follow-up amendment (2027-01-01", "verification-contradiction follow-up `Q`", "standalone or cross-item decisions", "2027-01-01"):
         assert phrase in row_0254, f"docs/adr/index.md row 0254 missing: {phrase}"
 
 
