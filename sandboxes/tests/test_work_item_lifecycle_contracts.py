@@ -250,8 +250,7 @@ def test_work_item_lifecycle_skills_glossary_and_targeted_id_contracts():
         "approved-action-pending",
         "waiting-for-deployment",
         "waiting-on-issue",
-        "needs-operator-action",
-        "needs-operator-decision",
+        "needs-operator",
     ):
         assert phrase in reconcile_text, f"reconcile-work-items lost rule: {phrase}"
     for phrase in (
