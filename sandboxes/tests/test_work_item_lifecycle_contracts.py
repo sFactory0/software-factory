@@ -312,6 +312,21 @@ def test_work_item_lifecycle_skills_glossary_and_targeted_id_contracts():
     assert "twelve-skill **Work-Item Lifecycle Skills**" not in (ROOT / "docs/agents/pending-work.md").read_text(encoding="utf-8")
     assert "twelve **Work-Item Lifecycle Skills**" not in (ROOT / "readme.md").read_text(encoding="utf-8")
 
+    # Processed-gate flow and explicit count > 4 batching (Q7/Q8 repair round).
+    complete_text = (ROOT / ".agents/skills/complete-pending-work/SKILL.md").read_text(encoding="utf-8")
+    complete_flow = complete_text.split("```mermaid", 1)[1].split("```", 1)[0]
+    assert not any(line.strip().startswith("H -->") and line.rstrip().endswith("| B") for line in complete_flow.splitlines()), (
+        "complete-pending-work flowchart bypasses step 7 from H to B"
+    )
+    assert 'G -->|"Omitted count, free open work and durable progress"| B' in complete_flow
+    assert 'G -->|"Explicit count, total_claimed < count, prior walk claimed >= 1, and free open work (--count min(4, remaining))"| B' in complete_flow
+    assert "at the end of each batch (and when a walk claims nothing)" in complete_text
+    assert "With an explicit `count`, start another Phase 1 claim round in the same invocation at step 1 with `--count <batch>`" in complete_text
+    assert "chunks of at most 4 grouped items as well" in complete_text
+    implement_text = (ROOT / ".agents/skills/implement-work/SKILL.md").read_text(encoding="utf-8")
+    assert "capped at 4 grouped work items per round via `--count <batch>`" in implement_text
+    assert "claim every currently free open item when `count` is omitted" not in implement_text
+
 
 def test_list_operator_decisions_ambiguous_reply_investigation_contract():
     skill = (ROOT / ".agents/skills/list-operator-decisions/SKILL.md").read_text(encoding="utf-8")

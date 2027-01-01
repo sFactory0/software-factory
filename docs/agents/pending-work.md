@@ -308,7 +308,7 @@ Read and reconcile operator state before backlog exclusions, routing, selection,
 - Each decision block has an explicit `Originating PR: #<n>` or `Originating issue: #<n>` field with links; a conflict block names every affected item.
 - An answered block contains the complete numbered question (with recommended answer, consequences, and Mermaid diagram), origin, unambiguous operator answer, and required outcomes: ADR change, implementation change, both, revert/cleanup, or rejection.
 - A resolved-by-agent block retains that question material and origin, plus the agent-resolution fields above.
-- A pending block contains the same question material and origin without an answer; `complete-pending-work` records it and `list-operator-decisions` asks it. `complete-pending-work` never asks in chat or creates a duplicate.
+- A pending block contains the same question material and origin without an answer; either caller via `reconcile-work-items` records it and `list-operator-decisions` asks it. `complete-pending-work` never asks in chat or creates a duplicate.
 
 **Settled records:**
 
@@ -326,7 +326,7 @@ Read and reconcile operator state before backlog exclusions, routing, selection,
 - A legacy decision issue whose origin is closed or absent is its own work item, and `complete-pending-work` applies its settled blocks. In Phase 2 (with `deploy`) it also reads the settled blocks of the items it carries over or claims.
 - Existing open follow-up decision issues created under earlier routing remain valid and follow these rules.
 
-`complete-pending-work` consumes recorded operator answers and agent-resolved outcomes in the same invocation when the originating work item is selected, within its normal selection (the count cap when given, or every free item when omitted) and scope. It never asks settled blocks again. `list-operator-decisions` reads pending blocks from item bodies and existing open decision issues, and saves answers in place.
+`complete-pending-work` consumes recorded operator answers and agent-resolved outcomes in the same invocation when the originating work item is selected, within its normal selection (the count cap when given, capped at 4 grouped work items per batch via `--count <batch>` — never omitting `--count`) and scope. It never asks settled blocks again. `list-operator-decisions` reads pending blocks from item bodies and existing open decision issues, saves answers in place, and runs `reconcile-work-items` post-save to verify reported-done steps, maintain issues, and update labels.
 
 ## Conflict check
 
@@ -423,7 +423,7 @@ A triage report with settled work, recorded answers, agent resolutions, or non-d
 **Records in item bodies:**
 
 - Each new operator question, approval request, or operator step is recorded in the body of the item it gates (issue or PR), in one canonical block per request:
-    - **Question block:** `Status: pending`, the complete numbered question with origin, Mermaid diagram, recommended answer, consequences and links, the explicit `Originating PR: #<n>` or `Originating issue: #<n>` field, and required outcomes when answered. Update it in place to `Status: answered` with the unambiguous operator answer and outcomes, or `Status: resolved-by-agent` with attribution, date, rationale/evidence, and remaining outcomes.
+    - **Question block:** `Status: pending`, the complete numbered question with origin, Mermaid diagram, recommended answer, consequences and links, the explicit `Originating PR: #<n>` or `Originating issue: #<n>` field, and required outcomes when answered. Update it in place to `Status: answered` with the unambiguous operator answer and outcomes, `Status: resolved-by-agent` with attribution, date, rationale/evidence, and remaining outcomes, or `Status: obsolete` with date, attribution, and verified evidence (or recorded operator waiver).
     - **Action record:** the `### Action <k>` format of [Operator actions](#operator-actions), with target, exact commands or operator steps, preconditions, effect, undo, unblocks, `Action state: pending`, and a `Result:` once observed. Never change action numbers.
 - Record a conflict's canonical question in one affected item and link it from the other affected items.
 - Do not create a new decision issue for a new question, approval, or step. Existing open decision issues remain valid and are maintained in place under [Recorded answers, operator requests, and routing](#recorded-answers-operator-requests-and-routing); preserve their hidden markers, statuses, origins and answers.
