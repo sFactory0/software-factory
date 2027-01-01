@@ -216,8 +216,7 @@ def test_complete_pending_work_modes_arguments_and_operator_label_ownership():
         "never asks the operator",
         "verifies reported-done operator steps read-only",
         "never performs an operator step",
-        "clearing `needs-operator-decision`",
-        "clearing `needs-operator-action`",
+        "clearing `needs-operator`",
         "one coordinated rollout",
         "one individual `ready-for-agent`",
         "waits for a later `complete-pending-work` run, not the same invocation",
@@ -229,13 +228,12 @@ def test_complete_pending_work_modes_arguments_and_operator_label_ownership():
         "$complete-pending-work [count | #<id> ...] [deploy]",
         "Usage: complete-pending-work [count | #<id> ...] [deploy]",
         "writes issues, item bodies, comments, labels, checklist ticks and closures",
-        "verifies an operator-reported-done step read-only via `reconcile-work-items`",
+        "verify reported-done operator steps read-only",
         "manage this label through `reconcile-work-items`",
         "`walk --select deploy` claims the combined deploy claim set",
         "shared run-wide `count` cap across both phases",
         "clears `approved-action-pending` once the action is `done` or `obsolete`",
-        "clears `needs-operator-decision` once no decision gate remains",
-        "clears `needs-operator-action` after read-only verification that no operator step remains",
+        "clears `needs-operator` when no operator decision, unanswered/declined approval, or pending operator step remains",
         "clears `waiting-for-deployment` from each claimed issue after the rollout has run or failed with its blocker recorded (keeping it on any item whose required code failed to merge in Phase 1)",
         "retires the separate verification issue and its label",
         "no new separate decision issues are created",
@@ -259,7 +257,7 @@ def test_complete_pending_work_modes_arguments_and_operator_label_ownership():
     for phrase in (
         "`complete-pending-work` with `deploy`",
         "`list-operator-decisions` asks the operator and saves the answer",
-        "either `list-operator-decisions` or `complete-pending-work` verifies a reported-done step read-only via `reconcile-work-items`",
+        "either caller via `reconcile-work-items` verifies reported-done steps read-only",
         "either caller via `reconcile-work-items` applies it when a recorded approval is yes",
     ):
         assert phrase in labels, f"triage-labels lost operator-label ownership rule: {phrase}"
@@ -369,7 +367,8 @@ def test_stop_message_drain_and_in_hand_work_contract():
         "next-issue",
         "needs-live-verification",
         "needs-decision",
-        "needs-operator",
+        "needs-operator-decision",
+        "needs-operator-action",
         "complete-live-verification",
         "only-live-verification",
         "create-pending-work",
@@ -380,7 +379,7 @@ def test_stop_message_drain_and_in_hand_work_contract():
         ("readme.md", readme),
     ):
         for word in retired:
-            # Match whole label/skill tokens so needs-operator-decision/action stay allowed
+            # Match whole label/skill tokens so needs-operator stays allowed
             pattern = rf"(?<![A-Za-z0-9_-]){re.escape(word)}(?![A-Za-z0-9_-])"
             assert not re.search(pattern, text), f"retired token {word!r} found in {path}"
 

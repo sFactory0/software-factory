@@ -80,3 +80,7 @@ Operator decisions (Q1–Q3 answered yes, 2026-12-30) turn `deploy` in `complete
 ## Amendment: provider-request budget retired (2026-12-31)
 
 Per the 2026-12-31 amendment to [ADR 0233](0233-core-factory-stack-acceptance-drives-redeployment-and-rollback.md), the manual provider-request budget cited in decision 4 is retired. Phase 2 rollouts remain bounded by the declared elapsed-time deadline (4 hours by default) and attempt limit across repeat passes.
+
+## Amendment: simplify workflow labels to six positive labels (2027-01-01)
+
+Operator confirmation through Align Design (`Q1`–`Q6`, 2027-01-01) retires `blocked` and merges `needs-operator-decision` and `needs-operator-action` into `needs-operator`. Phase 2's deploy claim set (`waiting-for-deployment` issues and `approved-action-pending` PRs and issues, with or without `ready-for-agent`) and `sandboxes/scripts/pending_work_claims/` stay unchanged. Earlier text stays as history.

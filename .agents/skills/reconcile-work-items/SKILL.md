@@ -56,8 +56,8 @@ Apply [operator actions](../../../docs/agents/pending-work.md#operator-actions) 
 - Inspect recorded evidence for each pending operator step with a completion report using read-only checks only. Never perform the step or mutate target state.
 - Classify each reported-done step as verified, positively contradicted (read-only evidence shows the reported completion does not hold), missing evidence, or inconclusive; only verified evidence sets `Action state: done`.
 - Mark `Action state: done` (with date, attribution, and verified evidence) **only** when read-only evidence confirms completion.
-- When no automated check exists, or evidence is missing or inconclusive, keep `Action state: pending` and `needs-operator-action`, and record the exact gap without inventing commands or evidence.
-- When read-only evidence positively contradicts the completion report (distinct from missing or inconclusive evidence), keep `Action state: pending` and `needs-operator-action`, record the exact contradiction and gap without inventing commands or evidence, and mark the step as contradicted in the report so `list-operator-decisions` can queue its one verification-contradiction follow-up `Q`.
+- When no automated check exists, or evidence is missing or inconclusive, keep `Action state: pending` and `needs-operator`, and record the exact gap without inventing commands or evidence.
+- When read-only evidence positively contradicts the completion report (distinct from missing or inconclusive evidence), keep `Action state: pending` and `needs-operator`, record the exact contradiction and gap without inventing commands or evidence, and mark the step as contradicted in the report so `list-operator-decisions` can queue its one verification-contradiction follow-up `Q`.
 - Keep `Action state: pending` for unreported steps and for steps whose only update is a note or partial reply.
 
 ### 3. Classify against `main`
@@ -91,10 +91,9 @@ Apply [issue maintenance](../../../docs/agents/pending-work.md#issue-maintenance
 
 Recompute labels on every affected item and its linked pair per [labels and live gates](../../../docs/agents/pending-work.md#labels-and-live-gates) and [`triage-labels.md`](../../../docs/agents/triage-labels.md).
 
-- **Exactly one state label** (`ready-for-agent` or `blocked`, never both), shared by linked PR/issue pairs: `blocked` only when no agent can start any part of either item, else `ready-for-agent`.
-- **Cause labels** (apply whenever the gate holds, clear once gone; a `blocked` item carries at least one):
-  - `needs-operator-decision`: hold while any operator decision or unanswered/declined approval is `pending`; clear once every decision is `answered`, `resolved-by-agent`, or `obsolete` (and no open follow-up gates an approval's target/effect).
-  - `needs-operator-action`: hold while any operator step is `Action state: pending`; clear only after read-only verification leaves no pending step (all `done` or `obsolete`).
+- **Status label** (`ready-for-agent`), shared by linked PR/issue pairs: apply `ready-for-agent` whenever an agent can start at least one part of either item; omit it when nothing can start (leaving only the applicable cause label(s)).
+- **Cause labels** (apply whenever the gate holds, clear once gone; may sit beside `ready-for-agent` or stand alone when nothing can start):
+  - `needs-operator`: hold while any operator decision, unanswered/declined approval, or operator step (`Action state: pending`) remains open; clear only once every decision is `answered`, `resolved-by-agent`, or `obsolete` (with no open follow-up gating an approval's target/effect) and read-only verification leaves no pending operator step (all `done` or `obsolete`).
   - `approved-action-pending`: apply when an approval is recorded as `Result: approved` with `Action state: pending` and no open follow-up gates its scope; clear when the action is `done` or `obsolete`. A failed action keeps `approved-action-pending` for retry.
   - `waiting-on-issue`: hold while an open native blocker (`blocked_by` or `Blocked by: #<n>`) or remaining scope routed to an open origin issue gates any required part; clear when no dependency or routed-scope gate remains.
   - `waiting-for-deployment`: issues only; hold when a required part waits for a Phase 2 deployment (`complete-pending-work` with `deploy`) or when required Phase 1 code failed to merge; clear after the caller confirms Phase 2 rollout ran or failed with a recorded blocker (never clear it from `list-operator-decisions`).

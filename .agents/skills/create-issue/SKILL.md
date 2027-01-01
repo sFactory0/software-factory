@@ -73,8 +73,8 @@ A post-merge check stays in its origin issue's `## Live checks` section ([ADR 02
 **Labels:**
 
 - Derive labels from the body and [triage policy](../../../docs/agents/triage-labels.md).
-- Create with exactly one of `ready-for-agent` or `blocked`.
-- Choose the state and apply applicable cause labels among `needs-operator-decision`, `needs-operator-action`, `waiting-on-issue` and `waiting-for-deployment` per [Labels](../../../docs/agents/pending-work.md#labels-and-live-gates). `approved-action-pending` is never applied at creation: `complete-pending-work` applies it when a recorded approval is yes. Name any blocking issue(s) in the body.
+- Create with `ready-for-agent` when at least one part is startable; omit `ready-for-agent` when nothing can start and apply the applicable cause label(s).
+- Choose applicable cause labels among `needs-operator`, `waiting-on-issue` and `waiting-for-deployment` per [Labels](../../../docs/agents/pending-work.md#labels-and-live-gates). `approved-action-pending` is never applied at creation: `complete-pending-work` or `list-operator-decisions` applies it via `reconcile-work-items` when a recorded approval is yes. Name any blocking issue(s) in the body.
 - Record each [operator action](../../../docs/agents/pending-work.md#operator-actions) in the body.
 - For each live check, record the check, environment/revision, expected result, clearing evidence, blocker and required action in the body.
 - Never infer completion from labels or a merge.
@@ -89,7 +89,7 @@ A post-merge check stays in its origin issue's `## Live checks` section ([ADR 02
 - Create the issue with a REST request via `gh api --method POST repos/<owner>/<repo>/issues --input -`, using a JSON payload with `title`, the exact multiline body file content, explicit `labels`, and the mapped `type` per [`issue-tracker.md`](../../../docs/agents/issue-tracker.md#conventions). Do not pre-query repository Issue types and do not use `gh issue create --type`, which sets the type after creation.
 - If GitHub returns HTTP 422, it created no issue; retry the same request once without `type`. If that untyped retry fails, or GitHub returns any other error (not 422), make no further attempt and return **blocked** with GitHub's error.
 - Inspect the created issue's returned `type`. If it is absent or differs from the requested type, keep and report that existing issue and the type gap; never retry creation or create a duplicate.
-- Add supplied parent/dependency relations after creation using native GitHub relationships or the documented `Part of` / `Blocked by:` fallback. Do not invent dependencies. When an open dependency gates a required part, apply `waiting-on-issue` beside the state label and name the blocking issue(s) in the body.
+- Add supplied parent/dependency relations after creation using native GitHub relationships or the documented `Part of` / `Blocked by:` fallback. Do not invent dependencies. When an open dependency gates a required part, apply `waiting-on-issue` (beside `ready-for-agent` when another part is startable, or alone when nothing can start) and name the blocking issue(s) in the body.
 - For a new or answered operator request recorded in an item body, the caller reconciles that item and any paired PR/issue labels under its authorized scope; creation alone does not finish that maintenance.
 - If a command's outcome is uncertain, inspect the relevant records before retrying; never blindly publish twice.
 
