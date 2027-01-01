@@ -23,7 +23,6 @@ def include_routers(router) -> None:
     from sandbox.host_config import router as host_config_router
     from sandbox.host_config._credential_health_routes import router as credential_health_router
     from sandbox.host_config import factory_host_router
-    from sandbox.host_config import factory_test_user_router
     from sandbox.host_api import create_router as create_host_api_router
     from sandbox.sign_ins import create_router as create_sign_ins_router
     from sandbox.modal_signins import create_router as create_modal_sign_ins_router
@@ -121,7 +120,6 @@ def include_routers(router) -> None:
         credential_health_router,
         github_app_router,
         factory_host_router,
-        factory_test_user_router,
         create_host_api_router(),
         settings_transfer_router,
         t3_pairing_router,

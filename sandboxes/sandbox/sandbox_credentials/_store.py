@@ -29,8 +29,8 @@ CREATE TABLE IF NOT EXISTS sandbox_credentials (
 );
 """
 
-# `factory-test-user` reaches only GET /api/factory-test-user (ADR 0234); each route checks its own action.
-_ALLOWED_ACTIONS = frozenset({"project-records", "agent-feedback", "factory-test-user"})
+# Each route checks its own action. The removed `factory-test-user` action is filtered from stored rows (ADR 0259).
+_ALLOWED_ACTIONS = frozenset({"project-records", "agent-feedback"})
 
 
 class SandboxCredentialStore:
@@ -55,7 +55,9 @@ class SandboxCredentialStore:
 
         A repository is required for ``project-records``. A feedback-only credential may omit it and stores ``""``.
         """
-        requested = frozenset(action for action in actions if action in _ALLOWED_ACTIONS)
+        requested = frozenset(actions)
+        if requested - _ALLOWED_ACTIONS:
+            raise ValueError("A sandbox credential supports only project-records and agent-feedback actions.")
         if not requested:
             raise ValueError("A sandbox credential needs at least one allowed action.")
         if (repository or "").strip():

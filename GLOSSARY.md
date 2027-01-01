@@ -73,7 +73,7 @@ The **Factory Settings → Integrations** section for managing each Provider's P
 _Avoid_: Profiles page, provider accounts page
 
 **Factory Settings**:
-The area of the Factory Dashboard, shared by all operators, with eleven sections: **Workspace** holds **General** (Writing Model selection and catalog, Default Repository, and Apply to running sandboxes), **Orchestration** (T3 defaults and the whole-spec Raw YAML editor), **OpenCode**, **Host Defaults** (such as git identity, timezone, and the sandbox SSH public key), and **Factory Test User**; **Integrations** holds **Connections**, **Modal** (Modal Profiles and Modal Apps), **Devices**, **Providers**, and **Quota Refresher** settings (the Ping Settings, Ping Interval, and No-ping Period); **Data** holds **Backup & Transfer** (the Google Drive usage backup and restore and the Settings Export).
+The area of the Factory Dashboard, shared by all operators, with ten sections: **Workspace** holds **General** (Writing Model selection and catalog, Default Repository, and Apply to running sandboxes), **Orchestration** (T3 defaults and the whole-spec Raw YAML editor), **OpenCode**, and **Host Defaults** (such as git identity, timezone, and the sandbox SSH public key); **Integrations** holds **Connections**, **Modal** (Modal Profiles and Modal Apps), **Devices**, **Providers**, and **Quota Refresher** settings (the Ping Settings, Ping Interval, and No-ping Period); **Data** holds **Backup & Transfer** (the Google Drive usage backup and restore and the Settings Export).
 
 **Modal Sandbox CLI**:
 The factory's command-line interface for provisioning and managing Development Sandboxes.
@@ -266,7 +266,7 @@ The system that executes a Development Sandbox: Modal (gVisor or VM), Docker Clo
 _Avoid_: Sandbox provider, runtime
 
 **Admin Sandbox**:
-A Development Sandbox launched with the `admin` Launch Option (`--admin`, `ADMIN_SANDBOX=1`) that receives the Factory Host SSH connection and pin, admin-scoped Host Configuration launch secrets, and Modal SDK and SOPS defaults where supported; it is excluded from the `factory-test-user` credential action and `run-project` refuses it. Repository identity grants no sandbox capability: a non-admin Sandbox receives none of these, and the dashboard's **Is this admin sandbox?** checkbox starts checked for every fresh launch. A Filesystem Snapshot retains the setting read-only, and older snapshots without it restore non-admin (ADR 0161, 0185, 0194, 0220, 0234).
+A Development Sandbox launched with the `admin` Launch Option (`--admin`, `ADMIN_SANDBOX=1`) that receives the Factory Host SSH connection and pin, admin-scoped Host Configuration launch secrets, and Modal SDK and SOPS defaults where supported; `run-project` refuses it. Repository identity grants no sandbox capability: a non-admin Sandbox receives none of these, and the dashboard's **Is this admin sandbox?** checkbox starts checked for every fresh launch. A Filesystem Snapshot retains the setting read-only, and older snapshots without it restore non-admin (ADR 0161, 0185, 0194, 0220).
 _Avoid_: Factory repository sandbox, software-factory sandbox
 
 **OpenShell Sandbox**:
@@ -608,18 +608,6 @@ _Avoid_: Key reset
 **Bootstrap Configuration**:
 The deployment-time configuration (the root `.env` file): the dashboard login, App Base Domain, the Factory Host's SSH access, and deployment tokens. It holds no credential the running Factory Backend uses, and a Local Factory needs none. The Factory Host connection saved in the Dashboard becomes authoritative after activation; `.env` remains the first-install and explicit-recovery input.
 _Avoid_: Factory Environment Configuration, environment configuration
-
-**Factory Test User**:
-The one global, local-only identity (an email, a name, and a write-only password) that every project's local app signs in with. It is held in Host Configuration and edited under Factory Settings → Workspace, it is off by default and never exists in a Staging Environment or production, and it carries identity only; project roles stay project-owned (ADR 0234).
-_Avoid_: test account, seed user, default login
-
-**Factory Test User Provisioning**:
-The step that makes the Factory Test User exist in a project's local auth database with the saved email, name, and password. `run-project` runs it through the copied auth starter module's ensure capability, which is active only when `NODE_ENV` is `development` or `test` and the app is served from localhost. It looks the user up by a stable ID, updates that row in place when the credential changes, and refuses an email that belongs to another user. It is never a project seed script (ADR 0234).
-_Avoid_: seeding, project seed script, adoption step
-
-**Factory Test User Sign-in**:
-The step in which `run-project` signs the local app in as the Factory Test User through the local sign-in helper, reading the identity from the Factory Host at run time rather than from a launch-time snapshot. The T3 preview stays unsigned, because the preview tools cannot carry the helper's session without exposing the password; the run reports that as the operator's next step. A Factory Host that cannot be reached makes `run-project` skip provisioning and sign-in, start the app, and report the skip (ADR 0234).
-_Avoid_: auto-login, RUN_ORG_APP_LOGIN
 
 **Factory Registry**:
 A plain typed table in code that states one kind of fact the factory needs exactly once (the Host Configuration keys, the Provider Registry, the Launch Options, the stack image table). Everything else that needs the fact derives from it or is checked against it (ADR 0148, principle 12 of `VISION.md`). The Orchestration Spec and the Image Manifest are recorded YAML exceptions (ADR 0155, ADR 0162).

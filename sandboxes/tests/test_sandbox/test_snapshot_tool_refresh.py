@@ -114,7 +114,9 @@ def test_only_a_snapshot_launch_carries_the_tools_in_two_payloads():
 
 
 def test_startup_argv_stays_within_modal_limit_for_large_fresh_and_snapshot_payloads():
-    fresh_defaults = _realistic_defaults()
+    # The removed Factory Test User skill file brought the current defaults below the raw limit (ADR 0259);
+    # the fixture keeps this test on a payload larger than Modal's limit.
+    fresh_defaults = {**_realistic_defaults(), "/etc/factory/argv-limit-fixture.txt": "x" * 8192}
     assert len(json.dumps(fresh_defaults, separators=(",", ":")).encode()) > MODAL_ARGV_LIMIT
     fresh = sandbox_startup_args("main", REMOTE_STARTUP_SCRIPT, defaults=fresh_defaults)
     assert _argv_bytes(fresh) <= MODAL_ARGV_LIMIT

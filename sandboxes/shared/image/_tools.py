@@ -91,7 +91,6 @@ def _paths(name: str) -> tuple[Path, str]:
 (LOCAL_GHCLONE, REMOTE_GHCLONE) = _paths("ghclone")
 (LOCAL_PUSH_REPO_ENV, REMOTE_PUSH_REPO_ENV) = _paths("push-repo-env")
 (LOCAL_PULL_REPO_ENV, REMOTE_PULL_REPO_ENV) = _paths("pull-repo-env")
-(LOCAL_DEV_LOGIN, REMOTE_DEV_LOGIN) = _paths("local-dev-login")
 (LOCAL_CREATE_DB, REMOTE_CREATE_DB) = _paths("create-db")
 (LOCAL_CREATE_S3, REMOTE_CREATE_S3) = _paths("create-s3")
 (LOCAL_CREATE_APP, REMOTE_CREATE_APP) = _paths("create-app")

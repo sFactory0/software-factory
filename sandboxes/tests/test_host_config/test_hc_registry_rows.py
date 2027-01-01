@@ -59,6 +59,14 @@ def test_the_retired_working_volume_prefix_keys_are_absent():
     assert all(key.type != "volume-prefix" for key in REGISTRY.keys)
 
 
+def test_the_removed_factory_test_user_keys_type_and_section_are_absent():
+    names = {key.name for key in REGISTRY.keys}
+    assert not names & {
+        "factory_test_user_enabled", "factory_test_user_email", "factory_test_user_name", "factory_test_user_password",
+    }
+    assert all(key.type != "boolean" and key.section != "workspace" for key in REGISTRY.keys)
+
+
 def test_the_connection_overlay_is_derived_from_the_declared_connections():
     assert _connections._VARIABLES == {
         "CLOUDFLARE_TUNNEL_TOKEN": "tunnel_token",

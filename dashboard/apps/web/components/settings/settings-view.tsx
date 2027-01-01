@@ -14,7 +14,6 @@ import { formatDate } from "@/lib/format";
 import { BackupTransferSection } from "./backup-transfer-section";
 import { ConnectionsSection } from "./connections-section";
 import { DevicesSection } from "./devices-section";
-import { FactoryTestUserSection } from "./factory-test-user-section";
 import { GeneralSettingsSection } from "./general-section";
 import { HostDefaultsSection } from "./host-defaults-section";
 import { ModalSection } from "./modal-section";
@@ -55,7 +54,6 @@ const SECTION_PANELS: Record<SettingsSectionId, ComponentType<SettingsPanelProps
   orchestration: OrchestrationSection,
   opencode: OpenCodeSection,
   "host-defaults": HostDefaultsSection,
-  "factory-test-user": FactoryTestUserSection,
   connections: ConnectionsSection,
   modal: ModalSection,
   devices: DevicesSection,
@@ -187,7 +185,6 @@ function SettingsContent({ initialSection }: { initialSection?: SettingsSectionI
     orchestration: false,
     opencode: false,
     "host-defaults": false,
-    "factory-test-user": false,
     connections: false,
     modal: false,
     devices: false,

@@ -11,7 +11,6 @@ import {
   MonitorSmartphone,
   SlidersHorizontal,
   Terminal,
-  UserRound,
 } from "lucide-react";
 import {
   SETTINGS_GROUPS,
@@ -28,7 +27,6 @@ const SECTION_ICONS: Record<SettingsSectionId, ComponentType<{ className?: strin
   orchestration: Terminal,
   opencode: Code2,
   "host-defaults": Terminal,
-  "factory-test-user": UserRound,
   connections: Link2,
   modal: Cloud,
   devices: MonitorSmartphone,
