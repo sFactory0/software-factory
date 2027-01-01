@@ -111,6 +111,8 @@ def launch(
     if req.from_snapshot:
         raise OpenShellError("OpenShell does not support filesystem snapshots in the initial scope.")
     try:
+        # Expose checkout .env GitHub credentials before the skills store reads config/skills/ (ADR 0253 decision 2).
+        creds = resolve_factory_credentials(repo_root=resolve_factory_root(), mutate_environ=True)
         skills = load_skills_for_launch()
     except SkillsError as exc:
         raise OpenShellError(str(exc)) from None
@@ -153,7 +155,6 @@ def launch(
         access_env = _repository_access(repository_name, response_id, recorder)
         provider_env = _provider_environment(repository, recorder.log)
         admin_env = _admin_launch_environment(req.admin)
-        creds = resolve_factory_credentials(repo_root=resolve_factory_root(), mutate_environ=True)
         launch_api_env = mint_launch_credential(
             repository_name, {**os.environ, **creds.extra_env}, admin=req.admin, warn=recorder.log,
         )

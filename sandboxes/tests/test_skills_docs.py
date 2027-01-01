@@ -24,11 +24,19 @@ def test_adr_0253_is_recorded_and_amends_the_image_and_config_store_records():
         "and [ADR 0211]",
     ):
         assert phrase.lower() in text.lower(), phrase
-    assert "0253-shared-agent-skills-live-in-the-config-repository.md" in (ROOT / "docs/adr/index.md").read_text()
+    index = (ROOT / "docs/adr/index.md").read_text(encoding="utf-8")
+    assert "0253-shared-agent-skills-live-in-the-config-repository.md" in index
     assert "0253-shared-agent-skills-live-in-the-config-repository.md" in (ROOT / "mkdocs.yml").read_text()
     for number in ("0201", "0211"):
         amended = next((ROOT / "docs/adr").glob(f"{number}-*.md")).read_text(encoding="utf-8")
         assert "0253-shared-agent-skills-live-in-the-config-repository.md" in amended
+        row = next(line for line in index.splitlines() if line.startswith(f"| **{number}** |"))
+        assert "0253-shared-agent-skills-live-in-the-config-repository.md" in row
+    adr_0201 = next((ROOT / "docs/adr").glob("0201-*.md")).read_text(encoding="utf-8")
+    assert "sandboxes/tests/test_skills_launch_injection.py" in adr_0201
+    for number in ("0216", "0222"):
+        feedback_adr = next((ROOT / "docs/adr").glob(f"{number}-*.md")).read_text(encoding="utf-8")
+        assert "no longer changes the Development Sandbox environment fingerprint" in feedback_adr
 
 
 def test_glossary_and_guides_describe_the_runtime_home_dashboard_and_launch_behavior():
