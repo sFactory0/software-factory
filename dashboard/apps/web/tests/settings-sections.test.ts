@@ -86,14 +86,13 @@ beforeEach(() => {
 });
 
 describe("Factory Settings section registry, routing, and search", () => {
-  it("defines the eleven sections under Workspace, Integrations, and Data", () => {
+  it("defines the ten sections under Workspace, Integrations, and Data", () => {
     expect(SETTINGS_GROUPS.map((g) => g.label)).toEqual(["Workspace", "Integrations", "Data"]);
     expect(SETTINGS_SECTIONS.map((s) => [s.group, s.id, s.label])).toEqual([
       ["workspace", "general", "General"],
       ["workspace", "orchestration", "Orchestration"],
       ["workspace", "opencode", "OpenCode"],
       ["workspace", "host-defaults", "Host Defaults"],
-      ["workspace", "factory-test-user", "Factory Test User"],
       ["integrations", "connections", "Connections"],
       ["integrations", "modal", "Modal"],
       ["integrations", "devices", "Devices"],
@@ -107,6 +106,9 @@ describe("Factory Settings section registry, routing, and search", () => {
     expect(resolveSettingsSection(null)).toBe("general");
     expect(resolveSettingsSection("unknown")).toBe("general");
     expect(resolveSettingsSection("prompts")).toBe("general");
+    expect(resolveSettingsSection("factory-test-user")).toBe("general");
+    expect(resolveSettingsSection(null, "#settings-factory-test-user")).toBe("general");
+    expect(resolveSettingsSection(null, "#settings-factory-test-user-password")).toBe("general");
     expect(resolveSettingsSection("opencode")).toBe("opencode");
     expect(resolveSettingsSection("providers")).toBe("providers");
     expect(resolveSettingsSection(null, "#settings-writing-model")).toBe("general");
@@ -152,6 +154,12 @@ describe("Factory Settings section registry, routing, and search", () => {
       .toEqual({ sectionId: "general", targetId: "settings-general", rewrite: true });
     expect(resolveSettingsLocation({ section: "prompts" }))
       .toEqual({ sectionId: "general", targetId: null, rewrite: true });
+    expect(resolveSettingsLocation({ section: "factory-test-user" }))
+      .toEqual({ sectionId: "general", targetId: null, rewrite: true });
+    expect(resolveSettingsLocation({ hash: "#settings-factory-test-user-email" }))
+      .toEqual({ sectionId: "general", targetId: "settings-general", rewrite: true });
+    expect(resolveSettingsLocation({ section: "general", hash: "#settings-factory-test-user" }))
+      .toEqual({ sectionId: "general", targetId: "settings-general", rewrite: true });
     expect(resolveSettingsLocation({ section: "prompts", hash: "#settings-issue-improvement" }))
       .toEqual({ sectionId: "general", targetId: "settings-general", rewrite: true });
     expect(resolveSettingsLocation({ hash: "#settings-prompts" }))
@@ -184,7 +192,7 @@ describe("Factory Settings section registry, routing, and search", () => {
   });
 
   it("filters sections and sub-entries by keywords", () => {
-    expect(filterSettingsSections("")).toHaveLength(11);
+    expect(filterSettingsSections("")).toHaveLength(10);
     const ssh = filterSettingsSections("ssh key");
     expect(ssh.map((r) => r.section.id)).toEqual(["host-defaults", "connections"]);
     expect(ssh[0].matchingEntries.map((e) => e.id)).toEqual(["settings-host-ssh_public_key"]);
@@ -244,19 +252,11 @@ describe("Factory Settings section registry, routing, and search", () => {
       "orchestration",
       "opencode",
       "host-defaults",
-      "factory-test-user",
       "modal",
     ]);
-    expect(workspace[5].matchingEntries.map((e) => e.id)).toEqual(["settings-modal-profiles"]);
-
-    const testUser = filterSettingsSections("test user");
-    expect(testUser.map((r) => r.section.id)).toEqual(["factory-test-user"]);
-    expect(testUser[0].matchingEntries.map((e) => e.id)).toEqual([
-      "settings-factory-test-user-enabled",
-      "settings-factory-test-user-email",
-      "settings-factory-test-user-name",
-      "settings-factory-test-user-password",
-    ]);
+    expect(workspace[4].matchingEntries.map((e) => e.id)).toEqual(["settings-modal-profiles"]);
+    expect(filterSettingsSections("test user")).toEqual([]);
+    expect(filterSettingsSections("Factory Test User")).toEqual([]);
 
     const combined = filterSettingsSections("host ssh");
     expect(combined.map((r) => r.section.id)).toEqual(["host-defaults", "connections", "devices"]);
@@ -273,7 +273,6 @@ describe("Factory Settings single-section layout", () => {
     orchestration: 'id="settings-orchestration-structured"',
     opencode: 'id="settings-opencode-settings"',
     "host-defaults": 'id="settings-host-defaults"',
-    "factory-test-user": 'id="settings-factory-test-user"',
     connections: 'id="settings-connections"',
     modal: 'id="settings-modal"',
     providers: 'id="settings-providers"',
@@ -318,6 +317,13 @@ describe("Factory Settings single-section layout", () => {
     expect(html).not.toContain('id="settings-prompts"');
   });
 
+  it("routes legacy ?section=factory-test-user to General and renders no Factory Test User section", () => {
+    const html = render(freshHost(), { section: "factory-test-user" });
+    expect(html).toContain('id="settings-general"');
+    expect(html).not.toContain('id="settings-factory-test-user"');
+    expect(html).not.toContain("Factory Test User");
+  });
+
   it("renders the OpenCode section and keeps ownership in the registry entries", () => {
     const openHtml = render(freshHost(), { section: "opencode" });
     expect(openHtml).toContain('id="settings-opencode-settings"');
@@ -352,7 +358,6 @@ describe("Factory Settings single-section layout", () => {
       orchestration: true,
       opencode: false,
       "host-defaults": false,
-      "factory-test-user": false,
       connections: false,
       modal: false,
       devices: false,
@@ -399,7 +404,6 @@ describe("Factory Settings single-section layout", () => {
         orchestration: false,
         opencode: false,
         "host-defaults": false,
-        "factory-test-user": false,
         connections: false,
         modal: false,
         devices: false,
@@ -582,7 +586,6 @@ describe("Factory Settings search: deep links and index completeness", () => {
       "settings-orchestration-structured",
       "settings-opencode-settings",
       "settings-host-defaults",
-      "settings-factory-test-user",
       "settings-connections",
       "settings-modal",
       "settings-devices",

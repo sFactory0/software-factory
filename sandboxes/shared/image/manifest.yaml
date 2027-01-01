@@ -293,12 +293,6 @@ base:
       chmod: group
       in_scripts_dir: true
       bin_aliases: [pull_repo_env.py]
-    - name: local-dev-login
-      source: scripts/local_dev_login.py
-      install: /usr/local/bin/local-dev-login
-      chmod: group
-      in_scripts_dir: true
-      bin_aliases: [local_dev_login.py]
     - name: create-db
       source: scripts/create_db.py
       install: /usr/local/bin/create-db

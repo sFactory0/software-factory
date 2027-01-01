@@ -132,8 +132,6 @@ class TestSandboxImageStaging(unittest.TestCase):
             REMOTE_PUSH_REPO_ENV,
             LOCAL_PULL_REPO_ENV,
             REMOTE_PULL_REPO_ENV,
-            LOCAL_DEV_LOGIN,
-            REMOTE_DEV_LOGIN,
             LOCAL_CREATE_DB,
             REMOTE_CREATE_DB,
             LOCAL_CREATE_S3,

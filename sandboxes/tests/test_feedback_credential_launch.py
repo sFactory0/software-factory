@@ -1,11 +1,9 @@
 """The Factory API credential a Modal Development Sandbox launch carries (contract section 1).
 
-Every launch and snapshot resume mints one credential through its backend launch path. A non-admin repository
-launch carries project-records, agent-feedback, and factory-test-user (ADR 0234); a non-admin standalone launch carries
-agent-feedback and factory-test-user. An Admin Sandbox launch carries project-records and agent-feedback (or
-agent-feedback alone when standalone) and never factory-test-user. The token reaches the sandbox only through the
-launch environment or Modal Secret. A refused mint launches the sandbox without the variables and warns; it never
-fails the launch.
+Every launch and snapshot resume mints one credential through its backend launch path. A repository launch carries
+project-records and agent-feedback; a standalone launch carries agent-feedback alone. Admin Sandbox launches carry the
+same actions. The token reaches the sandbox only through the launch environment or Modal Secret. A refused mint
+launches the sandbox without the variables and warns; it never fails the launch.
 """
 
 from __future__ import annotations
@@ -27,10 +25,8 @@ ENDPOINT = "https://api.factory.test"
 REPOSITORY = "example-org/my-app"
 OPERATOR_AUTH = "Basic " + base64.b64encode(b"operator:private-password").decode("ascii")
 TOKEN = "cred-1.feedback-secret-value"
-REPOSITORY_BODY = {"repository": REPOSITORY, "actions": ["project-records", "agent-feedback", "factory-test-user"]}
-STANDALONE_BODY = {"repository": None, "actions": ["agent-feedback", "factory-test-user"]}
-ADMIN_REPOSITORY_BODY = {"repository": REPOSITORY, "actions": ["project-records", "agent-feedback"]}
-ADMIN_STANDALONE_BODY = {"repository": None, "actions": ["agent-feedback"]}
+REPOSITORY_BODY = {"repository": REPOSITORY, "actions": ["project-records", "agent-feedback"]}
+STANDALONE_BODY = {"repository": None, "actions": ["agent-feedback"]}
 SNAPSHOT_CONFIG = {
     "vm": False, "memory": None, "modal": False, "sops": False, "react_native": False, "metro_port": 9000,
     "no_cloudflare": True, "xfce": False, "xfce_port": 6080, "xfce_password": None, "testing": False,
@@ -162,12 +158,12 @@ def test_a_standalone_launch_mints_a_feedback_only_credential_that_modal_deliver
 @pytest.mark.parametrize(
     ("request_fields", "expected_body"),
     [
-        ({"repo": REPOSITORY, "admin": True}, ADMIN_REPOSITORY_BODY),
-        ({"name": "scratch-box", "admin": True}, ADMIN_STANDALONE_BODY),
+        ({"repo": REPOSITORY, "admin": True}, REPOSITORY_BODY),
+        ({"name": "scratch-box", "admin": True}, STANDALONE_BODY),
     ],
     ids=["repository", "standalone"],
 )
-def test_an_admin_launch_never_carries_the_factory_test_user_action(
+def test_an_admin_launch_carries_the_same_credential_actions(
     tmp_path, factory_api, modal, request_fields, expected_body
 ):
     _launch(tmp_path, LaunchRequest(**request_fields))
@@ -231,8 +227,8 @@ def test_a_snapshot_resume_mints_again_for_its_own_scope(tmp_path, factory_api, 
 @pytest.mark.parametrize(
     ("repository", "admin", "actions"),
     [
-        pytest.param(REPOSITORY, False, ("project-records", "agent-feedback", "factory-test-user"), id="repository"),
-        pytest.param(None, False, ("agent-feedback", "factory-test-user"), id="standalone"),
+        pytest.param(REPOSITORY, False, ("project-records", "agent-feedback"), id="repository"),
+        pytest.param(None, False, ("agent-feedback",), id="standalone"),
         pytest.param(REPOSITORY, True, ("project-records", "agent-feedback"), id="admin-repository"),
         pytest.param(None, True, ("agent-feedback",), id="admin-standalone"),
     ],

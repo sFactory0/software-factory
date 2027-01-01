@@ -7,7 +7,7 @@ value, and this table never reads one.
 from ._registry import REGISTRY, Key
 
 _SECTIONS = {
-    "general": "Host Defaults", "connections": "Connections", "providers": "Providers (Advanced)", "workspace": "Workspace",
+    "general": "Host Defaults", "connections": "Connections", "providers": "Providers (Advanced)",
 }
 _HEADER = "| Key | Label | Kind | Seeded from | Launched as | Exportable | Dashboard section |"
 _RULE = "| :--- | :--- | :--- | :--- | :--- | :--- | :--- |"

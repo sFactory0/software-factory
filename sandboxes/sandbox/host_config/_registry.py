@@ -36,7 +36,7 @@ class Key:
         "text", "email", "timezone", "domain", "ssh-public-key", "github-org", "github-token",
         "github-app-id", "github-app-installation", "github-app-private-key",
         "tunnel-token", "age-private-key", "resource-plane-token", "resource-plane-domain",
-        "factory-host-connection", "cpu-count", "memory-gib", "sandbox-size", "boolean",
+        "factory-host-connection", "cpu-count", "memory-gib", "sandbox-size",
     ] = "text"
     secret: bool = False
     # Environment variables imported once, in order, on the first read with no stored value.
@@ -54,10 +54,7 @@ class Key:
     # Whether a Settings Export includes it. Secrets are never exportable.
     exportable: bool = True
     # Where the dashboard edits it: "general" is Host defaults under Settings; "providers" is Providers (Advanced).
-    section: Literal["general", "connections", "providers", "workspace"] = "general"
-    # A secret shows its last four characters once saved. False shows only saved or not saved (ADR 0130 decision 5,
-    # as amended by ADR 0234 for the Factory Test User password).
-    masked_hint: bool = True
+    section: Literal["general", "connections", "providers"] = "general"
     # The backend creates the value on first use and no one can enter or remove it. Always secret.
     generated: bool = False
     # Called with (current effective value, new value) before a change is stored; raises Rejected or Unavailable.
@@ -184,14 +181,6 @@ REGISTRY = validate_registry(Registry((
     Key("resource_plane_admin_token", "Resource Plane admin token", type="resource-plane-token", secret=True, seed_env=("RESOURCE_PLANE_ADMIN_TOKEN",), launch_env="RESOURCE_PLANE_ADMIN_TOKEN", validate=connection_validators.admin_token, connection=True, launch_scope="admin"),
     # An optional override; without one the Resource Plane is resources.<APPS_BASE_DOMAIN>, derived where it is used.
     Key("resource_plane_domain", "Resource Plane domain", type="resource-plane-domain", seed_env=("RESOURCE_PLANE_DOMAIN",), launch_env="RESOURCE_PLANE_DOMAIN", validate=validators.domain, derived=derived_resource_plane_domain, connection=True),
-    # The Factory Test User (ADR 0234): one local-only identity that run-project signs in with, edited under Factory
-    # Settings → Workspace → Factory Test User. No launch variable and no environment seed: a sandbox reads it only
-    # through GET /api/factory-test-user, with the factory-test-user action (ADR 0130 decision 4). The password is
-    # write-only with no hint.
-    Key("factory_test_user_enabled", "Factory Test User enabled", type="boolean", default="false", validate=validators.boolean, section="workspace"),
-    Key("factory_test_user_email", "Factory Test User email", type="email", validate=validators.email, section="workspace"),
-    Key("factory_test_user_name", "Factory Test User name", type="text", validate=validators.person_name, section="workspace"),
-    Key("factory_test_user_password", "Factory Test User password", secret=True, validate=validators.login_password, masked_hint=False, section="workspace"),
     # The Factory Host connection (ADR 0185): one verified record holding host, user, port, private key, and pinned
     # public keys. It has no generic field and is never imported from .env, because a complete, verified connection
     # includes key material that the environment only names by path.
