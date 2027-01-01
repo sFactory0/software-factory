@@ -243,18 +243,23 @@ def test_resource_plane_agent_docs_match_root_shared_templates():
 def test_triage_labels_use_the_canonical_gate_vocabulary():
     triage = (ROOT / "docs/agents/triage-labels.md").read_text()
     for label in (
-        "blocked",
         "ready-for-agent",
-        "needs-operator-decision",
-        "needs-operator-action",
+        "needs-operator",
         "approved-action-pending",
         "waiting-on-issue",
         "waiting-for-deployment",
+        "claimed",
     ):
         assert f"`{label}`" in triage, f"triage-labels.md does not name `{label}`"
-    assert "`only-live-verification`" not in triage, "triage-labels.md kept the retired legacy label"
+    for retired_label in (
+        "only-live-verification",
+        "blocked",
+        "needs-operator-decision",
+        "needs-operator-action",
+    ):
+        assert f"`{retired_label}`" not in triage, f"triage-labels.md kept retired label `{retired_label}`"
     for phrase in (
-        "may sit beside either state label",
+        "may sit beside `ready-for-agent` or stand alone",
         "open native blocker",
         "remaining scope routed to an open origin issue",
         "body names the blocking issue(s)",
@@ -266,7 +271,7 @@ def test_triage_labels_use_the_canonical_gate_vocabulary():
         ".agents/skills/complete-pending-work/SKILL.md",
     ):
         text = (ROOT / relative).read_text()
-        for label in ("blocked", "needs-operator-decision", "needs-operator-action", "waiting-on-issue"):
+        for label in ("ready-for-agent", "needs-operator", "waiting-on-issue"):
             assert f"`{label}`" in text, f"{relative} does not name `{label}`"
         assert "no dependency or routed-scope gate remains" in text, f"{relative} does not clear waiting-on-issue"
     listed = (ROOT / ".agents/skills/list-operator-decisions/SKILL.md").read_text()
@@ -275,7 +280,7 @@ def test_triage_labels_use_the_canonical_gate_vocabulary():
         ".agents/skills/create-issue/SKILL.md",
     ):
         text = (ROOT / relative).read_text()
-        for label in ("blocked", "needs-operator-action", "approved-action-pending", "waiting-on-issue", "waiting-for-deployment"):
+        for label in ("ready-for-agent", "needs-operator", "approved-action-pending", "waiting-on-issue", "waiting-for-deployment"):
             assert f"`{label}`" in text, f"{relative} does not name `{label}`"
     assert_retired(ROOT / ".agents/skills/next-issue")
     assert_retired(ROOT / ".agents/skills/complete-live-verification")
@@ -288,7 +293,8 @@ def test_triage_labels_use_the_canonical_gate_vocabulary():
         ROOT / "app-template/skills-starter/AGENTS.md",
     ]
     retired = re.compile(
-        r"(?<![\w-])(?:needs-info|next-issue|needs-live-verification|needs-decision|needs-operator|"
+        r"(?<![\w-])(?:needs-info|next-issue|needs-live-verification|needs-decision|"
+        r"needs-operator-decision|needs-operator-action|"
         r"complete-live-verification|only-live-verification|create-pending-work)(?![\w-])"
     )
     stale = [
@@ -310,7 +316,7 @@ def test_complete_pending_work_uses_optional_count_and_bounded_claim_rounds():
         "walk --select open --order oldest --count <batch>",
         "releases a claim made only to relabel the item after relabeling and before the next walk",
         "clears `waiting-on-issue` when no dependency or routed-scope gate remains",
-        "applies `ready-for-agent` only when nothing else gates the item",
+        "applies `ready-for-agent` only when an agent can start a part",
         "Run-level outcomes stay singular across all rounds",
     ):
         assert phrase in contract, f"pending-work.md lost bounded claim-round rule: {phrase}"

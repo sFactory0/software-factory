@@ -73,3 +73,7 @@ The [ADR 0250](0250-approvals-are-decisions-and-operator-steps-are-the-only-oper
 ## Amendment: provider-request budget retired (2026-12-31)
 
 Per the 2026-12-31 amendment to [ADR 0233](0233-core-factory-stack-acceptance-drives-redeployment-and-rollback.md), the manual provider-request budget cited in decision 6 is retired. Transient resubmissions and deployment-bug redeployments remain bounded by ADR 0233's attempt limit and elapsed-time deadline (4 hours by default).
+
+## Amendment: simplify workflow labels to six positive labels (2027-01-01)
+
+Operator confirmation through Align Design (`Q1`–`Q6`, 2027-01-01) retires `blocked`, merges `needs-operator-decision` and `needs-operator-action` into `needs-operator`, and keeps `waiting-on-issue`. Presence of `ready-for-agent` still marks startable work (even alongside cause labels); its absence beside cause label(s) means nothing can start. `waiting-for-deployment`, `approved-action-pending`, and `claimed` are unchanged. Earlier text stays as history.
