@@ -131,3 +131,10 @@ Operator confirmation through Align Design (`Q1`–`Q2` answered yes, 2027-01-01
   - `list-operator-decisions` tracks released IDs in memory to skip them on later queue scans in the same run, and releases each completed targeted chunk via `release-own` before moving to the next chunk (remaining chunks stay held until finished).
   - Both callers keep `release-own` at invocation end as a final safety net for the last batch, any Phase 2 carryovers still held, claimed-but-unstarted items left after a stop message, and any earlier claim whose per-batch `release-own` exited `1` (failed IDs stay recorded as held, reported, excluded from later batches, and retried at the end).
 - **Unchanged limits.** The 4-item batch cap, processed gate, `Q` + `S` ≤ 5 prompt cap, reconciliation ownership, `list-operator-decisions` non-editing limits, and singular run-level outcomes (one final report, one Agent Feedback submission after the final merge, one coordinated rollout and its limits, per-PR review/repair caps) remain unchanged.
+
+### Follow-up amendment (2027-01-01): calling thread id from T3 tooling
+
+Operator confirmation through Align Design ("Implement now", 2027-01-01) refines the `T3CODE_THREAD_ID` prerequisite from the shared reconciliation, claiming, and four-item batches amendment while keeping all earlier amendment text and the claim helper's fail-closed behavior as history:
+
+- **Calling thread id from T3 tooling.** When `T3CODE_THREAD_ID` is missing in a T3 Code thread, pending-work callers read this thread's own ID from T3 tooling and use it as `T3CODE_THREAD_ID` for every `pending_work_claims` command. They never invent or pass another thread's ID; when no valid calling-thread ID can be obtained, a `claim-ids` refusal still stops the run immediately with zero writes. No request to the T3 Code repository is required.
+- **Unchanged limits.** Claim identity and release ownership, batch limits, reconciliation ownership, `list-operator-decisions` non-editing limits, and singular run-level outcomes remain unchanged.
