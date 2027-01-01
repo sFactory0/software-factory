@@ -23,7 +23,9 @@ def _triggers(document: dict) -> dict:
 def test_the_workflow_runs_only_by_hand_for_a_named_commit():
     triggers = _triggers(_workflow())
     assert set(triggers) == {"workflow_dispatch"}
-    assert triggers["workflow_dispatch"]["inputs"]["commit"]["required"] is True
+    commit = triggers["workflow_dispatch"]["inputs"]["commit"]
+    assert commit["required"] is True
+    assert "skills" not in commit["description"].lower()
 
 
 def test_every_published_variant_is_named_as_the_cli_reports():

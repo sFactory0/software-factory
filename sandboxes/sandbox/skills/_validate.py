@@ -9,7 +9,7 @@ from urllib.parse import unquote
 
 _FRONTMATTER = re.compile(r"^---\r?\n([\s\S]*?)\r?\n---(?:\r?\n|$)")
 _FIELD = re.compile(r"^([A-Za-z][A-Za-z0-9-]*):\s*(.*)$")
-_FENCE = re.compile(r"^[ \t]*```[^\n]*\n[\s\S]*?^[ \t]*```[ \t]*$", re.MULTILINE)
+_FENCE = re.compile(r"^[ \t]*```[^\n]*\n[\s\S]*?^[ \t]*```[ \t]*\r?$", re.MULTILINE)
 _LINK = re.compile(r"!?\[[^\]]*\]\(([^)\s]+)(?:\s+[\"'][^\"']*[\"'])?\)")
 _EXTERNAL = re.compile(r"^(?:[A-Za-z][A-Za-z0-9+.-]*:|#)")
 _BLOCK_SCALAR = frozenset({"|", ">", "|-", ">-", "|+", ">+"})
@@ -31,8 +31,11 @@ def _relative_links(text: str) -> list[tuple[str, str | None]]:
             continue
         if re.search(r"%(?![0-9A-Fa-f]{2})", target):
             links.append((written, None))
-        else:
-            links.append((written, unquote(target)))
+            continue
+        try:
+            links.append((written, unquote(target, encoding="utf-8", errors="strict")))
+        except UnicodeDecodeError:
+            links.append((written, None))
     return links
 
 
@@ -205,7 +208,7 @@ def validate_skills_bundle(files: Mapping[str, bytes]) -> list[str]:
             if target.startswith("/") or resolved == ".." or resolved.startswith("../"):
                 errors.append(f"skills/{path}: link escapes the skills/ bundle: {written}")
                 continue
-            exists = resolved in files or any(
+            exists = resolved == "." or resolved in files or any(
                 candidate.startswith(f"{resolved.rstrip('/')}/") for candidate in files
             )
             if not exists:

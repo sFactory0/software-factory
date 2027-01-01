@@ -31,7 +31,7 @@ Agents working in Development Sandboxes meet problems the factory could fix, and
 
 ## Consequences
 
-- The `agent-feedback` skill lives under `sandboxes/shared`, so it changes the Development Sandbox environment fingerprint. A launch refuses rather than building an image that is not published, so the Development Sandbox Environment Image workflow must run for the merged revision before OpenShell and Docker launches can use it ([ADR 0201](0201-one-published-environment-image-for-all-development-sandboxes.md)). That run is part of the rollout.
+- The `agent-feedback` skill is a Shared Agent Skill: under [ADR 0253](0253-shared-agent-skills-live-in-the-config-repository.md) it lives in `skills/` in the GitHub `config` repository and is injected on fresh launches, so changing it no longer changes the Development Sandbox environment fingerprint. Originally it lived under `sandboxes/shared` and was baked into the image, so a change required the Development Sandbox Environment Image workflow before OpenShell and Docker launches could use it ([ADR 0201](0201-one-published-environment-image-for-all-development-sandboxes.md)).
 - A sandbox launched or resumed before this change holds a credential without `agent-feedback`. Its submissions get 403 until it is relaunched or resumed, and the skill tells the agent to report that failure.
 - Only Modal Development Sandboxes mint the credential in this change. OpenShell and Docker sandboxes receive neither `FACTORY_API_URL` nor `FACTORY_API_TOKEN`, so their agents report the submission as not submitted until those backends are extended.
 - A feedback-only credential has no repository, so the exact owner/repository rule of ADR 0194 decision 3 does not apply to it. It carries no Factory-scoped privilege.

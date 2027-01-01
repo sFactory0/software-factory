@@ -11,7 +11,7 @@ on:
   workflow_dispatch:
     inputs:
       commit:
-        description: Commit SHA whose Image Manifest, startup files, skills and helpers form the image
+        description: Commit SHA whose Image Manifest, startup files and helpers form the image
         required: true
         type: string
 
