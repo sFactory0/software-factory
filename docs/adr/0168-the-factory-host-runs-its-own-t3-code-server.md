@@ -1,5 +1,9 @@
 # The Factory Host Runs Its Own T3 Code Server
 
+> **Amended by [ADR 0260](0260-serverless-vercel-control-plane.md) (2026-12-31, issue #1176).**
+
+The serverless Vercel control plane retires the Factory Host T3 Code Server, its `t3-host` Compose service, Host Ingress Proxy route, host pairing links and host T3 backend routes. The historical decisions remain as context; the sandbox T3 Code Server stays unchanged.
+
 **Status**: Accepted (amends decision 3 and the always-on-server rejection of [ADR 0152](0152-t3-code-is-part-of-every-development-sandbox.md); applies [ADR 0114](0114-factory-dashboard-t3-connect.md) and [ADR 0158](0158-operator-decisions-live-in-the-factory-dashboard.md)).
 
 [ADR 0152](0152-t3-code-is-part-of-every-development-sandbox.md) put T3 Code in every Development Sandbox and Automation Run, and deliberately kept an interactive T3 server off the Factory Host. Administering the host still required SSH or the CLI. The operator wants the same T3 experience for the host itself, reached at `t3.<APPS_BASE_DOMAIN>`, with pairing links that are created only when requested.
