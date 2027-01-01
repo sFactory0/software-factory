@@ -201,6 +201,7 @@ def validate_args(parser: argparse.ArgumentParser, args: argparse.Namespace) -> 
             or getattr(args, "xfce", False)
             or args.full_clone
             or getattr(args, "no_ssh_config", False)
+            or getattr(args, "admin", False)
         ):
             parser.error("--snapshot cannot be used with launch configuration arguments.")
     else:
