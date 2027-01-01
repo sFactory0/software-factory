@@ -5,11 +5,11 @@ description: Refine an idea into an agreed design with Mermaid diagrams and code
 
 # Align Design
 
-Build a shared understanding of the problem, desired behavior, and design. Start with the user's idea, investigate the relevant codebase, and iterate until the user explicitly confirms that the latest design captures what they want.
+Build a shared understanding of the problem, desired behavior, and design. Start with the user's idea, investigate the relevant codebase, and iterate until no unresolved decisions block a coherent design, then present the recap directly with the numbered next-action choice.
 
 - Keep the discussion in the conversation.
 - Design discussion authorizes investigation, not publication or implementation.
-- Honor prior explicit action authorization without asking again; agreement with a design or silence authorizes neither action.
+- Honor prior explicit action authorization without asking again; silence or agreement with a design without choosing an action authorizes neither publication nor implementation.
 - Follow the shared [skill handoffs](../../../docs/agents/pending-work.md#skill-handoffs) when an action is authorized.
 - No handoff adds deployment, access, or unrelated-work authority.
 
@@ -21,9 +21,7 @@ flowchart TD
     B --> C{"Unresolved decisions block a coherent design?"}
     C -->|Yes| D["Wait for answers, then recheck"]
     D --> B
-    C -->|No| E{"User confirms the latest design?"}
-    E -->|"No, or later feedback"| B
-    E -->|Yes| F["Agreed-design recap"]
+    C -->|No| F["Design recap"]
     F -->|"Single cohesive change"| M1["Offer: 1 Create GitHub issue, 2 Implement now"]
     F -->|"Multiple independently deliverable items"| P["List N proposed issues: title, scope, expected state, dependencies"]
     P --> M2["Offer: 1 Create N GitHub issues, 2 Implement now"]
@@ -36,6 +34,7 @@ flowchart TD
     E2 -->|"One combined issue"| H
     E2 -->|"Edited split"| P
     G -->|"2 or Implement now"| I["implement-work"]
+    G -->|"Design feedback or changes"| B
     G -->|"None or silence"| J["Leave the recap and stop"]
     H --> O["Return issue URL(s), GitHub Issue type, labels, dependencies and created/reused/blocked outcomes"]
     D2 --> O
@@ -139,31 +138,30 @@ Include the complete, current Mermaid diagram in **every round**, with a short e
 - Use [detailed-questions](../detailed-questions/SKILL.md) for question format and answer interpretation rather than defining a second protocol here. Its question diagrams supplement the complete current design diagram required in every round.
 - Wait for answers before resolving operator decisions.
 - Carry settled decisions forward, incorporate corrections, recheck affected facts and ADRs, and update the understanding and diagram.
-- Silence, partial answers, and agreement with one recommendation do not confirm the entire design.
+- Silence, partial answers, and agreement with one recommendation do not confirm the design or authorize an action.
 
-## Finish with explicit agreement
+## Present the recap and next actions
 
-- When there are no unresolved decisions blocking a coherent design, ask whether the latest summary and diagram capture what the user wants.
-- Accept an unambiguous confirmation such as "this is what I want"; do not require exact wording or ask again if the user has already confirmed that version.
-- On confirmation, give a concise agreed-design recap:
+- When there are no unresolved decisions blocking a coherent design, skip any separate "does this look right?" confirmation round and immediately present a concise design recap:
   - outcome and scope;
   - key decisions;
   - observable acceptance criteria;
   - any explicitly deferred details or uncertainties;
   - the final Mermaid diagram and any accepted terminology or ADR implications.
-- Detect whether the confirmed work is a single cohesive change or a multi-item design under the split rule in [Choose the next action](#choose-the-next-action); a multi-item design lists its proposed issue breakdown before the choice.
-- If later feedback changes the design, resume iteration on the changed parts.
+- Detect whether the design is a single cohesive change or a multi-item design under the split rule in [Choose the next action](#choose-the-next-action); a multi-item design lists its proposed issue breakdown before the choice.
+- Directly follow the recap with the numbered next-action choice unless the user already explicitly authorized an action.
+- If the user replies with feedback or design changes instead of selecting an action, resume iteration on the changed parts.
 
 ## Choose the next action
 
-Split the confirmed design only when its items are independently implementable, reviewable or mergeable, or have different readiness states or blockers. Keep one issue for a single cohesive change. For a multi-item design, list each proposed issue before the numbered menu: title, concise scope, expected state (`ready-for-agent`, or `blocked` with its cause), and dependencies.
+Split the design only when its items are independently implementable, reviewable or mergeable, or have different readiness states or blockers. Keep one issue for a single cohesive change. For a multi-item design, list each proposed issue before the numbered menu: title, concise scope, expected state (`ready-for-agent`, or `blocked` with its cause), and dependencies.
 
-After confirmation, offer the actions as a numbered choice, asking for `1` or `2`, unless the user already explicitly authorized one:
+Once no unresolved decisions remain, directly offer the actions as a numbered choice, asking for `1` or `2`, unless the user already explicitly authorized one:
 
 - Single cohesive change: `1. Create GitHub issue` / `2. Implement now`.
 - Multi-item design of `<N>` proposed issues: `1. Create <N> GitHub issues` / `2. Implement now`.
 
-A reply of `1` selects **Create GitHub issue** or, on a multi-item design, **Create `<N>` GitHub issues**; a reply of `2` selects **Implement now**. Any other reply must identify the action unambiguously; a bare design confirmation or silence selects neither. If no action is selected, leave the agreed recap in the conversation and stop.
+A reply of `1` confirms the presented design and selects **Create GitHub issue** or, on a multi-item design, **Create `<N>` GitHub issues**; a reply of `2` confirms the presented design and selects **Implement now**. Any other reply must identify the action unambiguously; bare agreement without choosing an action or silence selects neither. If no action is selected, leave the recap in the conversation and stop.
 
 On a multi-item design, a free-text reply may request one combined issue or edit the proposed split:
 
