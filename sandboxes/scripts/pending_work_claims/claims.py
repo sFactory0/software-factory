@@ -41,13 +41,15 @@ def walk(
     claimed_at: datetime,
     lock_path: Path,
     order: str = "newest",
+    exclude_ids: tuple[int, ...] = (),
     dry_run: bool = False,
     wait_seconds: float = LOCK_WAIT_SECONDS,
     poll_seconds: float = LOCK_POLL_SECONDS,
 ) -> dict[str, Any]:
     """Claim the `order`-first `count` free work items, or every free match when `count` is omitted. Claimed items take no slot; held items are reported only.
 
-    `order` is `newest` (default) or `oldest`. `--select open` accepts any open state label and is what
+    `exclude_ids` skips unique positive integer IDs (and any linked group containing one) without reporting them in
+    `held`. `order` is `newest` (default) or `oldest`. `--select open` accepts any open state label and is what
     complete-pending-work uses for its triage-and-delivery rounds. `--select deploy` stays deploy-set-only: open
     issues labeled `waiting-for-deployment` and open items labeled `approved-action-pending`, ready or blocked
     (never plain `ready-for-agent`). Helper-only `--select ready-or-deploy` is the union of `ready-for-agent` and
@@ -61,6 +63,11 @@ def walk(
         raise UsageError(f"--order must be one of {', '.join(ORDERINGS)}")
     if count is not None and count < 1:
         raise UsageError("--count must be a positive integer")
+    if any(not isinstance(n, int) or isinstance(n, bool) or n < 1 for n in exclude_ids):
+        raise UsageError("--exclude-ids must be a non-empty comma-separated list of positive integers")
+    if len(set(exclude_ids)) != len(exclude_ids):
+        raise UsageError("--exclude-ids must not contain duplicate IDs")
+    excluded = frozenset(exclude_ids)
     lock = nullcontext() if dry_run else exclusive_lock(lock_path, wait_seconds=wait_seconds, poll_seconds=poll_seconds)
     with lock:
         items = gh.open_items()
@@ -73,7 +80,7 @@ def walk(
         )
         if select == DEPLOY_SELECTION:
             eligible.sort(key=lambda row: row.kind != "pr")  # PRs first, so a labeled linked issue joins its PR's group
-        held = [item.number for item in eligible if item.has_claim()]
+        held = [item.number for item in eligible if item.has_claim() and item.number not in excluded]
         claimed: list[dict[str, Any]] = []
         failed: list[dict[str, Any]] = []
         taken: set[int] = set()
@@ -81,11 +88,13 @@ def walk(
         for item in eligible:
             if count is not None and len(claimed) >= count:
                 break
-            if item.has_claim() or item.number in taken or item.number in failed_members:
+            if item.number in excluded or item.has_claim() or item.number in taken or item.number in failed_members:
                 continue
             members = [item]
             try:
                 members = group_members(item, by_number.get, open_prs)
+                if any(member.number in excluded for member in members):
+                    continue
                 if count is None:  # claiming every match: this run's own earlier claim of a shared issue holds nothing back
                     members = [member for member in members if member.number not in taken]
                 if any(member.has_claim() or member.number in taken for member in members):

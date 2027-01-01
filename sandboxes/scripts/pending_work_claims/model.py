@@ -95,7 +95,7 @@ def claim_comment(thread_id: str, claimed_at: datetime) -> str:
     return (
         f"<!-- pending-work:claim thread={thread_id} claimed_at={stamp} -->\n"
         f"Claimed by T3 thread `{thread_id}` at {stamp}. The claim is removed when that thread "
-        "finishes its run, or when the operator asks for it."
+        "finishes that batch or its run, or when the operator asks for it."
     )
 
 
