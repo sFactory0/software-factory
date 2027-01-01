@@ -26,10 +26,13 @@ Before starting:
 flowchart TD
     A["Establish the caller context"] --> B["PREPARE: writing subagents"]
     B -->|"Operator decision, blocker or exhausted limit"| D["Affected work stays open"]
-    B --> C["REVIEW: coordinator"]
-    C -->|"Repairable within scope and limits"| B
+    B --> S["Writer self-audit final checklist"]
+    S -->|"In-scope gap: fix and re-audit"| B
+    S -->|"Disclosed blocker"| D
+    S -->|"Passes"| C["REVIEW: one independent focused reviewer; slice reviewers only for a large PR"]
+    C -->|"Blocking findings: repair, then changed-hunks-only focused re-review within limits"| B
     C -->|"Unresolved"| D
-    C -->|"Passes"| E["MERGE: coordinator, one PR at a time"]
+    C -->|"Passes"| E["MERGE: coordinator, one PR at a time under the merge lock"]
     E -->|"Unmergeable"| D
     E -->|"Next PR"| E
     E -->|"Run's final merge"| F["Final feedback"]
@@ -91,15 +94,25 @@ A writing subagent may read and execute **this PREPARE portion only** as its ass
    - Push and create/update the PR only within the caller's authorization; a commit-only brief stops at its requested artifact.
 4. Reference issues with `Refs #<n>`, never automatic closing keywords.
    - Apply the state label from [triage policy](../../../docs/agents/triage-labels.md), disclosing blockers in the PR.
-   - Return branch, commit/head SHA, PR URL when present, evidence, routine choices, defects classified for the caller's [bug-filing gate](../../../docs/agents/pending-work.md#bugs-found-during-the-run), new decisions, blockers and remaining live checks.
    - Do not claim acceptance from an offline pass.
+5. Run the **writer self-audit** final PREPARE checklist before handoff; fix any in-scope gap or disclose why it cannot be fixed and return the affected work open:
+   - **Settled scope:** only the assigned settled scope changed; unrelated work and existing decision records remain intact, and an existing PR stays on its own branch.
+   - **Affected checks and truthful evidence:** focused tests and affected `pnpm check` ran on the final head; report exact commands, pass/fail/skip counts, each on-demand check's result/time and the exact `On-demand tests:` line, any selection widening, and failed, skipped or unavailable evidence truthfully.
+   - **PR body, references and state label:** the PR body has every [pr](../pr/SKILL.md) evidence section, references issues with `Refs #<n>` and never automatic closing keywords, and carries the [triage policy](../../../docs/agents/triage-labels.md) state and cause label(s) with blockers disclosed.
+   - **ADR and recorded-decision compliance:** relevant ADRs and recorded operator decisions are satisfied; no accepted decision is overridden.
+   - **Routine choices:** each routine choice is recorded with concise rationale and evidence.
+   - **Complete delivery result:** return branch, commit/head SHA, PR URL when present, evidence and missing evidence, routine choices, defects classified for the caller's [bug-filing gate](../../../docs/agents/pending-work.md#bugs-found-during-the-run), new decisions, blockers and remaining live checks.
+   - **Result location and review independence:** the self-audit result stays in the handoff delivery result, not a new PR-body section; independent review remains required, and the self-audit does not replace it or consume a review round.
+   - A coordinator dispatches review only after the writer's self-audit passes or the writer discloses a blocker; a disclosed blocker leaves the affected work open for the caller instead of starting review.
 
 ## REVIEW — caller coordinator
 
-- Review each preparation against the actual diff, agreed scope, acceptance criteria, relevant ADRs and required evidence; the coordinator still owns the actual-diff review and merges.
-- Keep independent review required. Use one independent review round per PR (parallel slice reviewers count as that one round), then allow at most two consolidated repair + focused re-review rounds per PR in the same Complete Pending Work or implementation run. Do not routinely defer work to another run.
+- Dispatch review only after the writer's self-audit passes or discloses a blocker; a disclosed blocker leaves the affected work open for the caller instead of starting review.
+- Review each preparation against the actual diff, agreed scope, acceptance criteria, relevant ADRs and recorded decisions, check evidence, and the blocking-finding definition; the coordinator still owns the actual-diff review and merges.
+- Keep independent review required. The default is one independent focused reviewer who receives the actual diff, agreed scope, acceptance criteria, relevant ADRs and recorded decisions, check evidence, and the blocking-finding definition. Use parallel slice reviewers only for a large PR — multiple independently reviewable slices/subsystems or a diff too large for one reviewer's context — and their reports still form one review round. Use one initial independent review round per PR, then allow at most two consolidated repair + focused re-review rounds per PR in the same Complete Pending Work or implementation run. Do not routinely defer work to another run ([ADR 0256](../../../docs/adr/0256-bound-complete-pending-work-delivery-and-review-cost.md)).
 - Only blocking findings require repair or re-review: issues affecting correctness, security or privacy, data loss, an accepted ADR or recorded operator decision, or a required check or evidence gate. Record non-blocking findings (wording, style, optional test coverage, incidental cleanup) on the PR or issue; they never block merge or trigger another round.
-- Use independent review subagents where repository instructions call for them; give them the diff and contract. Nested delegation follows the opt-in rule in [`AGENTS.md`](../../../AGENTS.md).
+- Use independent review subagents where repository instructions call for them. Nested delegation follows the opt-in rule in [`AGENTS.md`](../../../AGENTS.md).
+- After a repair or a code-changing sync conflict, focused re-review is changed-hunks-only: check the prior blocking findings and their resolutions, `git diff <last-reviewed-head>..<new-head>`, directly affected callers and tests, and required checks and evidence on the new head. Untouched hunks keep their prior verdict, and a clean sync needs no review. This keeps the one-initial-review and at-most-two consolidated repair + focused re-review round caps, the blocking-only rule and the rare-exception stop unchanged.
 - Repair failing required checks, compatible sync conflicts and in-scope blocking findings through the same preparation procedure and existing limits; recheck affected changes.
 - After the second repair/re-review round, remaining blocking findings leave the PR open as a rare exception with a concrete blocker; normal work finishes in the same run.
 - Do not replace the original PR to bypass review history.
@@ -110,10 +123,10 @@ A writing subagent may read and execute **this PREPARE portion only** as its ass
 
 ## MERGE — caller coordinator
 
-- Merge sequentially, newest PR `createdAt` first, through the shared [merge gate](../../../docs/agents/pending-work.md#merge-gate), following [`save-changes`](../save-changes/SKILL.md) step 5.
+- Merge sequentially, newest PR `createdAt` first, through the shared [merge gate](../../../docs/agents/pending-work.md#merge-gate), following [`save-changes`](../save-changes/SKILL.md) step 5. At most two independent delivery lanes may prepare and review PRs in parallel; merges stay one at a time through the shared merge gate and merge lock.
 - Required checks, review and ADR alignment must pass and no pending decision may affect the change.
 - Final required verification on each PR's final reviewed and synced head before merge is affected `pnpm check` per [ADR 0187](../../../docs/adr/0187-developer-checks-and-prepared-test-run-builds.md); `--all` criteria and docs-only reuse follow [`testing.md#verify-and-report`](../../../testing.md#verify-and-report).
-- When `main` moves, a writing child applies the gate's bounded sync-and-retry rule as its PREPARE. A clean sync does not restart full review; a conflicting resolution that changes code gets a focused delta review from the coordinator, not a new full review round, and final required verification runs on the new head. The coordinator checks that result and only then merges.
+- When `main` moves, a writing child applies the gate's bounded sync-and-retry rule as its PREPARE. A clean sync needs no review; a conflicting resolution that changes code gets changed-hunks-only focused re-review from the coordinator under REVIEW, not a new full review round, and final required verification runs on the new head. The coordinator checks that result and only then merges.
 - Record head and merge SHAs.
 - Leave an unmergeable PR open with the concrete gap; do not ask for another approval after the authorized merge gate passes.
 - Merge is delivery evidence, not issue closure or a passed live check. Preserve every required live check: an explicitly pre-merge live check remains binding, while a post-merge live check leaves acceptance work open.

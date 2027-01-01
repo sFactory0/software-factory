@@ -39,6 +39,9 @@ def build_parser() -> argparse.ArgumentParser:
     claim_ids_parser.add_argument("--repo", required=True)
     claim_ids_parser.add_argument("--select", required=True, choices=SELECTIONS)
     claim_ids_parser.add_argument("--ids", required=True, help="comma-separated positive integer IDs, no duplicates")
+    claim_ids_parser.add_argument(
+        "--max-ids", type=int, help="refuse the request before its lock or any write when more IDs are given than this positive integer"
+    )
     for name, help_text in (("claim", "claim named items"), ("release-own", "release this thread's claims")):
         named_parser = commands.add_parser(name, help=help_text)
         named_parser.add_argument("--repo", required=True)
@@ -76,6 +79,11 @@ def main(
                 "not another thread's or a guessed one; a caller with none stops and reports."
             )
         parsed_ids = parse_unique_id_list(args.ids) if args.command == "claim-ids" else ()
+        if args.command == "claim-ids" and args.max_ids is not None:
+            if args.max_ids < 1:
+                raise UsageError("--max-ids must be a positive integer")
+            if len(parsed_ids) > args.max_ids:
+                raise UsageError(f"--ids accepts at most {args.max_ids} IDs")
         gh = gh_factory(args.repo)
         claimed_at = datetime.now(timezone.utc)
         lock_path = locks / LOCK_FILES["claim"]
@@ -100,6 +108,7 @@ def main(
                 ids=parsed_ids,
                 claimed_at=claimed_at,
                 lock_path=lock_path,
+                max_ids=args.max_ids,
             )
             print(json.dumps(result, indent=2))
             if result["refused"]:
