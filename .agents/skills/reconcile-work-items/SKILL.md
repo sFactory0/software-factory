@@ -54,8 +54,10 @@ Apply [recorded answers, operator requests, and routing](../../../docs/agents/pe
 Apply [operator actions](../../../docs/agents/pending-work.md#operator-actions) ([ADR 0250](../../../docs/adr/0250-approvals-are-decisions-and-operator-steps-are-the-only-operator-actions.md)).
 
 - Inspect recorded evidence for each pending operator step with a completion report using read-only checks only. Never perform the step or mutate target state.
+- Classify each reported-done step as verified, positively contradicted (read-only evidence shows the reported completion does not hold), missing evidence, or inconclusive; only verified evidence sets `Action state: done`.
 - Mark `Action state: done` (with date, attribution, and verified evidence) **only** when read-only evidence confirms completion.
-- When no automated check exists, or evidence is missing, inconclusive, or contradicts the report, keep `Action state: pending` and `needs-operator-action`, and record the exact gap without inventing commands or evidence.
+- When no automated check exists, or evidence is missing or inconclusive, keep `Action state: pending` and `needs-operator-action`, and record the exact gap without inventing commands or evidence.
+- When read-only evidence positively contradicts the completion report (distinct from missing or inconclusive evidence), keep `Action state: pending` and `needs-operator-action`, record the exact contradiction and gap without inventing commands or evidence, and mark the step as contradicted in the report so `list-operator-decisions` can queue its one verification-contradiction follow-up `Q`.
 - Keep `Action state: pending` for unreported steps and for steps whose only update is a note or partial reply.
 
 ### 3. Classify against `main`
@@ -104,7 +106,7 @@ Recompute labels on every affected item and its linked pair per [labels and live
 Return a compact per-item report to the caller covering:
 
 - resolved-by-agent questions, obsolete questions/actions/steps, and preserved operator answers/rejections;
-- operator steps verified `done` vs kept `pending` (with exact read-only evidence or missing gap);
+- operator steps verified `done` vs kept `pending` (with exact read-only evidence or recorded gap), explicitly distinguishing contradicted reports from missing or inconclusive evidence;
 - classification summary (startable parts, blockers, live checks, defects for caller's bug-filing gate, and newly recorded requests);
 - closed items, rewritten bodies, checklist items ticked/annotated, and skipped/uncertain items;
 - label additions/removals (with state, causes, linked-pair updates, and evidence comment links).
