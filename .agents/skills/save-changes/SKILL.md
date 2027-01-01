@@ -39,7 +39,7 @@ flowchart TD
     G -->|"Step 3 and required checks pass"| H["5. Merge"]
     G -->|"Otherwise"| I["PR stays open and unmerged"]
     H -->|"Lock held: retry"| H
-    H -->|"main moved: once, child PREPARE sync/verify, focused delta review"| B
+    H -->|"main moved: once, child PREPARE sync/verify, changed-hunks-only focused re-review"| B
     H -->|"Other gap"| I
     H -->|"Merged into main"| J["6. Feedback"]
 ```
@@ -92,7 +92,7 @@ flowchart TD
 
    - This step alone takes the lock, for standalone and coordinated runs: never wrap it in another `with-merge-lock`, because the lock is not re-entrant and the inner call fails as busy.
    - Retry when another run holds the lock.
-   - If `main` moved, repeat steps 2–3 once outside the lock and retry. In a coordinated run, a writing child performs that sync and verification as its PREPARE. A clean sync does not restart full review; a conflicting resolution that changes code gets a focused delta review from the coordinator, not a new full review round, and final required verification runs on the new head before this step retries.
+   - If `main` moved, repeat steps 2–3 once outside the lock and retry. In a coordinated run, a writing child performs that sync and verification as its PREPARE. A clean sync needs no review; a conflicting resolution that changes code gets the shared changed-hunks-only focused re-review from the coordinator, not a new full review round, and final required verification runs on the new head before this step retries.
    - Otherwise report the gap and leave the PR unmerged.
 
 6. **Feedback.**

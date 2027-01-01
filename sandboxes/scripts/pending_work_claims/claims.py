@@ -179,16 +179,27 @@ def claim_ids(
     ids: tuple[int, ...],
     claimed_at: datetime,
     lock_path: Path,
+    max_ids: int | None = None,
     wait_seconds: float = LOCK_WAIT_SECONDS,
     poll_seconds: float = LOCK_POLL_SECONDS,
 ) -> dict[str, Any]:
-    """Validate and atomically claim explicit IDs for `select`; refuse all on any pre-claim failure."""
+    """Validate and atomically claim explicit IDs for `select`; refuse all on any pre-claim failure.
+
+    An optional positive `max_ids` refuses a request with more IDs than its cap before taking the lock or writing,
+    so callers such as complete-pending-work can bound targeted work while list-operator-decisions keeps its
+    larger chunked requests.
+    """
     if select not in SELECTIONS:
         raise UsageError(f"--select must be one of {', '.join(SELECTIONS)}")
     if not ids or any(not isinstance(n, int) or isinstance(n, bool) or n < 1 for n in ids):
         raise UsageError("--ids must be a non-empty comma-separated list of positive integers")
     if len(set(ids)) != len(ids):
         raise UsageError("--ids must not contain duplicate IDs")
+    if max_ids is not None:
+        if max_ids < 1:
+            raise UsageError("--max-ids must be a positive integer")
+        if len(ids) > max_ids:
+            raise UsageError(f"--ids accepts at most {max_ids} IDs")
     with exclusive_lock(lock_path, wait_seconds=wait_seconds, poll_seconds=poll_seconds):
         try:
             open_items = gh.open_items()
