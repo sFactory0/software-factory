@@ -43,6 +43,7 @@ The subsystems (Sandbox Engine, Factory Dashboard, Resource Plane, Core Secrets 
 - Public links use `https://github.com/YoungMahesh/software-factory`. `sFactory0/software-factory` is the development repository where issues, PRs and changes land first.
 - Workflows in `.github/workflows/` run only by `workflow_dispatch` (ADR 0179). The run that delivers a release or image is named in the PR evidence.
 - Every PR follows the [PR evidence policy](.agents/skills/pr/SKILL.md#pr-evidence-policy). Use `pnpm`, not `npm`.
+- Links from pages under `docs/` to root rendered policy docs (`GLOSSARY.md`, `testing.md`, `CONTRIBUTING.md`, `SECURITY.md`) target their `docs/reference/<name>.md` symlinks relative to the page (for example `../reference/glossary.md`), never `../../<root-doc>.md`; a relative link that escapes `docs/` resolves on disk but fails `zensical build --strict`.
 
 ## Delegation
 
