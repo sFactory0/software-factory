@@ -12,6 +12,7 @@ def test_work_item_lifecycle_skills_glossary_and_targeted_id_contracts():
     for skill in (
         "align-design",
         "list-operator-decisions",
+        "reconcile-work-items",
         "complete-pending-work",
         "create-issue",
         "implement-work",
@@ -25,7 +26,8 @@ def test_work_item_lifecycle_skills_glossary_and_targeted_id_contracts():
     ):
         assert f"`{skill}`" in entry, f"Work-Item Lifecycle Skills entry lost {skill}"
     assert "`create-pending-work`" not in entry, "retired create-pending-work remains in the lifecycle list"
-    assert "twelve" in entry, "Work-Item Lifecycle Skills entry must count twelve skills"
+    assert "thirteen" in entry, "Work-Item Lifecycle Skills entry must count thirteen skills"
+    assert "twelve" not in entry, "Work-Item Lifecycle Skills entry kept stale count twelve"
     assert "eleven" not in entry, "Work-Item Lifecycle Skills entry kept stale count eleven"
     assert "Shared Agent Skill" in entry
     assert "operator-only crash recovery" in entry
@@ -36,8 +38,12 @@ def test_work_item_lifecycle_skills_glossary_and_targeted_id_contracts():
         ".agents/skills/list-operator-decisions/SKILL.md": (
             "$list-operator-decisions [count | #<id> ...]",
             "Usage: list-operator-decisions [count | #<id> ...]",
-            "claim-free",
-            "fail-all pre-check",
+            "no longer claim-free",
+            "T3CODE_THREAD_ID",
+            "claim-ids --repo <owner/name> --select open --ids <n,...>",
+            "chunks of at most 4",
+            "4 grouped work items",
+            "reconcile-work-items",
             "Filter to open work items with at least one pending operator question",
             "multi-round",
             "detailed-questions",
@@ -46,35 +52,47 @@ def test_work_item_lifecycle_skills_glossary_and_targeted_id_contracts():
             "before presenting Round N+1",
             "Status: pending",
             "same originating item body",
-            "changes no labels",
             "Status: answered",
             "Result: approved",
-            "one bounded pass",
+            "Action state: obsolete",
+            "Status: obsolete",
+            "release-own",
+            "never edits repository files, code, or branches",
         ),
         ".agents/skills/complete-pending-work/SKILL.md": (
             "$complete-pending-work [count | #<id> ...] [deploy]",
             "Usage: complete-pending-work [count | #<id> ...] [deploy]",
             "claim-ids --repo <owner/name> --select open --ids <n,...>",
-            "walk --select open --order oldest",
+            "walk --select open --order oldest --count <batch>",
+            "never omit `--count`",
+            "4 grouped work items",
+            "reconcile-work-items",
             "one bounded round",
             "no backlog refill and no repeat pass",
             "waiting-for-deployment",
             "whose required code failed to merge in Phase 1",
             "single shared run-wide hard cap on total claimed work items across both phases",
             "`walk` or `claim-ids` JSON output",
-            "owns every workflow state and cause label lifecycle",
+            "owns every workflow state and cause label lifecycle on items it handles",
         ),
         "docs/agents/pending-work.md": (
             "**Work-Item Lifecycle Skills**",
-            "twelve **Work-Item Lifecycle Skills**",
-            "twelve-skill **Work-Item Lifecycle Skills**",
+            "thirteen **Work-Item Lifecycle Skills**",
+            "thirteen-skill **Work-Item Lifecycle Skills**",
+            "reconcile-work-items",
             "detailed-operator-steps",
             "S1",
             "Origin`/`Why`/`If you reply yes",
             "Action state: pending",
+            "Status: obsolete",
+            "Action state: obsolete",
+            "4 grouped work items",
+            "never omit `--count`",
+            "no longer claim-free",
+            "release-own",
             "$list-operator-decisions [count | #<id> ...]",
             "Usage: list-operator-decisions [count | #<id> ...]",
-            "filtering to pending operator requests first",
+            "filtering to pending operator requests oldest first",
             "multi-round",
             "before presenting Round N+1",
             "Status: pending",
@@ -92,11 +110,16 @@ def test_work_item_lifecycle_skills_glossary_and_targeted_id_contracts():
         ),
         "readme.md": (
             "**Work-Item Lifecycle Skills**",
-            "twelve **Work-Item Lifecycle Skills**",
+            "thirteen **Work-Item Lifecycle Skills**",
+            "reconcile-work-items",
             "detailed-operator-steps",
             "S1",
             "Origin`/`Why`/`If you reply yes",
             "Action state: pending",
+            "4 grouped work items",
+            "never omitting `--count`",
+            "no longer claim-free",
+            "release-own",
             "$complete-pending-work [count | #<id> ...] [deploy]",
             "Usage: complete-pending-work [count | #<id> ...] [deploy]",
             "$list-operator-decisions [count | #<id> ...]",
@@ -107,7 +130,6 @@ def test_work_item_lifecycle_skills_glossary_and_targeted_id_contracts():
             "same originating item body",
             "claim-ids --select open",
             "run-wide hard cap",
-            "records new operator questions, approvals and operator steps in item bodies",
             "never creates new decision issues",
             "clear user stop message",
         ),
@@ -120,34 +142,52 @@ def test_work_item_lifecycle_skills_glossary_and_targeted_id_contracts():
             "No new separate decision issues are created",
             "## Amendment: multi-round chat, per-round saving, and bounded selection for list-operator-decisions (2026-12-31)",
             "### Follow-up amendment (2026-12-31): detailed-operator-steps",
+            "### Follow-up amendment (2027-01-01): shared reconciliation, claiming, and four-item batches (Q1–Q9)",
+            "reconcile-work-items",
             "detailed-operator-steps",
             "Action state: pending",
             "$list-operator-decisions [count | #<id> ...]",
         ),
         "docs/adr/0243-one-owner-per-agent-skill-rule-and-mechanical-skill-checks.md": (
             "## Amendment: add detailed-operator-steps as single owner of operator-step confirmation (2026-12-31)",
+            "## Amendment: add reconcile-work-items as single owner of per-item reconciliation (2027-01-01)",
             "detailed-operator-steps",
+            "reconcile-work-items",
             "11 -> 12",
+            "12 -> 13",
             "flowchart TD",
             "no `sandboxes/shared/skills/` mirror",
             "no `app-template/skills.json` entry",
+        ),
+        "docs/adr/0250-approvals-are-decisions-and-operator-steps-are-the-only-operator-actions.md": (
+            "## Amendment: shared read-only verification via reconcile-work-items (2027-01-01)",
+            "reconcile-work-items",
+            "Q6",
+            "approved-action-pending",
         ),
         "VISION.md": (
             "detailed-operator-steps",
         ),
         "docs/adr/index.md": (
             "detailed-operator-steps",
+            "reconcile-work-items",
             "11 -> 12",
+            "12 -> 13",
+            "Q1",
+            "Q9",
         ),
         "docs/adr/0237-pending-work-counts-bound-the-queue-and-labels-are-the-handoff.md": (
             "## Amendment: targeted `#<id>` selection and Work-Item Lifecycle Skills (2026-12-30)",
             "## Amendment: additive deploy phase (2026-12-30)",
             "## Amendment: stop-message drain and in-hand work (2026-12-31)",
+            "## Amendment: four-item batch cap, processed gate, and multi-batch loop (2027-01-01)",
             "Work-Item Lifecycle Skills",
             "claim-ids",
             "ready-or-deploy",
             "Q1",
             "Q4",
+            "Q7",
+            "Q9",
         ),
         "docs/adr/0252-merge-complete-live-verification-into-complete-pending-work.md": (
             "## Amendment: targeted `#<id>` selection (2026-12-30)",
@@ -189,8 +229,34 @@ def test_work_item_lifecycle_skills_glossary_and_targeted_id_contracts():
     ]
     positions = [steps_text.index(marker) for marker in ordered_markers]
     assert positions == sorted(positions), "detailed-operator-steps six-part order drifted"
+    # reconcile-work-items helper skill contract (factory-repo only, model-invocable).
+    reconcile_path = ROOT / ".agents/skills/reconcile-work-items/SKILL.md"
+    assert reconcile_path.is_file(), "missing reconcile-work-items SKILL.md"
+    reconcile_text = reconcile_path.read_text(encoding="utf-8")
+    assert "disable-model-invocation" not in reconcile_text
+    assert not (ROOT / ".agents/skills/reconcile-work-items/agents/openai.yaml").exists()
+    assert not (ROOT / "sandboxes/shared/skills/reconcile-work-items").exists()
+    assert "reconcile-work-items" not in app_skills.get("skills", [])
+    assert "reconcile-work-items" not in app_skills.get("factorySkills", [])
+    assert "AskUserQuestion" not in reconcile_text
+    for phrase in (
+        "flowchart TD",
+        "Status: resolved-by-agent",
+        "Status: obsolete",
+        "Action state: obsolete",
+        "Action state: done",
+        "Completed / outdated",
+        "(merged #<PR>, <sha>)",
+        "approved-action-pending",
+        "waiting-for-deployment",
+        "waiting-on-issue",
+        "needs-operator-action",
+        "needs-operator-decision",
+    ):
+        assert phrase in reconcile_text, f"reconcile-work-items lost rule: {phrase}"
     for phrase in (
         "../detailed-questions/SKILL.md",
+        "../reconcile-work-items/SKILL.md",
         "unique across rounds",
         "Q1",
         "Qn",
@@ -202,13 +268,13 @@ def test_work_item_lifecycle_skills_glossary_and_targeted_id_contracts():
         "never invent",
         "capability boundary",
         "shared 5-prompt-per-round cap (`Q` + `S` ≤ 5)",
-        "**Round intro:** emit the report-only disclaimer **once** before the first `Sn` block",
+        "**Round intro:** emit the disclaimer **once** before the first `Sn` block",
         "rather than repeating it inside every step block",
-        "Do not repeat the `list-operator-decisions` report-only disclaimer inside individual step blocks",
+        "Do not repeat the round-intro disclaimer inside individual step blocks",
         "underlying step itself matters",
         "Do not restate capability-boundary boilerplate inside `Why:`",
-        "concrete next steps for that item, matching `5. If you reply yes:`",
-        "exact, step-specific actions `complete-pending-work` will perform",
+        "concrete read-only verification next steps via `reconcile-work-items`, matching `5. If you reply yes:`",
+        "exact, step-specific actions the calling skill (`list-operator-decisions` or `complete-pending-work`) will perform through",
         "when no automated check exists",
         "never invent commands",
         "Phase 1",
@@ -242,6 +308,9 @@ def test_work_item_lifecycle_skills_glossary_and_targeted_id_contracts():
     assert "eleven **Work-Item Lifecycle Skills**" not in (ROOT / "docs/agents/pending-work.md").read_text(encoding="utf-8")
     assert "eleven-skill **Work-Item Lifecycle Skills**" not in (ROOT / "docs/agents/pending-work.md").read_text(encoding="utf-8")
     assert "eleven **Work-Item Lifecycle Skills**" not in (ROOT / "readme.md").read_text(encoding="utf-8")
+    assert "twelve **Work-Item Lifecycle Skills**" not in (ROOT / "docs/agents/pending-work.md").read_text(encoding="utf-8")
+    assert "twelve-skill **Work-Item Lifecycle Skills**" not in (ROOT / "docs/agents/pending-work.md").read_text(encoding="utf-8")
+    assert "twelve **Work-Item Lifecycle Skills**" not in (ROOT / "readme.md").read_text(encoding="utf-8")
 
 
 def test_list_operator_decisions_ambiguous_reply_investigation_contract():
@@ -269,7 +338,7 @@ def test_list_operator_decisions_ambiguous_reply_investigation_contract():
                 "Action state: done",
                 "override an accepted ADR",
                 "at most one clarifying follow-up round",
-                "do not write a new `Status: pending` block for a clarifying follow-up `Q`",
+                "Do not write a new `Status: pending` block for a clarifying follow-up `Q`",
                 "from Round N's **clear** answers",
                 "Step 4 chat report only",
                 "skipped/unanswered items or clear declines",

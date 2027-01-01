@@ -273,7 +273,7 @@ def test_triage_labels_use_the_canonical_gate_vocabulary():
             assert f"`{label}`" in text, f"{relative} does not name `{label}`"
         assert "no dependency or routed-scope gate remains" in text, f"{relative} does not clear waiting-on-issue"
     listed = (ROOT / ".agents/skills/list-operator-decisions/SKILL.md").read_text()
-    assert "changes no labels" in listed
+    assert "reconcile-work-items" in listed and "never edits repository files" in listed
     for relative in (
         ".agents/skills/create-issue/SKILL.md",
     ):
@@ -306,11 +306,11 @@ def test_complete_pending_work_uses_optional_count_and_bounded_claim_rounds():
     contract = (ROOT / "docs/agents/pending-work.md").read_text()
     for phrase in (
         "The selection is fixed per claim round",
-        "`remaining` is `count` minus the selected work items already claimed in earlier rounds",
+        "`remaining = count - total_claimed`",
         "no other item replaces it",
         "A later round claims only remaining capacity; it never replaces an item selected in an earlier round",
         "It never waits, sleeps or polls for future items",
-        "walk --select open --count <remaining> --order oldest",
+        "walk --select open --order oldest --count <batch>",
         "releases a claim made only to relabel the item after relabeling and before the next walk",
         "clears `waiting-on-issue` when no dependency or routed-scope gate remains",
         "applies `ready-for-agent` only when nothing else gates the item",
@@ -319,7 +319,7 @@ def test_complete_pending_work_uses_optional_count_and_bounded_claim_rounds():
         assert phrase in contract, f"pending-work.md lost bounded claim-round rule: {phrase}"
     for relative, phrases in {
         ".agents/skills/complete-pending-work/SKILL.md": (
-            "bounded claim rounds",
+            "bounded claim round",
             "Run-level outcomes remain singular across all claim rounds",
             "for this round: the round's newly claimed items",
             "Release each claim made only to relabel the item after relabeling and before the next walk",
@@ -335,7 +335,7 @@ def test_complete_pending_work_uses_optional_count_and_bounded_claim_rounds():
         ),
         "readme.md": (
             "run-wide hard cap",
-            "bounded claim rounds",
+            "bounded claim round",
             "relabels the open items its rounds' merges or closures unblock",
             "releasing relabel-only claims before refilling remaining count capacity",
         ),
@@ -357,28 +357,28 @@ def test_complete_pending_work_uses_optional_count_and_bounded_claim_rounds():
         assert phrase in adr, f"ADR 0237 lost bounded claim-round amendment: {phrase}"
     for relative, phrases in {
         "docs/agents/pending-work.md": (
-            "When `count` is omitted, every currently free eligible work item is selected.",
-            "when `count` is omitted, each round takes every currently free item",
-            "When `count` is omitted, each round selects every currently free eligible item instead.",
+            "When `count` is omitted, repeated batches select free eligible work items up to **4 grouped work items per batch**",
+            "`batch = 4` when `count` is omitted (never omit `--count`)",
+            "When `count` is omitted, each round selects at most **4** currently free eligible grouped work items instead.",
             "claim every free match when `--count` is omitted",
-            "claiming every currently free open item each round and starting another round in the same invocation only when the pass made durable progress (updates, labels, closures or recorded requests created or freed new ready work, or a walk claimed at least one item) and free open work exists",
+            "starting another round in the same invocation only when the pass made durable progress (updates, labels, closures or recorded requests created or freed new ready work, or a walk claimed at least one item) and free open work exists",
         ),
         ".agents/skills/list-operator-decisions/SKILL.md": (
             "$list-operator-decisions [count | #<id> ...]",
             "Usage: list-operator-decisions [count | #<id> ...]",
-            "one bounded pass",
-            "changes no labels",
+            "reconcile-work-items",
+            "release-own",
         ),
         ".agents/skills/complete-pending-work/SKILL.md": (
             "`count` is an optional single shared run-wide hard cap on total claimed work items across both phases",
-            "With `count` omitted and no `#<id>` given, each round claims every currently free open item and the run repeats only on durable progress; a full pass that makes no durable progress stops even if a failed walk left a free open item, reporting failed and held items.",
-            "When `count` is omitted and a free open item exists, start another claim round in step 1 with no `--count`",
+            "With `count` omitted and no `#<id>` given, each round claims at most 4 free open grouped work items and the run repeats only on durable progress; a full pass that makes no durable progress stops even if a failed walk left a free open item, reporting failed and held items.",
+            "When `count` is omitted and a free open item exists, start another claim round in step 1 with `--count 4`",
             "Usage: complete-pending-work [count | #<id> ...] [deploy]",
         ),
         "readme.md": (
             "an optional positive count as a run-wide hard cap",
-            "When count is omitted, each bounded claim round claims every currently free open PR and issue and repeats in the same run only when the pass made durable progress (updates, labels, closures or recorded requests created or freed new ready work, or a walk claimed at least one item) and free open work exists",
-            "each bounded claim round claims every currently free open PR and issue",
+            "When count is omitted, Phase 1 repeats in the same run only when the pass made durable progress (updates, labels, closures or recorded requests created or freed new ready work, or a walk claimed at least one item) and free open work exists",
+            "claims at most **4 grouped work items per batch**",
             "before refilling remaining count capacity when a count was given or before the next omitted-count round",
         ),
         "docs/adr/0237-pending-work-counts-bound-the-queue-and-labels-are-the-handoff.md": (

@@ -22,7 +22,7 @@ def test_repeat_rules_own_single_procedure_progress_and_singular_outcomes():
         "the at most two consolidated repair and focused re-review rounds per PR",
         "the single coordinated rollout and its declared deadline and attempt limit",
         "one final report, one Agent Feedback submission after the final merge, and one final claim release stay singular across passes",
-        "Selected-item and conflict-check claims stay held across repeat passes and release once at the final claim release.",
+        "Selected-item and conflict-check claims stay held across repeat passes and batches and release once at the final claim release.",
         "Never wait, sleep or poll for future work. A pass that makes no durable progress ends the run.",
         "only when the pass made durable progress",
         "An unchanged pending operator request is not durable progress.",
@@ -30,13 +30,13 @@ def test_repeat_rules_own_single_procedure_progress_and_singular_outcomes():
         "With `count` omitted, it repeats its own procedure while another free item in its deploy claim sets can make progress now, within the invocation's one coordinated rollout and its declared deadline and attempt limit.",
         "A pass whose remaining items only wait on operator steps, open bug fixes, missing prerequisites or exhausted limits stops and reports them.",
         "A failed check's `ready-for-agent` bug issue waits for a later `complete-pending-work` run, not the same invocation.",
-        "`list-operator-decisions`.** One bounded pass (a single bounded initial scan of open work items, claim-free)",
-        "filter to pending operator requests (all, oldest `count`, or fail-all `#<id>`)",
+        "`list-operator-decisions`.** Claims batches of at most 4 grouped work items via `claim-ids --select open`",
+        "filter to pending operator requests oldest first",
         "max 5 questions per round via `detailed-questions`, no upper cap on rounds",
         "immediately after each round before presenting Round N+1",
         "newly raised follow-up `Status: pending` blocks in place",
-        "never re-scans, repeats automatically, waits, polls",
-        "re-asks skipped/unanswered items or clear declines in the same run",
+        "keeps earlier batch claims held until the single final `release-own`, re-scans unclaimed open items for the next batch of up to 4",
+        "Never re-asks skipped/unanswered items or clear declines in the same run",
         "ambiguous, uncertain, or factual-premise replies trigger one in-session investigation",
     ):
         assert phrase in text, f"pending-work.md lost repeat rule: {phrase}"
@@ -71,10 +71,14 @@ def test_complete_and_list_skills_reference_repeat_rules_and_drop_the_old_operat
     ):
         assert phrase in complete, f"complete-pending-work lost repeat rule: {phrase}"
     for phrase in (
-        "one bounded pass",
-        "changes no labels",
-        "never repeats automatically",
-        "claim-free",
+        "no longer claim-free",
+        "T3CODE_THREAD_ID",
+        "claim-ids --repo <owner/name> --select open --ids <n,...>",
+        "reconcile-work-items",
+        "4 grouped work items",
+        "Action state: obsolete",
+        "Status: obsolete",
+        "release-own",
         "Usage: list-operator-decisions [count | #<id> ...]",
         "multi-round",
         "before presenting Round N+1",
@@ -159,7 +163,7 @@ def test_repeat_amendments_and_status_summaries_agree():
     readme = README.read_text()
     for phrase in (
         "no cross-skill handoff",
-        "When count is omitted, each bounded claim round claims every currently free open PR and issue and repeats in the same run only when the pass made durable progress",
+        "When count is omitted, Phase 1 repeats in the same run only when the pass made durable progress",
         "Phase 2 repeats only Phase 2 while another free item in its deploy claim sets can make progress now",
         "a failed check's ready bug issue waits for a later `complete-pending-work` run, not the same invocation",
     ):
@@ -208,12 +212,12 @@ def test_complete_pending_work_modes_arguments_and_operator_label_ownership():
         "walk --select deploy",
         "waiting-for-deployment",
         "approved-action-pending",
-        "owns every workflow state and cause label lifecycle",
+        "owns every workflow state and cause label lifecycle on items it handles",
         "never asks the operator",
-        "verifies a reported-done operator step read-only",
+        "verifies reported-done operator steps read-only",
         "never performs an operator step",
-        "clears `needs-operator-decision`",
-        "clears `needs-operator-action`",
+        "clearing `needs-operator-decision`",
+        "clearing `needs-operator-action`",
         "one coordinated rollout",
         "one individual `ready-for-agent`",
         "waits for a later `complete-pending-work` run, not the same invocation",
@@ -225,8 +229,8 @@ def test_complete_pending_work_modes_arguments_and_operator_label_ownership():
         "$complete-pending-work [count | #<id> ...] [deploy]",
         "Usage: complete-pending-work [count | #<id> ...] [deploy]",
         "writes issues, item bodies, comments, labels, checklist ticks and closures",
-        "verifies an operator-reported-done step read-only",
-        "owns this label's lifecycle",
+        "verifies an operator-reported-done step read-only via `reconcile-work-items`",
+        "manage this label through `reconcile-work-items`",
         "`walk --select deploy` claims the combined deploy claim set",
         "shared run-wide `count` cap across both phases",
         "clears `approved-action-pending` once the action is `done` or `obsolete`",
@@ -238,19 +242,25 @@ def test_complete_pending_work_modes_arguments_and_operator_label_ownership():
     ):
         assert phrase in contract, f"pending-work contract lost merged-mode rule: {phrase}"
     for phrase in (
-        "changes no labels",
-        "verifies nothing",
-        "creates or closes nothing",
-        "never merges or deploys",
-        "records clear answers and reports in the item bodies",
+        "reconcile-work-items",
+        "never edits repository files, code, or branches",
+        "never opens pull requests",
+        "never merges",
+        "never deploys",
+        "never files bug issues",
+        "never creates decision issues",
+        "never runs conflict checks",
+        "never runs approved actions",
+        "never performs manual operator steps",
+        "release-own",
         "$list-operator-decisions",
     ):
         assert phrase in listed, f"list-operator-decisions lost rule: {phrase}"
     for phrase in (
         "`complete-pending-work` with `deploy`",
         "`list-operator-decisions` asks the operator and saves the answer",
-        "only `complete-pending-work` verifies a reported-done step read-only",
-        "`complete-pending-work` applies it when a recorded approval is yes",
+        "either `list-operator-decisions` or `complete-pending-work` verifies a reported-done step read-only via `reconcile-work-items`",
+        "either caller via `reconcile-work-items` applies it when a recorded approval is yes",
     ):
         assert phrase in labels, f"triage-labels lost operator-label ownership rule: {phrase}"
     for phrase in (
@@ -259,7 +269,7 @@ def test_complete_pending_work_modes_arguments_and_operator_label_ownership():
         "approved-action-pending",
         "clears `approved-action-pending`",
         "operator-invoked companion",
-        "records new operator questions, approvals and operator steps in item bodies",
+        "newly discovered request recording in item bodies",
         "never creates new decision issues",
     ):
         assert phrase in readme, f"readme lost merged-mode rule: {phrase}"
