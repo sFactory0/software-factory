@@ -1,4 +1,5 @@
 import { createElement, type ComponentType, type ReactNode } from "react";
+import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it, vi } from "vitest";
 import type { ProfileInfo } from "@dashboard/types";
 import type { FactoryExternalLink } from "@/lib/factory-links";
@@ -26,6 +27,7 @@ vi.mock("@/components/quota-provider", () => ({ useQuotas: () => mocks.quotas })
 import SettingsPage from "@/app/settings/page";
 import { DashboardShell } from "@/components/dashboard-shell";
 import { InstanceRoleProvider } from "@/components/instance-role";
+import { ModalProfileMenu } from "@/components/modal-profile-selector";
 import { createDashboard } from "@/lib/dashboard";
 import { renderWithDashboard } from "./support/render";
 
@@ -194,6 +196,34 @@ describe("mobile-friendly Factory Dashboard UI", () => {
     expect(snapshotsSelectorAt).toBeGreaterThan(-1);
     expect(snapshotsFilterAt).toBeGreaterThan(snapshotsSelectorAt);
     expect(snapshotsMain).not.toContain("Launch Sandbox");
+  });
+
+  it("left-anchors the Modal Profile menu with a viewport-bounded width on /sandboxes and /snapshots", () => {
+    for (const pathname of ["/sandboxes", "/snapshots"]) {
+      mocks.pathname = pathname;
+      mocks.search = "";
+      const shellHtml = renderWithDashboard(
+        createElement(DashboardShell, null, "Body"),
+        dashboardWith(true),
+      );
+      const main = shellHtml.slice(shellHtml.indexOf("<main"), shellHtml.indexOf("</main>"));
+      expect(main, pathname).toContain('aria-haspopup="menu"');
+
+      const menuHtml = renderToStaticMarkup(
+        createElement(ModalProfileMenu, {
+          selectedProfile: "all",
+          profiles,
+          onSelect: () => undefined,
+        }),
+      );
+      const menuTag = menuHtml.match(/<div[^>]*role="menu"[^>]*>/)?.[0] ?? "";
+      const classes = (menuTag.match(/class="([^"]*)"/)?.[1] ?? "").split(/\s+/);
+      expect(menuTag, pathname).not.toBe("");
+      expect(classes, pathname).toContain("left-0");
+      expect(classes, pathname).toContain("w-[min(18rem,calc(100vw-1.5rem))]");
+      expect(classes, pathname).not.toContain("sm:left-auto");
+      expect(classes, pathname).not.toContain("sm:right-0");
+    }
   });
 
   it("appends the selected Modal Profile name to Sandboxes and Snapshots sidebar tooltips only when named", () => {

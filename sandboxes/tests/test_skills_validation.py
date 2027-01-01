@@ -60,6 +60,43 @@ def test_cross_skill_links_resolve_inside_the_bundle_and_fenced_links_are_ignore
     assert validate_skills_bundle(files) == []
 
 
+def test_crlf_fenced_code_blocks_are_ignored():
+    files = {
+        "a/SKILL.md": (
+            "---\r\nname: a\r\ndescription: a skill.\r\n---\r\n\r\n"
+            "```markdown\r\n[template](not-real.md)\r\nInvoke `ship`.\r\n```\r\n\r\n"
+            "[guide](guide.md)\r\n"
+        ).encode("utf-8"),
+        "a/guide.md": b"# Guide\r\n",
+        "ship/SKILL.md": skill("ship", extra="disable-model-invocation: true\n"),
+        "ship/agents/openai.yaml": b"policy:\n  allow_implicit_invocation: false\n",
+    }
+    assert validate_skills_bundle(files) == []
+
+
+def test_root_directory_links_resolve_to_the_bundle_root():
+    files = {
+        "a/SKILL.md": skill("a", "[root](../)\n[named root](..)\n"),
+        "a/docs/guide.md": b"[root](../../)\n",
+    }
+    assert validate_skills_bundle(files) == []
+
+
+@pytest.mark.parametrize("target", ["%FF", "caf%C3%A9%FF.md", "%C0%AF"])
+def test_malformed_percent_encoded_utf8_link_targets_are_rejected(target: str):
+    files = {"a/SKILL.md": skill("a", f"[bad]({target})\n")}
+    errors = validate_skills_bundle(files)
+    assert errors == [f"skills/a/SKILL.md: invalid link target {target}"]
+
+
+def test_valid_percent_encoded_utf8_relative_links_resolve():
+    files = {
+        "a/SKILL.md": skill("a", "[cafe](caf%C3%A9.md)\n"),
+        "a/café.md": b"# Cafe\n",
+    }
+    assert validate_skills_bundle(files) == []
+
+
 @pytest.mark.parametrize(
     "body",
     [

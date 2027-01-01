@@ -53,8 +53,7 @@ class HostConfig:
         elif not key.secret and key.default_value() is not None:
             view.update(configured=True, source="default")
         if key.secret:
-            if key.masked_hint:
-                view["hint"] = mask_hint(entry.value) if entry else None
+            view["hint"] = mask_hint(entry.value) if entry else None
             if key.public_value is not None and entry is not None:
                 try:
                     view["public_key"] = key.public_value(entry.value)
@@ -117,7 +116,8 @@ class HostConfig:
     def purge(self, names) -> None:
         """Remove named entries from both records without requiring them to remain registered.
 
-        Used to retire legacy runtime GitHub credentials once an App connection is verified.
+        Used to retire legacy runtime GitHub credentials once an App connection is verified and to purge the
+        removed Factory Test User rows on startup (ADR 0259).
         """
         targets = tuple(names)
         for record_key in (_state.SETTINGS_RECORD, _state.CREDENTIALS_RECORD):
@@ -151,3 +151,19 @@ def _without(message: str, value: str) -> str:
 def resolve(name: str) -> str | None:
     """Resolve ``name`` from the process-wide store; the entry point for launch paths and routes."""
     return HostConfig().resolve(name)
+
+
+RETIRED_FACTORY_TEST_USER_KEYS = (
+    "factory_test_user_enabled", "factory_test_user_email", "factory_test_user_name", "factory_test_user_password",
+)
+
+
+def purge_retired_factory_test_user(store) -> None:
+    """Remove legacy Factory Test User rows once from both Host Configuration records (ADR 0259)."""
+    config = HostConfig(store=store)
+    for record_key in (_state.SETTINGS_RECORD, _state.CREDENTIALS_RECORD):
+        with store._tx(read_only=True) as conn:
+            record = store._db_get_singleton(conn, record_key, _state.Record)
+        if record is not None and any(name in record.entries for name in RETIRED_FACTORY_TEST_USER_KEYS):
+            config.purge(RETIRED_FACTORY_TEST_USER_KEYS)
+            return

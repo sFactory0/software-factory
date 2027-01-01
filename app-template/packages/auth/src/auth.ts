@@ -3,7 +3,6 @@ import { drizzleAdapter } from "better-auth/adapters/drizzle";
 import { APIError, createAuthMiddleware } from "better-auth/api";
 import { bearer } from "better-auth/plugins/bearer";
 import { SIGNUP_CLOSED_MESSAGE, isSignupAllowed } from "./allowlist.js";
-import { factoryTestUserPlugin } from "./factory-test-user.js";
 import { authSchema } from "./schema.js";
 
 /** The Local Environment URL, used when `NEXT_PUBLIC_APP_URL` is unset. */
@@ -53,8 +52,6 @@ function resolveSecret(env: NodeJS.ProcessEnv): string {
  *   secret is used when it is unset; in production it is required.
  * - `NEXT_PUBLIC_APP_URL` is the public URL; it defaults to the Local
  *   Environment's.
- * - The Factory Test User ensure endpoint answers only in local development
- *   (ADR 0234) and refuses everywhere else; sign-up and sign-in do not change.
  */
 export function createAuth({ db, schema = authSchema, env = process.env }: CreateAuthOptions) {
   const closed = () =>
@@ -65,7 +62,7 @@ export function createAuth({ db, schema = authSchema, env = process.env }: Creat
     baseURL: env.NEXT_PUBLIC_APP_URL?.trim() || DEFAULT_APP_URL,
     database: drizzleAdapter(db, { provider: "pg", schema }),
     emailAndPassword: { enabled: true },
-    plugins: [bearer(), factoryTestUserPlugin({ env })],
+    plugins: [bearer()],
     hooks: {
       // Refuse before the password is hashed or the email looked up, so a
       // closed sign-up also does not reveal which emails already have accounts.

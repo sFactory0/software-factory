@@ -154,7 +154,7 @@ Include the complete, current Mermaid diagram in **every round**, with a short e
 
 ## Choose the next action
 
-Split the design only when its items are independently implementable, reviewable or mergeable, or have different readiness states or blockers. Keep one issue for a single cohesive change. For a multi-item design, list each proposed issue before the numbered menu: title, concise scope, expected state (`ready-for-agent`, or `blocked` with its cause), and dependencies.
+Split the design only when its items are independently implementable, reviewable or mergeable, or have different readiness states or blockers. Keep one issue for a single cohesive change. For a multi-item design, list each proposed issue before the numbered menu: title, concise scope, expected labels (`ready-for-agent`, or applicable cause label(s) when nothing can start), and dependencies.
 
 Once no unresolved decisions remain, directly offer the actions as a numbered choice, asking for `1` or `2`, unless the user already explicitly authorized one:
 
@@ -171,13 +171,13 @@ On a multi-item design, a free-text reply may request one combined issue or edit
 - **Create GitHub issue:** use [create-issue](../create-issue/SKILL.md).
   - Pass the agreed outcome, scope, decisions, acceptance criteria, final diagram, relevant code/ADR links, deferred details, dependencies and publication authorization.
   - Return its issue URL and created/reused/blocked outcome.
-  - Creating the issue publishes the agreed work; it does not itself start implementation. An item carrying `ready-for-agent` is the explicit implementation request that satisfies any "explicit implementation request" gate in its body; a `blocked` item is not authorized.
+  - Creating the issue publishes the agreed work; it does not itself start implementation. An item carrying `ready-for-agent` is the explicit implementation request that satisfies any "explicit implementation request" gate in its body; an item without `ready-for-agent` is not authorized.
 - **Create `<N>` GitHub issues:** publish each proposed work item as its own issue through [create-issue](../create-issue/SKILL.md), once per item in dependency order (blockers first). `align-design` hands publication to `create-issue` rather than duplicating its publication and deduplication rules ([ADR 0243](../../../docs/adr/0243-one-owner-per-agent-skill-rule-and-mechanical-skill-checks.md)).
   - Pass each item's agreed title, scope, expected state and cause, decisions, acceptance criteria, final diagram, relevant code/ADR links, deferred details, dependencies and publication authorization, plus the verified target repository.
-  - Each item carries `ready-for-agent` or `blocked` with its applicable cause labels. Add native `blocked-by` edges and `waiting-on-issue` only where an item depends on another. Create no parent tracking issue unless the operator explicitly requests one, and never auto-create a separate Live Verification Issue ([ADR 0249](../../../docs/adr/0249-post-merge-checks-stay-on-their-issues-and-labels-have-categories.md)).
+  - Each item carries `ready-for-agent` when a part is startable, or its applicable cause labels when nothing can start. Add native `blocked-by` edges and `waiting-on-issue` only where an item depends on another. Create no parent tracking issue unless the operator explicitly requests one, and never auto-create a separate Live Verification Issue ([ADR 0249](../../../docs/adr/0249-post-merge-checks-stay-on-their-issues-and-labels-have-categories.md)).
   - Return one summary with every item's URL, GitHub Issue type, labels, dependencies and `created`/`reused`/`blocked` outcome.
   - GitHub issue creation is not atomic ([ADR 0222](../../../docs/adr/0222-agent-feedback-api-files-github-issues.md)). On partial failure, report every item, add no dependency edge targeting a failed issue, and never blindly retry an uncertain creation; inspect existing records before any retry.
-  - Publishing the issues publishes the agreed work; it does not itself start implementation. An item carrying `ready-for-agent` is the explicit implementation request that satisfies any "explicit implementation request" gate in its body; a `blocked` item is not authorized.
+  - Publishing the issues publishes the agreed work; it does not itself start implementation. An item carrying `ready-for-agent` is the explicit implementation request that satisfies any "explicit implementation request" gate in its body; an item without `ready-for-agent` is not authorized.
 - **Implement now:** use [implement-work](../implement-work/SKILL.md).
   - Pass the agreed design and acceptance criteria, relevant evidence, explicit implementation authorization, and this caller's run context.
   - The coordinator delegates preparation and completes review, merge and final feedback through the shared [merge gate](../../../docs/agents/pending-work.md#merge-gate).

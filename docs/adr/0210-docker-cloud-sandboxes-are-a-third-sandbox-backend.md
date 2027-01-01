@@ -5,6 +5,8 @@
 **Amended by**: [ADR 0220](0220-live-verification-runs-from-factory-repository-sandboxes-through-the-factory-host.md) — an Admin Sandbox Docker Cloud launch receives the Factory Host Connection (amended 2026-12-30). **Amended 2026-12-30**: Admin Sandbox delivery replaces repository identity; unattached Codex/Claude follow [ADR 0214](0214-sign-ins-are-held-on-the-factory-host-and-leased.md) Decision 6 and are disabled in T3 Code.
 Decision 13's fresh-launch T3 Connect linking wording tracks [ADR 0114](0114-factory-dashboard-t3-connect.md) as amended 2026-12-30.
 
+**Amended by** [ADR 0259](0259-remove-the-factory-test-user.md) (2027-01-01): the `factory-test-user` credential action is removed, so Admin and non-admin launches carry the same credential actions.
+
 The factory had two Sandbox Backends: Modal in its own cloud, and OpenShell on a Trusted Device the operator owns. Both run the same published environment image and start T3 Code, but each ties a cloud sandbox to something else. A Modal sandbox lives in the operator's Modal workspace and needs Modal credentials, and an OpenShell sandbox needs a qualified Linux x86_64 device that stays reachable and online. An operator who wanted a cloud sandbox without either dependency had no option.
 
 Docker now offers cloud sandboxes through its Agentic Platform. The sandbox is created, run, and deleted by Docker's control plane, so there is no parent device, no inbound route to a laptop, and no Modal workspace. The factory already declares one image, one Provider Plan, and one repository-access capability; this record makes Docker a third adapter that reuses them rather than a fourth environment to keep in step.
@@ -64,3 +66,9 @@ The `sandboxes/tests/test_docker/` suite covers the backend boundary, the Docker
 ## Amendment (2026-12-30): Admin Sandbox delivery on Docker Cloud
 
 The 2026-12-18 amendment's repository-identity gate is replaced by the `admin` Launch Option. A Docker Cloud Admin Sandbox launch — repository or standalone — receives the Factory Host connection, `ADMIN_SANDBOX=1`, `factory_host: available`, admin-scoped launch environment where applicable and the `FACTORY_API_TOKEN`/`FACTORY_API_URL` credential minted with `admin: true` (no `factory-test-user` action). A non-admin Docker Cloud launch receives none of these even for `sFactory0/software-factory`, mints its credential without admin (keeping `factory-test-user`), and reports `factory_host: none`. The Docker session still never enters a sandbox.
+
+## Amendment (2027-01-01): Factory Test User action removed (ADR 0259)
+
+**Status**: Accepted. Updates the 2026-12-30 Admin Sandbox delivery amendment.
+
+The `factory-test-user` credential action named in the 2026-12-30 amendment is removed. A Docker Cloud Admin Sandbox launch still mints `FACTORY_API_TOKEN`/`FACTORY_API_URL` with `admin: true` and receives the admin-scoped environment; a non-admin Docker Cloud launch mints the same credential actions (`project-records` and `agent-feedback`, or `agent-feedback` alone when standalone) and receives no admin environment. The `admin` flag no longer changes the credential's actions.

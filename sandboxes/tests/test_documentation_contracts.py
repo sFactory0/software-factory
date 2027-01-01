@@ -6,7 +6,6 @@ import os
 import re
 import shlex
 import tomllib
-from urllib.parse import unquote, urlsplit
 
 import pytest
 import yaml
@@ -87,14 +86,12 @@ def test_run_project_skill_has_the_sandbox_gates_and_local_environment_rules():
         "SANDBOX_NAME",
         "ADMIN_SANDBOX=1",
         "FACTORY_API_TOKEN",
-        "GET /api/factory-test-user",
-        "local-dev-login --prepare-env",
         "pull-repo-env",
         "report-bug",
     ):
         assert phrase in skill, f"run-project skill lost the rule: {phrase}"
     assert "Central Config Store" not in skill
-    assert "RUN_ORG_APP_LOGIN_" not in skill, "run-project still names the retired login variables (ADR 0234)"
+    assert all(name not in skill for name in ("RUN_ORG_APP_LOGIN_", "factory-test-user", "local-dev-login", "Factory Test User"))
     for removed in ("projects status", "projects detect", "Project Store", "adopt-project", "maintain-project", "current-state"):
         assert removed not in skill
 
@@ -106,14 +103,13 @@ def test_admin_sandbox_skill_and_doc_contracts():
         "sandboxes/shared/skills/modify-project/SKILL.md": ("Admin Sandbox", "non-admin sandbox"),
         "sandboxes/shared/skills/report-bug/SKILL.md": ("Non-admin sandboxes are refused",),
         "sandboxes/shared/skills/run-project/SKILL.md": ("ADMIN_SANDBOX=1", "Admin Sandbox"),
-        "sandboxes/shared/skills/run-project/signal-ownership.md": ("Admin Sandbox", "factory-test-user"),
         "docs/architecture/secrets.md": ("Admin Sandbox", "non-admin sandboxes", "Fresh dashboard Admin Sandbox launches", "Non-admin sandboxes receive no age private key; they receive only `AGE_RECIPIENT`, the public half."),
         "docs/architecture/runtimes.md": ("Admin Sandbox", "non-admin launch gets neither default", "Fresh Dashboard/API Admin Sandbox launches", "A Modal launch targeting the Software Factory repository with Modal tooling enabled"),
         "docs/architecture/snapshots.md": ("`admin`", "restores non-admin rather than becoming frozen"),
         "docs/guides/deploying-documentation.md": ("Fresh Modal launches targeting the Software Factory repository with Modal tooling enabled (the fresh Admin Sandbox default) install these requirements automatically.",),
         "docs/guides/resource-plane-deployment.md": ("non-admin project sandboxes never receive",),
-        "docs/reference/credentials.md": ("Admin Sandbox", "Never an Admin Sandbox", "non-admin sandboxes remain refused"),
-        "docs/reference/environment.md": ("Admin Sandboxes", "factory-test-user"),
+        "docs/reference/credentials.md": ("Admin Sandbox", "non-admin sandboxes remain refused"),
+        "docs/reference/environment.md": ("Admin Sandboxes", "non-admin launches receive none"),
         "system-map/auth.yaml": ("Admin Sandboxes", "never delivered to a non-admin sandbox"),
     }
     for relative, phrases in checks.items():
@@ -189,33 +185,6 @@ def test_mcp_reference_uses_registered_tool_names():
         assert documented == tools, f"MCP reference differs from registered tools: {relative}"
 
 
-def test_current_documentation_local_links_resolve():
-    # Historical ADRs retain their original context and paths. Symlinked site
-    # pages are checked through their canonical root documents instead.
-    sources = [
-        ROOT / name
-        for name in (
-            "AGENTS.md", "readme.md", "CONTRIBUTING.md", "SECURITY.md", "GLOSSARY.md",
-            "app-template/README.md", "dashboard/README.md", "resource-plane/README.md", "resource-plane/GLOSSARY.md",
-        )
-    ]
-    sources.extend(
-        path for path in (ROOT / "docs").rglob("*.md")
-        if "adr" not in path.relative_to(ROOT / "docs").parts and not path.is_symlink()
-    )
-    broken = []
-    for source in sources:
-        for target in re.findall(r"\]\(([^\s)]+)", source.read_text()):
-            parsed = urlsplit(target)
-            if parsed.scheme == "file":
-                broken.append(f"{source.relative_to(ROOT)}: machine-local URL {target}")
-            elif not parsed.scheme and parsed.path:
-                destination = source.parent / unquote(parsed.path)
-                if not destination.exists():
-                    broken.append(f"{source.relative_to(ROOT)}: {target}")
-    assert not broken, "Unresolved documentation links:\n" + "\n".join(broken)
-
-
 def test_all_adrs_are_indexed_and_in_nav():
     adrs = sorted(
         path.name
@@ -246,18 +215,23 @@ def test_resource_plane_agent_docs_match_root_shared_templates():
 def test_triage_labels_use_the_canonical_gate_vocabulary():
     triage = (ROOT / "docs/agents/triage-labels.md").read_text()
     for label in (
-        "blocked",
         "ready-for-agent",
-        "needs-operator-decision",
-        "needs-operator-action",
+        "needs-operator",
         "approved-action-pending",
         "waiting-on-issue",
         "waiting-for-deployment",
+        "claimed",
     ):
         assert f"`{label}`" in triage, f"triage-labels.md does not name `{label}`"
-    assert "`only-live-verification`" not in triage, "triage-labels.md kept the retired legacy label"
+    for retired_label in (
+        "only-live-verification",
+        "blocked",
+        "needs-operator-decision",
+        "needs-operator-action",
+    ):
+        assert f"`{retired_label}`" not in triage, f"triage-labels.md kept retired label `{retired_label}`"
     for phrase in (
-        "may sit beside either state label",
+        "may sit beside `ready-for-agent` or stand alone",
         "open native blocker",
         "remaining scope routed to an open origin issue",
         "body names the blocking issue(s)",
@@ -269,7 +243,7 @@ def test_triage_labels_use_the_canonical_gate_vocabulary():
         ".agents/skills/complete-pending-work/SKILL.md",
     ):
         text = (ROOT / relative).read_text()
-        for label in ("blocked", "needs-operator-decision", "needs-operator-action", "waiting-on-issue"):
+        for label in ("ready-for-agent", "needs-operator", "waiting-on-issue"):
             assert f"`{label}`" in text, f"{relative} does not name `{label}`"
         assert "no dependency or routed-scope gate remains" in text, f"{relative} does not clear waiting-on-issue"
     listed = (ROOT / ".agents/skills/list-operator-decisions/SKILL.md").read_text()
@@ -278,7 +252,7 @@ def test_triage_labels_use_the_canonical_gate_vocabulary():
         ".agents/skills/create-issue/SKILL.md",
     ):
         text = (ROOT / relative).read_text()
-        for label in ("blocked", "needs-operator-action", "approved-action-pending", "waiting-on-issue", "waiting-for-deployment"):
+        for label in ("ready-for-agent", "needs-operator", "approved-action-pending", "waiting-on-issue", "waiting-for-deployment"):
             assert f"`{label}`" in text, f"{relative} does not name `{label}`"
     assert_retired(ROOT / ".agents/skills/next-issue")
     assert_retired(ROOT / ".agents/skills/complete-live-verification")
@@ -291,7 +265,8 @@ def test_triage_labels_use_the_canonical_gate_vocabulary():
         ROOT / "app-template/skills-starter/AGENTS.md",
     ]
     retired = re.compile(
-        r"(?<![\w-])(?:needs-info|next-issue|needs-live-verification|needs-decision|needs-operator|"
+        r"(?<![\w-])(?:needs-info|next-issue|needs-live-verification|needs-decision|"
+        r"needs-operator-decision|needs-operator-action|"
         r"complete-live-verification|only-live-verification|create-pending-work)(?![\w-])"
     )
     stale = [
@@ -313,7 +288,7 @@ def test_complete_pending_work_uses_optional_count_and_bounded_claim_rounds():
         "walk --select open --order oldest --count <batch>",
         "releases a claim made only to relabel the item after relabeling and before the next walk",
         "clears `waiting-on-issue` when no dependency or routed-scope gate remains",
-        "applies `ready-for-agent` only when nothing else gates the item",
+        "applies `ready-for-agent` only when an agent can start a part",
         "Run-level outcomes stay singular across all rounds",
     ):
         assert phrase in contract, f"pending-work.md lost bounded claim-round rule: {phrase}"

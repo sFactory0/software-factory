@@ -8,6 +8,8 @@
 
 **Amended by**: the OpenCode Connections amendment below (decision 14 and the Providers placement).
 
+**Amended by** [ADR 0259](0259-remove-the-factory-test-user.md) (2027-01-01): the Factory Test User keys, read route, credential action, `workspace` section and no-hint exception are removed; legacy stored rows are purged on startup.
+
 The Factory Dashboard becomes the place where an operator configures the factory. Every value that the running Factory Backend consumes moves out of `.env` into a host-held store managed in Factory Settings. `.env` shrinks to the **Bootstrap Configuration**: only what is needed to deploy a Factory Host and reach its dashboard the first time. Existing hosts import their current values once and then use the dashboard.
 
 ## Decisions
@@ -100,3 +102,9 @@ The runtime GitHub token and organization are no longer Host Configuration keys 
 - **Decision 5, no password hint.** The Factory Test User password is the one secret that shows no last-four hint, after saving or otherwise. Its registry row sets `masked_hint=False`, and the view then reports only whether the value is saved. Every other secret keeps the last-four hint, and no response, export, or log carries the value.
 - **Read and ensure gates (Q3).** The read route `GET /api/factory-test-user` is gated by the `enabled` switch and the scoped `factory-test-user` action, and it returns the password only then. The ensure capability is gated by `NODE_ENV` set to `development` or `test` on a loopback server, and it never returns a password. ADR 0234 records both.
 - **Dated note, 2026-12-29 (ensure gate).** The ensure capability runs only when `NODE_ENV` is `development` or `test` and its base URL and, for an HTTP call, the request host are loopback (`localhost`, `127.0.0.1` or `[::1]`). Any other `NODE_ENV`, including unset or `production`, and any non-loopback host fails closed with `FACTORY_TEST_USER_NOT_LOCAL`. This states the shipped gate in `app-template/packages/auth/src/factory-test-user.ts` and answers [#1015](https://github.com/sFactory0/software-factory/issues/1015) Q2 (option A, 2026-12-26). The earlier wording, quoted as it stood on main, was "gated by a localhost server outside production", which was broader than the gate and is replaced above.
+
+## Amendment (2027-01-01): Factory Test User removed (ADR 0259)
+
+**Status**: Accepted. Reverses the 2026-12-22 Factory Test User password amendment and removes its exception to decision 5.
+
+[ADR 0259](0259-remove-the-factory-test-user.md) removes the Factory Test User feature. The four `factory_test_user_*` keys leave the Host Configuration registry, so decision 3's key list and decision 4's import-once rule no longer name them. Decision 5's last-four hint returns to every secret: `masked_hint` and the no-hint view branch retire. The keys' `workspace` section value also retires, leaving `general`, `connections`, and `providers`. On startup against an existing `factory.db`, the retired Host Configuration rows are purged from `host_settings` and `host_credentials` idempotently, so a saved password does not remain dormant.

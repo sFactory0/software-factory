@@ -32,3 +32,7 @@
 ## Amendment: `waiting-for-deployment` retention across phases (2026-12-30)
 
 Under the 2026-12-30 [ADR 0252](0252-merge-complete-live-verification-into-complete-pending-work.md) additive deploy phase, when `deploy` is passed, Phase 1 leaves `waiting-for-deployment` on items heading into Phase 2, and Phase 2 keeps `waiting-for-deployment` (with dependent checks marked `blocked`) on any item whose required code failed to merge in Phase 1.
+
+## Amendment: simplify workflow labels to six positive labels (2027-01-01)
+
+Operator confirmation through Align Design (`Q1`–`Q6`, 2027-01-01) retires `blocked` and merges `needs-operator-decision` and `needs-operator-action` into `needs-operator`, leaving six positive workflow labels across the same categories: Status (`ready-for-agent`), Cause (`needs-operator`, `waiting-on-issue`, `waiting-for-deployment`, `approved-action-pending`), Process (`claimed`), and Kind (optional GitHub Issue types `Bug`, `Feature`, `Task`). Live GitHub deletion of `blocked`, `needs-operator-decision`, `needs-operator-action`, `only-live-verification`, `bug`, and `enhancement` follows merge. Earlier text stays as history.

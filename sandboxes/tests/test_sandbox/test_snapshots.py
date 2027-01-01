@@ -74,7 +74,10 @@ class TestSnapshotCliArgsAndValidation(unittest.TestCase):
         self.assertIn("cannot be used with --name", res.stderr)
 
     def test_snapshot_mutual_exclusion_with_launch_flags(self):
-        for flag in [["--vm"], ["--memory", "2"], ["--no-cloudflare"], ["--github-branch", "feat"], ["--react-native"]]:
+        for flag in [
+            ["--vm"], ["--memory", "2"], ["--no-cloudflare"], ["--github-branch", "feat"],
+            ["--react-native"], ["--admin"],
+        ]:
             res = self._main("--snapshot", "sb-123", *flag)
             self.assertNotEqual(res.returncode, 0, f"Expected {flag} to fail with --snapshot")
             self.assertIn(f"--snapshot cannot be used with", res.stderr)
