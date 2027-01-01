@@ -4,6 +4,10 @@
 
 Run deployment commands from the Factory Host or from an Admin Sandbox through the Factory Host over strict host-key-checked SSH. No host credential is copied into a sandbox.
 
+## Deployment runner SSH client key
+
+The `deploy-core-factory-stack` acceptance checklist's Sandbox access item runs each launched sandbox's launch-response SSH command from the deployment runner: the Factory Host, or an Admin Sandbox when it runs acceptance. Before deploying or launching, that runner must already have the operator-owned private key at `~/.ssh/modal-sandbox` with mode `0600`, and its public key must match the configured `ssh_public_key` under Factory Settings → Host Defaults or, when no setting is saved, the tracked `sandboxes/shared/ssh-key.pub` at the pinned commit (see [SSH prerequisites](../getting-started/prerequisites.md#deployment-runner-ssh-client-key)). The preflight is read-only: on a missing key, a mode other than `0600`, or a mismatch, stop and classify an operator-action credential blocker naming the operator step to place the matching operator-owned private key at `~/.ssh/modal-sandbox` with mode `0600` on the runner and save the matching public key under Host Defaults. `FACTORY_HOST_SSH_KEY` remains the separate connection key for deployment commands; never derive or reuse it for sandbox SSH. Never auto-provision, generate, copy, or store private key material, and never modify a launched sandbox's `authorized_keys` at acceptance time. Launch-response snippets and externalized key ownership ([ADR 0003](../adr/0003-externalize-ssh-private-key-and-decouple-runners.md), [ADR 0130](../adr/0130-host-configuration-in-the-factory-dashboard.md) decision 8) are unchanged.
+
 ## Commands
 
 | Command | Purpose |
