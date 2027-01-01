@@ -242,3 +242,122 @@ def test_work_item_lifecycle_skills_glossary_and_targeted_id_contracts():
     assert "eleven **Work-Item Lifecycle Skills**" not in (ROOT / "docs/agents/pending-work.md").read_text(encoding="utf-8")
     assert "eleven-skill **Work-Item Lifecycle Skills**" not in (ROOT / "docs/agents/pending-work.md").read_text(encoding="utf-8")
     assert "eleven **Work-Item Lifecycle Skills**" not in (ROOT / "readme.md").read_text(encoding="utf-8")
+
+
+def test_list_operator_decisions_ambiguous_reply_investigation_contract():
+    skill = (ROOT / ".agents/skills/list-operator-decisions/SKILL.md").read_text(encoding="utf-8")
+    contract = (ROOT / "docs/agents/pending-work.md").read_text(encoding="utf-8")
+    readme = (ROOT / "readme.md").read_text(encoding="utf-8")
+    adr_0254 = (
+        ROOT / "docs/adr/0254-merge-create-pending-work-into-complete-pending-work.md"
+    ).read_text(encoding="utf-8")
+    row_0254 = next(
+        line
+        for line in (ROOT / "docs/adr/index.md").read_text(encoding="utf-8").splitlines()
+        if line.startswith("| **0254**")
+    )
+
+    for relative, text, phrases in (
+        (
+            ".agents/skills/list-operator-decisions/SKILL.md",
+            skill,
+            (
+                "in-session investigation",
+                "ambiguous, uncertain, or factual-premise",
+                "unambiguous outcome conditional on a discoverable fact",
+                "Status: resolved-by-agent",
+                "Action state: done",
+                "override an accepted ADR",
+                "at most one clarifying follow-up round",
+                "do not write a new `Status: pending` block for a clarifying follow-up `Q`",
+                "from Round N's **clear** answers",
+                "Step 4 chat report only",
+                "skipped/unanswered items or clear declines",
+                "waiver/obsolescence `Q`",
+                "Action state: pending",
+                "date and exact quote",
+            ),
+        ),
+        (
+            "docs/agents/pending-work.md",
+            contract,
+            (
+                "in-session investigation",
+                "ambiguous, uncertain, or factual-premise",
+                "unambiguous outcome conditional on a discoverable fact",
+                "Status: resolved-by-agent",
+                "Action state: done",
+                "overriding an accepted ADR",
+                "at most one clarifying follow-up `Q`",
+                "from Round N's **clear** answers",
+                "no new `Status: pending` block",
+                "Step 4 chat report only",
+                "skipped/unanswered items or clear declines",
+                "waiver/obsolescence `Q`",
+                "Action state: pending",
+                "date and exact quote",
+            ),
+        ),
+        (
+            "readme.md",
+            readme,
+            (
+                "in-session investigation",
+                "Ambiguous, uncertain, or factual-premise",
+                "unambiguous conditional reply",
+                "Status: resolved-by-agent",
+                "Action state: done",
+                "overriding an accepted ADR",
+                "at most one clarifying follow-up `Q`",
+                "from clear answers",
+                "no new `Status: pending` block",
+                "Step 4 chat summary only",
+                "skipped/unanswered items and clear declines",
+                "waiver/obsolescence `Q`",
+                "Action state: pending",
+                "date and exact quote",
+            ),
+        ),
+        (
+            "docs/adr/0254-merge-create-pending-work-into-complete-pending-work.md",
+            adr_0254,
+            (
+                "### Follow-up amendment (2027-01-01): in-session investigation of ambiguous replies",
+                "Q1 (A)",
+                "Q2 (A)",
+                "Q3 (A)",
+                "unambiguous outcome conditional on a discoverable fact",
+                "Status: resolved-by-agent",
+                "Action state: done",
+                "override an accepted ADR",
+                "Single clarification bound",
+                "Step 4 chat report only",
+                "waiver/obsolescence `Q`",
+                "changes no labels",
+                "verifies nothing",
+            ),
+        ),
+    ):
+        for phrase in phrases:
+            assert phrase in text, f"{relative} missing ambiguous-reply investigation rule: {phrase}"
+
+    for phrase in (
+        "2027-01-01",
+        "Q1 A, Q2 A, Q3 A",
+        "in-session investigation",
+        "unresolved clarifications",
+        "Action state: pending",
+    ):
+        assert phrase in row_0254, f"docs/adr/index.md row 0254 missing: {phrase}"
+
+    # No stale blanket "never re-ask ambiguous" wording remains in active rules.
+    assert "no re-asking unanswered, ambiguous, or declined" not in skill
+    assert "already answered, declined, unanswered, or ambiguous" not in skill
+    assert "re-asks unanswered/ambiguous/declined" not in contract
+    assert "already answered, declined, unanswered, or ambiguous" not in contract
+    assert "ambiguous replies stay pending" not in readme
+
+    # Helper skill mirror parity remains intact (helpers untouched by this amendment).
+    owner = (ROOT / ".agents/skills/detailed-questions/SKILL.md").read_bytes()
+    mirror = (ROOT / "sandboxes/shared/skills/detailed-questions/SKILL.md").read_bytes()
+    assert owner == mirror

@@ -36,8 +36,11 @@ def test_repeat_rules_own_single_procedure_progress_and_singular_outcomes():
         "immediately after each round before presenting Round N+1",
         "newly raised follow-up `Status: pending` blocks in place",
         "never re-scans, repeats automatically, waits, polls",
+        "re-asks skipped/unanswered items or clear declines in the same run",
+        "ambiguous, uncertain, or factual-premise replies trigger one in-session investigation",
     ):
         assert phrase in text, f"pending-work.md lost repeat rule: {phrase}"
+    assert "re-asks unanswered/ambiguous/declined" not in text
 
 
 def test_complete_and_list_skills_reference_repeat_rules_and_drop_the_old_operator_split():
@@ -82,9 +85,12 @@ def test_complete_and_list_skills_reference_repeat_rules_and_drop_the_old_operat
         "detailed-operator-steps",
         "S1",
         "shared 5-prompt-per-round cap (`Q` + `S` ≤ 5)",
+        "in-session investigation",
+        "at most one clarifying follow-up round",
         "../../../docs/agents/pending-work.md",
     ):
         assert phrase in listed, f"list-operator-decisions lost rule: {phrase}"
+    assert "no re-asking unanswered, ambiguous, or declined" not in listed
     steps = (SKILLS / "detailed-operator-steps/SKILL.md").read_text()
     for name, text in (
         ("list-operator-decisions", listed),
@@ -149,6 +155,7 @@ def test_repeat_amendments_and_status_summaries_agree():
     assert "Merge Create Pending Work Into Complete Pending Work" in rows["| **0254**"]
     assert "list-operator-decisions" in rows["| **0254**"]
     assert "Amended 2026-12-31" in rows["| **0254**"]
+    assert "2027-01-01" in rows["| **0254**"]
     readme = README.read_text()
     for phrase in (
         "no cross-skill handoff",
