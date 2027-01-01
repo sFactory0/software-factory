@@ -51,6 +51,10 @@ chmod 600 ~/.ssh/modal-sandbox
 
 For dashboard launches, save your SSH public key under Factory Settings → Host Defaults; the tracked file is only the fallback. Startup generates SSH **server host keys**, not the client key pair. An authenticated Modal client can also connect with `modal shell <sandbox-id>`.
 
+### Deployment runner SSH client key
+
+The Core Factory Stack deployment acceptance checklist ([deploying the Factory](../guides/deployment-backend.md)) runs its Sandbox access item through the launch-response SSH command from the deployment runner: the Factory Host, or an Admin Sandbox when it runs acceptance. Before deployment or launch, that runner must have the operator-owned private key at `~/.ssh/modal-sandbox` with mode `0600`, and its public key must match the configured `ssh_public_key` under Factory Settings → Host Defaults or, when no setting is saved, the tracked `sandboxes/shared/ssh-key.pub` at the pinned commit. `FACTORY_HOST_SSH_KEY` is only the connection key for deployment commands to the Factory Host; never derive or reuse it for sandbox access. The deployment preflight is read-only: when the key is missing, its mode is not `0600`, or it does not match, the run stops and classifies an operator-action credential blocker whose operator step is to place the matching operator-owned private key at `~/.ssh/modal-sandbox` with mode `0600` on the runner and save the matching public key under Host Defaults. Preflight and acceptance never generate, copy, or store private key material and never edit a launched sandbox's `authorized_keys`; the externalized key ownership of ADR 0003 and ADR 0130 decision 8 is unchanged.
+
 ## Configure the Factory
 
 Use the installed [Local Factory](../guides/local-factory.md) and its setup page, or a contributor Local Factory from the section above. In either dashboard, add a Modal Profile under Factory Settings → Modal, add a GitHub Organization Connection under Factory Settings → Connections, save your SSH public key under Host Defaults, and add Provider Sign-ins under Factory Settings → Providers. The Setup page's checklist explains missing optional Connections.

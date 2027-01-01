@@ -71,6 +71,7 @@ Never extend the deadline or attempt limit within a run. When either is exhauste
 1. **Preflight.**
    - Confirm the pinned SHA is a full 40-character commit on origin.
    - A conflicting reservation holder (exit status `3` from a deploy command) is a blocker: never take it over without the operator.
+   - Before any deployment or launch, run a read-only SSH client-key diagnostic on the deployment runner: the Factory Host, or the Admin Sandbox when it will run acceptance. Verify `~/.ssh/modal-sandbox` exists with mode `0600` (for example, `stat -c '%a' ~/.ssh/modal-sandbox`) and that the public key derived from it with `ssh-keygen -y -f ~/.ssh/modal-sandbox` matches the configured `ssh_public_key` under Factory Settings → Host Defaults or, when no setting is saved, the tracked `sandboxes/shared/ssh-key.pub` at the pinned commit. Compare public keys only; never print, copy, generate, or store private key material, and never derive or reuse `FACTORY_HOST_SSH_KEY`. A missing key, a mode other than `0600`, or a mismatched key is an operator-action credential blocker: stop before deployment or launch and name the operator step — place the matching operator-owned private key at `~/.ssh/modal-sandbox` with mode `0600` on the runner and save the matching public key as `ssh_public_key` under Factory Settings → Host Defaults. Never modify a sandbox's `authorized_keys`; externalized key ownership stays unchanged ([ADR 0003](../../../docs/adr/0003-externalize-ssh-private-key-and-decouple-runners.md), [ADR 0130](../../../docs/adr/0130-host-configuration-in-the-factory-dashboard.md) decision 8).
 
 2. **Deploy Core Factory Stack.** From the Factory Host or an Admin Sandbox, run the retained CLI commands at the pinned commit:
    - `modal-sandbox infra dashboard --commit <sha>` deploys the Factory Backend and host API/Caddy routes to `/opt/sandbox-dashboard`. It verifies SSH, Docker, GHCR image availability (or builds via `--local-build`), container health, public T3 usage routing, and authenticated `GET /api/version` matching the pinned commit.
@@ -114,6 +115,7 @@ The two items below are the authoritative Core Factory Stack Acceptance Checklis
    - Pass when the sandbox reaches ready and T3 opens or its pairing URL is issued. Changing a setting to make the launch pass is a failure.
 
 2. **Sandbox access.** Run these inside the launched sandbox, from its factory checkout, through the SSH command in its launch response:
+   - The deployment runner passed the step 1 SSH client-key preflight: `~/.ssh/modal-sandbox` exists with mode `0600` and matches the configured `ssh_public_key` or tracked `sandboxes/shared/ssh-key.pub`. A missing, non-`0600`, or mismatched key is an operator-action credential blocker; never create a key, copy another key, or edit the sandbox's `authorized_keys` to make this item pass.
    - `check-sf --context` names `<owner>/software-factory` and the launch commit.
    - GitHub read succeeds: `gh api repos/<owner>/software-factory --jq .full_name`.
    - GitHub write (conditional): only when GitHub authentication, credential delivery, or sandbox access code changed, push a uniquely named temporary branch such as `verify/core-factory-<run-id>-<attempt>` from HEAD and delete it with `git push origin --delete`, relying on `git push` exit status. A failed deletion is an explicit unresolved cleanup, recorded as a blocker.
@@ -129,6 +131,7 @@ The two items below are the authoritative Core Factory Stack Acceptance Checklis
 - **Operator action or credentials:** any of these:
   - a missing token or authorization;
   - a failed Agent Session start when the preview browser cannot authenticate;
+  - a missing, non-`0600`, or mismatched `~/.ssh/modal-sandbox` client key on the deployment runner (operator-action credential blocker: name the operator step to place the matching operator-owned private key at `~/.ssh/modal-sandbox` mode `0600` and keep the matching `ssh_public_key` under Factory Settings → Host Defaults);
   - a host-key mismatch;
   - a reservation conflict;
   - a provider outage that cannot finish before the deadline;
