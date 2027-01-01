@@ -63,6 +63,29 @@ def test_state_cli_migrate_backup_and_restore_roundtrip(tmp_path, capsys):
     assert FactoryStateStore(db_path=db_path).get_app("app_cli") is not None
 
 
+def test_state_cli_backup_and_restore_roundtrip(tmp_path):
+    db_path = tmp_path / "data" / "factory.db"
+    store = FactoryStateStore(db_path=db_path)
+    store.save_app(FactoryAppRecord(app_id="app_cli", slug="cli-app", title="CLI App", prompt="Build", testing=True))
+    loaded = store.get_app("app_cli")
+    assert loaded is not None and loaded.testing is True
+
+    backup_path = tmp_path / "backups" / "factory.db.bak"
+    assert main(["backup", "--db-path", str(db_path), "--output", str(backup_path)]) == 0
+    assert backup_path.is_file()
+
+    store.delete_app("app_cli")
+    assert store.get_app("app_cli") is None
+
+    # Restore requires --yes to prevent accidental overwrite.
+    with pytest.raises(SystemExit) as exc:
+        main(["restore", "--db-path", str(db_path), "--input", str(backup_path)])
+    assert exc.value.code != 0
+
+    assert main(["restore", "--db-path", str(db_path), "--input", str(backup_path), "--yes"]) == 0
+    assert FactoryStateStore(db_path=db_path).get_app("app_cli") is not None
+
+
 def test_state_cli_migrate_from_modal_volume(tmp_path):
     app = FactoryAppRecord(app_id="app_vol", slug="vol", title="Vol", prompt="Vol")
     fake_vol = MagicMock()
