@@ -230,7 +230,7 @@ describe("Control Plane BFF proxy", () => {
     );
   });
 
-  it("forwards the restore upload passphrase and filename headers", async () => {
+  it("does not forward the removed backup restore headers", async () => {
     let captured: Headers | undefined;
     const env = {
       SANDBOX_CONTROL_PLANE_URL: "https://ws.modal.run",
@@ -238,49 +238,46 @@ describe("Control Plane BFF proxy", () => {
       WEB_UI_PASSWORD: "secret",
     } as unknown as NodeJS.ProcessEnv;
     const res = await proxyToControlPlane(
-      new Request("http://localhost:3000/api/drive-backup/restore/upload", {
-        method: "POST",
+      new Request("http://localhost:3000/api/t3-usage/bundle", {
         headers: {
-          "content-type": "application/octet-stream",
           "x-backup-passphrase": "correct horse battery staple",
           "x-backup-filename": "backup.tar.gz.age",
         },
-        body: new Uint8Array([1, 2, 3]),
       }),
-      ["drive-backup", "restore", "upload"],
+      ["t3-usage", "bundle"],
       {
         env,
         fetchImpl: async (_input, init) => {
           captured = new Headers(init?.headers);
-          return Response.json({ token: "preview-token" });
+          return Response.json({ ok: true });
         },
       },
     );
     expect(res.status).toBe(200);
-    expect(captured?.get("x-backup-passphrase")).toBe("correct horse battery staple");
-    expect(captured?.get("x-backup-filename")).toBe("backup.tar.gz.age");
+    expect(captured?.get("x-backup-passphrase")).toBeNull();
+    expect(captured?.get("x-backup-filename")).toBeNull();
   });
 
-  it("preserves an upstream redirect for the Google Drive callback", async () => {
+  it("preserves an upstream redirect for the GitHub App callback", async () => {
     const env = {
       SANDBOX_CONTROL_PLANE_URL: "https://ws.modal.run",
       WEB_UI_USERNAME: "operator",
       WEB_UI_PASSWORD: "secret",
     } as unknown as NodeJS.ProcessEnv;
     const res = await proxyToControlPlane(
-      new Request("http://localhost:3000/api/drive-backup/callback?code=c&state=s"),
-      ["drive-backup", "callback"],
+      new Request("http://localhost:3000/api/github-app/connection/callback?code=c&state=s"),
+      ["github-app", "connection", "callback"],
       {
         env,
         fetchImpl: async () =>
           new Response(null, {
             status: 303,
-            headers: { Location: "/settings?section=backup-transfer&drive=connected" },
+            headers: { Location: "/settings?section=connections&github=connected" },
           }),
       },
     );
     expect(res.status).toBe(303);
-    expect(res.headers.get("location")).toBe("/settings?section=backup-transfer&drive=connected");
+    expect(res.headers.get("location")).toBe("/settings?section=connections&github=connected");
   });
 
   it("forwards Origin so the GitHub App Manifest flow can use the Dashboard origin", async () => {
@@ -590,8 +587,8 @@ describe("Bulk transfer guard and range forwarding", () => {
     expect(isBulkBffPath(["sandbox-launches", "abc", "stream"])).toBe(true);
     expect(isBulkBffPath(["docker-launches", "abc", "stream"])).toBe(true);
     expect(isBulkBffPath(["modal-launches", "abc", "stream"])).toBe(true);
-    expect(isBulkBffPath(["drive-backup", "archives", "a", "download"])).toBe(true);
-    expect(isBulkBffPath(["drive-backup", "restore", "upload"])).toBe(true);
+    expect(isBulkBffPath(["drive-backup", "archives", "a", "download"])).toBe(false);
+    expect(isBulkBffPath(["drive-backup", "restore", "upload"])).toBe(false);
     expect(isBulkBffPath(["drive-backup", "archives"])).toBe(false);
     expect(isBulkBffPath(["modal-launches", "abc"])).toBe(false);
     expect(isBulkBffPath(["modal-launches", "abc", "stream", "extra"])).toBe(false);
@@ -648,8 +645,8 @@ describe("Bulk transfer guard and range forwarding", () => {
   it("refuses a bulk route on a Vercel build before contacting the upstream", async () => {
     let called = false;
     const res = await proxyToControlPlane(
-      new Request("http://localhost:3000/api/drive-backup/archives/a/download"),
-      ["drive-backup", "archives", "a", "download"],
+      new Request("http://localhost:3000/api/sandbox-launches/abc/stream"),
+      ["sandbox-launches", "abc", "stream"],
       {
         env: { ...baseEnv, VERCEL: "1" } as unknown as NodeJS.ProcessEnv,
         fetchImpl: async () => {
@@ -666,11 +663,11 @@ describe("Bulk transfer guard and range forwarding", () => {
 
   it("still proxies the same bulk route on the Factory Host dashboard", async () => {
     const res = await proxyToControlPlane(
-      new Request("http://localhost:3000/api/drive-backup/restore/upload", { method: "POST" }),
-      ["drive-backup", "restore", "upload"],
+      new Request("http://localhost:3000/api/modal-launches/abc/stream", { method: "GET" }),
+      ["modal-launches", "abc", "stream"],
       {
         env: baseEnv,
-        fetchImpl: async () => Response.json({ token: "preview" }),
+        fetchImpl: async () => Response.json({ ok: true }),
       },
     );
     expect(res.status).toBe(200);
@@ -679,10 +676,10 @@ describe("Bulk transfer guard and range forwarding", () => {
   it("forwards Range and the upstream range headers", async () => {
     let capturedRange = "";
     const res = await proxyToControlPlane(
-      new Request("http://localhost:3000/api/drive-backup/archives/a/download", {
+      new Request("http://localhost:3000/api/sandbox-launches/abc/stream", {
         headers: { range: "bytes=0-99", "if-range": "etag-1" },
       }),
-      ["drive-backup", "archives", "a", "download"],
+      ["sandbox-launches", "abc", "stream"],
       {
         env: baseEnv,
         fetchImpl: async (_input, init) => {

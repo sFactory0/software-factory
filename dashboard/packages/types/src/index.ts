@@ -18,7 +18,6 @@ export * from "./factory-host";
 export * from "./modal-profiles";
 export * from "./modal-apps";
 export * from "./settings-transfer";
-export * from "./drive-backup";
 export * from "./tools-report";
 export * from "./credential-health";
 export * from "./usage";

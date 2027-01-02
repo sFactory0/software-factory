@@ -41,9 +41,6 @@ export const useToolsReport = () => useModule(useDashboardModules().toolsReport)
 /** Settings Export and import: export download, file preview, section selection and apply. */
 export const useSettingsTransfer = () => useModule(useDashboardModules().settingsTransfer);
 
-/** The shared Google Drive connection, manual backup, and reviewed T3 usage restore. */
-export const useDriveBackup = () => useModule(useDashboardModules().driveBackup);
-
 /** The selected Modal Profile and the profile list. */
 export const useModalProfile = () => useModule(useDashboardModules().modalProfile);
 

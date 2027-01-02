@@ -23,7 +23,6 @@ from sandbox.apps import (
     set_launch_dispatcher,
 )
 from sandbox.deployments._admission import start_background
-from sandbox.drive_backup import start_drive_backup_worker
 from sandbox.quotas import execute_refresh, set_refresh_dispatcher, start_quota_scheduler
 from sandbox.factory_instance import require_instance_identity, require_instance_role
 from sandbox.github_app import default_github_launch_store, prune_spent_records
@@ -96,17 +95,15 @@ def create_server_app(*, db_path: Path | str | None = None) -> FastAPI:
         if workers:
             stop_connect = start_t3_connect_worker(store)
             stop_quota_timer = start_quota_scheduler(store, _dispatch_quota_refresh)
-            stop_drive_backup = start_drive_backup_worker(store)
         else:
-            # A Staging Factory owns no host-wide reconciliation: the Live Factory refreshes quotas,
-            # backs up T3 usage, and serves T3 Connect. See ADR 0184.
-            stop_connect = stop_quota_timer = stop_drive_backup = lambda: None
+            # A Staging Factory owns no host-wide reconciliation: the Live Factory refreshes quotas
+            # and serves T3 Connect. See ADR 0184.
+            stop_connect = stop_quota_timer = lambda: None
         stop_device_signins = start_device_signins_worker(store)
         try:
             yield
         finally:
             import asyncio
-            await asyncio.to_thread(stop_drive_backup)
             await asyncio.to_thread(stop_quota_timer)
             await asyncio.to_thread(stop_device_signins)
             await asyncio.to_thread(stop_connect)

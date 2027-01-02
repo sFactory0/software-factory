@@ -375,8 +375,8 @@ function ShellFrame({ children, externalLinks = [] }: DashboardShellProps) {
           <div className="max-w-7xl mx-auto px-3 sm:px-6 lg:px-8 py-2 text-xs sm:text-sm">
             <span className="font-semibold text-warning">Preview Factory.</span>{" "}
             Changes here never touch the Production Factory. Host-wide background workers (Quota
-            Refresher, Drive Backup, T3 Connect), the Factory Host T3 server, and the Deployment
-            Dashboard are disabled in the Preview Factory.
+            Refresher, T3 Connect), the Factory Host T3 server, and the Deployment Dashboard are
+            disabled in the Preview Factory.
           </div>
         </div>
       )}

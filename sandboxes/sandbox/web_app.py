@@ -11,7 +11,6 @@ from fastapi.responses import JSONResponse
 
 from sandbox._auth import check_authentication
 from sandbox.deployments._admission import MaintenanceMiddleware
-from sandbox.drive_backup import create_router as create_drive_backup_router
 
 
 def create_app(
@@ -43,10 +42,6 @@ def create_app(
     app_instance.include_router(
         create_t3_usage_router(management_permission=check_authentication)
     )
-    # Drive backup and restore: management routes use Basic Auth; Google's callback uses its one-time OAuth state.
-    app_instance.include_router(
-        create_drive_backup_router(management_permission=check_authentication)
-    )
     from sandbox.github_app._client import GitHubAppError
 
     @app_instance.exception_handler(GitHubAppError)
@@ -67,8 +62,6 @@ def create_app(
                 "Authorization",
                 "Content-Type",
                 "Accept",
-                "X-Backup-Filename",
-                "X-Backup-Passphrase",
             ],
             expose_headers=["Content-Disposition", "Content-Type"],
             max_age=600,

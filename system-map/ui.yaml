@@ -157,7 +157,6 @@ entries:
       - "dashboard/apps/web/lib/dashboard/host-config.ts"
       - "dashboard/apps/web/lib/dashboard/modal-profile.ts"
       - "dashboard/apps/web/lib/dashboard/settings-transfer.ts"
-      - "dashboard/apps/web/lib/dashboard/drive-backup.ts"
       - "dashboard/apps/web/lib/dashboard/github-connection.ts"
     docs:
       - "dashboard/README.md"
@@ -405,7 +404,7 @@ entries:
   - id: ui-settings-connection-components
     name: Factory Settings connection cards
     kind: component-family
-    summary: "Connection cards in Factory Settings for the GitHub Organization Connection, Docker, the Factory Host, Cloudflare, Resource Plane, Vercel, Tailscale, OpenCode, Staging Keys, Credential health, and Drive backup and restore."
+    summary: "Connection cards in Factory Settings for the GitHub Organization Connection, Docker, the Factory Host, Cloudflare, Resource Plane, Vercel, Tailscale, OpenCode, Staging Keys, and Credential health."
     code:
       - "dashboard/apps/web/components/settings/github-access-card.tsx"
       - "dashboard/apps/web/components/settings/factory-host-card.tsx"
@@ -423,8 +422,6 @@ entries:
       - "dashboard/apps/web/components/settings/connection-fields.tsx"
       - "dashboard/apps/web/components/settings/credential-health-card.tsx"
       - "dashboard/apps/web/lib/dashboard/credential-health.ts"
-      - "dashboard/apps/web/components/settings/drive-backup-card.tsx"
-      - "dashboard/apps/web/components/settings/restore-usage-card.tsx"
       - "dashboard/apps/web/components/settings/devices-section.tsx"
     docs:
       - "dashboard/README.md"

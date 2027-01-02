@@ -1,6 +1,6 @@
 # T3 Code Usage Records Are Stored on the Factory Host
 
-**Status**: Accepted; implemented on 2026-12-07. Amends Decision 1 of [ADR 0111](0111-factory-host-backend-and-sqlite-state.md); builds on [ADR 0156](0156-the-t3-code-persistent-storage-volume-keeps-usage-records-not-conversations.md); **extended by** [ADR 0172](0172-off-host-t3-usage-backups-in-google-drive.md) with off-host Google Drive backups and reviewed restores.
+**Status**: Accepted; implemented on 2026-12-07. Amends Decision 1 of [ADR 0111](0111-factory-host-backend-and-sqlite-state.md); builds on [ADR 0156](0156-the-t3-code-persistent-storage-volume-keeps-usage-records-not-conversations.md); **extended by** [ADR 0172](0172-off-host-t3-usage-backups-in-google-drive.md) with off-host Google Drive backups and reviewed restores. **Dated note (2027-01-02, #1140 Q2):** that Google Drive backup extension is retired; see the [amendment](#amendment-2027-01-02-google-drive-backup-extension-retired-1140-q2) below.
 
 We move the authoritative store for T3 Code usage records (`records-1`) from the Modal-scoped `t3code-usage-v2` Volume onto the **Factory Host** under the host state directory (`/opt/sandbox-dashboard/.data/t3-usage` on VPS, `~/.software-factory/t3-usage` on Local Factory), served to sandboxes over writer-scoped HTTPS APIs so sandboxes launched across multiple Modal Profiles share combined usage history.
 
@@ -62,3 +62,7 @@ The authoritative `t3-usage/` store moves with each stack's data directory, so P
 ## Amendment (2026-12-23, #765): Preview alias
 
 The Preview Factory's Vercel alias is `sf-factory-preview.vercel.app`, not `preview.<APPS_BASE_DOMAIN>`. Vercel rejected a custom subdomain under the App Base Domain for this team, and the operator accepted a Vercel-provided domain on Hobby. Where this ADR names `preview.<APPS_BASE_DOMAIN>` as the Preview alias, read the Vercel alias instead. The Preview backend is verified at `preview-api.<APPS_BASE_DOMAIN>` (#773). The job is described in [ADR 0212](0212-staging-factory-deploys-from-the-deployment-dashboard.md).
+
+## Amendment (2027-01-02): Google Drive backup extension retired (#1140 Q2)
+
+The Google Drive backup and restore extension ([ADR 0172](0172-off-host-t3-usage-backups-in-google-drive.md)) is retired under [#1140](https://github.com/sFactory0/software-factory/issues/1140) Q2 (operator decision, 2026-12-30). No Drive backup code, worker, routes, Dashboard cards, or host state remain; startup retirement deletes the `drive_backup` singleton and Drive key and restore files. The Factory Host `t3-usage/` store and the rest of this record stand unchanged, while the remaining custom T3 usage stack is tracked by #1140 and gated by [#1143](https://github.com/sFactory0/software-factory/issues/1143).

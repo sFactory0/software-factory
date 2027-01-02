@@ -206,24 +206,8 @@ entries:
       - "docs/architecture/secrets.md"
       - "docs/guides/control-plane.md"
     adrs: ["0156", "0169", "0172"]
-    terms: ["T3 Usage Backup", "T3 Usage Restore Preview", "Factory Host", "Local Factory"]
-    related: ["store-t3-usage-backups", "store-sandbox-t3-usage-copy", "store-t3code-usage-modal-volumes"]
-
-  - id: store-t3-usage-backups
-    name: T3 Usage Backup
-    kind: object-storage
-    summary: "Age-encrypted archives of the T3 usage store, kept in the Software Factory Backups Folder on Google Drive and written by the Factory Backend's Google Drive module."
-    code:
-      - "sandboxes/sandbox/drive_backup/_google.py"
-      - "sandboxes/sandbox/drive_backup/_backup.py"
-      - "sandboxes/sandbox/drive_backup/_state.py"
-    docs:
-      - "docs/guides/deployment-backend.md"
-      - "docs/guides/control-plane.md"
-      - "docs/architecture/overview.md"
-    adrs: ["0130", "0145", "0169", "0172", "0173", "0185", "0211", "0219", "0220", "0241", "0246", "0247", "0248", "0251", "0252", "0253", "0254", "0259", "0260"]
-    terms: ["T3 Usage Backup", "Software Factory Backups Folder", "Recovery Passphrase"]
-    related: ["store-t3-usage-host"]
+    terms: ["Factory Host", "Local Factory"]
+    related: ["store-sandbox-t3-usage-copy", "store-t3code-usage-modal-volumes"]
 
   - id: store-snapshot-registry
     name: Snapshot Registry

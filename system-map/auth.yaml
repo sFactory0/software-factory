@@ -263,16 +263,6 @@ entries:
     terms: [Staging Key, Staging Credentials, Factory Host]
     related: [auth-sops-age-key-injection]
 
-  - id: auth-google-drive-backup-connection
-    name: Google Drive backup connection
-    kind: oauth-flow
-    summary: "Google OAuth connection for off-host T3 usage backups, which keeps its pending authorization verifier and the backup passphrase encrypted in the drive backup state."
-    code: ["sandboxes/sandbox/drive_backup/_connection.py", "sandboxes/sandbox/drive_backup/_state.py"]
-    docs: ["docs/guides/control-plane.md"]
-    adrs: ["0172"]
-    terms: ["T3 Usage Backup"]
-    related: ["run-factory-backend"]
-
   - id: auth-docker-connection
     name: Docker Connection
     kind: oauth-flow

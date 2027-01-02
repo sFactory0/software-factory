@@ -25,6 +25,7 @@ from sandbox.host_api._grants import direct_route_allowed
 from sandbox.host_api._origin import host_api_domain, validate_host_api_origin
 from sandbox.host_api._routes import create_router
 from sandbox.environment_records import _record_routes
+from sandbox.deployments._admission import is_read_only_http_request
 from sandbox.web_app import create_app, dashboard_origins
 
 pytestmark = pytest.mark.slow_sandbox
@@ -74,8 +75,8 @@ def test_preview_api_route_serves_api_paths_without_a_basic_gate():
 
 
 def test_only_bulk_and_stream_routes_are_grantable():
-    assert direct_route_allowed("GET", "/api/drive-backup/archives/a/download")
-    assert direct_route_allowed("POST", "/api/drive-backup/restore/upload")
+    assert not direct_route_allowed("GET", "/api/drive-backup/archives/a/download")
+    assert not direct_route_allowed("POST", "/api/drive-backup/restore/upload")
     assert direct_route_allowed("GET", "/api/sandbox-launches/abc/events")
     assert direct_route_allowed("GET", "/api/sandbox-launches/abc/stream")
     assert direct_route_allowed("GET", "/api/docker-launches/abc/stream")
@@ -89,7 +90,13 @@ def test_only_bulk_and_stream_routes_are_grantable():
     assert not direct_route_allowed("GET", "/api/t3-usage/manifest")
     assert not direct_route_allowed("GET", "/api/settings")
     assert not direct_route_allowed("POST", "/api/project-records/import")
-    assert not direct_route_allowed("GET", "/api/drive-backup/archives/a/download/extra")
+
+
+def test_drive_backup_routes_and_admission_entries_are_removed():
+    assert not [path for path in create_app().openapi()["paths"] if path.startswith("/api/drive-backup")]
+    for path in ("/api/drive-backup/status", "/api/drive-backup/archives"):
+        assert not is_read_only_http_request("GET", path)
+        assert not direct_route_allowed("GET", path)
 
 
 def test_a_validly_signed_grant_for_retire_env_is_refused_before_its_handler(monkeypatch):
@@ -125,16 +132,16 @@ def test_a_validly_signed_grant_for_retire_env_is_refused_before_its_handler(mon
 def test_grant_binds_method_path_and_expiry():
     secret = grant_secret({"WEB_UI_PASSWORD": "secret"})
     token, expires = mint_grant(
-        secret, "GET", "/api/drive-backup/archives/a/download?ignored=1", ttl_seconds=30, now=100,
+        secret, "GET", "/api/t3-usage/bundle?ignored=1", ttl_seconds=30, now=100,
     )
     assert expires == 130
-    assert verify_grant(secret, token, "GET", "/api/drive-backup/archives/a/download", now=129)
+    assert verify_grant(secret, token, "GET", "/api/t3-usage/bundle", now=129)
     with pytest.raises(HostGrantError, match="does not cover"):
-        verify_grant(secret, token, "POST", "/api/drive-backup/archives/a/download", now=129)
+        verify_grant(secret, token, "POST", "/api/t3-usage/bundle", now=129)
     with pytest.raises(HostGrantError, match="expired"):
-        verify_grant(secret, token, "GET", "/api/drive-backup/archives/a/download", now=130)
+        verify_grant(secret, token, "GET", "/api/t3-usage/bundle", now=130)
     with pytest.raises(HostGrantError):
-        verify_grant(secret, token + "x", "GET", "/api/drive-backup/archives/a/download", now=129)
+        verify_grant(secret, token + "x", "GET", "/api/t3-usage/bundle", now=129)
     with pytest.raises(HostGrantError):
         mint_grant(secret, "GET", "/api/settings")
 
@@ -146,8 +153,8 @@ def test_host_grant_route_and_direct_authentication(monkeypatch):
 
     direct = APIRouter(dependencies=[Depends(check_authentication)])
 
-    @direct.get("/api/drive-backup/archives/a/download")
-    def download():
+    @direct.get("/api/t3-usage/bundle")
+    def bundle():
         return {"ok": True}
 
     app = FastAPI()
@@ -163,25 +170,25 @@ def test_host_grant_route_and_direct_authentication(monkeypatch):
 
     minted = client.post(
         "/api/host-grants",
-        json={"method": "GET", "path": "/api/drive-backup/archives/a/download"},
+        json={"method": "GET", "path": "/api/t3-usage/bundle"},
         auth=("operator", "secret"),
     )
     assert minted.status_code == 200, minted.text
     body = minted.json()
     assert body["origin"] == "https://api.apps.example.com"
     assert client.get(
-        "/api/drive-backup/archives/a/download",
+        "/api/t3-usage/bundle",
         headers={"Authorization": f"Bearer {body['token']}"},
     ).status_code == 200
     assert client.get(
-        "/api/drive-backup/archives/a/download", params={"grant": body["token"]},
+        "/api/t3-usage/bundle", params={"grant": body["token"]},
     ).status_code == 200
 
     expired = mint_grant(grant_secret({"WEB_UI_PASSWORD": "secret"}), "GET",
-                         "/api/drive-backup/archives/a/download", ttl_seconds=1,
+                         "/api/t3-usage/bundle", ttl_seconds=1,
                          now=time.time() - 10)[0]
     rejected = client.get(
-        "/api/drive-backup/archives/a/download",
+        "/api/t3-usage/bundle",
         headers={"Authorization": f"Bearer {expired}"},
     )
     assert rejected.status_code == 401
@@ -201,19 +208,17 @@ def test_dashboard_origins_are_exact_and_never_wildcarded(monkeypatch):
     assert dashboard_origins() == []
 
 
-def test_restore_upload_cors_preflight_allows_backup_headers(monkeypatch):
+def test_cors_preflight_allows_standard_headers_and_refuses_removed_backup_headers(monkeypatch):
     monkeypatch.setenv("FACTORY_DASHBOARD_ORIGINS", "https://dashboard.example")
     monkeypatch.delenv("APPS_BASE_DOMAIN", raising=False)
     client = TestClient(create_app())
     origin = "https://dashboard.example"
     preflight = client.options(
-        "/api/drive-backup/restore/upload",
+        "/api/t3-usage/bundle",
         headers={
             "Origin": origin,
-            "Access-Control-Request-Method": "POST",
-            "Access-Control-Request-Headers": (
-                "authorization,content-type,x-backup-filename,x-backup-passphrase"
-            ),
+            "Access-Control-Request-Method": "GET",
+            "Access-Control-Request-Headers": "authorization,content-type",
         },
     )
     assert preflight.status_code == 200
@@ -223,7 +228,18 @@ def test_restore_upload_cors_preflight_allows_backup_headers(monkeypatch):
         item.strip().lower()
         for item in preflight.headers.get("access-control-allow-headers", "").split(",")
     }
-    assert {"x-backup-filename", "x-backup-passphrase"} <= allowed
+    assert {"authorization", "content-type"} <= allowed
+    assert not {"x-backup-filename", "x-backup-passphrase"} & allowed
+    refused = client.options(
+        "/api/t3-usage/bundle",
+        headers={
+            "Origin": origin,
+            "Access-Control-Request-Method": "GET",
+            "Access-Control-Request-Headers": "x-backup-filename,x-backup-passphrase",
+        },
+    )
+    assert refused.status_code == 400
+    assert "x-backup" not in refused.headers.get("access-control-allow-headers", "").lower()
 
 
 def test_cors_preflight_refuses_a_disallowed_origin(monkeypatch):
@@ -231,23 +247,23 @@ def test_cors_preflight_refuses_a_disallowed_origin(monkeypatch):
     monkeypatch.delenv("APPS_BASE_DOMAIN", raising=False)
     client = TestClient(create_app())
     denied = client.options(
-        "/api/drive-backup/restore/upload",
+        "/api/t3-usage/bundle",
         headers={
             "Origin": "https://evil.example",
-            "Access-Control-Request-Method": "POST",
+            "Access-Control-Request-Method": "GET",
             "Access-Control-Request-Headers": "authorization,content-type",
         },
     )
     assert "access-control-allow-origin" not in denied.headers
 
 
-def test_archive_download_cors_preflight_allows_authorization(monkeypatch):
+def test_cors_preflight_allows_authorization(monkeypatch):
     monkeypatch.setenv("FACTORY_DASHBOARD_ORIGINS", "https://dashboard.example")
     monkeypatch.delenv("APPS_BASE_DOMAIN", raising=False)
     client = TestClient(create_app())
     origin = "https://dashboard.example"
     allowed = client.options(
-        "/api/drive-backup/archives/a/download",
+        "/api/t3-usage/bundle",
         headers={
             "Origin": origin,
             "Access-Control-Request-Method": "GET",

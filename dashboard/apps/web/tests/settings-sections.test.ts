@@ -483,9 +483,16 @@ describe("Host Defaults section", () => {
     const backupHtml = render(freshHost(), { section: "backup-transfer" });
     expect(backupHtml).toContain('id="settings-backup-transfer"');
     expect(backupHtml).toContain('id="settings-export"');
+    expect(backupHtml).toContain('id="settings-import"');
+    expect(backupHtml).not.toContain("Google Drive");
+    expect(backupHtml).not.toContain("Restore T3 usage");
     expect(backupHtml).not.toContain('id="settings-credentials-transfer"');
     expect(backupHtml).not.toContain("Credentials Transfer");
     expect(backupHtml).not.toContain("Re-enter dashboard password");
+    expect(SETTINGS_SECTIONS.find((s) => s.id === "backup-transfer")?.entries.map((entry) => entry.id)).toEqual([
+      "settings-export",
+      "settings-import",
+    ]);
   });
 
   it("puts Modal Profiles and Modal Apps in their own Modal section and not Connections", () => {

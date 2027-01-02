@@ -1,4 +1,4 @@
-"""One-time destructive retirement of removed Core Factory Stack features (ADR 0225, ADR 0226, ADR 0239).
+"""One-time destructive retirement of removed Core Factory Stack features (ADR 0225, ADR 0226, ADR 0239, #1140 Q2).
 
 The removed features owned SQLite tables in ``factory.db``, singleton rows in its ``singletons`` table and host
 state directories beside it. Starting the backend against an existing database drops those tables, deletes those
@@ -35,8 +35,9 @@ RETIRED_TABLES = (
     "sign_in_working_copies",
 )
 
-# Singleton rows of removed features. No code reads the Model Fallback row any more (ADR 0239 decision 6).
-RETIRED_SINGLETONS = ("model_fallback", "scratchpad_catalog")
+# Singleton rows of removed features. No code reads the Model Fallback row any more (ADR 0239 decision 6),
+# and the Google Drive backup record is retired under issue #1140 Q2.
+RETIRED_SINGLETONS = ("model_fallback", "scratchpad_catalog", "drive_backup")
 
 RETIRED_STATE_PATHS = (
     "automations",
@@ -44,6 +45,13 @@ RETIRED_STATE_PATHS = (
     "testing-state",
     "automation-worker.heartbeat",
     "automation-worker.lock",
+    ".drive-backup.key",
+)
+
+RETIRED_STATE_PREFIXES = (
+    ".drive-backup-",
+    ".drive-restore-",
+    ".drive-restore-upload-",
 )
 
 
@@ -66,11 +74,24 @@ def retire_removed_features(database: FactoryDatabase, root_dir: Path) -> None:
             conn.execute("DELETE FROM provider_snapshots WHERE dataset = ?", ("github-open-issues",))
     root = Path(root_dir)
     for relative in RETIRED_STATE_PATHS:
-        target = root / relative
-        if target.is_dir() and not target.is_symlink():
-            shutil.rmtree(target)
-        elif target.exists() or target.is_symlink():
-            target.unlink()
+        _remove_path(root / relative)
+    if root.is_dir():
+        for child in list(root.iterdir()):
+            if child.name.startswith(RETIRED_STATE_PREFIXES):
+                _remove_path(child)
 
 
-__all__ = ["RETIRED_SINGLETONS", "RETIRED_STATE_PATHS", "RETIRED_TABLES", "retire_removed_features"]
+def _remove_path(target: Path) -> None:
+    if target.is_dir() and not target.is_symlink():
+        shutil.rmtree(target)
+    elif target.exists() or target.is_symlink():
+        target.unlink()
+
+
+__all__ = [
+    "RETIRED_SINGLETONS",
+    "RETIRED_STATE_PATHS",
+    "RETIRED_STATE_PREFIXES",
+    "RETIRED_TABLES",
+    "retire_removed_features",
+]
