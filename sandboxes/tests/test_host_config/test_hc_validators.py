@@ -40,9 +40,11 @@ def test_ssh_public_key_rejects_malformed_lines(value):
         validators.ssh_public_key(value)
 
 
-def test_the_tracked_shared_key_is_itself_valid():
-    from shared.image import load_ssh_pub_key
-    assert validators.ssh_public_key(load_ssh_pub_key())
+def test_generated_sandbox_key_pair_validates():
+    from sandbox.host_config._sandbox_ssh_key import generate_keypair
+    private_key, public_key = generate_keypair()
+    assert validators.ssh_public_key(public_key) == public_key
+    assert validators.ssh_private_key(private_key) == private_key
 
 
 @pytest.mark.parametrize("value", ["sandboxes.example.com", "https://sandboxes.example.com", "localhost:3000", "a.b"])

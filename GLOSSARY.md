@@ -73,7 +73,7 @@ The **Factory Settings → Integrations** section for managing each Provider's P
 _Avoid_: Profiles page, provider accounts page
 
 **Factory Settings**:
-The area of the Factory Dashboard, shared by all operators, with ten sections: **Workspace** holds **General** (Writing Model selection and catalog, Default Repository, and Apply to running sandboxes), **Orchestration** (T3 defaults and the whole-spec Raw YAML editor), **OpenCode**, and **Host Defaults** (such as git identity, timezone, and the sandbox SSH public key); **Integrations** holds **Connections**, **Modal** (Modal Profiles and Modal Apps), **Devices**, **Providers**, and **Quota Refresher** settings (the Ping Settings, Ping Interval, and No-ping Period); **Data** holds **Backup & Transfer** (the Settings Export and its two-step import).
+The area of the Factory Dashboard, shared by all operators, with ten sections: **Workspace** holds **General** (Writing Model selection and catalog, Default Repository, and Apply to running sandboxes), **Orchestration** (T3 defaults and the whole-spec Raw YAML editor), **OpenCode**, and **Host Defaults** (such as git identity, timezone, and the Factory-managed sandbox SSH key with one-time private-key rotation); **Integrations** holds **Connections**, **Modal** (Modal Profiles and Modal Apps), **Devices**, **Providers**, and **Quota Refresher** settings (the Ping Settings, Ping Interval, and No-ping Period); **Data** holds **Backup & Transfer** (the Settings Export and its two-step import).
 
 **Modal Sandbox CLI**:
 The factory's command-line interface for provisioning and managing Development Sandboxes.

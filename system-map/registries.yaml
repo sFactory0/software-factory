@@ -26,9 +26,9 @@ entries:
     name: Host Configuration registry
     kind: factory-registry
     summary: "The typed table of Host Configuration keys that the Factory Backend and CLI read, stating what each holds, whether it is secret and where its first value is imported from; includes the GitHub Organization Connection App keys and omits the retired runtime PAT/org keys."
-    code: ["sandboxes/sandbox/host_config/_registry.py", "sandboxes/sandbox/host_config/_docs.py"]
+    code: ["sandboxes/sandbox/host_config/_registry.py", "sandboxes/sandbox/host_config/_docs.py", "sandboxes/sandbox/host_config/_sandbox_ssh_key.py"]
     docs: ["docs/reference/environment.md"]
-    adrs: ["0130", "0145", "0148", "0172", "0173", "0185", "0202", "0207", "0210", "0211", "0219", "0220", "0221", "0241", "0246", "0247", "0248", "0251", "0252", "0253", "0254", "0214", "0259", "0260"]
+    adrs: ["0130", "0145", "0148", "0172", "0173", "0185", "0202", "0207", "0210", "0211", "0219", "0220", "0221", "0241", "0246", "0247", "0248", "0251", "0252", "0253", "0254", "0214", "0259", "0260", "0261"]
     terms: ["Factory Registry", "Connection", "GitHub Organization Connection"]
     related: ["reg-generated-blocks", "reg-credentials-map", "reg-settings-sections"]
 
@@ -118,7 +118,7 @@ entries:
     summary: "The ordered table of Factory Settings sections and their groups, read by the Factory Dashboard sidebar with each section's search entries; the first section is the default."
     code: ["dashboard/apps/web/components/settings/sections.ts", "dashboard/apps/web/components/settings/settings-sidebar.tsx"]
     docs: ["dashboard/README.md"]
-    adrs: ["0130", "0145", "0148", "0172", "0173", "0185", "0207", "0210", "0211", "0219", "0220", "0221", "0241", "0246", "0247", "0248", "0251", "0252", "0253", "0254", "0214", "0259", "0260"]
+    adrs: ["0130", "0145", "0148", "0172", "0173", "0185", "0207", "0210", "0211", "0219", "0220", "0221", "0241", "0246", "0247", "0248", "0251", "0252", "0253", "0254", "0214", "0259", "0260", "0261"]
     terms: ["Factory Settings"]
     related: ["reg-setup-checklist-rules", "reg-host-configuration"]
 
@@ -128,7 +128,7 @@ entries:
     summary: "The ordered list of Setup Checklist items, each a rule the Factory Dashboard evaluates over Host Configuration, Modal Profile and tool facts for the Setup page."
     code: ["dashboard/apps/web/lib/dashboard/setup-checklist/index.ts"]
     docs: ["dashboard/README.md"]
-    adrs: ["0130", "0145", "0148", "0172", "0173", "0185", "0207", "0210", "0211", "0219", "0220", "0221", "0241", "0246", "0247", "0248", "0251", "0252", "0253", "0254", "0214", "0259", "0260"]
+    adrs: ["0130", "0145", "0148", "0172", "0173", "0185", "0207", "0210", "0211", "0219", "0220", "0221", "0241", "0246", "0247", "0248", "0251", "0252", "0253", "0254", "0214", "0259", "0260", "0261"]
     terms: ["Setup Checklist", "Modal Profile"]
     related: ["reg-settings-sections", "reg-host-configuration"]
 

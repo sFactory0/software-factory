@@ -6,7 +6,7 @@ Sandbox development ingress and VPS production ingress use different transports.
 
 Startup runs OpenSSH on internal port 2222. Modal exposes an external host and port, which the launcher prints in its connection summary.
 
-The launcher uses the `ssh_public_key` Host Configuration setting ([ADR 0130](../adr/0130-host-configuration-in-the-factory-dashboard.md) decision 8; `sandboxes/sandbox/host_config/_registry.py` and `sandboxes/sandbox/launcher.py`), which overrides the tracked fallback `sandboxes/shared/ssh-key.pub`. The client needs the matching private key, normally `~/.ssh/modal-sandbox`. Updating the setting in Factory Settings changes the authorized key without redeploying. See [SSH prerequisites](../getting-started/prerequisites.md#prepare-ssh-access).
+The launcher uses the `ssh_public_key` Host Configuration setting ([ADR 0261](../adr/0261-factory-managed-sandbox-ssh-key.md); `sandboxes/sandbox/host_config/_registry.py` and `sandboxes/sandbox/launcher.py`), derived from the Factory-managed key pair generated and stored by the backend. There is no repository key or fallback. **Rotate SSH key** in Factory Settings → Host Defaults generates a new pair and shows the private key once; save it as `~/.ssh/modal-sandbox` for manual SSH. Direct contributor CLI launches authorize `SSH_AUTHORIZED_KEY` or `~/.ssh/modal-sandbox.pub` and refuse when neither exists. See [SSH prerequisites](../getting-started/prerequisites.md#prepare-ssh-access).
 
 A launch named `dev-box` creates an instance such as `dev-box-a1b2c3d4`. The CLI writes the generated instance alias to the launch machine's `~/.ssh/config`, unless `--no-ssh-config` is set. Hosted dashboard launches do not modify the browser user's local SSH configuration.
 

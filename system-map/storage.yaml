@@ -9,12 +9,13 @@ entries:
       - "sandboxes/sandbox/factory_db.py"
       - "sandboxes/sandbox/apps/_sqlite.py"
       - "sandboxes/sandbox/host_config/_state.py"
+      - "sandboxes/sandbox/host_config/_sandbox_ssh_key.py"
       - "sandboxes/sandbox/vercel/_credentials.py"
     docs:
       - "docs/architecture/overview.md"
       - "docs/guides/control-plane.md"
       - "docs/architecture/secrets.md"
-    adrs: ["0111", "0112", "0130", "0131", "0145", "0156", "0169", "0172", "0173", "0175", "0185", "0199", "0200", "0203", "0211", "0215", "0217", "0218", "0219", "0220", "0221", "0225", "0226", "0233", "0241", "0242", "0244", "0246", "0247", "0248", "0249", "0251", "0252", "0253", "0254", "0259", "0260"]
+    adrs: ["0111", "0112", "0130", "0131", "0145", "0156", "0169", "0172", "0173", "0175", "0185", "0199", "0200", "0203", "0211", "0215", "0217", "0218", "0219", "0220", "0221", "0225", "0226", "0233", "0241", "0242", "0244", "0246", "0247", "0248", "0249", "0251", "0252", "0253", "0254", "0259", "0260", "0261"]
     terms: ["Factory State Store", "Production Factory", "Preview Factory", "Local Factory", "Connection", "Sandbox Termination Evidence"]
     related: ["store-repository-environment-records", "store-factory-reservations"]
 
@@ -47,7 +48,7 @@ entries:
     summary: "The `github_app_connection` and one-time `github_app_flows` tables in factory.db, plus launch capabilities and recorded installation tokens in the GitHub launch store; App ID, installation ID and write-only private key stay in Host Configuration while metadata, errors, expiry and cleanup_pending survive restarts."
     code: ["sandboxes/sandbox/github_app/_connection_store.py", "sandboxes/sandbox/github_app/_store.py"]
     docs: ["docs/guides/control-plane.md", "docs/reference/credentials.md"]
-    adrs: ["0130", "0145", "0172", "0173", "0185", "0194", "0202", "0208", "0211", "0216", "0219", "0220", "0226", "0241", "0246", "0247", "0248", "0251", "0252", "0253", "0254", "0259", "0260"]
+    adrs: ["0130", "0145", "0172", "0173", "0185", "0194", "0202", "0208", "0211", "0216", "0219", "0220", "0226", "0241", "0246", "0247", "0248", "0251", "0252", "0253", "0254", "0259", "0260", "0261"]
     terms: ["GitHub Organization Connection", "Launch Capability", "Factory State Store"]
     related: ["store-factory-state-db", "github-organization-connection"]
 
@@ -304,7 +305,7 @@ entries:
     docs:
       - "docs/architecture/secrets.md"
       - "docs/guides/cli.md"
-    adrs: ["0053", "0130", "0145", "0172", "0173", "0185", "0211", "0219", "0220", "0241", "0246", "0247", "0248", "0251", "0252", "0253", "0254", "0259", "0260"]
+    adrs: ["0053", "0130", "0145", "0172", "0173", "0185", "0211", "0219", "0220", "0241", "0246", "0247", "0248", "0251", "0252", "0253", "0254", "0259", "0260", "0261"]
     terms: ["Bootstrap Configuration", "Factory Host"]
     related: ["store-secrets-directory", "store-factory-state-db"]
 
@@ -318,7 +319,7 @@ entries:
     docs:
       - "docs/architecture/secrets.md"
       - "AGENTS.md"
-    adrs: ["0003", "0041", "0083"]
+    adrs: ["0003", "0041", "0083", "0261"]
     terms: ["In-Repo Secrets Directory", "Bootstrap Configuration"]
     related: ["store-root-env-file"]
 

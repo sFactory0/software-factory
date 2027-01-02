@@ -161,7 +161,7 @@ entries:
     docs:
       - "dashboard/README.md"
       - "docs/guides/control-plane.md"
-    adrs: ["0130", "0132", "0145", "0172", "0173", "0185", "0211", "0219", "0220", "0235", "0239", "0241", "0245", "0246", "0247", "0248", "0251", "0252", "0253", "0254", "0259", "0260"]
+    adrs: ["0130", "0132", "0145", "0172", "0173", "0185", "0211", "0219", "0220", "0235", "0239", "0241", "0245", "0246", "0247", "0248", "0251", "0252", "0253", "0254", "0259", "0260", "0261"]
     terms: ["Factory Settings", "Connection", "Modal Profile", "Settings Export", "GitHub Organization Connection"]
     related: ["ui-settings-shell-components", "ui-settings-section-components", "ui-settings-connection-components"]
 
@@ -383,6 +383,7 @@ entries:
       - "dashboard/apps/web/components/settings/general-section.tsx"
       - "dashboard/apps/web/components/settings/opencode-section.tsx"
       - "dashboard/apps/web/components/settings/host-defaults-section.tsx"
+      - "dashboard/apps/web/components/settings/sandbox-ssh-key.tsx"
       - "dashboard/apps/web/components/settings/orchestration-section.tsx"
       - "dashboard/apps/web/components/settings/orchestration-schema-field.tsx"
       - "dashboard/apps/web/components/settings/settings-controls.tsx"
@@ -397,7 +398,7 @@ entries:
       - "dashboard/apps/web/components/settings/modal-apps-card.tsx"
     docs:
       - "dashboard/README.md"
-    adrs: ["0111", "0112", "0115", "0123", "0127", "0128", "0131", "0145", "0146", "0155", "0156", "0169", "0185", "0199", "0200", "0203", "0211", "0215", "0218", "0220", "0221", "0225", "0226", "0233", "0235", "0239", "0240", "0241", "0242", "0244", "0246", "0247", "0248", "0249", "0251", "0252", "0253", "0254", "0259", "0260"]
+    adrs: ["0111", "0112", "0115", "0123", "0127", "0128", "0131", "0145", "0146", "0155", "0156", "0169", "0185", "0199", "0200", "0203", "0211", "0215", "0218", "0220", "0221", "0225", "0226", "0233", "0235", "0239", "0240", "0241", "0242", "0244", "0246", "0247", "0248", "0249", "0251", "0252", "0253", "0254", "0259", "0260", "0261"]
     terms: ["Writing Model", "Default Repository", "Orchestration Spec", "Quota Refresher", "Providers", "GitHub Organization Connection", "Modal Profile"]
     related: ["ui-factory-settings-page", "ui-provider-sign-in-components", "ui-quota-usage-components"]
 
@@ -425,7 +426,7 @@ entries:
       - "dashboard/apps/web/components/settings/devices-section.tsx"
     docs:
       - "dashboard/README.md"
-    adrs: ["0111", "0112", "0130", "0131", "0132", "0145", "0156", "0169", "0172", "0173", "0185", "0199", "0200", "0203", "0205", "0210", "0211", "0215", "0218", "0219", "0220", "0221", "0225", "0226", "0227", "0233", "0235", "0239", "0241", "0242", "0244", "0245", "0246", "0247", "0248", "0249", "0251", "0252", "0253", "0254", "0214", "0259", "0260"]
+    adrs: ["0111", "0112", "0130", "0131", "0132", "0145", "0156", "0169", "0172", "0173", "0185", "0199", "0200", "0203", "0205", "0210", "0211", "0215", "0218", "0219", "0220", "0221", "0225", "0226", "0227", "0233", "0235", "0239", "0241", "0242", "0244", "0245", "0246", "0247", "0248", "0249", "0251", "0252", "0253", "0254", "0214", "0259", "0260", "0261"]
     terms: ["Connection", "Docker Connection", "Factory Host Connection", "Central Config Store", "Cloudflare Tunnel", "Staging Key", "Vercel Connection", "Tailscale Connection", "GitHub Organization Connection"]
     related: ["ui-factory-settings-page", "ui-t3-connect-components"]
 

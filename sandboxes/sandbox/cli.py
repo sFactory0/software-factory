@@ -59,6 +59,7 @@ def _build_parser(*, suppress_defaults: bool = False) -> argparse.ArgumentParser
         "  modal-sandbox infra <deploy|dashboard|dashboards|docs|caddy|t3-host>   Manage Factory Host stacks and Vercel sites\n"
         "  modal-sandbox host-service <install|update|rollback|status|cutover>   Manage the Factory Backend host service on the Factory Host\n"
         "  modal-sandbox agent-session <start|end>        Give the shared browser a short-lived Agent Session without the Basic password\n"
+        "  modal-sandbox sandbox-ssh [--check] [--host H --port P -- CMD]   Check the host-managed sandbox key or SSH into a launched sandbox\n"
         "  modal-sandbox host pin                         Pin the Factory Host's SSH key once (stored in the Factory Config Store)\n"
         "  modal-sandbox host migrate-staging-key         Re-encrypt existing staging.env files to the Staging Key (dry run by default)\n"
         "  modal-sandbox doctor credentials               Check each Factory Host and Resource Plane credential (never shows a value)\n"

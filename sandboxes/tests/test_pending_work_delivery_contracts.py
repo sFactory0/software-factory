@@ -208,18 +208,18 @@ def test_early_deploy_preflight_runs_read_only_before_claims_and_reports_without
         "Runner eligibility",
         "Admin Sandbox through the Factory Host",
         "non-admin sandbox fails",
-        "SSH client-key diagnostic",
-        "`~/.ssh/modal-sandbox` exists with mode `0600`",
-        "derived public key matches the configured `ssh_public_key` under Factory Settings → Host Defaults",
-        "when no setting is saved, the tracked `sandboxes/shared/ssh-key.pub`",
-        "re-verified at the pinned commit before rollout",
-        "never generate, copy, or derive private key material",
+        "Host-managed sandbox SSH key check on the Factory Host",
+        "modal-sandbox sandbox-ssh --check --allow-missing",
+        "`managed` passes",
+        "`missing` is allowed before the first rollout",
+        "generates the initial key pair on startup",
+        "`legacy`",
+        "manually saved public key with no generated private key",
+        "Rotate SSH key",
         "never reuse `FACTORY_HOST_SSH_KEY`",
         "never edit any sandbox's `authorized_keys`",
         "stop the invocation immediately and report only in chat",
         "failed check and exact operator fix",
-        "place the matching operator-owned private key at `~/.ssh/modal-sandbox` with mode `0600` on the runner",
-        "save the matching public key as `ssh_public_key` under Factory Settings → Host Defaults",
         "no work items were claimed or changed",
         "makes no issue changes",
         "no Phase 1, no Phase 2, no claim release, and no Agent Feedback",
@@ -248,7 +248,7 @@ def test_early_deploy_preflight_runs_read_only_before_claims_and_reports_without
     for phrase in (
         'A{"Valid arguments?"} -->|No| U',
         'DP{"deploy passed?"}',
-        'PF["Read-only deployment preflight: runner eligibility and SSH client-key diagnostic (no claims, no writes)"]',
+        'PF["Read-only deployment preflight: runner eligibility and host-managed sandbox SSH key check (no claims, no writes)"]',
         'PF -->|"Fail: report-only stop"| PS',
         'PF -->|"Pass"| K',
         'DP -->|No| K',
@@ -277,7 +277,7 @@ def test_early_deploy_preflight_runs_read_only_before_claims_and_reports_without
             "does not change the never-ask rule",
             "40-character origin commit check and pinning `main` remain in Phase 2",
             "runner eligibility",
-            "SSH client-key diagnostic",
+            "host-managed sandbox SSH key",
             "step 1 preflight still runs again before any deployment or launch",
         ):
             assert phrase in text, f"{name} lost aligned deploy-preflight rule: {phrase}"
@@ -296,14 +296,22 @@ def test_early_deploy_preflight_runs_read_only_before_claims_and_reports_without
         ("readme", readme),
     ):
         for phrase in (
-            "`~/.ssh/modal-sandbox`",
-            "0600",
-            "ssh_public_key",
+            "modal-sandbox sandbox-ssh --check --allow-missing",
+            "`managed`",
+            "`missing`",
+            "`legacy`",
+            "Rotate SSH key",
             "Factory Settings → Host Defaults",
-            "sandboxes/shared/ssh-key.pub",
             "deploy-core-factory-stack",
         ):
-            assert phrase in text, f"{name} lost deploy-preflight SSH/runtime rule: {phrase}"
+            assert phrase in text, f"{name} lost deploy-preflight host-key rule: {phrase}"
+    for name, text in (
+        ("complete-pending-work", complete),
+        ("pending-work", contract),
+        ("readme", readme),
+        ("deploy-core-factory-stack", deploy),
+    ):
+        assert "sandboxes/shared/ssh-key.pub" not in text, f"{name} still knows the removed SSH key fallback"
 
     for phrase in (
         "no Phase 1 or Phase 2",

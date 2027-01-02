@@ -75,6 +75,9 @@ def configure_host_backend(*, db_path: Path | str | None = None) -> FactoryState
 
     store = FactoryStateStore(db_path=db_path)
     set_default_store(store)
+    from sandbox.host_config import ensure_sandbox_ssh_key
+
+    ensure_sandbox_ssh_key()
     prune_spent_records(default_github_launch_store())  # ADR 0202: spent launch token rows, once per start
     seed_modal_environment_from_tokens()
     recover_interrupted_logins(store)

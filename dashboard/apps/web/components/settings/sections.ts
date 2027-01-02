@@ -137,8 +137,8 @@ export const SETTINGS_SECTIONS: readonly SettingsSectionMeta[] = [
       {
         id: "settings-host-ssh_public_key",
         label: "Sandbox SSH public key",
-        description: "Public key sandboxes accept for SSH access.",
-        keywords: ["ssh", "key", "public", "ed25519", "authorized"],
+        description: "Factory-managed public key for sandbox SSH access, with one-time private-key rotation.",
+        keywords: ["ssh", "key", "public", "private", "rotate", "ed25519", "authorized"],
       },
       {
         id: "settings-host-sandbox-resources",

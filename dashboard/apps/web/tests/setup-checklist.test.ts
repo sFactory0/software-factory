@@ -23,7 +23,7 @@ const item = (key: string, patch: Partial<HostConfigItem> = {}): HostConfigItem 
 });
 const saved = (key: string, value = "x") => item(key, { configured: true, source: "saved", value });
 const imported = (key: string, value = "x") => item(key, { configured: true, source: "imported", value });
-const trackedKey = item("ssh_public_key", { configured: true, source: "default", value: "ssh-ed25519 AAAA repo" });
+const missingKey = item("ssh_public_key", { managed: true, exportable: false });
 
 // The Connections module has not loaded in these facts, so its rules stay quiet; connections-checklist.test.ts covers them.
 // GitHub access is saved here, so these tests stay about the host defaults.
@@ -34,7 +34,7 @@ const facts = (settings: HostConfigItem[], status: HostConfigState["status"] = "
   modalProfiles: { profiles: [], defaultName: null, status: "idle" },
   toolsReport: { tools: [], available: false, status: "idle" },
 });
-const freshHost = () => [item("git_name"), item("git_email"), item("timezone", { type: "timezone" }), item("tunnel_domain"), trackedKey];
+const freshHost = () => [item("git_name"), item("git_email"), item("timezone", { type: "timezone" }), item("tunnel_domain"), missingKey];
 const ids = (f: ChecklistFacts) => evaluateChecklist(f).map((entry) => entry.id);
 
 describe("Setup Checklist", () => {
@@ -53,7 +53,7 @@ describe("Setup Checklist", () => {
   });
 
   it("drops an item once its value is saved or imported from the environment", () => {
-    const done = [saved("git_name"), imported("git_email"), saved("timezone"), imported("tunnel_domain"), saved("ssh_public_key")];
+    const done = [saved("git_name"), imported("git_email"), saved("timezone"), imported("tunnel_domain"), saved("ssh_public_key", "ssh-ed25519 AAAA software-factory")];
     expect(ids(facts(done))).toEqual([]);
   });
 
@@ -64,10 +64,11 @@ describe("Setup Checklist", () => {
     expect(ids(facts(withBoth))).not.toContain("git-identity");
   });
 
-  it("treats the tracked SSH key as missing, since it is the repository's key and not the operator's", () => {
-    const entries = evaluateChecklist(facts([trackedKey]));
+  it("asks for a generated SSH key only when Host Defaults has none", () => {
+    const entries = evaluateChecklist(facts([missingKey]));
     expect(entries).toHaveLength(1);
     expect(entries[0]).toMatchObject({ id: "ssh-public-key", blocks: [{ id: "sandbox-ssh" }] });
+    expect(evaluateChecklist(facts([saved("ssh_public_key", "ssh-ed25519 AAAA software-factory")]))).toEqual([]);
   });
 
   it("tells the operator what each item blocks and where to fix it", () => {

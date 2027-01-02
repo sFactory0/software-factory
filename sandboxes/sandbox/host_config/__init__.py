@@ -15,8 +15,12 @@ from ._sandbox_resources import (
     SandboxLimits, docker_cloud_limits, modal_limits, modal_resource_kwargs, sandbox_limits, workstation_resources,
 )
 from ._service import HostConfig, resolve
+from ._sandbox_ssh_key import ensure_sandbox_ssh_key, sandbox_ssh_key_status, stored_sandbox_ssh_private_key
 
 __all__ = [
+    "ensure_sandbox_ssh_key",
+    "sandbox_ssh_key_status",
+    "stored_sandbox_ssh_private_key",
     "HostConfig", "Key", "ModalProfiles", "REGISTRY", "Registry", "Rejected", "Unavailable", "apply_to_secrets", "git_identity", "github_org", "github_token",
     "mask_hint", "modal_profiles_router", "modal_tokens", "on_factory_host", "overlay_github", "resolve", "router", "ssh_public_key", "timezone", "tunnel_domain",
     "factory_host_router",

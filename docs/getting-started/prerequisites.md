@@ -38,26 +38,23 @@ Run `pnpm install`, then `pnpm run dev` from the checkout. Node.js and pnpm are 
 
 ## Prepare SSH access
 
-The launcher authorizes the public key read from `sandboxes/shared/ssh-key.pub`. You need its matching private key at `~/.ssh/modal-sandbox`, with permissions `0600`. The repository does not contain that private key.
+The repository ships no sandbox SSH key; there is no repository key or fallback key. On a Factory Host or Local Factory, the backend generates and stores a Factory-managed Ed25519 pair; Factory Settings → Host Defaults shows the public key and fingerprint, and **Rotate SSH key** generates a new pair and displays the private key once. Save that private key at `~/.ssh/modal-sandbox` with permissions `0600` for manual SSH access. Startup generates SSH **server host keys**, not the client key pair. An authenticated Modal client can also connect with `modal shell <sandbox-id>`.
 
-If you do not have the matching key, create a dedicated pair and replace the launch host's public-key file before launching:
+Direct contributor CLI launches do not use the Factory Host key store. They authorize an explicit `SSH_AUTHORIZED_KEY` value when set, otherwise the public key in `~/.ssh/modal-sandbox.pub`, and refuse with guidance when neither exists:
 
 ```bash
 # Use an unused filename; ssh-keygen prompts before overwriting an existing key.
 ssh-keygen -t ed25519 -f ~/.ssh/modal-sandbox
-cp ~/.ssh/modal-sandbox.pub sandboxes/shared/ssh-key.pub
 chmod 600 ~/.ssh/modal-sandbox
 ```
 
-For dashboard launches, save your SSH public key under Factory Settings → Host Defaults; the tracked file is only the fallback. Startup generates SSH **server host keys**, not the client key pair. An authenticated Modal client can also connect with `modal shell <sandbox-id>`.
-
 ### Deployment runner SSH client key
 
-The Core Factory Stack deployment acceptance checklist ([deploying the Factory](../guides/deployment-backend.md)) runs its Sandbox access item through the launch-response SSH command from the deployment runner: the Factory Host, or an Admin Sandbox when it runs acceptance. Before deployment or launch, that runner must have the operator-owned private key at `~/.ssh/modal-sandbox` with mode `0600`, and its public key must match the configured `ssh_public_key` under Factory Settings → Host Defaults or, when no setting is saved, the tracked `sandboxes/shared/ssh-key.pub` at the pinned commit. `FACTORY_HOST_SSH_KEY` is only the connection key for deployment commands to the Factory Host; never derive or reuse it for sandbox access. The deployment preflight is read-only: when the key is missing, its mode is not `0600`, or it does not match, the run stops and classifies an operator-action credential blocker whose operator step is to place the matching operator-owned private key at `~/.ssh/modal-sandbox` with mode `0600` on the runner and save the matching public key under Host Defaults. Preflight and acceptance never generate, copy, or store private key material and never edit a launched sandbox's `authorized_keys`; the externalized key ownership of ADR 0003 and ADR 0130 decision 8 is unchanged.
+The Core Factory Stack deployment acceptance checklist ([deploying the Factory](../guides/deployment-backend.md)) runs its Sandbox access item through the Factory Host helper `modal-sandbox sandbox-ssh`, which uses the stored host-managed key, materializes a temporary `0600` file for one SSH command, and deletes it. An Admin Sandbox invokes the helper on the Factory Host through its existing strict host connection and never needs a local `~/.ssh/modal-sandbox`. The deployment preflight checks the Factory Host key state (`managed` passes; `missing` is allowed before a backend generates its initial pair; `legacy` requires the operator to use **Rotate SSH key** in Host Defaults). `FACTORY_HOST_SSH_KEY` is only the connection key for deployment commands to the Factory Host; never derive or reuse it for sandbox access, never copy private key material to a runner, and never edit a launched sandbox's `authorized_keys`. See [ADR 0261](../adr/0261-factory-managed-sandbox-ssh-key.md).
 
 ## Configure the Factory
 
-Use the installed [Local Factory](../guides/local-factory.md) and its setup page, or a contributor Local Factory from the section above. In either dashboard, add a Modal Profile under Factory Settings → Modal, add a GitHub Organization Connection under Factory Settings → Connections, save your SSH public key under Host Defaults, and add Provider Sign-ins under Factory Settings → Providers. The Setup page's checklist explains missing optional Connections.
+Use the installed [Local Factory](../guides/local-factory.md) and its setup page, or a contributor Local Factory from the section above. In either dashboard, add a Modal Profile under Factory Settings → Modal, add a GitHub Organization Connection under Factory Settings → Connections, review the generated sandbox SSH key under Host Defaults (rotate it when you need a private-key copy), and add Provider Sign-ins under Factory Settings → Providers. The Setup page's checklist explains missing optional Connections.
 
 To deploy a Factory Host instead, use `modal-sandbox onboard` for **Consumer Deployment Mode** from the public Official Release Channel: it needs dashboard login, domain, explicit SSH host/key, DNS credentials, and optional Factory Docs project selection once the Vercel project exists, but no `GH_TOKEN`, `GH_ORG_NAME`, `GHCR_TOKEN`, registry login, or GitHub App for deployment. The Factory Host needs **Docker Engine with Compose v2**, an OpenSSH client, and **Python 3.10 or newer** (`python3`) usable by the SSH user; Python runs the standalone Factory Reservation ledger over strict SSH. For contributor/fork **Source Deployment Mode**, copy `.env.example` to `.env` and also fill the deployment GitHub credentials (`GH_TOKEN`/`GH_ORG_NAME` and optional private-image `GHCR_TOKEN`). Runtime Connections, including the GitHub Organization Connection and Vercel, are configured after the dashboard is reachable.
 

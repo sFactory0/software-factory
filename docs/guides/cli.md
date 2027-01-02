@@ -333,6 +333,21 @@ modal-sandbox t3-usage prune --days 92
 
 `merge` writes no live state: it copies the baseline into temporary staging, imports the recovered directories with strict conflict detection, checks every token category and record count against the combined sources, repeats the import to prove totals do not change, and only then writes the archive. Ambiguous same-transcript histories stop before publication. Upload the resulting archive with `modal-sandbox t3-usage restore`.
 
+## Sandbox SSH Key Helper (`modal-sandbox sandbox-ssh`)
+
+`modal-sandbox sandbox-ssh` runs on the Factory Host with `FACTORY_DATA_DIR` (or `FACTORY_STATE_DIR` / `FACTORY_STATE_DB_PATH`) pointing at the target stack's `.data` directory. It uses the Factory-managed key pair stored by the backend; it never prints private key material except in the dashboard's one-time rotation response.
+
+```bash
+# Check that a generated host-managed key exists; JSON state is managed, legacy, or missing.
+FACTORY_DATA_DIR=/opt/sandbox-dashboard/.data modal-sandbox sandbox-ssh --check
+
+# Run one command inside a launched sandbox from its launch-response host and port.
+FACTORY_DATA_DIR=/opt/sandbox-dashboard/.data modal-sandbox sandbox-ssh \
+  --host <sandbox-ssh-host> --port <sandbox-ssh-port> -- check-sf --context
+```
+
+`--check --allow-missing` exits `0` for `missing` as well as `managed`, which deployment preflight uses before a first rollout. A `legacy` state (a manually saved public key with no generated private key) requires **Rotate SSH key** in Factory Settings → Host Defaults. For a command, the helper writes the stored private key to a temporary `0600` file, invokes SSH with `BatchMode=yes` and per-sandbox host-key checking, and deletes the file even on failure. It does not reuse `FACTORY_HOST_SSH_KEY`, and no sandbox receives the private key.
+
 ## Factory Host SSH Key and Credentials Check (`modal-sandbox host`, `modal-sandbox doctor`)
 
 Every SSH command to the Factory Host (`deploy-app`, `infra deploy` and the other `infra` subcommands, the admin-token sync, Host Ingress) checks the host's key strictly against a **Pinned Host Key** ([ADR 0143](../adr/0143-the-factory-hosts-ssh-key-is-pinned-once-in-the-central-config-store.md)). Pin it once; every machine then gets the pin from the Factory Config Store on the Factory Host (ADR 0211).

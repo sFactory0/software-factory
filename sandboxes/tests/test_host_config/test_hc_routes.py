@@ -38,6 +38,7 @@ def test_every_route_requires_basic_auth_and_changes_nothing_without_it(client):
     assert client.get(URL).status_code == 401
     assert client.put(f"{URL}/git_name", json={"value": "Ada"}).status_code == 401
     assert client.delete(f"{URL}/git_name").status_code == 401
+    assert client.post(f"{URL}/ssh-key/rotate").status_code == 401
     assert client.config.resolve("git_name") is None
 
 
@@ -65,11 +66,12 @@ def test_a_delete_removes_the_value_and_reports_whether_one_existed(client):
 
 
 def test_validators_reject_bad_input_with_422_and_store_nothing(client):
-    for key, value in (("timezone", "Mars/Olympus"), ("ssh_public_key", "ssh-ed25519 not-a-key"), ("git_email", "ada")):
+    for key, value in (("timezone", "Mars/Olympus"), ("git_email", "ada")):
         response = no_store(client.put(f"{URL}/{key}", json={"value": value}))
         assert response.status_code == 422 and isinstance(response.json()["detail"], str)
-        assert client.config.resolve(key) is None or key == "ssh_public_key"
-    assert client.put(f"{URL}/ssh_public_key", json={"value": ED25519}).status_code == 200
+        assert client.config.resolve(key) is None
+    assert client.put(f"{URL}/ssh_public_key", json={"value": ED25519}).status_code == 404
+    assert client.delete(f"{URL}/ssh_public_key").status_code == 404
 
 
 def test_malformed_bodies_never_echo_the_submitted_value(client):

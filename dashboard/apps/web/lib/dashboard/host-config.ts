@@ -1,6 +1,7 @@
 import {
   HostConfigRemoveResponseSchema,
   HostConfigSaveResponseSchema,
+  HostConfigSshKeyRotateResponseSchema,
   HostConfigViewSchema,
   type HostConfigItem,
 } from "@dashboard/types";
@@ -21,6 +22,7 @@ export interface HostConfigState {
 }
 
 export type HostConfigOutcome = { ok: true } | { ok: false; error: string };
+export type HostConfigRotateOutcome = { ok: true; privateKey: string } | { ok: false; error: string };
 
 /**
  * The Factory Backend's Host Configuration as the dashboard edits it (ADR 0130). Owns loading the
@@ -34,6 +36,8 @@ export interface HostConfig extends Observable<HostConfigState> {
   save(key: string, value: string): Promise<HostConfigOutcome>;
   /** Remove the saved value, falling back to the default (if any), and toast the result. */
   remove(key: string): Promise<HostConfigOutcome>;
+  /** Generate and store a new sandbox SSH key pair; the returned private key is shown once. */
+  rotateSshKey(): Promise<HostConfigRotateOutcome>;
   /** One registered key's view, or undefined before it loads. */
   item(key: string): HostConfigItem | undefined;
   /** The value a form should start from: the stored value, else the proposal, else empty. */
@@ -106,6 +110,22 @@ export function createHostConfig(
     }
   }
 
+  async function rotateSshKey(): Promise<HostConfigRotateOutcome> {
+    const label = "Sandbox SSH key";
+    try {
+      const res = await fetch("/api/host-config/ssh-key/rotate", { cache: "no-store", method: "POST" });
+      if (!res.ok) throw new Error((await extractApiError(res)).message);
+      const body = HostConfigSshKeyRotateResponseSchema.parse(await res.json());
+      adopt(body.item);
+      notify(`${label} rotated.`, "success");
+      return { ok: true, privateKey: body.private_key };
+    } catch (err) {
+      const error = message(err);
+      notify(`Rotating ${label} failed: ${error}`, "error");
+      return { ok: false, error };
+    }
+  }
+
   const proposal = (key: string): string | null => {
     const item = find(key);
     if (!item || item.type !== "timezone" || item.configured) return null;
@@ -125,6 +145,7 @@ export function createHostConfig(
       ),
     remove: (key) =>
       change(key, { method: "DELETE" }, (body) => HostConfigRemoveResponseSchema.parse(body).item, "remove"),
+    rotateSshKey,
     item: find,
     startingValue: (key) => find(key)?.value ?? proposal(key) ?? "",
     proposal,

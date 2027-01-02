@@ -74,15 +74,14 @@ def test_a_credential_is_imported_once_from_the_environment_as_well(config, monk
     assert reopen(config).resolve("test_token") is None
 
 
-def test_ssh_environment_variable_has_no_effect_and_the_tracked_key_is_the_fallback(config, monkeypatch):
-    from shared.image import load_ssh_pub_key
+def test_ssh_environment_variable_has_no_effect_and_there_is_no_repository_fallback(config, monkeypatch):
     monkeypatch.setenv("SSH_AUTHORIZED_KEY", OTHER_ED25519)
-    assert config.resolve("ssh_public_key") == load_ssh_pub_key()
-    assert config.view("ssh_public_key")["source"] == "default"
-    config.save("ssh_public_key", ED25519)
-    assert reopen(config).resolve("ssh_public_key") == ED25519
-    config.remove("ssh_public_key")
-    assert reopen(config).resolve("ssh_public_key") == load_ssh_pub_key()  # removal returns to the fallback
+    assert config.resolve("ssh_public_key") is None
+    assert config.view("ssh_public_key")["configured"] is False
+    with pytest.raises(KeyError):
+        config.save("ssh_public_key", ED25519)
+    with pytest.raises(KeyError):
+        config.remove("ssh_public_key")
 
 
 def test_an_unknown_key_is_an_error(config):

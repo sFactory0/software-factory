@@ -51,7 +51,10 @@ const freshHost = (): HostConfigState => ({
     item("ssh_public_key", "Sandbox SSH public key", {
       type: "ssh-public-key",
       configured: true,
-      source: "default",
+      source: "saved",
+      managed: true,
+      exportable: false,
+      fingerprint: "SHA256:repo-key",
       value: "ssh-ed25519 AAAAC3Nza repo-key",
     }),
   ],
@@ -461,11 +464,15 @@ describe("Host Defaults section", () => {
     expect(control(html, "settings-host-timezone-remove")).not.toBe("");
   });
 
-  it("labels the SSH public key's built-in default and offers no removal for it", () => {
+  it("shows the generated SSH public key read-only with its fingerprint and Rotate action", () => {
     const html = render(freshHost());
-    expect(html).toContain("Built-in default");
     expect(html).toMatch(/<textarea[^>]*id="settings-host-ssh_public_key"[^>]*>ssh-ed25519 AAAAC3Nza repo-key<\/textarea>/);
+    expect(html).toContain("SHA256:repo-key");
+    expect(html).toContain("Stored in Host Defaults");
+    expect(control(html, "settings-host-ssh_public_key-rotate")).toContain('id="settings-host-ssh_public_key-rotate"');
+    expect(html).toContain("Rotate SSH key");
     expect(control(html, "settings-host-ssh_public_key-remove")).toBe("");
+    expect(control(html, "settings-host-ssh_public_key-save")).toBe("");
   });
 
   it("says so, and offers a retry, when the Factory Backend cannot supply host defaults", () => {

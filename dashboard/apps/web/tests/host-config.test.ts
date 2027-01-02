@@ -108,17 +108,16 @@ describe("saving a setting", () => {
 });
 
 describe("removing a saved setting", () => {
-  it("DELETEs the key and adopts the view that remains, such as the tracked SSH key default", async () => {
-    const fallback = item("ssh_public_key", { configured: true, source: "default", value: "ssh-ed25519 AAAA repo" });
-    const fetchMock = stubFetch(() => Response.json({ removed: true, item: fallback }));
+  it("DELETEs the key and adopts the view that remains", async () => {
+    const fetchMock = stubFetch(() => Response.json({ removed: true, item: item("git_name") }));
     const { hostConfig, notify } = setup({
-      settings: [saved("ssh_public_key", "ssh-ed25519 AAAA mine", { label: "Sandbox SSH public key" })],
+      settings: [saved("git_name", "Ada", { label: "Git name" })],
       status: "ready",
     });
-    await expect(hostConfig.remove("ssh_public_key")).resolves.toEqual({ ok: true });
-    expect(fetchMock).toHaveBeenCalledWith("/api/host-config/ssh_public_key", { cache: "no-store", method: "DELETE" });
-    expect(hostConfig.item("ssh_public_key")?.source).toBe("default");
-    expect(notify).toHaveBeenCalledWith("Sandbox SSH public key removed.", "success");
+    await expect(hostConfig.remove("git_name")).resolves.toEqual({ ok: true });
+    expect(fetchMock).toHaveBeenCalledWith("/api/host-config/git_name", { cache: "no-store", method: "DELETE" });
+    expect(hostConfig.item("git_name")?.configured).toBe(false);
+    expect(notify).toHaveBeenCalledWith("Git name removed.", "success");
   });
 
   it("reports a failure as an outcome", async () => {
@@ -126,6 +125,42 @@ describe("removing a saved setting", () => {
     const { hostConfig, notify } = setup();
     expect(await hostConfig.remove("nope")).toEqual({ ok: false, error: "Unknown host configuration key." });
     expect(notify).toHaveBeenCalledWith("Removing nope failed: Unknown host configuration key.", "error");
+  });
+});
+
+describe("rotating the sandbox SSH key", () => {
+  it("POSTs the rotate action, adopts the new public key, and returns the private key once", async () => {
+    const rotated = saved("ssh_public_key", "ssh-ed25519 AAAA new", {
+      label: "Sandbox SSH public key",
+      managed: true,
+      exportable: false,
+      fingerprint: "SHA256:new",
+    });
+    const fetchMock = stubFetch(() => Response.json({ item: rotated, private_key: "-----BEGIN OPENSSH PRIVATE KEY-----\nkey\n" }));
+    const { hostConfig, notify } = setup({
+      settings: [saved("ssh_public_key", "ssh-ed25519 AAAA old", { label: "Sandbox SSH public key" })],
+      status: "ready",
+    });
+    await expect(hostConfig.rotateSshKey()).resolves.toEqual({
+      ok: true,
+      privateKey: "-----BEGIN OPENSSH PRIVATE KEY-----\nkey\n",
+    });
+    expect(fetchMock).toHaveBeenCalledWith("/api/host-config/ssh-key/rotate", { cache: "no-store", method: "POST" });
+    expect(hostConfig.item("ssh_public_key")).toMatchObject({ value: "ssh-ed25519 AAAA new", fingerprint: "SHA256:new" });
+    expect(notify).toHaveBeenCalledWith("Sandbox SSH key rotated.", "success");
+  });
+
+  it("reports a refused rotation as an outcome", async () => {
+    stubFetch(() => Response.json({ detail: "The service is temporarily unavailable." }, { status: 503 }));
+    const { hostConfig, notify } = setup({ settings: [item("ssh_public_key", { managed: true })], status: "ready" });
+    await expect(hostConfig.rotateSshKey()).resolves.toEqual({
+      ok: false,
+      error: "The service is temporarily unavailable.",
+    });
+    expect(notify).toHaveBeenCalledWith(
+      "Rotating Sandbox SSH key failed: The service is temporarily unavailable.",
+      "error",
+    );
   });
 });
 

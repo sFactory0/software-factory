@@ -11,8 +11,8 @@ export const HOST_DEFAULT_HELP: Record<string, { description: string; placeholde
   },
   ssh_public_key: {
     description:
-      "The public key sandboxes accept for SSH. Without one saved, sandboxes accept the repository's built-in key.",
-    placeholder: "ssh-ed25519 AAAA… you@laptop",
+      "The Factory-managed public key new sandboxes accept for SSH. Rotate it to generate a new key pair and view the private key once.",
+    placeholder: "No sandbox SSH key has been generated yet.",
   },
   modal_gvisor_cpu_limit: { description: "The most CPU cores a new Modal gVisor sandbox may use.", placeholder: "8" },
   modal_gvisor_memory_limit_gib: { description: "The most memory, in GiB, a new Modal gVisor sandbox may use.", placeholder: "16" },

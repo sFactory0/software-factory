@@ -1,5 +1,7 @@
 # Externalize SSH Private Key Management and Decouple Sandbox Runners
 
+**Status**: Amended by [ADR 0261](0261-factory-managed-sandbox-ssh-key.md): the tracked `shared/ssh-key.pub` fallback is removed and the Factory Host generates and owns the sandbox SSH key.
+
 Previously, the repository standardized on a dedicated repository key pair where the private key was encrypted with SOPS at `secrets/ssh-private-key`, decrypted locally to `~/.ssh/modal-sandbox` via `scripts/setup.sh`, and launch runners aborted early if `~/.ssh/modal-sandbox` was not present on the host machine. We decided to completely externalize SSH private key management: `secrets/ssh-private-key` has been removed from the repository, `scripts/setup.sh` no longer decrypts SSH keys, and sandbox runners validate only the public key tracked at `shared/ssh-key.pub`. Developers maintain the matching private key out-of-band at `~/.ssh/modal-sandbox` (or update `shared/ssh-key.pub` if rotated), allowing sandbox launch scripts to run in headless, CI/CD, or automated container environments without inspecting or depending on host workstation credentials.
 
 ## Considered Options

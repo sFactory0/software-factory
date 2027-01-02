@@ -316,6 +316,7 @@ nav:
     - '0258: Password SSH Connections for Modal Sandboxes': adr/0258-password-ssh-connections-for-modal-sandboxes.md
     - '0259: Remove the Factory Test User': adr/0259-remove-the-factory-test-user.md
     - '0260: The Serverless Vercel Control Plane': adr/0260-serverless-vercel-control-plane.md
+    - '0261: Factory-Managed Sandbox SSH Key and One-Time Rotation Reveal': adr/0261-factory-managed-sandbox-ssh-key.md
 - Agent Guidelines:
   - Domain Documentation: agents/domain.md
   - External Downloads: agents/downloads.md
