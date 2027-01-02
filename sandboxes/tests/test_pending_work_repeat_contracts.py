@@ -27,7 +27,7 @@ def test_repeat_rules_own_single_procedure_progress_and_singular_outcomes():
         "Concurrent runs may pick up released items immediately.",
         "walk --exclude-ids <n,...>",
         "clearing `waiting-on-issue` and applying `ready-for-agent`",
-        "tracks released IDs in memory to skip them on later queue scans in the same run",
+        "tracks released IDs in memory to skip them on later queue scans and remaining targeted IDs in the same run",
         "stay claimed across remaining Phase 1 batches and release when their Phase 2 batch completes",
         "If a per-batch `release-own` exits `1`, keep those failed IDs recorded as still held, report them, still exclude them from later batches in this run, and retry releasing them in the final safety-net `release-own`.",
         "Never wait, sleep or poll for future work. A pass that makes no durable progress ends the run.",
@@ -37,13 +37,13 @@ def test_repeat_rules_own_single_procedure_progress_and_singular_outcomes():
         "With `count` omitted, it repeats its own procedure while another free item in its deploy claim sets can make progress now, within the invocation's one coordinated rollout and its declared deadline and attempt limit.",
         "A pass whose remaining items only wait on operator steps, open bug fixes, missing prerequisites or exhausted limits stops and reports them.",
         "A failed check's `ready-for-agent` bug issue waits for a later `complete-pending-work` run, not the same invocation.",
-        "`list-operator-decisions`.** Claims batches of at most 4 grouped work items via `claim-ids --select open`",
+        "`list-operator-decisions`.** Claims **1 grouped work item per batch** via `claim-ids --select open --ids <n>`",
         "filter to pending operator requests oldest first",
         "max 5 questions per round via `detailed-questions`, no upper cap on rounds",
         "immediately after each round before presenting Round N+1",
         "newly raised follow-up `Status: pending` blocks in place",
-        "releases every item in the completed batch (including `linked_issues` and `linked_prs`) and any outside-batch conflict-check claims via `release-own` right after the processed gate finishes and before moving to the next batch (or next targeted chunk)",
-        "re-scans unclaimed open items (excluding the in-run released set) for the next batch of up to 4",
+        "releases every member in the completed batch (including `linked_issues` and `linked_prs`) and any outside-batch conflict-check claims via `release-own` right after the processed gate finishes and before moving to the next item (or next targeted ID)",
+        "re-scans unclaimed open items (excluding the in-run released set) for the next single grouped work item (`batch = 1`)",
         "Never re-asks skipped/unanswered items or clear declines in the same run",
         "trigger in-session investigation",
         "no per-item round cap",
@@ -83,9 +83,9 @@ def test_complete_and_list_skills_reference_repeat_rules_and_drop_the_old_operat
     for phrase in (
         "no longer claim-free",
         "T3CODE_THREAD_ID",
-        "claim-ids --repo <owner/name> --select open --ids <n,...>",
+        "claim-ids --repo <owner/name> --select open --ids <n>",
         "reconcile-work-items",
-        "4 grouped work items",
+        "1 grouped work item",
         "Action state: obsolete",
         "Status: obsolete",
         "release-own",
@@ -458,11 +458,11 @@ def test_per_batch_claim_release_and_exclude_ids_contract():
     assert "selected claims stay held across passes and both phases and release once at the end." not in complete
 
     for phrase in (
-        "releasing each completed chunk's claims via `release-own` before moving to the next chunk while remaining chunks stay held until finished",
+        "releasing each completed item's claims via `release-own` before moving to the next named ID",
         "skip claimed and in-run released IDs",
-        "if `release-own` exits `1`, keep those failed IDs recorded as still held, report them, still skip them on later scans in this run, and retry releasing them in Step 4's final safety-net `release-own`",
+        "if `release-own` exits `1`, keep those failed IDs recorded as still held, report them, still skip them on later scans and targeted turns in this run, and retry releasing them in Step 4's final safety-net `release-own`",
         "Final safety-net claim release:",
-        "claims released per batch/chunk",
+        "claims released per batch",
     ):
         assert phrase in listed, f"list-operator-decisions lost per-batch release rule: {phrase}"
     assert "keep earlier batch claims held" not in listed
@@ -476,14 +476,14 @@ def test_per_batch_claim_release_and_exclude_ids_contract():
     ):
         assert stale not in contract, f"pending-work.md kept stale hold wording: {stale}"
     assert "removes an ID when a later batch's merge or closure directly unblocks it" in contract or "removing an ID when a later batch's merge or closure directly unblocks it" in contract
-    assert "remaining targeted chunks stay held until finished" in contract
+    assert "untouched targeted IDs are never claimed until their turn" in contract
 
     for phrase in (
         "walk --exclude-ids <n,...>",
         "directly unblocked IDs",
         "conflict-check claims",
         "final safety-net claim release",
-        "keeping remaining chunks held until finished",
+        "untouched targeted IDs are never claimed until their turn",
         "skipped in memory on later queue scans",
     ):
         assert phrase in readme, f"readme.md lost per-batch release rule: {phrase}"

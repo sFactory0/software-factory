@@ -141,9 +141,9 @@ def test_targeted_id_cap_is_scoped_to_complete_pending_work():
     assert "claim-ids --select open --ids <n,...> --max-ids 4" in contract_text
     for phrase in (
         "targeted `#<id>` runs accept more than 4 IDs (unlike `complete-pending-work`)",
-        "`list-operator-decisions` omits `--max-ids` and keeps accepting more than 4 targeted IDs in chunks of at most 4 grouped work items",
+        "`list-operator-decisions` omits `--max-ids` and keeps accepting more than 4 targeted IDs, claiming, processing, and releasing them one named ID per turn (`1 grouped work item` at a time).",
     ):
-        assert phrase in contract_text, f"pending-work lost list-operator-decisions chunking rule: {phrase}"
+        assert phrase in contract_text, f"pending-work lost list-operator-decisions per-ID targeting rule: {phrase}"
     assert "Targeted `#<id>` accepts more than 4 IDs (unlike `complete-pending-work`)" in readme
 
 

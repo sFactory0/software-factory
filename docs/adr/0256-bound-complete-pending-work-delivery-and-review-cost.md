@@ -31,4 +31,8 @@
 
 ## Verification
 
-`sandboxes/tests/test_pending_work_delivery_contracts.py` pins the skill and pending-work contract rules, the ADR index and navigation links, and the preserved review caps and operator-decision chunking. `sandboxes/tests/test_pending_work_claims_id_cap.py` covers `claim-ids --max-ids` refusal before the lock or writes, acceptance at the cap, and the default uncapped behavior used by `list-operator-decisions`. The documentation link, ADR index and agent-skill checks run through `pnpm check`.
+`sandboxes/tests/test_pending_work_delivery_contracts.py` pins the skill and pending-work contract rules, the ADR index and navigation links, and the preserved review caps and operator-decision targeting. `sandboxes/tests/test_pending_work_claims_id_cap.py` covers `claim-ids --max-ids` refusal before the lock or writes, acceptance at the cap, and the default uncapped behavior used by `list-operator-decisions`. The documentation link, ADR index and agent-skill checks run through `pnpm check`.
+
+## Amendment (2027-01-02): list-operator-decisions processes one grouped work item per turn
+
+Per the 2027-01-02 amendment to [ADR 0237](0237-pending-work-counts-bound-the-queue-and-labels-are-the-handoff.md) and [ADR 0254](0254-merge-create-pending-work-into-complete-pending-work.md) (`Q1` yes, `Q2` Option B, `Q3` yes), `list-operator-decisions` no longer processes targeted `#<id>` requests in chunks of up to 4: it still omits `--max-ids` and accepts more than 4 named IDs, and now claims, processes, and releases **one named ID per turn** (`1 grouped work item` at a time, no fail-all upfront claiming across all named IDs). `complete-pending-work`'s 4-item batch cap, `--max-ids 4` targeted cap, and all review/delivery-lane rules in Decisions 1–4 remain unchanged.
