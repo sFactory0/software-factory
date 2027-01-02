@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useState, type ReactNode } from "react";
 import type { ModalLoginAttempt, StoredModalProfile } from "@dashboard/types";
 import { Loader2 } from "lucide-react";
 import { useConnections } from "@/hooks/use-dashboard";
@@ -123,7 +123,15 @@ function LoginBanner({
   );
 }
 
-function ProfileRow({ profile, loginActive }: { profile: StoredModalProfile; loginActive: boolean }) {
+function ProfileRow({
+  profile,
+  loginActive,
+  loginBanner,
+}: {
+  profile: StoredModalProfile;
+  loginActive: boolean;
+  loginBanner: ReactNode;
+}) {
   const connections = useConnections();
   const [busy, setBusy] = useState<"default" | "remove" | "token" | "reconnect" | null>(null);
   const [credentials, setCredentials] = useState({ tokenId: "", tokenSecret: "" });
@@ -231,6 +239,7 @@ function ProfileRow({ profile, loginActive }: { profile: StoredModalProfile; log
           {busy === "remove" ? "Removing…" : "Remove"}
         </button>
       </div>
+      {loginBanner}
       {error && (
         <p role="alert" className="text-xs text-error break-words">
           {error}
@@ -240,7 +249,7 @@ function ProfileRow({ profile, loginActive }: { profile: StoredModalProfile; log
   );
 }
 
-function AddProfileForm({ loginActive }: { loginActive: boolean }) {
+function AddProfileForm({ loginActive, loginBanner }: { loginActive: boolean; loginBanner: ReactNode }) {
   const connections = useConnections();
   const [name, setName] = useState("");
   const [environment, setEnvironment] = useState("");
@@ -324,6 +333,7 @@ function AddProfileForm({ loginActive }: { loginActive: boolean }) {
         {busy === "connect" && <Loader2 className="w-4 h-4 animate-spin" />}
         {busy === "connect" ? "Opening modal.com…" : "Connect Modal"}
       </button>
+      {loginBanner}
       <details className="pt-1">
         <summary className="text-xs font-semibold text-muted cursor-pointer">Advanced: paste a token instead</summary>
         <div className="space-y-2 pt-2">
@@ -366,6 +376,16 @@ export function ModalProfilesCard() {
     setCancelling(false);
   }
 
+  const banner = login ? (
+    <LoginBanner login={login} busy={cancelling} onCancel={cancel} onDismiss={dismissLogin} />
+  ) : null;
+  const matchingReplaceLogin =
+    status === "ready" && login !== null && login.mode === "replace" && profiles.some((p) => p.name === login.name)
+      ? login
+      : null;
+  const addFormLogin = status === "ready" && login !== null && login.mode === "add" ? login : null;
+  const fallbackBanner = matchingReplaceLogin === null && addFormLogin === null ? banner : null;
+
   return (
     <section
       id="settings-modal-profiles"
@@ -378,7 +398,7 @@ export function ModalProfilesCard() {
           the default. Tokens are never shown again after saving.
         </p>
       </div>
-      {login && <LoginBanner login={login} busy={cancelling} onCancel={cancel} onDismiss={dismissLogin} />}
+      {fallbackBanner}
       {status === "idle" && <p className="text-sm text-muted">Loading Modal Profiles…</p>}
       {status === "unavailable" && (
         <div role="alert" className="space-y-2 text-xs sm:text-sm text-error">
@@ -395,11 +415,16 @@ export function ModalProfilesCard() {
           ) : (
             <ul className="divide-y divide-hairline" aria-label="Modal Profiles">
               {profiles.map((profile) => (
-                <ProfileRow key={profile.name} profile={profile} loginActive={loginActive} />
+                <ProfileRow
+                  key={profile.name}
+                  profile={profile}
+                  loginActive={loginActive}
+                  loginBanner={matchingReplaceLogin?.name === profile.name ? banner : null}
+                />
               ))}
             </ul>
           )}
-          <AddProfileForm loginActive={loginActive} />
+          <AddProfileForm loginActive={loginActive} loginBanner={addFormLogin !== null ? banner : null} />
         </>
       )}
     </section>
