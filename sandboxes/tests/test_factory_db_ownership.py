@@ -128,6 +128,58 @@ def test_startup_retirement_deletes_scratchpad_rows_and_keeps_unrelated_state(tm
     assert rows_after == rows_before
 
 
+def test_startup_retirement_removes_drive_backup_state_and_preserves_other_state(tmp_path):
+    from sandbox.host_config import _state
+
+    path = tmp_path / "factory.db"
+    store = FactoryStateStore(db_path=path)
+    store.save_app(FactoryAppRecord(app_id="app-1", slug="one", title="One", prompt="p"))
+
+    def seed_credentials(record):
+        record.entries["t3_usage_secret"] = _state.Entry(value="usage-secret")
+        record.entries["test_token"] = _state.Entry(value="tok-live-0123456789abcd")
+
+    _state.modify(store, _state.CREDENTIALS_RECORD, seed_credentials)
+    with sqlite3.connect(path) as connection:
+        connection.execute(
+            "INSERT OR REPLACE INTO singletons (name, updated_at, data_json) VALUES "
+            "('drive_backup', '2026-01-01T00:00:00+00:00', '{\"client_id\":\"client-1\"}'), "
+            "('factory_settings', '2026-01-01T00:00:00+00:00', '{}')"
+        )
+    (tmp_path / ".drive-backup.key").write_text("key")
+    (tmp_path / ".drive-backup-temp").mkdir()
+    (tmp_path / ".drive-backup-temp" / "archive.tar.gz.age").write_bytes(b"old")
+    (tmp_path / ".drive-restore-abc").write_text("staged")
+    (tmp_path / ".drive-restore-upload-xyz").write_text("upload")
+    (tmp_path / ".drive-keys").write_text("keep")
+    (tmp_path / "t3-usage").mkdir()
+    (tmp_path / "t3-usage" / "records-1.json").write_text("{}")
+
+    FactoryStateStore(db_path=path)
+
+    assert not list(tmp_path.glob(".drive-backup*"))
+    assert not list(tmp_path.glob(".drive-restore*"))
+    assert (tmp_path / ".drive-keys").read_text() == "keep"
+    assert (tmp_path / "t3-usage" / "records-1.json").read_text() == "{}"
+    reopened = FactoryStateStore(db_path=path)
+    with sqlite3.connect(path) as connection:
+        singletons = {row[0] for row in connection.execute("SELECT name FROM singletons")}
+    assert "drive_backup" not in singletons
+    assert {"factory_settings", "host_credentials"} <= singletons
+    with reopened._tx(read_only=True) as connection:
+        credentials = reopened._db_get_singleton(connection, _state.CREDENTIALS_RECORD, _state.Record)
+    assert set(credentials.entries) == {"t3_usage_secret", "test_token"}
+    assert credentials.entries["t3_usage_secret"].value == "usage-secret"
+    assert credentials.entries["test_token"].value == "tok-live-0123456789abcd"
+    assert reopened.get_app("app-1").slug == "one"
+
+    before = (sorted(singletons), sorted(credentials.entries), sorted(p.name for p in tmp_path.iterdir()))
+    FactoryStateStore(db_path=path)
+    with sqlite3.connect(path) as connection:
+        singletons = {row[0] for row in connection.execute("SELECT name FROM singletons")}
+    assert (sorted(singletons), sorted(p.name for p in tmp_path.iterdir())) == (before[0], before[2])
+
+
 def test_startup_purges_retired_factory_test_user_host_config_rows(tmp_path):
     from sandbox.host_config import _state
 

@@ -293,7 +293,7 @@ def test_bundle_accepts_host_grant_but_other_usage_routes_keep_writer_auth(host_
 
         wrong_path = client.post(
             "/api/host-grants",
-            json={"method": "GET", "path": "/api/drive-backup/archives/a/download"},
+            json={"method": "GET", "path": "/api/sandbox-launches/abc/events"},
             headers=_basic_headers(),
         )
         assert wrong_path.status_code == 200, wrong_path.text

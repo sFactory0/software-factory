@@ -340,7 +340,7 @@ test("the slow sandbox marker maps to one on-demand section with existing paths 
   assert.equal(section.steps[0].argv[section.steps[0].argv.lastIndexOf("-m") + 1], "slow_sandbox");
   assert.ok([section.group].flat().includes("sandboxes"));
   assert.ok([section.group].flat().includes("app-template"));
-  assert.ok(section.paths.includes("sandboxes/tests/test_drive_backup/"));
+  assert.ok(section.paths.includes("sandboxes/tests/test_host_api/"));
   assert.ok(section.paths.includes("sandboxes/tests/test_state_backup.py"));
 });
 
@@ -351,7 +351,7 @@ test("moved slow test files are on-demand only while age_passphrase tests stay r
   const slow = suites.allowedByCheck.get("sandboxes:slow-sandbox");
   const regular = suites.allowedByCheck.get("sandboxes:pytest");
   assert.ok(slow && slow.size > 0, "the slow-sandbox section must own marked test files");
-  for (const file of ["sandboxes/tests/test_drive_backup/test_service.py", "sandboxes/tests/test_state_backup.py"]) {
+  for (const file of ["sandboxes/tests/test_host_api/test_grants.py", "sandboxes/tests/test_state_backup.py"]) {
     assert.ok(slow.has(file), `${file} must belong to the slow-sandbox section`);
     assert.equal(regular.has(file), false, `${file} must leave the regular suite`);
   }

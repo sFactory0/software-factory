@@ -58,19 +58,3 @@ export async function hostDirectUrl(path: string, method = "GET", signal?: Abort
   const grant = await requestGrant(path.split("?", 1)[0], method.toUpperCase(), signal);
   return `${origin}${withGrant(path, grant.token)}`;
 }
-
-/** Download a bulk response as a browser attachment without passing the bytes through Vercel. */
-export async function hostDirectDownload(path: string, filename: string): Promise<void> {
-  const response = await hostDirectFetch(path);
-  if (!response.ok) throw new Error("The backup download failed.");
-  const blob = await response.blob();
-  const url = URL.createObjectURL(blob);
-  const link = document.createElement("a");
-  link.href = url;
-  link.download = filename;
-  link.rel = "noopener";
-  document.body.append(link);
-  link.click();
-  link.remove();
-  URL.revokeObjectURL(url);
-}

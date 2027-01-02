@@ -73,7 +73,7 @@ The **Factory Settings → Integrations** section for managing each Provider's P
 _Avoid_: Profiles page, provider accounts page
 
 **Factory Settings**:
-The area of the Factory Dashboard, shared by all operators, with ten sections: **Workspace** holds **General** (Writing Model selection and catalog, Default Repository, and Apply to running sandboxes), **Orchestration** (T3 defaults and the whole-spec Raw YAML editor), **OpenCode**, and **Host Defaults** (such as git identity, timezone, and the sandbox SSH public key); **Integrations** holds **Connections**, **Modal** (Modal Profiles and Modal Apps), **Devices**, **Providers**, and **Quota Refresher** settings (the Ping Settings, Ping Interval, and No-ping Period); **Data** holds **Backup & Transfer** (the Google Drive usage backup and restore and the Settings Export).
+The area of the Factory Dashboard, shared by all operators, with ten sections: **Workspace** holds **General** (Writing Model selection and catalog, Default Repository, and Apply to running sandboxes), **Orchestration** (T3 defaults and the whole-spec Raw YAML editor), **OpenCode**, and **Host Defaults** (such as git identity, timezone, and the sandbox SSH public key); **Integrations** holds **Connections**, **Modal** (Modal Profiles and Modal Apps), **Devices**, **Providers**, and **Quota Refresher** settings (the Ping Settings, Ping Interval, and No-ping Period); **Data** holds **Backup & Transfer** (the Settings Export and its two-step import).
 
 **Modal Sandbox CLI**:
 The factory's command-line interface for provisioning and managing Development Sandboxes.
@@ -119,7 +119,7 @@ _Avoid_: SQL Scratchpad, database console, Resource Plane database
 The persistent VPS hosting the Resource Plane, Host Ingress Proxy, Production Factory, Preview Factory, and Hosted Apps. The Factory Dashboard is hosted on Vercel and reaches the Factory Backend through the `api.` host API origin.
 
 **Production Factory**:
-The Factory Backend and host-wide background work that serve the host API/CLI routes on the Factory Host while the Vercel-hosted Factory Dashboard calls the host API. It owns host-wide background work (Quota Refresher, Google Drive backup, T3 Connect, the Factory Host T3 server). Its `factory.db` and `t3-usage/` sit in `/opt/factory-production/.data` after the #765 cutover, separate from the Preview Factory's.
+The Factory Backend and host-wide background work that serve the host API/CLI routes on the Factory Host while the Vercel-hosted Factory Dashboard calls the host API. It owns host-wide background work (Quota Refresher, T3 Connect, the Factory Host T3 server). Its `factory.db` and `t3-usage/` sit in `/opt/factory-production/.data` after the #765 cutover, separate from the Preview Factory's.
 
 **Preview Factory**:
 The isolated Factory Backend and workers on the same Factory Host as the Production Factory, with their own `factory.db`, `t3-usage/`, state directories, Docker labels, and data directory `/opt/factory-preview/.data` (#765). Its Factory Dashboard is the Preview environment of the one Vercel `factory-dashboard` project, served at the Vercel alias `sf-factory-preview.vercel.app` (Hobby cannot attach a custom subdomain, #765) and calling the Preview backend's `preview-api.<APPS_BASE_DOMAIN>` origin. `modal-sandbox infra dashboard --staging --commit <sha>` deploys the Preview backend and owns its Vercel Preview release, alias, and verification steps. It exists to test a candidate change against the real host environment without touching the Production Factory. A Preview Factory is not a Factory Project's **Staging Environment**.
@@ -192,7 +192,7 @@ _Avoid_: production environment
 The authenticated `https://api.<APPS_BASE_DOMAIN>` origin that a Vercel-hosted dashboard uses for bounded host calls and direct transfers. It serves the Factory Backend under `/api`, `/launch*`, `/snapshot*`, and `/health`. The Dashboard Basic-auth password stays in the BFF; browser bulk traffic uses a short-lived **Direct-transfer grant**.
 
 **Direct-transfer grant**:
-A short-lived HMAC token bound to one method and one allowlisted bulk route (backup download/upload, test artifact, OpenShell or sandbox launch stream). It is minted by `POST /api/host-grants` through the authenticated BFF and accepted only on the Factory Host API origin. It is not a general browser session.
+A short-lived HMAC token bound to one method and one allowlisted bulk route (test artifact, OpenShell or sandbox launch stream). It is minted by `POST /api/host-grants` through the authenticated BFF and accepted only on the Factory Host API origin. It is not a general browser session.
 _Avoid_: API key, host credential, signed URL (when a header is used)
 
 **Agent Session**:
@@ -360,22 +360,6 @@ _Avoid_: Slim copy, usage export, conversation copy
 **Conversation Database**:
 The sandbox's own full OpenCode or Antigravity database, which holds conversation text. It stays in its Development Sandbox and in any Filesystem Snapshot taken from it; only its **Usage Copy** leaves.
 _Avoid_: Conversation copy, transcript store
-
-**T3 Usage Backup**:
-A complete age-encrypted archive of the Factory Host `t3-usage/` store, uploaded to the **Software Factory Backups** Drive folder. The Factory Backend creates one daily at 03:00 UTC, keeps the newest 30 successful snapshots, and never prunes after a failed attempt (ADR 0172).
-_Avoid_: Snapshot (unqualified), usage export
-
-**Recovery Passphrase**:
-The passphrase that opens a **T3 Usage Backup**. The Factory Backend keeps an encrypted copy for unattended backups; the operator keeps an independent copy outside the Factory Host for recovery after host loss (ADR 0172).
-_Avoid_: Backup password, Drive password
-
-**Software Factory Backups Folder**:
-The one Google Drive folder the Factory Backend creates and confines every backup operation to. `drive.file` is a file-grant scope, not a folder boundary, so the folder is enforced by application code (ADR 0172).
-_Avoid_: Backup directory (unqualified)
-
-**T3 Usage Restore Preview**:
-A validated, summarized staging copy of a **T3 Usage Backup** shown before replacement. While it is open, usage writes pause; confirming swaps the staged store in atomically, and cancelling or an invalid archive leaves current usage untouched (ADR 0172).
-_Avoid_: Restore plan, import preview
 
 ### Agents, access, and sign-ins
 

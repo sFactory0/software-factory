@@ -1,6 +1,6 @@
 # Retire Credentials Transfer
 
-**Status**: Accepted (operator decision on #1030, 2026-12-27); implemented in the repository on 2026-12-27. Amends [ADR 0132](0132-settings-export-and-credentials-transfer.md) decisions 4–6 only; decisions 1–3 (Settings Export) and 7 (`state backup` hardening) stand.
+**Status**: Accepted (operator decision on #1030, 2026-12-27); implemented in the repository on 2026-12-27. Amended 2027-01-02 (#1140 Q2): Google Drive T3 usage backup and restore is removed from decision 3. Amends [ADR 0132](0132-settings-export-and-credentials-transfer.md) decisions 4–6 only; decisions 1–3 (Settings Export) and 7 (`state backup` hardening) stand.
 
 ## Context
 
@@ -27,3 +27,7 @@ The operator decided on 2026-12-27 (#1030) that moving to another Factory can re
 - A move now costs manual reconnection and depends on the operator keeping or recreating values that were not in the secret-free Settings Export.
 - The Dashboard no longer has a credential-moving export/import surface or a password re-entry gate, and the host has fewer transfer-only helpers to maintain.
 - ADR 0132 decisions 4–6 are retired; decisions 1–3 and 7 remain in force, and the earlier amendments to ADR 0132 are unchanged.
+
+## Amendment (2027-01-02): Google Drive backup removed (#1140 Q2)
+
+The operator answered [#1140](https://github.com/sFactory0/software-factory/issues/1140) Q2 on 2026-12-30: remove Google Drive backup code only, with no Google Drive folder deletion or OAuth revocation follow-up. Decision 3's retention of "Google Drive T3 usage backup and restore" is superseded: the Drive backup package, routes, worker, Dashboard cards, direct-transfer grants, and host state are removed, and startup retirement deletes the `drive_backup` singleton and Drive key and restore files. Settings Export and import, encrypted `modal-sandbox state backup`/`restore`, and the shared `age_passphrase` module remain unchanged, as do the rest of this record's decisions.

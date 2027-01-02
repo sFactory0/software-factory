@@ -44,7 +44,7 @@ def test_background_workers_follow_the_instance_role(monkeypatch):
     assert background_workers_enabled() is True
 
 
-def test_staging_lifespan_skips_quota_drive_and_t3_connect_workers(tmp_path: Path):
+def test_staging_lifespan_skips_quota_and_t3_connect_workers(tmp_path: Path):
     env = {
         "FACTORY_INSTANCE_ROLE": "staging",
         "FACTORY_DATA_DIR": str(tmp_path / "preview-data"),
@@ -56,12 +56,10 @@ def test_staging_lifespan_skips_quota_drive_and_t3_connect_workers(tmp_path: Pat
         with patch.dict(os.environ, env, clear=True), \
                 patch("sandbox.server.start_t3_connect_worker") as connect, \
                 patch("sandbox.server.start_quota_scheduler") as quota, \
-                patch("sandbox.server.start_drive_backup_worker") as drive, \
                 patch("sandbox.server.start_device_signins_worker", return_value=lambda: None) as signins, \
                 TestClient(create_server_app(db_path=tmp_path / "factory.db")):
             connect.assert_not_called()
             quota.assert_not_called()
-            drive.assert_not_called()
             signins.assert_called_once()
     finally:
         set_default_store(None)

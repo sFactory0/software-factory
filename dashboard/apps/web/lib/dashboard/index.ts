@@ -8,7 +8,6 @@ import { createHostConfig, type HostConfig, type HostConfigState } from "./host-
 import { createGithubConnection, type GithubConnection, type GithubConnectionState } from "./github-connection";
 import { createToolsReport, type ToolsReport, type ToolsReportState } from "./tools-report";
 import { createSettingsTransfer, type DownloadPort, type SettingsTransfer, type SettingsTransferState } from "./settings-transfer";
-import { createDriveBackup, type DriveBackup, type DriveBackupState } from "./drive-backup";
 import { createFeedback, type Feedback, type FeedbackState } from "./feedback";
 import { createRoute, type Route } from "./route";
 import { createT3Connect, type T3Connect, type T3ConnectState } from "./t3-connect";
@@ -39,8 +38,6 @@ export interface Dashboard {
   toolsReport: ToolsReport;
   /** Settings Export and import (ADR 0132). */
   settingsTransfer: SettingsTransfer;
-  /** One shared Google Drive connection, usage backups, and reviewed restore (ADR 0172). */
-  driveBackup: DriveBackup;
   signInAccounts: SignInAccounts;
   /** Begin route-scoped behaviour and first-load fetching. Returns a function that stops it. */
   start(): () => void;
@@ -67,7 +64,6 @@ export interface DashboardOptions {
     modalApps?: Partial<ModalAppsState>;
     toolsReport?: Partial<ToolsReportState>;
     settingsTransfer?: Partial<SettingsTransferState>;
-    driveBackup?: Partial<DriveBackupState>;
     signInAccounts?: Partial<SignInAccountsState>;
   };
 }
@@ -105,10 +101,6 @@ export function createDashboard({
   const modalApps = createModalApps({ notify: feedback.notify, confirm: feedback.confirm }, initial.modalApps);
   const toolsReport = createToolsReport(initial.toolsReport);
   const settingsTransfer = createSettingsTransfer({ notify: feedback.notify, download }, initial.settingsTransfer);
-  const driveBackup = createDriveBackup(
-    { notify: feedback.notify, confirm: feedback.confirm },
-    initial.driveBackup,
-  );
   const signInAccounts = createSignInAccounts({}, initial.signInAccounts);
 
   let bootstrapped = false;
@@ -124,7 +116,6 @@ export function createDashboard({
     void githubConnection.load();
     void connections.load();
     void toolsReport.load();
-    void driveBackup.load();
     await Promise.all([modalProfile.load(), factorySettings.load()]);
     await Promise.all([inventory.reload(), inventory.loadFactoryCommitStatus()]);
   }
@@ -142,7 +133,6 @@ export function createDashboard({
     modalApps,
     toolsReport,
     settingsTransfer,
-    driveBackup,
     signInAccounts,
     start() {
       const stopInventory = inventory.start();

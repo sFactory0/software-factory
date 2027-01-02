@@ -505,12 +505,13 @@ test("a system-map edit is docs-owned and narrows to the System Map contract and
 
 test("the slow sandbox marker leaves the regular suite while age_passphrase stays regular", () => {
   const checks = developerChecks(repoRoot);
-  const moved = selectAffected(checks, ["sandboxes/tests/test_drive_backup/test_service.py"], {repoRoot});
-  assert.ok(moved.details.get("sandboxes:slow-sandbox").tests.includes("sandboxes/tests/test_drive_backup/test_service.py"), "a marked file runs in the slow section");
+  const movedFile = "sandboxes/tests/test_host_api/test_grants.py";
+  const moved = selectAffected(checks, [movedFile], {repoRoot});
+  assert.ok(moved.details.get("sandboxes:slow-sandbox").tests.includes(movedFile), "a marked file runs in the slow section");
   assert.equal(moved.details.get("sandboxes:slow-sandbox").full, false, "the slow section is narrowed to the reached marked files");
   const movedRegular = moved.details.get("sandboxes:pytest");
   assert.equal(movedRegular.full, false);
-  assert.ok(!movedRegular.tests.includes("sandboxes/tests/test_drive_backup/test_service.py"), "a marked file must not run in the regular suite");
+  assert.ok(!movedRegular.tests.includes(movedFile), "a marked file must not run in the regular suite");
   assert.deepEqual(moved.widened, []);
   const age = selectAffected(checks, ["sandboxes/tests/test_age_passphrase.py"], {repoRoot});
   assert.ok(age.details.get("sandboxes:pytest").tests.includes("sandboxes/tests/test_age_passphrase.py"));
@@ -532,13 +533,13 @@ test("a production change reaches a moved test in the slow section and its regul
   });
 });
 
-test("a change to a production module reached by moved drive backup tests selects them in the slow section, narrowed and unwidened", () => {
+test("a change to a production module reached by moved state backup tests selects them in the slow section, narrowed and unwidened", () => {
   const checks = developerChecks(repoRoot);
-  const plan = selectAffected(checks, ["sandboxes/sandbox/drive_backup/_crypto.py"], {repoRoot});
+  const plan = selectAffected(checks, ["sandboxes/sandbox/state_cli.py"], {repoRoot});
   const slow = plan.details.get("sandboxes:slow-sandbox");
   assert.equal(slow.full, false, "the moved tests narrow the slow section");
-  assert.ok(slow.tests.includes("sandboxes/tests/test_drive_backup/test_crypto.py"), "the moved crypto test runs in the slow section");
-  assert.ok(!plan.details.get("sandboxes:pytest").tests.includes("sandboxes/tests/test_drive_backup/test_crypto.py"), "the moved crypto test must not run in the regular suite");
+  assert.ok(slow.tests.includes("sandboxes/tests/test_state_backup.py"), "the moved state backup test runs in the slow section");
+  assert.ok(!plan.details.get("sandboxes:pytest").tests.includes("sandboxes/tests/test_state_backup.py"), "the moved state backup test must not run in the regular suite");
   assert.deepEqual(plan.widened, [], "reached tests prevent subsystem widening");
 });
 
@@ -546,7 +547,7 @@ test("an age_passphrase change keeps its regular guard in the regular suite whil
   const checks = developerChecks(repoRoot);
   const plan = selectAffected(checks, ["sandboxes/sandbox/age_passphrase.py"], {repoRoot});
   assert.ok(plan.details.get("sandboxes:pytest").tests.includes("sandboxes/tests/test_age_passphrase.py"), "the age guard runs in the regular suite");
-  assert.ok(plan.details.get("sandboxes:slow-sandbox").tests.includes("sandboxes/tests/test_drive_backup/test_crypto.py"), "a moved consumer runs in the slow section");
+  assert.ok(plan.details.get("sandboxes:slow-sandbox").tests.includes("sandboxes/tests/test_state_backup.py"), "a moved consumer runs in the slow section");
   assert.ok(!plan.details.get("sandboxes:slow-sandbox").tests.includes("sandboxes/tests/test_age_passphrase.py"), "the age guard is never on demand");
   assert.deepEqual(plan.widened, []);
 });

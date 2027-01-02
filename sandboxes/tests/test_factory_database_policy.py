@@ -4,7 +4,6 @@ from __future__ import annotations
 
 import unittest
 
-from sandbox.drive_backup._state import DriveBackupRecord
 from sandbox.factory_database import is_credential_name, mask_json, mask_singleton, mask_text
 from sandbox.factory_database._policy import MASK, SECRET_RECORDS
 from sandbox.host_config._registry import REGISTRY
@@ -106,19 +105,6 @@ class RegistryCoverageTests(unittest.TestCase):
         for key in REGISTRY.settings():
             with self.subTest(key=key.name):
                 self.assertEqual(record_name(key), SETTINGS_RECORD)
-
-    def test_drive_backup_secret_fields_are_masked_and_public_fields_are_not(self):
-        secret_fields = {
-            "client_secret_encrypted",
-            "refresh_token_encrypted",
-            "passphrase_encrypted",
-            "oauth_state",
-            "oauth_verifier_encrypted",
-        }
-        for field in DriveBackupRecord.model_fields:
-            with self.subTest(field=field):
-                self.assertEqual(is_credential_name(field), field in secret_fields)
-
 
 if __name__ == "__main__":
     unittest.main()

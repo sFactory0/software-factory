@@ -1,7 +1,5 @@
 "use client";
 
-import { DriveBackupCard } from "./drive-backup-card";
-import { RestoreUsageCard } from "./restore-usage-card";
 import { useRef } from "react";
 import type { SettingsTransferField, SettingsTransferSection, SettingsTransferStatus } from "@dashboard/types";
 import { Download, Loader2, Upload } from "lucide-react";
@@ -98,7 +96,7 @@ function SectionCard({
   );
 }
 
-/** Backup and Transfer: Google Drive usage backup and restore, and a Settings Export that is safe to share (ADR 0132). */
+/** Backup and Transfer: a Settings Export that is safe to share, and its two-step import (ADR 0132). */
 export function BackupTransferSection() {
   const transfer = useSettingsTransfer();
   const input = useRef<HTMLInputElement>(null);
@@ -119,11 +117,8 @@ export function BackupTransferSection() {
       id={BACKUP_TRANSFER_SECTION_ID}
       title="Backup & Transfer"
       groupLabel="Data"
-      description="Protect T3 usage off-host in Google Drive, or move your configuration to another Factory Dashboard."
+      description="Move your configuration to another Factory Dashboard."
     >
-      <DriveBackupCard />
-      <RestoreUsageCard />
-
       <div id="settings-export" className={card}>
         <div>
           <h4 className="text-base font-semibold text-ink">Settings Export</h4>

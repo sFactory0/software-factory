@@ -370,15 +370,6 @@ entries:
     adrs: ["0163", "0205"]
     terms: ["Device Sign-in", "Trusted Device"]
 
-  - id: drive-backup-worker
-    name: Drive backup worker
-    kind: worker
-    summary: "In-process timer thread on the Production Factory that wakes the Google Drive scheduler every minute, which then decides whether a T3 Usage Backup is due."
-    code: ["sandboxes/sandbox/drive_backup/_worker.py", "sandboxes/sandbox/drive_backup/_backup.py"]
-    docs: ["docs/guides/control-plane.md"]
-    adrs: ["0169", "0172"]
-    terms: ["T3 Usage Backup", "Software Factory Backups Folder"]
-
   - id: codex-login-worker
     name: Codex login worker
     kind: worker
