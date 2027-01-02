@@ -11,6 +11,8 @@ from pathlib import Path
 import sys
 
 from .claims import claim_ids, claim_named, walk
+from .conflict_cache import build_index, mark_checked, parse_expected_hashes, search_items, show_items
+from .conflict_sync import sync_cache
 from .github import GhClient
 from .locks import DEFAULT_LOCK_DIR, LOCK_FILES, run_with_merge_lock
 from .model import (
@@ -56,7 +58,73 @@ def build_parser() -> argparse.ArgumentParser:
     release_parser.add_argument("request", nargs="*", help="omit to release every claim, or pass issues:<n,...> prs:<n,...>")
     merge_parser = commands.add_parser("with-merge-lock", help="run a command while holding the merge lock")
     merge_parser.add_argument("command_args", nargs=argparse.REMAINDER)
+    cache_parser = commands.add_parser("conflict-cache", help="manage the local per-repo Conflict-Check Cache")
+    cache_commands = cache_parser.add_subparsers(dest="cache_command", required=True)
+    sync_parser = cache_commands.add_parser("sync", help="delta-sync open issues and PRs via GraphQL")
+    sync_parser.add_argument("--repo", required=True)
+    sync_parser.add_argument("--refresh", action="store_true", help="discard the existing cache and rebuild")
+    index_parser = cache_commands.add_parser("index", help="list compact unchecked items for the IDs in hand")
+    index_parser.add_argument("--repo", required=True)
+    index_parser.add_argument("--for", dest="for_ids", required=True, help="comma-separated unique positive IDs")
+    index_parser.add_argument("--excerpt-chars", type=int, default=240)
+    show_parser = cache_commands.add_parser("show", help="print full cached entries for suspected conflicts")
+    show_parser.add_argument("--repo", required=True)
+    show_parser.add_argument("--ids", required=True, help="comma-separated unique positive IDs")
+    search_parser = cache_commands.add_parser("search", help="search cached titles and bodies for a term")
+    search_parser.add_argument("--repo", required=True)
+    search_parser.add_argument("--query", required=True)
+    search_parser.add_argument("--snippet-chars", type=int, default=200)
+    search_parser.add_argument("--max-results", type=int, default=25)
+    mark_parser = cache_commands.add_parser("mark-checked", help="record checked pairs at current content hashes")
+    mark_parser.add_argument("--repo", required=True)
+    mark_parser.add_argument("--for", dest="for_ids", required=True, help="comma-separated unique positive IDs")
+    mark_parser.add_argument("--against", help="comma-separated unique positive IDs")
+    mark_parser.add_argument("--all", dest="mark_all", action="store_true", help="mark against all other open items")
+    mark_parser.add_argument(
+        "--expected-hashes",
+        required=True,
+        help="comma-separated id=sha256 entries pinning the inspected snapshot from conflict-cache index",
+    )
     return parser
+
+
+def _run_conflict_cache(
+    args: argparse.Namespace,
+    *,
+    gh_factory: Callable[[str], GhClient],
+    cache_dir: Path | None,
+) -> int:
+    if args.cache_command == "sync":
+        result = sync_cache(gh_factory(args.repo), repo=args.repo, cache_dir=cache_dir, refresh=args.refresh)
+    elif args.cache_command == "index":
+        result = build_index(
+            args.repo,
+            for_ids=parse_unique_id_list(args.for_ids),
+            cache_dir=cache_dir,
+            excerpt_chars=args.excerpt_chars,
+        )
+    elif args.cache_command == "show":
+        result = show_items(args.repo, ids=parse_unique_id_list(args.ids), cache_dir=cache_dir)
+    elif args.cache_command == "search":
+        result = search_items(
+            args.repo,
+            query=args.query,
+            cache_dir=cache_dir,
+            snippet_chars=args.snippet_chars,
+            max_results=args.max_results,
+        )
+    else:
+        against_ids = parse_unique_id_list(args.against) if args.against is not None else ()
+        result = mark_checked(
+            args.repo,
+            for_ids=parse_unique_id_list(args.for_ids),
+            expected_hashes=parse_expected_hashes(args.expected_hashes),
+            against_ids=against_ids,
+            mark_all=args.mark_all,
+            cache_dir=cache_dir,
+        )
+    print(json.dumps(result, indent=2))
+    return 0
 
 
 def main(
@@ -65,6 +133,7 @@ def main(
     environ: dict[str, str] | None = None,
     gh_factory: Callable[[str], GhClient] = GhClient,
     lock_dir: Path | None = None,
+    cache_dir: Path | None = None,
 ) -> int:
     """Run one command. Exit 0 on success, 1 on a failure or a held lock, 2 on a usage error or refusal."""
     args = build_parser().parse_args(argv)
@@ -76,6 +145,8 @@ def main(
             if not command:
                 raise UsageError("with-merge-lock needs a command after --")
             return run_with_merge_lock(command, lock_dir=locks)
+        if args.command == "conflict-cache":
+            return _run_conflict_cache(args, gh_factory=gh_factory, cache_dir=cache_dir)
         thread_id = env.get("T3CODE_THREAD_ID", "")
         if not THREAD_ID.fullmatch(thread_id):
             raise UsageError(

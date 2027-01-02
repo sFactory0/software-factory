@@ -76,6 +76,32 @@ class GhClient:
             return [row for page in data or [] for row in page]
         return data
 
+    def graphql(self, query: str, variables: dict[str, Any] | None = None) -> dict[str, Any]:
+        """Run one GitHub GraphQL query via ``gh api graphql`` and return its ``data`` mapping."""
+        payload = {"query": query, "variables": variables or {}}
+        proc = subprocess.run(
+            ["gh", "api", "graphql", "--input", "-", "-H", "Content-Type: application/json"],
+            input=json.dumps(payload),
+            capture_output=True,
+            text=True,
+            check=False,
+        )
+        if proc.returncode != 0:
+            raise GhError(f"graphql query failed: {proc.stderr.strip() or proc.returncode}")
+        try:
+            envelope = json.loads(proc.stdout) if proc.stdout.strip() else {}
+        except ValueError as error:
+            raise GhError(f"graphql returned invalid JSON: {error}") from error
+        if not isinstance(envelope, dict):
+            raise GhError("graphql returned non-object payload")
+        errors = envelope.get("errors")
+        if errors:
+            raise GhError(f"graphql query returned errors: {errors}")
+        data = envelope.get("data")
+        if not isinstance(data, dict):
+            raise GhError("graphql response missing data object")
+        return data
+
     def open_items(self) -> list[Item]:
         issue_rows = self._api("GET", f"repos/{self.repo}/issues?state=open&per_page=100", paginate=True) or []
         issues = [_rest_item(row, kind="issue") for row in issue_rows if "pull_request" not in row]
