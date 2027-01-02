@@ -25,11 +25,8 @@ from sandbox.config import (
     parse_env_file,
     resolve_factory_root,
 )
-from shared.image import (
-    REMOTE_STARTUP_SCRIPT,
-    build_sandbox_image,
-    load_ssh_pub_key,
-)
+from sandbox.launcher import load_ssh_pub_key
+from shared.image import REMOTE_STARTUP_SCRIPT, build_sandbox_image
 
 
 def resolve_default_org() -> str:

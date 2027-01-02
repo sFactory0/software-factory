@@ -23,11 +23,11 @@ def on_factory_host() -> bool:
     return os.environ.get("FACTORY_BACKEND_LOCAL") == "1"
 
 
-def ssh_public_key(fallback: Callable[[], str]) -> str:
-    """The stored key, else the tracked ``shared/ssh-key.pub`` (the registry default), on a host."""
+def ssh_public_key() -> str | None:
+    """The stored host-managed public key on a host; there is no repository fallback."""
     if on_factory_host():
-        return HostConfig().resolve("ssh_public_key") or fallback()
-    return fallback()
+        return HostConfig().resolve("ssh_public_key")
+    return None
 
 
 def git_identity(fallback: Callable[[], dict[str, str]]) -> dict[str, str]:

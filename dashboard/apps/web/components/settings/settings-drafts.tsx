@@ -180,7 +180,7 @@ export interface SettingsDraftsValue {
 
 const SettingsDraftsContext = createContext<SettingsDraftsValue | null>(null);
 
-const HOST_DEFAULTS_KEYS = new Set(["git_name", "git_email", "timezone", "ssh_public_key"]);
+const HOST_DEFAULTS_KEYS = new Set(["git_name", "git_email", "timezone"]);
 const CONNECTION_TEXT_KEYS = new Set([
   "github_app_id",
   "github_app_installation_id",

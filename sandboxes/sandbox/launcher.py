@@ -40,7 +40,21 @@ from sandbox.agent_config._compiler import install_modal_context, resolve_effect
 from sandbox.skills import load_skills_for_launch, modal_startup_files
 from sandbox.formatting import append_ssh_config, generate_ssh_config_snippet
 from sandbox.t3 import configure_t3 as _configure_t3
-from shared.image import REMOTE_STARTUP_SCRIPT, build_sandbox_image, load_ssh_pub_key
+from shared.image import REMOTE_STARTUP_SCRIPT, build_sandbox_image
+from sandbox.ssh_local_key import load_ssh_pub_key
+
+
+def resolve_launch_ssh_public_key() -> str:
+    """The authorized public key for a launch: host-managed on a Factory Host, local key for direct CLI."""
+    if host_config.on_factory_host():
+        value = host_config.ssh_public_key()
+        if value:
+            return value
+        raise ValueError(
+            "No sandbox SSH key is configured on this Factory Host. Open Factory Settings → Host Defaults "
+            "and rotate the sandbox SSH key."
+        )
+    return load_ssh_pub_key()
 
 
 def _snapshot_repository(image_id: str) -> str | None:
@@ -79,7 +93,7 @@ class SandboxLauncher:
         self.modal_sign_ins_fn = modal_sign_ins_fn or modal_sign_ins_for_launch
         self.mint_usage_env_fn = mint_usage_env_fn or mint_launch_usage_env
         self.build_image_fn = build_image_fn or build_sandbox_image
-        self.load_pubkey_fn = load_pubkey_fn or (lambda: host_config.ssh_public_key(load_ssh_pub_key))
+        self.load_pubkey_fn = load_pubkey_fn or resolve_launch_ssh_public_key
         self.append_ssh_fn = append_ssh_fn or append_ssh_config
         self.resolve_git_identity_fn = resolve_git_identity_fn or (lambda: host_config.git_identity(resolve_host_git_identity))
         self.resolve_provenance_fn = resolve_provenance_fn or resolve_host_software_factory_provenance

@@ -46,6 +46,7 @@ class HostConfig:
         view = {
             "key": key.name, "label": key.label, "type": key.type, "secret": key.secret,
             "exportable": key.exportable, "section": key.section, "configured": False, "source": None, "updated_at": None,
+            "managed": key.managed,
             "sandbox_type": key.sandbox_type, "options": [{"value": value, "label": label} for value, label in key.choices],
         }
         if entry is not None:
@@ -61,6 +62,10 @@ class HostConfig:
                     pass
         else:
             view["value"] = entry.value if entry else key.default_value()
+            if key.type == "ssh-public-key" and view["value"]:
+                from ._sandbox_ssh_key import public_key_fingerprint
+
+                view["fingerprint"] = public_key_fingerprint(view["value"])
         return view
 
     def view_all(self) -> dict:
@@ -130,6 +135,13 @@ class HostConfig:
                         removed = True
                 return removed
             _state.modify(self.store, record_key, drop)
+
+    def rotate_sandbox_ssh_key(self) -> dict:
+        """Generate and store a new host-managed sandbox SSH key pair; return the private key once."""
+        from ._sandbox_ssh_key import rotate_sandbox_ssh_key
+
+        private_key, _ = rotate_sandbox_ssh_key(self)
+        return {"item": self.view("ssh_public_key"), "private_key": private_key}
 
     def launch_env(self, *, admin: bool = False) -> dict[str, str | None]:
         """Launch variable -> resolved value (``None`` when unset or outside its declared scope)."""

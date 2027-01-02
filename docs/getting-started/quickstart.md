@@ -1,6 +1,6 @@
 # Launch Your First Sandbox
 
-Complete [setup](prerequisites.md) first, including Modal authentication. SSH access also needs the private key matching the public key you save under Factory Settings → Host Defaults, or `sandboxes/shared/ssh-key.pub` for CLI launches.
+Complete [setup](prerequisites.md) first, including Modal authentication. On a Factory Host, Factory Settings → Host Defaults shows the generated sandbox SSH public key; rotate it to view the private key once for manual SSH. Direct CLI launches authorize `SSH_AUTHORIZED_KEY` or `~/.ssh/modal-sandbox.pub` and have no repository fallback.
 
 ## Launch from the Factory Dashboard
 

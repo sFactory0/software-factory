@@ -11,8 +11,8 @@ from sandbox import host_config
 from sandbox._launcher_secrets import LaunchSecrets, build_sandbox_secrets
 from sandbox.apps._store import set_default_store
 from sandbox.core import LaunchRequest
-from sandbox.launcher import SandboxLauncher
-from shared.image import load_ssh_pub_key
+from sandbox.host_config import ensure_sandbox_ssh_key
+from sandbox.launcher import SandboxLauncher, resolve_launch_ssh_public_key
 
 pytestmark = pytest.mark.slow_sandbox
 
@@ -47,11 +47,11 @@ def test_host_launch_secrets_use_store_values_over_dotenv_and_environment(host, 
     host.save("git_name", "Ada")
     host.save("timezone", "Europe/Berlin")
     host.save("tunnel_domain", "new.example.com")
-    host.save("ssh_public_key", ED25519)
+    public_key = ensure_sandbox_ssh_key(host)
     host.save("test_token", SECRET)
     data = secrets(dotenv, host_config=True)
     assert data["DEFAULT_GIT_NAME"] == "Ada" and data["DEFAULT_TIMEZONE"] == "Europe/Berlin"
-    assert data["MODAL_SANDBOX_TUNNEL_DOMAIN"] == "new.example.com" and data["SSH_AUTHORIZED_KEY"] == ED25519
+    assert data["MODAL_SANDBOX_TUNNEL_DOMAIN"] == "new.example.com" and data["SSH_AUTHORIZED_KEY"] == public_key
     assert data["TEST_TOKEN"] == SECRET and "UNRELATED_SETTING" not in data  # only declared names pass
     missing = dotenv.with_name("absent.env")  # no dotenv: the process-environment passthrough is overridden too
     assert secrets(missing, host_config=True)["DEFAULT_GIT_NAME"] == "Ada"
@@ -69,8 +69,8 @@ def test_a_stale_dotenv_never_overrides_the_store_and_a_removal_removes_the_vari
     assert "DEFAULT_TIMEZONE" not in secrets(only_env, host_config=True)
 
 
-def test_the_ssh_key_falls_back_to_the_tracked_file_in_launch_secrets(host, dotenv):
-    assert secrets(dotenv, host_config=True)["SSH_AUTHORIZED_KEY"] == load_ssh_pub_key()
+def test_a_host_without_a_generated_key_has_no_ssh_authorized_key_in_launch_secrets(host, dotenv):
+    assert "SSH_AUTHORIZED_KEY" not in secrets(dotenv, host_config=True)
 
 
 def test_a_first_launch_imports_the_environment_once_and_a_later_removal_sticks(host, dotenv, monkeypatch):
@@ -99,8 +99,8 @@ def test_launcher_defaults_read_the_store_on_the_host_and_the_environment_off_it
     host.save("git_email", "ada@example.com")
     host.save("timezone", "Europe/Berlin")
     host.save("tunnel_domain", "store.example.com")
-    host.save("ssh_public_key", OTHER_ED25519)
-    assert launcher.load_pubkey_fn() == OTHER_ED25519
+    public_key = ensure_sandbox_ssh_key(host)
+    assert launcher.load_pubkey_fn() == public_key
     assert launcher.resolve_git_identity_fn() == {
         "DEFAULT_GIT_NAME": "Ada",
         "DEFAULT_GIT_EMAIL": "ada@example.com",
@@ -108,17 +108,18 @@ def test_launcher_defaults_read_the_store_on_the_host_and_the_environment_off_it
     assert host_config.timezone(fallback_env) == "Europe/Berlin"
     assert host_config.tunnel_domain(fallback_env) == "store.example.com"
     monkeypatch.delenv("FACTORY_BACKEND_LOCAL")
-    assert launcher.load_pubkey_fn() == load_ssh_pub_key()
+    monkeypatch.setenv("SSH_AUTHORIZED_KEY", OTHER_ED25519)
+    assert resolve_launch_ssh_public_key() == OTHER_ED25519
     assert launcher.resolve_git_identity_fn()["DEFAULT_GIT_NAME"] == "Env Name"
     assert host_config.timezone(fallback_env) == "from-environment"
     assert host_config.tunnel_domain(fallback_env) == "from-environment"
 
 
-def test_a_host_with_nothing_saved_has_no_maintainer_timezone_and_no_identity(host):
+def test_a_host_with_nothing_saved_has_no_maintainer_timezone_no_identity_and_no_ssh_key(host):
     assert host_config.timezone(lambda: "Asia/Kolkata") == "UTC"
     assert host_config.git_identity(lambda: {"DEFAULT_GIT_NAME": "from-git-config"}) == {}
     assert host_config.tunnel_domain(lambda: "env.example.com") == ""
-    assert host_config.ssh_public_key(lambda: "never-used") == load_ssh_pub_key()
+    assert host_config.ssh_public_key() is None
 
 
 def launch_options(monkeypatch, tmp_path, *, on_host, captured_tags=None, gh_org_name=None, **args):
@@ -150,7 +151,10 @@ def launch_options(monkeypatch, tmp_path, *, on_host, captured_tags=None, gh_org
         )
     if on_host:
         monkeypatch.setenv("FACTORY_BACKEND_LOCAL", "1")
-    launcher = SandboxLauncher(repo_root=tmp_path, build_image_fn=MagicMock(), resolve_provenance_fn=lambda _: {})
+    launcher = SandboxLauncher(
+        repo_root=tmp_path, build_image_fn=MagicMock(), resolve_provenance_fn=lambda _: {},
+        load_pubkey_fn=lambda: ED25519,
+    )
     with pytest.raises(RuntimeError, match="stop after secrets"):
         launcher.launch(LaunchRequest(name="box", **args))
     return captured[0]

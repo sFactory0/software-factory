@@ -19,10 +19,14 @@ export const HostConfigItemSchema = z.object({
   configured: z.boolean(),
   source: HostConfigSourceSchema.nullable(),
   updated_at: z.string().nullable(),
+  /** True when the backend manages the value and generic save/remove routes refuse it. */
+  managed: z.boolean().optional(),
   value: z.string().nullable().optional(),
   hint: z.string().nullable().optional(),
   /** A non-secret value derived from a saved secret, such as an age public key. */
   public_key: z.string().nullable().optional(),
+  /** OpenSSH SHA256 fingerprint for a sandbox SSH public key. */
+  fingerprint: z.string().nullable().optional(),
   /** The sandbox type a resource limit applies to (Host Defaults → Sandbox resources); null for other settings. */
   sandbox_type: z.string().nullable().optional(),
   /** The values a choice setting accepts, in display order. */
@@ -41,3 +45,8 @@ export const HostConfigRemoveResponseSchema = z.object({
   removed: z.boolean(),
   item: HostConfigItemSchema,
 });
+export const HostConfigSshKeyRotateResponseSchema = z.object({
+  item: HostConfigItemSchema,
+  private_key: z.string(),
+});
+export type HostConfigSshKeyRotateResponse = z.infer<typeof HostConfigSshKeyRotateResponseSchema>;

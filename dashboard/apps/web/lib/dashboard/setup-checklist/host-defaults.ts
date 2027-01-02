@@ -40,8 +40,8 @@ export const hostDefaultRules: readonly ChecklistRule[] = [
     title: "Sandbox SSH public key",
     blocks: [{ id: "sandbox-ssh", label: "SSH access to your sandboxes" }],
     message:
-      "Sandboxes accept only the repository's built-in SSH key. Save your own public key in Host Defaults to connect over SSH.",
+      "The Factory Host has not generated a sandbox SSH key yet. Generate one in Host Defaults to connect over SSH.",
     action,
-    missing: (facts) => loaded(facts, "ssh_public_key")?.source === "default",
+    missing: (facts) => loaded(facts, "ssh_public_key")?.configured === false,
   },
 ];

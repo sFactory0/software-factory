@@ -16,8 +16,6 @@ from ._registry import RegistryError, published_digest
 from ._render import render_step, render_steps
 from ._versions import VERSION_CONTEXT
 
-SHARED_SSH_PUB_KEY = SHARED_DIR / "ssh-key.pub"
-
 UV_TOOL_DIR = manifest.base.env["UV_TOOL_DIR"]
 UV_TOOL_BIN_DIR = manifest.base.env["UV_TOOL_BIN_DIR"]
 
@@ -39,15 +37,6 @@ def _single_step(step_type, **match) -> tuple[str, ...]:
 
 
 RUFF_INSTALL_COMMAND = _single_step(UvToolStep, name="ruff")[0]
-
-
-def load_ssh_pub_key() -> str:
-    """Loads SSH public key content from shared/ssh-key.pub.
-
-    Raises FileNotFoundError if the shared public key is missing."""
-    if not SHARED_SSH_PUB_KEY.exists():
-        raise FileNotFoundError(f"SSH public key not found at {SHARED_SSH_PUB_KEY}.")
-    return SHARED_SSH_PUB_KEY.read_text().strip()
 
 
 def add_local_files_if_present(

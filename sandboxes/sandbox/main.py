@@ -13,10 +13,7 @@ import modal
 # Ensure repository root is on sys.path for shared imports
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 
-from shared.image import (
-    build_sandbox_image,
-    load_ssh_pub_key,
-)
+from shared.image import build_sandbox_image
 from sandbox.config import (
     DEFAULT_SNAPSHOT_TIMEOUT,
     parse_env_file,
@@ -41,7 +38,7 @@ from sandbox.formatting import (
 from sandbox.core import (
     LaunchRequest,
 )
-from sandbox.launcher import launch_sandbox
+from sandbox.launcher import launch_sandbox, load_ssh_pub_key
 
 
 REMOTE_REQUEST_TIMEOUT_SECS = 180
@@ -301,6 +298,10 @@ def main():
 
     if len(sys.argv) > 1 and sys.argv[1] == "infra":
         sys.exit(run_infra_cli(sys.argv[2:]))
+
+    if len(sys.argv) > 1 and sys.argv[1] == "sandbox-ssh":
+        from sandbox.sandbox_ssh_cli import main as sandbox_ssh_main
+        sys.exit(sandbox_ssh_main(sys.argv[2:]))
 
     if len(sys.argv) > 1 and sys.argv[1] == "host":
         from sandbox.host_key._pin_cli import main as host_main

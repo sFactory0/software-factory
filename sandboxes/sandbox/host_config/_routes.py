@@ -46,6 +46,11 @@ def tools_report():
     return read_tools_report()
 
 
+@router.post("/ssh-key/rotate")
+def rotate_ssh_key():
+    return _call("rotate_sandbox_ssh_key")
+
+
 @router.put("/{key}")
 def save_value(key: str, body: ValueBody):
     if not isinstance(body.value, str):

@@ -24,7 +24,7 @@ Those key-based surfaces stay unchanged, but an operator on a device without `~/
 
 ## Consequences
 
-- Existing key-based SSH surfaces remain unchanged: `ssh_public_key` in Factory Settings → Host Defaults, `sandboxes/shared/ssh-key.pub`, `LaunchResultModal` snippets, and `modal-sandbox` CLI `~/.ssh/config` registration. Only the `/sandboxes` card/row SSH button gains the SSH Connections modal.
+- Existing key-based SSH surfaces remain unchanged: `ssh_public_key` in Factory Settings → Host Defaults, `LaunchResultModal` snippets, and `modal-sandbox` CLI `~/.ssh/config` registration (amended by [ADR 0261](0261-factory-managed-sandbox-ssh-key.md): the tracked `sandboxes/shared/ssh-key.pub` file and fallback are removed). Only the `/sandboxes` card/row SSH button gains the SSH Connections modal.
 - Generated passwords are visible on demand to an authenticated dashboard operator; they are not masked like Factory Host credentials because they belong to the sandbox, not the Factory Host.
 - `factory.db` and logs hold no generated password; a lost sandbox or resumed snapshot discards its connections.
 

@@ -58,7 +58,7 @@ entries:
     summary: "The global bearer credential that authorizes Resource Plane MCP and stdio administration, checked by the Resource Plane web app and kept on the Factory Host as a Connection."
     code: [resource-plane/apps/web/services/admin-token.ts, resource-plane/apps/web/lib/auth-middleware.ts, resource-plane/apps/web/routes/mcp.ts, resource-plane/apps/web/mcp/stdio.ts, resource-plane/apps/web/app/mcp/route.ts, resource-plane/apps/web/app/api/mcp/route.ts]
     docs: [resource-plane/README.md, resource-plane/docs/adr/0008-global-admin-token-for-mcp.md, docs/reference/environment.md]
-    adrs: ["0130", "0132", "0145", "0172", "0173", "0185", "0194", "0208", "0211", "0216", "0219", "0220", "0226", "0235", "0239", "0241", "0245", "0246", "0247", "0248", "0251", "0252", "0253", "0254", "0259", "0260"]
+    adrs: ["0130", "0132", "0145", "0172", "0173", "0185", "0194", "0208", "0211", "0216", "0219", "0220", "0226", "0235", "0239", "0241", "0245", "0246", "0247", "0248", "0251", "0252", "0253", "0254", "0259", "0260", "0261"]
     terms: [Admin Token, Connection, Resource Plane]
     related: [auth-dashboard-login]
 
@@ -68,17 +68,17 @@ entries:
     summary: "The SSH client key and the operator-confirmed Pinned Host Key that factory tooling uses for every SSH command to the Factory Host, checking the host key strictly on each connection."
     code: [sandboxes/sandbox/host_key/, sandboxes/sandbox/_infra_helpers.py]
     docs: [docs/guides/cli.md, docs/guides/deployment-backend.md, docs/reference/environment.md]
-    adrs: ["0003", "0083", "0143", "0185", "0211", "0220", "0247", "0248", "0251", "0252", "0253", "0254", "0259", "0260"]
+    adrs: ["0003", "0083", "0143", "0185", "0211", "0220", "0247", "0248", "0251", "0252", "0253", "0254", "0259", "0260", "0261"]
     terms: [Pinned Host Key, Factory Host, Factory Host Connection]
     related: [auth-sandbox-ssh-key, auth-tailnet-host-sign-in, auth-trusted-device-enrollment]
 
   - id: auth-sandbox-ssh-key
     name: "Modal Sandbox SSH Key"
     kind: ssh-key
-    summary: "The operator's client key pair for SSH into Development Sandboxes, whose public half the sandbox installs as its authorized key at launch."
-    code: [sandboxes/shared/startup.sh, sandboxes/sandbox/host_config/_launch.py, sandboxes/shared/image/_base.py, sandboxes/sandbox/launcher.py]
-    docs: [docs/reference/environment.md, docs/architecture/ingress.md]
-    adrs: ["0003", "0041"]
+    summary: "The Factory-managed Ed25519 sandbox SSH key pair stored in Host Configuration, generated on startup when absent, rotated with a one-time private-key reveal, and used by the Factory Host sandbox-ssh helper; direct CLI launches use explicit SSH_AUTHORIZED_KEY or ~/.ssh/modal-sandbox.pub with no repository fallback."
+    code: [sandboxes/shared/startup.sh, sandboxes/sandbox/host_config/_launch.py, sandboxes/sandbox/host_config/_sandbox_ssh_key.py, sandboxes/sandbox/sandbox_ssh_cli.py, sandboxes/sandbox/launcher.py]
+    docs: [docs/reference/environment.md, docs/architecture/ingress.md, docs/guides/deployment-backend.md]
+    adrs: ["0003", "0041", "0261"]
     terms: [Modal Sandbox SSH Key, Development Sandbox]
     related: [auth-factory-host-ssh-key]
 
@@ -88,7 +88,7 @@ entries:
     summary: "The Factory-owned GitHub Organization Connection's runtime token provider and one-repository Launch Capability exchanged by every Development Sandbox Backend (Modal, OpenShell, Docker Cloud) for short-lived installation tokens; the App private key stays on the Factory Host."
     code: [sandboxes/sandbox/github_app/, sandboxes/shared/git_credential_factory.py, sandboxes/shared/factory_github_access.py, sandboxes/shared/factory_gh.py, sandboxes/sandbox/host_config/_github_app_verify.py, "sandboxes/sandbox/github_app/_flows.py", "sandboxes/sandbox/github_app/_runtime.py", "sandboxes/sandbox/github_app/_connection_store.py", "sandboxes/sandbox/github_app/_modal.py"]
     docs: [docs/guides/control-plane.md, docs/reference/environment.md, docs/guides/cli.md, "docs/reference/credentials.md"]
-    adrs: ["0130", "0145", "0172", "0173", "0185", "0186", "0202", "0211", "0219", "0220", "0241", "0246", "0247", "0248", "0251", "0252", "0253", "0254", "0259", "0260"]
+    adrs: ["0130", "0145", "0172", "0173", "0185", "0186", "0202", "0211", "0219", "0220", "0241", "0246", "0247", "0248", "0251", "0252", "0253", "0254", "0259", "0260", "0261"]
     terms: [GitHub App Access, Launch Capability, Development Sandbox, "GitHub Organization Connection"]
     related: [auth-github-organization-connection, auth-trusted-device-access-token]
 
@@ -99,7 +99,7 @@ entries:
     summary: "One GitHub App and organization per Factory: the App Manifest/install flow or verified import saves App ID, installation ID and write-only private key in Host Configuration, records non-secret connection metadata and one-time flows in factory.db, issues short-lived runtime tokens, and reports suspended, under-permissioned, or removed installations with a reconnect error and no PAT fallback."
     code: ["sandboxes/sandbox/github_app/_flows.py", "sandboxes/sandbox/github_app/_connection_store.py", "sandboxes/sandbox/github_app/_runtime.py", "sandboxes/sandbox/host_config/_github_app_verify.py"]
     docs: ["docs/guides/control-plane.md", "docs/guides/cli.md", "docs/reference/credentials.md"]
-    adrs: ["0130", "0145", "0172", "0173", "0185", "0186", "0202", "0211", "0219", "0220", "0241", "0246", "0247", "0248", "0251", "0252", "0253", "0254", "0259", "0260"]
+    adrs: ["0130", "0145", "0172", "0173", "0185", "0186", "0202", "0211", "0219", "0220", "0241", "0246", "0247", "0248", "0251", "0252", "0253", "0254", "0259", "0260", "0261"]
     terms: ["GitHub Organization Connection", "GitHub App Access", "Connection"]
     related: ["auth-github-app-launch-capability", "auth-dashboard-login"]
 

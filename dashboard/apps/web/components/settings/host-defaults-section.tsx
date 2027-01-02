@@ -15,6 +15,7 @@ import {
   hostSettingElementId,
   sandboxResourceRows,
 } from "./host-defaults-model";
+import { SandboxSshKeyRow } from "./sandbox-ssh-key";
 
 export const HOST_DEFAULTS_SECTION_ID = "settings-host-defaults";
 
@@ -154,9 +155,13 @@ export function HostDefaultsSection({ params, setParam }: SettingsPanelProps = {
         {status === "ready" && (
           <>
             <ul className="space-y-5" aria-label="Host defaults">
-              {hostDefaultRows(settings).map((item) => (
-                <SettingRow key={item.key} item={item} />
-              ))}
+              {hostDefaultRows(settings).map((item) =>
+                item.key === "ssh_public_key" ? (
+                  <SandboxSshKeyRow key={item.key} item={item} />
+                ) : (
+                  <SettingRow key={item.key} item={item} />
+                ),
+              )}
             </ul>
             {sandboxItems.length > 0 && (
               <SandboxResources

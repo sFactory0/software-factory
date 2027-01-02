@@ -84,7 +84,7 @@ class TestSandboxLauncher(unittest.TestCase):
             package_file = root / "sandboxes" / "sandbox" / "config.py"
             with (
                 patch("sandbox.config.__file__", str(package_file)),
-                patch.dict(os.environ, {}, clear=True),
+                patch.dict(os.environ, {"SSH_AUTHORIZED_KEY": "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIOMqqnkVzrm0SdG6UOoqKLsabgH5C9okWi0dh2l9GKJl test@example"}, clear=True),
                 patch("modal.App.lookup", side_effect=RuntimeError("Reached Modal lookup")),
             ):
                 with self.assertRaisesRegex(RuntimeError, "Reached Modal lookup"):

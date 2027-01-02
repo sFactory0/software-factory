@@ -8,6 +8,7 @@ import pytest
 
 from sandbox.apps._store import set_default_store
 from sandbox.core import LaunchRequest
+from sandbox.host_config import ensure_sandbox_ssh_key
 from sandbox.host_config._factory_host import Connection, HostKey
 from sandbox.launcher import SandboxLauncher
 
@@ -27,6 +28,7 @@ def test_modal_admin_launch_declares_factory_host_access_and_non_admin_does_not(
     )
     monkeypatch.setattr("sandbox.host_config._factory_host.load", lambda config=None: connection)
     set_default_store(config.store)
+    ensure_sandbox_ssh_key(config)
     try:
         launcher = SandboxLauncher(
             repo_root=tmp_path, build_image_fn=MagicMock(), resolve_provenance_fn=lambda _: {},

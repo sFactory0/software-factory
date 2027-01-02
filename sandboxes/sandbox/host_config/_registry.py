@@ -12,15 +12,6 @@ ADMIN_SANDBOX_ENV = "ADMIN_SANDBOX"
 ADMIN_SANDBOX_MARKER = "1"
 
 
-def _tracked_ssh_public_key() -> str | None:
-    from shared.image import load_ssh_pub_key
-
-    try:
-        return load_ssh_pub_key()
-    except OSError:
-        return None
-
-
 def derived_resource_plane_domain() -> str | None:
     """``resources.<APPS_BASE_DOMAIN>`` from the bootstrap environment, or ``None`` without an App Base Domain."""
     from sandbox.caddy_wildcard._rendering import resolve_default_resource_plane_domain
@@ -33,7 +24,7 @@ class Key:
     name: str
     label: str
     type: Literal[
-        "text", "email", "timezone", "domain", "ssh-public-key", "github-org", "github-token",
+        "text", "email", "timezone", "domain", "ssh-public-key", "ssh-private-key", "github-org", "github-token",
         "github-app-id", "github-app-installation", "github-app-private-key",
         "tunnel-token", "age-private-key", "resource-plane-token", "resource-plane-domain",
         "factory-host-connection", "cpu-count", "memory-gib", "sandbox-size",
@@ -147,8 +138,10 @@ REGISTRY = validate_registry(Registry((
     Key("tunnel_domain", "Tunnel domain", type="domain", seed_env=("MODAL_SANDBOX_TUNNEL_DOMAIN", "CLOUDFLARE_TUNNEL_DOMAIN"), launch_env="MODAL_SANDBOX_TUNNEL_DOMAIN", validate=validators.domain),
     # Generated secrets: created on first use, an existing .env value imported once.
     Key("t3_usage_secret", "T3 usage sync secret", secret=True, generated=True, seed_env=("T3_USAGE_SECRET",)),
-    # SSH_AUTHORIZED_KEY in the environment never had an effect, so nothing is imported for it.
-    Key("ssh_public_key", "Sandbox SSH public key", type="ssh-public-key", launch_env="SSH_AUTHORIZED_KEY", default=_tracked_ssh_public_key, validate=validators.ssh_public_key),
+    # The sandbox SSH key pair is generated and owned by the Factory Host. The private key is hidden and never
+    # exported; the public key is the launch authorization value (Host Defaults → Rotate SSH key).
+    Key("ssh_public_key", "Sandbox SSH public key", type="ssh-public-key", launch_env="SSH_AUTHORIZED_KEY", validate=validators.ssh_public_key, managed=True, exportable=False),
+    Key("sandbox_ssh_private_key", "Sandbox SSH private key", type="ssh-private-key", secret=True, hidden=True, managed=True, validate=validators.ssh_private_key),
     # Sandbox resource limits (Host Defaults → Sandbox resources). Each sandbox type keeps its own values; a launch of
     # that type reads them, so a snapshot restore does too. Modal keeps its fixed request minimums. An unset OpenShell
     # limit adds no flag, so the device or gateway default applies.

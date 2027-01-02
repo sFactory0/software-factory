@@ -76,12 +76,12 @@ entries:
   - id: modal-sandbox-cli
     name: Modal Sandbox CLI
     kind: cli
-    summary: "Command-line interface for launching and managing Development Sandboxes, with infra (including docs, dashboards, dashboard, deploy, caddy, and t3-host), host-service (install, update, rollback, status, and cutover/undo for the Factory Backend), openshell, workstation, host, doctor, state, t3-usage, reservation, agent-session, and onboard command groups, run on the Factory Host or from an Admin Sandbox through the Factory Host."
-    code: ["sandboxes/sandbox/main.py", "sandboxes/sandbox/cli.py", "sandboxes/sandbox/host_service/", "sandboxes/sandbox/agent_sessions/_cli.py", "sandboxes/sandbox/onboarding/", "sandboxes/sandbox/release_channel/"]
+    summary: "Command-line interface for launching and managing Development Sandboxes, with infra (including docs, dashboards, dashboard, deploy, caddy, and t3-host), host-service (install, update, rollback, status, and cutover/undo for the Factory Backend), sandbox-ssh (host-managed sandbox SSH key check and helper), openshell, workstation, host, doctor, state, t3-usage, reservation, agent-session, and onboard command groups, run on the Factory Host or from an Admin Sandbox through the Factory Host."
+    code: ["sandboxes/sandbox/main.py", "sandboxes/sandbox/cli.py", "sandboxes/sandbox/sandbox_ssh_cli.py", "sandboxes/sandbox/host_service/", "sandboxes/sandbox/agent_sessions/_cli.py", "sandboxes/sandbox/onboarding/", "sandboxes/sandbox/release_channel/"]
     docs: ["docs/guides/cli.md", "docs/guides/deployment-backend.md"]
-    adrs: ["0013", "0098", "0099", "0150", "0184", "0212", "0218", "0219", "0221", "0225", "0226", "0232", "0239", "0246", "0247", "0248", "0251", "0252", "0254", "0260"]
+    adrs: ["0013", "0098", "0099", "0150", "0184", "0212", "0218", "0219", "0221", "0225", "0226", "0232", "0239", "0246", "0247", "0248", "0251", "0252", "0254", "0260", "0261"]
     terms: ["Modal Sandbox CLI", "Official Release Onboarding Wizard", "Consumer Deployment Mode", "Agent Session", "Factory Backend Host Service"]
-    commands: ["modal-sandbox", "modal-sandbox agent-session", "modal-sandbox host-service"]
+    commands: ["modal-sandbox", "modal-sandbox agent-session", "modal-sandbox host-service", "modal-sandbox sandbox-ssh"]
 
   - id: resource-provisioning-cli
     name: Resource Provisioning
@@ -193,7 +193,7 @@ entries:
     summary: "The per-Factory GitHub App organization connection routes and runtime provider: App Manifest/install callbacks, manual credential import verification, connection status/error/pending-cleanup state, and short-lived installation tokens with Metadata read and Contents/Actions/Workflows/Issues/Pull requests read/write; Actions write supports manual workflow dispatch only while repository workflows stay manual-dispatch only."
     code: ["sandboxes/sandbox/github_app/"]
     docs: ["docs/guides/control-plane.md", "docs/guides/cli.md", "docs/reference/credentials.md"]
-    adrs: ["0130", "0145", "0172", "0173", "0185", "0186", "0202", "0211", "0219", "0220", "0241", "0246", "0247", "0248", "0251", "0252", "0253", "0254", "0259", "0260"]
+    adrs: ["0130", "0145", "0172", "0173", "0185", "0186", "0202", "0211", "0219", "0220", "0241", "0246", "0247", "0248", "0251", "0252", "0253", "0254", "0259", "0260", "0261"]
     terms: ["GitHub Organization Connection", "GitHub App Access", "Launch Capability"]
     related: ["factory-backend-api", "auth-github-organization-connection", "auth-github-app-launch-capability"]
   - id: credential-health-status
@@ -202,7 +202,7 @@ entries:
     summary: "The status-only credential health panel: each credential name as set, unset, pinned or unpinned, with its origin, read from the saved Host Configuration and the process environment without contacting a provider; an explicit Refresh makes one read-only Resource Plane list_projects call that classifies the admin token as accepted, rejected or unreachable. Responses carry no value, masked hint, .env line or exception text."
     code: ["sandboxes/sandbox/host_config/_credential_health_routes.py", "sandboxes/sandbox/host_config/_admin_token_probe.py", "sandboxes/sandbox/host_key/_doctor.py"]
     docs: ["docs/reference/credentials.md", "docs/guides/control-plane.md"]
-    adrs: ["0111", "0112", "0130", "0131", "0145", "0156", "0169", "0172", "0173", "0185", "0199", "0200", "0203", "0211", "0215", "0218", "0219", "0220", "0221", "0225", "0226", "0227", "0233", "0241", "0242", "0244", "0246", "0247", "0248", "0249", "0251", "0252", "0253", "0254", "0259", "0260"]
+    adrs: ["0111", "0112", "0130", "0131", "0145", "0156", "0169", "0172", "0173", "0185", "0199", "0200", "0203", "0211", "0215", "0218", "0219", "0220", "0221", "0225", "0226", "0227", "0233", "0241", "0242", "0244", "0246", "0247", "0248", "0249", "0251", "0252", "0253", "0254", "0259", "0260", "0261"]
     terms: ["Connection"]
     related: ["github-organization-connection"]
 
