@@ -131,11 +131,15 @@ def test_host_helper_materializes_a_temporary_private_key_and_deletes_it(config,
     assert seen["argv"][-4:-2] == ["-p", "32000"]
 
 
-def test_host_helper_check_json_never_prints_the_private_key(config, monkeypatch, capsys):
-    monkeypatch.setattr("sandbox.sandbox_ssh_cli._store_config", lambda: config)
+def test_host_helper_check_json_never_prints_the_private_key(config, monkeypatch, capsys, tmp_path):
+    monkeypatch.delenv("ADMIN_SANDBOX", raising=False)
+    missing_path = tmp_path / "missing.db"
+    monkeypatch.setenv("FACTORY_STATE_DB_PATH", str(missing_path))
     assert sandbox_ssh_main(["--check", "--allow-missing"]) == 0
     missing = capsys.readouterr().out
     assert json.loads(missing)["state"] == "missing" and "PRIVATE KEY" not in missing
+    assert not missing_path.exists()  # --check is read-only and never creates a database
+    monkeypatch.setenv("FACTORY_STATE_DB_PATH", str(config.store.db_path))
     ensure_sandbox_ssh_key(config)
     private = stored_sandbox_ssh_private_key(config)
     assert private not in capsys.readouterr().out
@@ -144,6 +148,47 @@ def test_host_helper_check_json_never_prints_the_private_key(config, monkeypatch
     status = json.loads(managed)
     assert status["state"] == "managed" and status["fingerprint"].startswith("SHA256:")
     assert private not in managed and "PRIVATE KEY" not in managed
+    assert sandbox_ssh_main(["--check", "--allow-missing"]) == 0
+
+
+def test_a_corrupt_stored_private_key_is_reported_missing_and_repaired_on_startup(config):
+    from sandbox.host_config import _state
+
+    with config.store._tx() as conn:
+        credentials = config.store._db_get_singleton(conn, _state.CREDENTIALS_RECORD, _state.Record) or _state.Record()
+        credentials.entries["sandbox_ssh_private_key"] = _state.Entry(value="not a private key")
+        credentials.seeded.append("sandbox_ssh_private_key")
+        config.store._db_put_singleton(conn, _state.CREDENTIALS_RECORD, credentials)
+
+    assert sandbox_ssh_key_status(config)["state"] == "missing"
+    assert config.rotate_sandbox_ssh_key()["private_key"].startswith("-----BEGIN OPENSSH PRIVATE KEY-----")
+    with config.store._tx() as conn:
+        credentials = config.store._db_get_singleton(conn, _state.CREDENTIALS_RECORD, _state.Record)
+        credentials.entries["sandbox_ssh_private_key"] = _state.Entry(value="not a private key")
+        config.store._db_put_singleton(conn, _state.CREDENTIALS_RECORD, credentials)
+    assert ensure_sandbox_ssh_key(config) == key_state.public_key_from_private(stored_sandbox_ssh_private_key(config))
+    assert sandbox_ssh_key_status(config)["state"] == "managed"
+
+
+def test_admin_sandbox_dispatches_the_helper_over_the_strict_factory_host_connection(monkeypatch, tmp_path):
+    import subprocess
+
+    monkeypatch.setenv("ADMIN_SANDBOX", "1")
+    monkeypatch.setenv("FACTORY_HOST_SSH_HOST", "factory.example.com")
+    monkeypatch.setenv("FACTORY_HOST_SSH_PRIVATE_KEY", "synthetic-key")
+    monkeypatch.delenv("FACTORY_STATE_DB_PATH", raising=False)
+    monkeypatch.delenv("FACTORY_DATA_DIR", raising=False)
+    monkeypatch.delenv("FACTORY_STATE_DIR", raising=False)
+    captured: dict = {}
+
+    def fake_remote(payload, timeout):
+        captured.update(payload=payload, timeout=timeout)
+        return subprocess.CompletedProcess([], 0, json.dumps({"state": "managed", "public_key": "k", "fingerprint": "SHA256:x"}) + "\n", "")
+
+    monkeypatch.setattr("sandbox.sandbox_ssh_cli._call_remote", fake_remote)
+    assert sandbox_ssh_main(["--check"]) == 0
+    assert captured["payload"]["action"] == "check"
+    assert captured["payload"]["db_path"] == "/opt/sandbox-dashboard/.data/factory.db"
 
 
 def test_host_helper_refuses_missing_key_without_creating_one(config):

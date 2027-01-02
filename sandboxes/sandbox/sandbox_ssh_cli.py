@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import argparse
+import base64
 import json
 import os
 from pathlib import Path
@@ -17,10 +18,56 @@ from sandbox.host_config import HostConfig
 from sandbox.host_config import _sandbox_ssh_key as key_state
 
 DEFAULT_TIMEOUT_SECONDS = 120
+DEFAULT_REMOTE_DB = "/opt/sandbox-dashboard/.data/factory.db"
 
 
-def _store_config() -> HostConfig:
-    return HostConfig(store=FactoryStateStore(db_path=resolve_cli_db_path()))
+def _store_config(path: Path | None = None) -> HostConfig:
+    return HostConfig(store=FactoryStateStore(db_path=path or resolve_cli_db_path()))
+
+
+def _local_db_path() -> Path | None:
+    try:
+        return resolve_cli_db_path()
+    except RuntimeError:
+        return None
+
+
+def _remote_db_path() -> Path:
+    explicit = os.environ.get("FACTORY_STATE_DB_PATH", "").strip()
+    if explicit:
+        return Path(explicit)
+    data_dir = os.environ.get("FACTORY_DATA_DIR", "").strip()
+    if data_dir:
+        return Path(data_dir).expanduser() / "factory.db"
+    state_dir = os.environ.get("FACTORY_STATE_DIR", "").strip()
+    if state_dir:
+        return Path(state_dir).expanduser() / "factory.db"
+    return Path(DEFAULT_REMOTE_DB)
+
+
+def _can_dispatch_remote() -> bool:
+    if os.environ.get("ADMIN_SANDBOX") != "1":
+        return False
+    return bool(os.environ.get("FACTORY_HOST_SSH_HOST") and (
+        os.environ.get("FACTORY_HOST_SSH_PRIVATE_KEY") or os.environ.get("FACTORY_HOST_SSH_KEY")
+    ))
+
+
+def _call_remote(payload: dict, timeout: int) -> subprocess.CompletedProcess[str]:
+    from sandbox.infra_deploy import build_ssh_cmd, resolve_vps_ssh_config
+
+    config = resolve_vps_ssh_config()
+    encoded = base64.b64encode(json.dumps(payload).encode("utf-8")).decode("ascii")
+    script = Path(__file__).with_name("sandbox_ssh_remote.py").read_text(encoding="utf-8")
+    remote = f"FACTORY_SSH_PAYLOAD={shlex.quote(encoded)} python3 -"
+    return subprocess.run(
+        build_ssh_cmd(config, remote),
+        input=script,
+        capture_output=True,
+        text=True,
+        timeout=timeout,
+        check=False,
+    )
 
 
 def _parser() -> argparse.ArgumentParser:
@@ -81,25 +128,44 @@ def run_sandbox_ssh(
         key_path.unlink(missing_ok=True)
 
 
+def _check_local(path: Path, allow_missing: bool) -> int:
+    if path.is_file():
+        from sandbox.sandbox_ssh_remote import _records
+
+        private_key, public_key = _records(path)
+        status = key_state.status_from_values(private_key, public_key)
+    else:
+        status = {"state": "missing", "public_key": None, "fingerprint": None}
+    print(json.dumps(status, sort_keys=True))
+    if status["state"] == "managed":
+        return 0
+    if status["state"] == "missing" and allow_missing:
+        return 0
+    return 1
+
+
 def main(argv: list[str] | None = None) -> int:
     parser = _parser()
     args = parser.parse_args(argv)
     if args.allow_missing and not args.check:
         parser.error("--allow-missing requires --check.")
-    try:
-        config = _store_config()
-    except Exception as exc:  # noqa: BLE001 - fixed text only; no value is involved
-        print(f"❌ {exc}", file=sys.stderr)
-        return 1
+    local_path = _local_db_path()
+    remote = _can_dispatch_remote() and not (local_path is not None and local_path.is_file())
     if args.check:
-        status = key_state.sandbox_ssh_key_status(config)
-        state = status["state"]
-        print(json.dumps(status, sort_keys=True))
-        if state == "managed":
-            return 0
-        if state == "missing" and args.allow_missing:
-            return 0
-        return 1
+        if remote:
+            try:
+                result = _call_remote({
+                    "action": "check", "db_path": str(_remote_db_path()), "allow_missing": args.allow_missing,
+                }, timeout=30)
+            except Exception as exc:  # noqa: BLE001 - fixed text; no private key involved
+                print(f"❌ {type(exc).__name__}: {exc}", file=sys.stderr)
+                return 1
+            if result.stdout:
+                sys.stdout.write(result.stdout)
+            if result.stderr:
+                sys.stderr.write(result.stderr)
+            return result.returncode
+        return _check_local(local_path or _remote_db_path(), args.allow_missing)
     if not args.host or args.port is None:
         parser.error("--host and --port are required unless --check is given.")
     if args.port <= 0 or args.port > 65535:
@@ -109,9 +175,33 @@ def main(argv: list[str] | None = None) -> int:
         command = command[1:]
     if not command:
         parser.error("Provide a remote command after --.")
+    if remote:
+        try:
+            result = _call_remote({
+                "action": "exec",
+                "db_path": str(_remote_db_path()),
+                "host": args.host,
+                "port": args.port,
+                "user": args.user,
+                "command": command,
+                "timeout": args.timeout,
+            }, timeout=args.timeout + 30)
+        except Exception as exc:  # noqa: BLE001
+            print(f"❌ {type(exc).__name__}: {exc}", file=sys.stderr)
+            return 1
+        if result.stdout:
+            sys.stdout.write(result.stdout)
+        if result.stderr:
+            sys.stderr.write(result.stderr)
+        return result.returncode
+    path = local_path or _remote_db_path()
+    if not path.is_file():
+        print(f"❌ Factory database not found at {path}.", file=sys.stderr)
+        return 1
     try:
         result = run_sandbox_ssh(
-            args.host, args.port, command, user=args.user, timeout=args.timeout, config=config
+            args.host, args.port, command, user=args.user, timeout=args.timeout,
+            config=_store_config(path),
         )
     except (RuntimeError, subprocess.TimeoutExpired) as exc:
         print(f"❌ {exc}", file=sys.stderr)

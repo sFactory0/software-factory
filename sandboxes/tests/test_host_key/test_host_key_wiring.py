@@ -12,8 +12,9 @@ pytestmark = pytest.mark.slow_sandbox
 ROOT = Path(__file__).resolve().parents[3]
 DIRECT_SSH_ALLOWLIST = {
     "sandboxes/sandbox/_infra_helpers.py",
-    # The host-managed sandbox helper connects to a launched sandbox with its launch-scoped key.
+    # The host-managed sandbox helpers connect to a launched sandbox with its launch-scoped key.
     "sandboxes/sandbox/sandbox_ssh_cli.py",
+    "sandboxes/sandbox/sandbox_ssh_remote.py",
 }
 
 

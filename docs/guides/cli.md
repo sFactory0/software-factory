@@ -335,7 +335,7 @@ modal-sandbox t3-usage prune --days 92
 
 ## Sandbox SSH Key Helper (`modal-sandbox sandbox-ssh`)
 
-`modal-sandbox sandbox-ssh` runs on the Factory Host with `FACTORY_DATA_DIR` (or `FACTORY_STATE_DIR` / `FACTORY_STATE_DB_PATH`) pointing at the target stack's `.data` directory. It uses the Factory-managed key pair stored by the backend; it never prints private key material except in the dashboard's one-time rotation response.
+`modal-sandbox sandbox-ssh` runs on the Factory Host with `FACTORY_DATA_DIR` (or `FACTORY_STATE_DIR` / `FACTORY_STATE_DB_PATH`) pointing at the target stack's `.data` directory. From an Admin Sandbox it dispatches the same operation over the existing strict Factory Host connection, keeping the private key on the host. It uses the Factory-managed key pair stored by the backend; it never prints private key material except in the dashboard's one-time rotation response.
 
 ```bash
 # Check that a generated host-managed key exists; JSON state is managed, legacy, or missing.

@@ -6,6 +6,7 @@ import base64
 import hashlib
 from typing import Any
 
+from cryptography.exceptions import UnsupportedAlgorithm
 from cryptography.hazmat.primitives import serialization
 from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PrivateKey
 
@@ -36,7 +37,7 @@ def public_key_from_private(private_text: str) -> str:
         public = loaded.public_key().public_bytes(
             serialization.Encoding.OpenSSH, serialization.PublicFormat.OpenSSH
         ).decode("ascii")
-    except (ValueError, TypeError, serialization.UnsupportedAlgorithm) as exc:
+    except (ValueError, TypeError, UnsupportedAlgorithm) as exc:
         raise Rejected("The stored sandbox SSH private key is not a valid unencrypted OpenSSH key.") from exc
     return f"{public} {COMMENT}"
 
@@ -60,8 +61,12 @@ def _registered(config) -> bool:
 
 
 def _entry(config, name: str):
+    """Read one stored entry without triggering import-once writes or seeding."""
     key = config.registry.get(name)
-    return _state.read(config.store, key, config._environ)
+    record_name = _state.record_name(key)
+    with config.store._tx(read_only=True) as conn:
+        record = config.store._db_get_singleton(conn, record_name, _state.Record)
+    return record.entries.get(name) if record is not None else None
 
 
 def _put_keypair(config, private_key: str, public_key: str) -> None:
@@ -117,7 +122,12 @@ def ensure_sandbox_ssh_key(config=None) -> str | None:
     private_entry = _entry(config, PRIVATE_KEY)
     public_entry = _entry(config, PUBLIC_KEY)
     if private_entry is not None:
-        public_key = public_key_from_private(private_entry.value)
+        try:
+            public_key = public_key_from_private(private_entry.value)
+        except Rejected:
+            private_key, public_key = generate_keypair()
+            _put_keypair(config, private_key, public_key)
+            return public_key
         if public_entry is None or public_entry.value != public_key:
             _put_keypair(config, private_entry.value, public_key)
         return public_key
@@ -144,16 +154,24 @@ def sandbox_ssh_key_status(config=None) -> dict[str, Any]:
         return {"state": "missing", "public_key": None, "fingerprint": None}
     private_entry = _entry(config, PRIVATE_KEY)
     public_entry = _entry(config, PUBLIC_KEY)
-    if private_entry is not None:
+    return status_from_values(
+        private_entry.value if private_entry is not None else None,
+        public_entry.value if public_entry is not None else None,
+    )
+
+
+def status_from_values(private_value: str | None, public_value: str | None) -> dict[str, Any]:
+    """Classify stored key values: generated managed pair, legacy public key, or missing."""
+    if private_value:
         try:
-            public_key = public_key_from_private(private_entry.value)
+            public_key = public_key_from_private(private_value)
         except Rejected:
             return {"state": "missing", "public_key": None, "fingerprint": None}
         return {"state": "managed", "public_key": public_key, "fingerprint": public_key_fingerprint(public_key)}
-    if public_entry is not None:
+    if public_value:
         return {
             "state": "legacy",
-            "public_key": public_entry.value,
-            "fingerprint": public_key_fingerprint(public_entry.value),
+            "public_key": public_value,
+            "fingerprint": public_key_fingerprint(public_value),
         }
     return {"state": "missing", "public_key": None, "fingerprint": None}
