@@ -202,6 +202,87 @@ describe("Connections section", () => {
     expect(control(html, "modal-login-url")).not.toBe("");
   });
 
+  it("shows a replace sign-in banner inside the matching profile row, not above the list", () => {
+    const html = render(
+      SettingsPage,
+      connected(),
+      modal({
+        login: login({ mode: "replace", name: "work", user_code: "ABCD-1234" }),
+        defaultName: "work",
+        profiles: [profile("work", { default: true }), profile("play")],
+      }),
+      githubState(),
+      "modal",
+    );
+    const rowStart = html.indexOf('data-modal-profile="work"');
+    const rowEnd = html.indexOf("</li>", rowStart);
+    const banner = html.indexOf('data-modal-login="waiting"');
+    expect(html.match(/data-modal-login=/g)).toHaveLength(1);
+    expect(rowStart).toBeGreaterThan(-1);
+    expect(banner).toBeGreaterThan(rowStart);
+    expect(banner).toBeLessThan(rowEnd);
+    expect(html.indexOf('id="modal-login-code"')).toBeGreaterThan(banner);
+  });
+
+  it("shows an add sign-in banner inside AddProfileForm after Connect Modal, not above the list", () => {
+    const html = render(
+      SettingsPage,
+      connected(),
+      modal({
+        login: login({ mode: "add", name: "play", user_code: "WXYZ-5678" }),
+        defaultName: "work",
+        profiles: [profile("work", { default: true })],
+      }),
+      githubState(),
+      "modal",
+    );
+    const connectTag = control(html, "modal-profile-connect");
+    const connectAt = html.indexOf(connectTag);
+    const connectEnd = html.indexOf("</button>", connectAt);
+    const banner = html.indexOf('data-modal-login="waiting"');
+    const formStart = html.indexOf("Connect a Modal Profile");
+    expect(html.match(/data-modal-login=/g)).toHaveLength(1);
+    expect(formStart).toBeGreaterThan(-1);
+    expect(html.indexOf('data-modal-profile="work"')).toBeLessThan(formStart);
+    expect(banner).toBeGreaterThan(connectEnd);
+    expect(banner).toBeLessThan(html.indexOf("Advanced: paste a token instead"));
+  });
+
+  it("keeps one fallback banner at the top when a replace attempt's profile is gone", () => {
+    const html = render(
+      SettingsPage,
+      connected(),
+      modal({
+        login: login({ mode: "replace", name: "removed", user_code: "GONE-0000" }),
+        defaultName: "work",
+        profiles: [profile("work", { default: true })],
+      }),
+      githubState(),
+      "modal",
+    );
+    expect(html.match(/data-modal-login=/g)).toHaveLength(1);
+    const banner = html.indexOf('data-modal-login="waiting"');
+    expect(banner).toBeGreaterThan(-1);
+    expect(banner).toBeLessThan(html.indexOf('data-modal-profile="work"'));
+    expect(control(html, "modal-login-cancel")).not.toBe("");
+  });
+
+  it("keeps one fallback banner at the top for an add attempt while profiles are not ready", () => {
+    const html = render(
+      SettingsPage,
+      connected(),
+      modal({ status: "idle", login: login({ mode: "add", name: "play", user_code: "WAIT-0000" }), profiles: [] }),
+      githubState(),
+      "modal",
+    );
+    expect(html.match(/data-modal-login=/g)).toHaveLength(1);
+    const banner = html.indexOf('data-modal-login="waiting"');
+    expect(banner).toBeGreaterThan(-1);
+    expect(banner).toBeLessThan(html.indexOf("Loading Modal Profiles"));
+    expect(html).not.toContain('id="modal-profile-connect"');
+    expect(control(html, "modal-login-cancel")).not.toBe("");
+  });
+
   it("shows a failed sign-in with its fixed error and a dismiss action", () => {
     const html = render(
       SettingsPage,
