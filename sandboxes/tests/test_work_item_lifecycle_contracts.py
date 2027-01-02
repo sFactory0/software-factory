@@ -94,7 +94,7 @@ def test_work_item_lifecycle_skills_glossary_and_targeted_id_contracts():
             "release-own",
             "$list-operator-decisions [count | #<id> ...]",
             "Usage: list-operator-decisions [count | #<id> ...]",
-            "filtering to pending operator requests oldest first",
+            "filtering to pending operator requests ranked via `conflict-cache rank`",
             "multi-round",
             "before presenting Round N+1",
             "Status: pending",

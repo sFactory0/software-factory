@@ -12,6 +12,7 @@ import sys
 
 from .claims import claim_ids, claim_named, walk
 from .conflict_cache import build_index, mark_checked, parse_expected_hashes, search_items, show_items
+from .conflict_rank import rank_items
 from .conflict_sync import sync_cache
 from .github import GhClient
 from .locks import DEFAULT_LOCK_DIR, LOCK_FILES, run_with_merge_lock
@@ -85,6 +86,22 @@ def build_parser() -> argparse.ArgumentParser:
         required=True,
         help="comma-separated id=sha256 entries pinning the inspected snapshot from conflict-cache index",
     )
+    rank_parser = cache_commands.add_parser(
+        "rank",
+        help="rank cached open items by transitive open dependents descending, oldest-first tie-break",
+    )
+    rank_parser.add_argument("--repo", required=True)
+    rank_parser.add_argument(
+        "--label",
+        dest="labels",
+        action="append",
+        default=[],
+        help="optional label filter (repeatable; matches items carrying at least one)",
+    )
+    rank_parser.add_argument(
+        "--exclude-ids",
+        help="comma-separated unique positive integer IDs to omit from returned candidates",
+    )
     return parser
 
 
@@ -112,6 +129,14 @@ def _run_conflict_cache(
             cache_dir=cache_dir,
             snippet_chars=args.snippet_chars,
             max_results=args.max_results,
+        )
+    elif args.cache_command == "rank":
+        exclude_ids = parse_unique_id_list(args.exclude_ids) if args.exclude_ids is not None else ()
+        result = rank_items(
+            args.repo,
+            labels=tuple(args.labels),
+            exclude_ids=exclude_ids,
+            cache_dir=cache_dir,
         )
     else:
         against_ids = parse_unique_id_list(args.against) if args.against is not None else ()
