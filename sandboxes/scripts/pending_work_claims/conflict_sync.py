@@ -34,6 +34,7 @@ state
 title
 body
 url
+createdAt
 updatedAt
 labels(first: 20) {
   pageInfo { hasNextPage endCursor }
@@ -226,6 +227,8 @@ def _normalize_node(
         "is_draft": bool(node.get("isDraft", False)) if kind == "pr" else False,
         "base_ref": (node.get("baseRefName") or "") if kind == "pr" else "",
     }
+    if node.get("createdAt") is not None:
+        item["created_at"] = str(node["createdAt"])
     item["content_hash"] = content_hash(item)
     return item
 
@@ -260,6 +263,8 @@ def _apply_item(cache: dict[str, Any], item: dict[str, Any], stats: dict[str, An
     if existing["content_hash"] == item["content_hash"]:
         existing["updated_at"] = item["updated_at"]
         existing["labels"] = item["labels"]
+        if item.get("created_at") is not None:
+            existing["created_at"] = item["created_at"]
         stats["ignored_non_content"] += 1
         return
     cache["items"][key] = item

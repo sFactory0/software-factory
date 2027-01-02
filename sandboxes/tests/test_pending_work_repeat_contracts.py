@@ -38,7 +38,7 @@ def test_repeat_rules_own_single_procedure_progress_and_singular_outcomes():
         "A pass whose remaining items only wait on operator steps, open bug fixes, missing prerequisites or exhausted limits stops and reports them.",
         "A failed check's `ready-for-agent` bug issue waits for a later `complete-pending-work` run, not the same invocation.",
         "`list-operator-decisions`.** Claims **1 grouped work item per batch** via `claim-ids --select open --ids <n>`",
-        "filter to pending operator requests oldest first",
+        "filter to pending operator requests ranked by `conflict-cache rank`",
         "max 5 questions per round via `detailed-questions`, no upper cap on rounds",
         "immediately after each round before presenting Round N+1",
         "newly raised follow-up `Status: pending` blocks in place",

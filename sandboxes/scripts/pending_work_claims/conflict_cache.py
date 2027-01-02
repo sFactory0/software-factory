@@ -155,6 +155,11 @@ def load_cache(path: Path, repo: str) -> dict[str, Any] | None:
                 ):
                     return None
             parse_instant(row["updated_at"])
+            created_at = row.get("created_at")
+            if created_at is not None:
+                if not isinstance(created_at, str):
+                    return None
+                parse_instant(created_at)
         for cursor_key in ("issue_cursor", "pr_cursor"):
             cursor = data.get(cursor_key)
             if cursor is not None:
@@ -191,19 +196,23 @@ def write_json_atomic(path: Path, data: dict[str, Any]) -> None:
         raise
 
 
-def _require_cache_path(repo: str, cache_dir: Path | None) -> Path:
+def require_cache_path(repo: str, cache_dir: Path | None) -> Path:
     cache_path = cache_dir_for_repo(repo, cache_dir) / CACHE_FILE_NAME
     if not cache_path.exists():
         raise UsageError(f"conflict cache missing or corrupt for {repo}; run conflict-cache sync first")
     return cache_path
 
 
-def _require_cache(repo: str, cache_dir: Path | None) -> tuple[Path, dict[str, Any]]:
-    cache_path = _require_cache_path(repo, cache_dir)
+def require_cache(repo: str, cache_dir: Path | None) -> tuple[Path, dict[str, Any]]:
+    cache_path = require_cache_path(repo, cache_dir)
     cache = load_cache(cache_path, repo)
     if cache is None:
         raise UsageError(f"conflict cache missing or corrupt for {repo}; run conflict-cache sync first")
     return cache_path, cache
+
+
+_require_cache_path = require_cache_path
+_require_cache = require_cache
 
 
 def _excerpt(body: str, limit: int) -> str:

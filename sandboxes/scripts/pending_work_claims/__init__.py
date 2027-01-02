@@ -15,6 +15,7 @@ from .conflict_cache import (
     search_items,
     show_items,
 )
+from .conflict_rank import rank_items
 from .conflict_sync import sync_cache
 from .locks import exclusive_lock, run_with_merge_lock
 from .model import CLAIM_LABEL, ClaimError, GhError, Item, LockBusy, UsageError, claim_comment
@@ -39,6 +40,7 @@ __all__ = [
     "main",
     "mark_checked",
     "parse_release_arguments",
+    "rank_items",
     "release_named",
     "release_own",
     "run_with_merge_lock",
