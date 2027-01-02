@@ -13,6 +13,7 @@ ADR_0237 = ROOT / "docs/adr/0237-pending-work-counts-bound-the-queue-and-labels-
 ADR_0256 = ROOT / "docs/adr/0256-bound-complete-pending-work-delivery-and-review-cost.md"
 INDEX = ROOT / "docs/adr/index.md"
 MKDOCS = ROOT / "mkdocs.yml"
+DEPLOY = ROOT / ".agents/skills/deploy-core-factory-stack/SKILL.md"
 
 
 def test_writer_self_audit_checklist_and_handoff_boundary():
@@ -186,3 +187,141 @@ def test_adr_0256_amendment_index_navigation_and_links():
     row_0237 = next(line for line in index.splitlines() if line.startswith("| **0237**"))
     assert "**Amended by** [ADR 0256](0256-bound-complete-pending-work-delivery-and-review-cost.md)" in row_0237
     assert "0256-bound-complete-pending-work-delivery-and-review-cost.md" in MKDOCS.read_text(encoding="utf-8")
+
+
+def test_early_deploy_preflight_runs_read_only_before_claims_and_reports_without_asking():
+    complete = COMPLETE.read_text(encoding="utf-8")
+    deploy = DEPLOY.read_text(encoding="utf-8")
+    contract = CONTRACT.read_text(encoding="utf-8")
+    readme = README.read_text(encoding="utf-8")
+
+    invocation = complete.split("## Invocation", 1)[1].split("## Flow", 1)[0]
+    early = invocation.split("### Early deployment preflight", 1)[1]
+    for phrase in (
+        "Invalid arguments print exactly `Usage: complete-pending-work [count | #<id> ...] [deploy]` and change nothing, with no preflight",
+        "After argument validation succeeds",
+        "before claiming any item or making any GitHub write",
+        "no `walk`, `claim-ids`, label, comment, or body edit, and no Phase 1 work",
+        "every valid invocation that includes `deploy`",
+        "queue or targeted, with `count` or omitted",
+        "unconditionally even when no rollout would otherwise be needed",
+        "Runner eligibility",
+        "Admin Sandbox through the Factory Host",
+        "non-admin sandbox fails",
+        "SSH client-key diagnostic",
+        "`~/.ssh/modal-sandbox` exists with mode `0600`",
+        "derived public key matches the configured `ssh_public_key` under Factory Settings → Host Defaults",
+        "when no setting is saved, the tracked `sandboxes/shared/ssh-key.pub`",
+        "re-verified at the pinned commit before rollout",
+        "never generate, copy, or derive private key material",
+        "never reuse `FACTORY_HOST_SSH_KEY`",
+        "never edit any sandbox's `authorized_keys`",
+        "stop the invocation immediately and report only in chat",
+        "failed check and exact operator fix",
+        "place the matching operator-owned private key at `~/.ssh/modal-sandbox` with mode `0600` on the runner",
+        "save the matching public key as `ssh_public_key` under Factory Settings → Host Defaults",
+        "no work items were claimed or changed",
+        "makes no issue changes",
+        "no Phase 1, no Phase 2, no claim release, and no Agent Feedback",
+        "do not ask a question, do not use a question tool or `AskUserQuestion`, and do not write to any issue",
+        "`list-operator-decisions` remains the only skill that asks the operator",
+        "If the early preflight passes, continue with the invocation unchanged",
+        "The 40-character origin commit check and pinning `main` remain in Phase 2 after Phase 1's merges",
+        "whose own step 1 preflight still runs again before any deployment or launch",
+        "Invocations without `deploy` skip the early preflight",
+    ):
+        assert phrase in early, f"complete-pending-work early deploy preflight lost: {phrase}"
+
+    for phrase in (
+        "Never ask the operator a question, in chat or with the AskUserQuestion tool or any other question tool.",
+        "The report-only stop when the early deployment preflight fails is also a report, not a question, and does not change the never-ask rule",
+        "The one-time chat reply acknowledging a stop message",
+        "does not change this rule",
+        "A run whose early deployment preflight failed ends at the report-only stop before any claim or GitHub write",
+        "no claims to release, no work-item changes, and no Agent Feedback",
+        "Phase 2 still runs `deploy-core-factory-stack` and its own step 1 preflight (including the pinned-commit check) again before any deployment or launch",
+        "the 40-character origin commit check and pinning `main` remain here after Phase 1's merges",
+    ):
+        assert phrase in complete, f"complete-pending-work lost deploy-preflight context: {phrase}"
+
+    flow = complete.split("```mermaid", 1)[1].split("```", 1)[0]
+    for phrase in (
+        'A{"Valid arguments?"} -->|No| U',
+        'DP{"deploy passed?"}',
+        'PF["Read-only deployment preflight: runner eligibility and SSH client-key diagnostic (no claims, no writes)"]',
+        'PF -->|"Fail: report-only stop"| PS',
+        'PF -->|"Pass"| K',
+        'DP -->|No| K',
+        'PS["Report failed check and exact operator fix in chat; no claims or issue writes, no Phase 1 or Phase 2"]',
+        'K -->|"Yes, #<id> ..."| T',
+        'K -->|"Yes, queue run (count or omitted)"| B',
+        'G -->|"Omitted count, free open work and durable progress"| B',
+        "at most 2 active independent lanes",
+        "one PR at a time",
+    ):
+        assert phrase in flow, f"complete-pending-work flow lost deploy-preflight gate: {phrase}"
+
+    for name, text in (
+        ("complete-pending-work", complete),
+        ("deploy-core-factory-stack", deploy),
+        ("pending-work", contract),
+        ("readme", readme),
+    ):
+        for phrase in (
+            "read-only deployment preflight",
+            "after argument validation",
+            "report-only chat message",
+            "failed check and exact operator fix",
+            "no issue changes",
+            "not a question",
+            "does not change the never-ask rule",
+            "40-character origin commit check and pinning `main` remain in Phase 2",
+            "runner eligibility",
+            "SSH client-key diagnostic",
+            "step 1 preflight still runs again before any deployment or launch",
+        ):
+            assert phrase in text, f"{name} lost aligned deploy-preflight rule: {phrase}"
+
+    for name, text in (
+        ("complete-pending-work", complete),
+        ("deploy-core-factory-stack", deploy),
+        ("pending-work", contract),
+    ):
+        assert "before claiming any item" in text, f"{name} lost pre-claim deploy preflight rule"
+    assert "before any claim or GitHub write" in readme, "readme lost pre-claim deploy preflight rule"
+
+    for name, text in (
+        ("complete-pending-work", complete),
+        ("pending-work", contract),
+        ("readme", readme),
+    ):
+        for phrase in (
+            "`~/.ssh/modal-sandbox`",
+            "0600",
+            "ssh_public_key",
+            "Factory Settings → Host Defaults",
+            "sandboxes/shared/ssh-key.pub",
+            "deploy-core-factory-stack",
+        ):
+            assert phrase in text, f"{name} lost deploy-preflight SSH/runtime rule: {phrase}"
+
+    for phrase in (
+        "no Phase 1 or Phase 2",
+        "no claim release and no Agent Feedback",
+        "states that no work items were claimed or changed",
+        "Only `list-operator-decisions` asks the operator",
+    ):
+        assert phrase in contract, f"pending-work lost deploy-preflight stop rule: {phrase}"
+    for phrase in (
+        "no Phase 1 or Phase 2",
+        "The 40-character origin commit check and pinning `main` remain in Phase 2",
+    ):
+        assert phrase in readme, f"readme lost deploy-preflight stop rule: {phrase}"
+    for phrase in (
+        "that caller runs the read-only deployment preflight",
+        "before claiming any item or writing any issue",
+        "with no issue changes",
+        "pinning `main` remain in Phase 2 at rollout",
+        "this skill's own step 1 preflight still runs again before any deployment or launch",
+    ):
+        assert phrase in deploy, f"deploy-core-factory-stack lost early-caller preflight rule: {phrase}"
